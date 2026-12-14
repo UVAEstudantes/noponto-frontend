@@ -3,7 +3,7 @@ import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { estilosMapaDisponiveis } from "@/src/constants/estilosMapa";
 import { useTema } from "@/src/hooks/useTema";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import {
   BookOpen,
@@ -23,11 +23,18 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 
 const Configuracao = () => {
   const tutorial = useTutorial();
   const insets = useSafeAreaInsets();
   const [tutorialAberto, setTutorialAberto] = useState(false);
+  const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
+  useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
+  const escolherTeclado = (modo: ModoTecladoPesquisa) => {
+    setModoTeclado(modo);
+    void salvarModoTecladoPesquisa(modo).catch(() => Alert.alert("Não foi possível salvar", "Tente novamente."));
+  };
   const {
     temaAtual,
     preferenciaTema,
@@ -92,6 +99,20 @@ const Configuracao = () => {
         >
           Preferências visuais
         </Text>
+
+        <View className="mt-5 rounded-2xl p-4" style={{ backgroundColor: cores.fundoCard, borderColor: cores.borda, borderWidth: 1 }}>
+          <View className="flex-row items-center">
+            <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: cores.fundoSecundario }}><Monitor size={20} color={cores.iconeSecundario} /></View>
+            <View className="ml-3 flex-1"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Teclado de pesquisa</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>Escolha como digitar nas buscas do mapa.</Text></View>
+          </View>
+          <View className="mt-4 flex-row gap-2">
+            {([{ id: "noponto", titulo: "NoPonto" }, { id: "sistema", titulo: "Do sistema" }] as const).map((item) => {
+              const selecionado = modoTeclado === item.id;
+              return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: selecionado }} onPress={() => escolherTeclado(item.id)} className="h-12 flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoPainel, borderColor: selecionado ? cores.fundoPrimario : cores.borda, borderWidth: 1 }}><Text className="text-sm font-semibold" style={{ color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario }}>{item.titulo}</Text></Pressable>;
+            })}
+          </View>
+          <Text className="mt-3 text-sm" style={{ color: cores.textoSecundario }}>{modoTeclado === "noponto" ? "Teclas integradas à busca, sem abrir o teclado do aparelho." : "Usa o teclado instalado no aparelho, como Gboard ou SwiftKey."}</Text>
+        </View>
 
         <View
           className="mt-6 rounded-2xl p-4"

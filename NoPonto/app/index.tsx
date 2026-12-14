@@ -15,6 +15,7 @@ import ParadaSheet, {
 import MapaOSM from "@/src/components/mapOSM/mapOSM";
 import { StartupContext } from "@/src/components/startup/StartupContext";
 import { MapaOSMRef } from "@/src/components/mapOSM/types";
+import type { TutorialMapEvent } from "@/src/components/tutorial/tutorialMapContract";
 import SearchSections from "@/src/components/searchSections";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
@@ -46,6 +47,7 @@ import {
   carregarModalSelecionado,
   salvarLinhas,
   salvarModalSelecionado,
+  carregarModoTecladoPesquisa,
 } from "@/src/services/storage";
 import {
   ModalApiTransporte,
@@ -64,6 +66,7 @@ import { deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentati
 import { carregarHistoricoBusca, filtrarHistoricoBusca, historicoParaOpcao,
   registrarSelecaoBusca, removerResultadosJaRecentes, type SearchHistoryItem } from "@/src/services/searchHistory";
 import { gerarCorAleatoria } from "@/src/utils/cores";
+import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { assinaturaEstruturalParadas } from "@/src/services/mapStructure";
 import {
   getLastKnownPositionAsync,
@@ -83,17 +86,6 @@ import { Alert, AppState, Keyboard, Platform, Pressable, Text, View } from "reac
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAX_LINHAS = 10;
-const CORES_RAMAIS_TREM: Record<string, string> = {
-  deodoro: "#ba0c2f",
-  santa_cruz: "#64a70b",
-  japeri: "#92c1e9",
-  saracuruna: "#de7c00",
-  belford_roxo: "#5c068c",
-  paracambi: "#00a3e0",
-  guapimirim: "#f1b500",
-  vila_inhomirim: "#c4b000",
-};
-
 const Home = () => {
   const tutorial = useTutorial();
   const reportStartupReady = React.useContext(StartupContext);
@@ -270,6 +262,8 @@ const Home = () => {
 
   const [opcoesBusca, setOpcoesBusca] = useState<OpcaoBusca[]>([]);
   const [busca, setBusca] = useState("");
+  const [pedidoBuscaImediata, setPedidoBuscaImediata] = useState(0);
+  const buscaImediataRef = useRef(false);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [menuModalBuscaAberto, setMenuModalBuscaAberto] = useState(false);
   const [containerAberto, setContainerAberto] = useState(false);
@@ -279,6 +273,10 @@ const Home = () => {
   const [sugestoesBusca, setSugestoesBusca] = useState<string[]>([]);
   const [historicoBusca, setHistoricoBusca] = useState<SearchHistoryItem[]>([]);
   const [carregandoBusca, setCarregandoBusca] = useState(false);
+  const confirmarBusca = useCallback(() => {
+    buscaImediataRef.current = true;
+    setPedidoBuscaImediata((pedido) => pedido + 1);
+  }, []);
 
   const fecharBusca = useCallback(() => {
     setBusca("");
@@ -289,8 +287,11 @@ const Home = () => {
 
   useEffect(() => {
     const subscription = Keyboard.addListener("keyboardDidHide", () => {
-      requestAnimationFrame(() => {
-        if (tutorial.step !== 'search' && !transportSearchStep(tutorial.step) && deveFecharBuscaAoOcultarTeclado(selecionandoBuscaRef.current)) fecharBusca();
+      void carregarModoTecladoPesquisa().then((modo) => {
+        if (modo !== "sistema") return;
+        requestAnimationFrame(() => {
+          if (tutorial.step !== 'search' && !transportSearchStep(tutorial.step) && deveFecharBuscaAoOcultarTeclado(selecionandoBuscaRef.current)) fecharBusca();
+        });
       });
     });
     return () => subscription.remove();
@@ -312,6 +313,8 @@ const Home = () => {
     recentesItens), [opcoesBusca, recentesItens]);
 
   useEffect(() => {
+    const atrasoBusca = buscaImediataRef.current ? 0 : 600;
+    buscaImediataRef.current = false;
     if (!busca.trim()) {
       setOpcoesBusca([]);
       setCarregandoBusca(false);
@@ -334,9 +337,9 @@ const Home = () => {
         console.error("Erro ao buscar opções:", err);
         if (active) setOpcoesBusca([]);
       } finally { if (active) setCarregandoBusca(false); }
-    }, 600);
+    }, atrasoBusca);
     return () => { active = false; controller.abort(); clearTimeout(id); };
-  }, [busca, searchCategory]);
+  }, [busca, searchCategory, pedidoBuscaImediata]);
 
   // ─── Linhas selecionadas ──────────────────────────────────────────────────
 
@@ -980,6 +983,18 @@ const Home = () => {
     }
   }, [tutorial.step, tutorialLine, paradaSelecionada, tutorial.stopClosed]);
 
+  const onMapaPronto = useCallback(() => { setInitialMapReady(true); reportStartupReady?.(); }, [reportStartupReady]);
+  const eventoTutorialMapaRef = useRef(tutorial.onMapEvent);
+  eventoTutorialMapaRef.current = tutorial.onMapEvent;
+  const stopTutorialRef = useRef(tutorial.stopSelected);
+  stopTutorialRef.current = tutorial.stopSelected;
+  const onEventoTutorialMapa = useCallback((event: TutorialMapEvent) => eventoTutorialMapaRef.current(event), []);
+  const onParadaMapaPress = useCallback((parada: Parada) => {
+    setParadaSelecionada(parada);
+    setParadaExpandida(false);
+    if (tutorialLine?.paradas.some((item) => item.paradaId === parada.paradaId)) stopTutorialRef.current();
+  }, [tutorialLine]);
+
   // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
@@ -989,24 +1004,21 @@ const Home = () => {
     }} style={{ flex: 1, backgroundColor: cores.fundoApp }}>
       <MapaOSM
         onTerminalVehiclesChange={setTerminalPresence}
-        onReady={() => { setInitialMapReady(true); reportStartupReady?.(); }}
+        onReady={onMapaPronto}
         ref={mapRef}
         tutorialRequest={tutorial.mapRequest}
-        onTutorialEvent={tutorial.onMapEvent}
+        onTutorialEvent={onEventoTutorialMapa}
         location={location}
         linhasParaMostrar={dadosParaMapa}
         railVehicles={railVehiclesVisiveis}
         physicalVehicles={physicalVehiclesVisible}
         darkMode={temaAtual === "escuro"}
         estiloMapa={estiloMapaAtual}
-        onStopPress={(parada) => {
-          setParadaSelecionada(parada);
-          setParadaExpandida(false);
-          if (tutorialLine?.paradas.some(item => item.paradaId === parada.paradaId)) tutorial.stopSelected();
-        }}
+        onStopPress={onParadaMapaPress}
       />
 
       <BuscaMapa value={busca} onChangeText={(value) => { setBusca(value); tutorial.interact(); }} onClose={fecharBusca}
+        onConfirm={confirmarBusca}
         active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={() => { setBuscaAberta(true); tutorial.interact(); }}
         modais={[{ id: "todos", nome: "Todos" }, ...modais]} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}

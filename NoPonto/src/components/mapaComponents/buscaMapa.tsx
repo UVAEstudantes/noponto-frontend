@@ -5,15 +5,171 @@ import { useTema } from "@/src/hooks/useTema";
 import { useAnimatedPlaceholder } from "@/src/hooks/useAnimatedPlaceholder";
 import type { ModalTransporteDto } from "@/src/types/transporte";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
-import { Check, ChevronDown, Search, X } from "lucide-react-native";
-import React, { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
+import { Check, ChevronDown, Delete, Keyboard as KeyboardIcon, Mic, Search, X } from "lucide-react-native";
+import React, { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AccessibilityInfo, Animated, AppState, BackHandler, DeviceEventEmitter, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { carregarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
+import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
+
+// O reconhecedor separa prefixo e número ("SV 866"); a busca espera "SV866".
+function normalizarTranscricao(texto: string): string {
+  return texto.replace(/\b(SV|SN|SP|SR|LECD|LEC)\s*-?\s*(?=\d)/gi, (_m, prefixo: string) => prefixo.toUpperCase());
+}
 
 const SEM_CAMADA_INTERNA = {
   backgroundColor: "transparent", borderWidth: 0,
   shadowColor: "transparent", shadowOpacity: 0, shadowRadius: 0, elevation: 0,
 } as const;
+
+interface TextoBuscaStore {
+  getSnapshot: () => string;
+  subscribe: (listener: () => void) => () => void;
+  set: (value: string) => void;
+}
+function criarTextoBuscaStore(valorInicial: string): TextoBuscaStore {
+  let valor = valorInicial;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => valor,
+    subscribe: (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
+    set: (proximo) => { if (valor !== proximo) { valor = proximo; listeners.forEach((listener) => listener()); } },
+  };
+}
+
+const CampoPesquisa = memo(function CampoPesquisa({ store, inputRef, cores, placeholder, placeholderTextColor, showSoftInputOnFocus, onFocus, onChangeText, selecaoRef, onSubmitEditing }: {
+  store: TextoBuscaStore; inputRef: React.RefObject<TextInput | null>; cores: ReturnType<typeof useTema>["cores"];
+  placeholder: string; placeholderTextColor: string; showSoftInputOnFocus: boolean;
+  onFocus: () => void; onChangeText: (value: string) => void;
+  selecaoRef: React.MutableRefObject<{ start: number; end: number }>; onSubmitEditing?: () => void;
+}) {
+  const value = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return <TextInput ref={inputRef} accessibilityLabel="Buscar linhas ou destinos"
+    style={{ flex: 1, minWidth: 0, fontSize: 13, color: cores.textoPrimario,
+      ...SEM_CAMADA_INTERNA, borderRadius: 0, outlineWidth: 0,
+      paddingVertical: 0, paddingHorizontal: 0 }}
+    underlineColorAndroid="transparent" placeholder={placeholder}
+    placeholderTextColor={placeholderTextColor} value={value}
+    showSoftInputOnFocus={showSoftInputOnFocus} onFocus={onFocus}
+    onChangeText={onChangeText}
+    onSelectionChange={(event) => { selecaoRef.current = event.nativeEvent.selection; }}
+    returnKeyType="search" onSubmitEditing={onSubmitEditing} />;
+});
+
+function TeclaPesquisa({ label, accessibilityLabel, onPress, onPressInExtra, onPressOutExtra, cores, principal = false, compacta = false, accentColor, selected = false, grow = 1 }: {
+  label: string; accessibilityLabel?: string; onPress: () => void;
+  onPressInExtra?: () => void; onPressOutExtra?: () => void;
+  cores: ReturnType<typeof useTema>["cores"]; principal?: boolean; compacta?: boolean; accentColor?: string; selected?: boolean; grow?: number;
+}) {
+  const escala = useRef(new Animated.Value(1)).current;
+  const balão = useRef(new Animated.Value(0)).current;
+  const animacaoEscalaRef = useRef<Animated.CompositeAnimation | null>(null);
+  const animacaoBalaoRef = useRef<Animated.CompositeAnimation | null>(null);
+  const animar = (valor: number) => {
+    animacaoEscalaRef.current?.stop();
+    animacaoEscalaRef.current = Animated.timing(escala, { toValue: valor, duration: 65, useNativeDriver: true });
+    animacaoEscalaRef.current.start();
+  };
+  const animarBalao = (valor: number) => {
+    animacaoBalaoRef.current?.stop();
+    if (valor) balão.setValue(0);
+    animacaoBalaoRef.current = Animated.timing(balão, { toValue: valor, duration: valor ? 35 : 65, useNativeDriver: true });
+    animacaoBalaoRef.current.start();
+  };
+  const fundo = principal ? cores.fundoPrimario : accentColor ? (selected ? accentColor : `${accentColor}22`) : cores.fundoApp;
+  const fundoPressionado = cores.fundoSecundario;
+  // shortcut: reactCompiler ignora style-função no Pressable; estado local garante o feedback.
+  const [pressionada, setPressionada] = useState(false);
+  return <Animated.View style={{ flex: compacta ? 1 : grow, minWidth: 0, height: compacta ? 42 : 50, margin: compacta ? 0 : 3, alignItems: "stretch", borderRadius: 9, borderWidth: 1, borderColor: principal ? cores.textoDestaque : accentColor ?? cores.borda, backgroundColor: fundo, transform: [{ scale: escala }] }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? `Digitar ${label}`} accessibilityState={selected ? { selected: true } : undefined}
+      android_ripple={{ color: cores.fundoPrimarioSuave }}
+      onPress={onPress}
+      onPressIn={() => { setPressionada(true); animar(0.94); if (label.length === 1) animarBalao(1); onPressInExtra?.(); }}
+      onPressOut={() => { setPressionada(false); animar(1); animarBalao(0); onPressOutExtra?.(); }}
+      style={{ height: compacta ? 40 : 48, alignSelf: "stretch", paddingHorizontal: compacta ? 4 : 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: pressionada ? fundoPressionado : "transparent" }}>
+      {label === "⌫"
+        ? <Delete size={18} color={principal ? cores.textoSobrePrimario : cores.iconeSecundario} />
+        : <Text allowFontScaling={false} style={{ textAlign: "center", color: principal ? cores.textoSobrePrimario : selected ? "#FFFFFF" : cores.textoPrimario, fontSize: compacta ? 13 : 15, fontWeight: "700" }}>{label}</Text>}
+    </Pressable>
+    {label.length === 1 && <Animated.View pointerEvents="none" style={{ position: "absolute", alignSelf: "center", bottom: "100%", minWidth: 34, height: 38, marginBottom: 3, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoPainel, borderWidth: 1, borderColor: cores.borda, elevation: 5, opacity: balão, transform: [{ translateY: balão.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}><Text style={{ color: cores.textoPrimario, fontSize: 18, fontWeight: "600" }}>{label}</Text></Animated.View>}
+  </Animated.View>;
+}
+
+function PainelPesquisaVoz({ cores, ouvindo, solicitando, transcricao, erro, resultadoPronto, movimentoReduzido,
+  onMicrofone, onCancelar, onConfirmar, onAbrirConfiguracoes }: {
+  cores: ReturnType<typeof useTema>["cores"]; ouvindo: boolean; solicitando: boolean;
+  transcricao: string; erro: string; resultadoPronto: boolean; movimentoReduzido: boolean;
+  onMicrofone: () => void; onCancelar: () => void; onConfirmar: () => void; onAbrirConfiguracoes: () => void;
+}) {
+  const pulso = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!ouvindo || movimentoReduzido) {
+      pulso.stopAnimation();
+      pulso.setValue(0);
+      return;
+    }
+    const animacao = Animated.loop(Animated.sequence([
+      Animated.timing(pulso, { toValue: 1, duration: 900, useNativeDriver: true }),
+      Animated.timing(pulso, { toValue: 0, duration: 900, useNativeDriver: true }),
+    ]));
+    animacao.start();
+    return () => animacao.stop();
+  }, [ouvindo, movimentoReduzido, pulso]);
+
+  const estado = erro ? "Erro" : solicitando ? "Preparando" : ouvindo ? "Ouvindo" : resultadoPronto ? "Pronto" : "Inativo";
+  const estadoCor = erro ? cores.perigo : ouvindo ? "#22C55E" : resultadoPronto ? cores.fundoPrimario : cores.textoSecundario;
+  const titulo = erro ? "Não foi possível ouvir" : solicitando ? "Preparando microfone…" : ouvindo ? "Ouvindo…" : resultadoPronto ? "Confira o texto reconhecido" : "Toque no microfone para falar";
+  const alturas = [10, 18, 26, 18, 12];
+  return <View style={{ paddingTop: 2, paddingBottom: 2 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4 }}>
+      <View style={{ width: 28, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: `${cores.fundoPrimario}2E` }}>
+        <Mic size={15} color={cores.textoSobrePrimario} />
+      </View>
+      <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 13, fontWeight: "700" }}>Pesquisar por voz</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 22, paddingHorizontal: 8, borderRadius: 11, backgroundColor: cores.fundoApp, borderWidth: 1, borderColor: cores.bordaSuave }}>
+        <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: estadoCor }} />
+        <Text style={{ color: cores.textoSecundario, fontSize: 10, fontWeight: "700", letterSpacing: 0.3 }}>{estado.toUpperCase()}</Text>
+      </View>
+    </View>
+
+    <View style={{ height: 92, alignItems: "center", justifyContent: "center", marginTop: 2 }}>
+      <Animated.View pointerEvents="none" style={{ position: "absolute", width: 66, height: 66, borderRadius: 33, borderWidth: 2, borderColor: cores.fundoPrimario, opacity: pulso.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: pulso.interpolate({ inputRange: [0, 1], outputRange: [1, 1.55] }) }] }} />
+      <Pressable accessibilityRole="button" accessibilityLabel={ouvindo ? "Finalizar reconhecimento de voz" : "Tentar reconhecimento de voz novamente"} accessibilityState={{ selected: ouvindo, busy: solicitando }} disabled={solicitando} onPress={onMicrofone} android_ripple={{ color: cores.fundoPrimarioSuave, borderless: true }}
+        style={{ width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoPrimario, opacity: solicitando ? 0.7 : 1 }}>
+        <Mic size={25} color={cores.textoSobrePrimario} />
+      </Pressable>
+    </View>
+
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 2 }}>
+      <View style={{ height: 30, flexDirection: "row", alignItems: "center", gap: 3 }}>
+        <Animated.View style={{ flexDirection: "row", alignItems: "center", gap: 3, transform: [{ scaleY: ouvindo ? pulso.interpolate({ inputRange: [0, 1], outputRange: [0.55, 1] }) : 1 }] }}>
+          {alturas.map((altura, i) => <View key={i} style={{ width: 3, height: ouvindo ? altura : 6, borderRadius: 2, backgroundColor: ouvindo ? cores.fundoPrimario : cores.borda }} />)}
+        </Animated.View>
+      </View>
+      <Text accessibilityLiveRegion="polite" numberOfLines={1} style={{ maxWidth: "62%", color: erro ? cores.perigo : cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>{titulo}</Text>
+    </View>
+
+    <View style={{ marginTop: 8, minHeight: 62, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoApp, justifyContent: "center" }}>
+      <Text style={{ color: cores.textoSecundario, fontSize: 9, fontWeight: "700", letterSpacing: 0.6, marginBottom: 3 }}>TEXTO RECONHECIDO</Text>
+      <Text numberOfLines={2} style={{ color: transcricao ? cores.textoPrimario : cores.textoSecundario, fontSize: 14, fontWeight: transcricao ? "700" : "400", fontStyle: transcricao ? "normal" : "italic" }}>{transcricao || (ouvindo ? "Aguardando sua fala…" : "Nada reconhecido ainda")}</Text>
+    </View>
+    {erro.includes("configurações do aplicativo") && <Pressable accessibilityRole="button" accessibilityLabel="Abrir configurações do aplicativo" onPress={onAbrirConfiguracoes} hitSlop={6} style={{ alignSelf: "flex-start", paddingVertical: 5, paddingHorizontal: 2 }}><Text style={{ color: cores.textoDestaque, fontSize: 11, fontWeight: "700" }}>Abrir configurações</Text></Pressable>}
+
+    <View style={{ flexDirection: "row", gap: 8, marginTop: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Cancelar pesquisa por voz" onPress={onCancelar} android_ripple={{ color: cores.borda }}
+        style={{ flex: 1, height: 46, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: cores.fundoApp, borderWidth: 1, borderColor: cores.borda }}>
+        <X size={16} color={cores.iconeSecundario} />
+        <Text style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "700" }}>Cancelar</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel="Confirmar texto reconhecido" accessibilityState={{ disabled: !resultadoPronto }} disabled={!resultadoPronto} onPress={onConfirmar} android_ripple={{ color: cores.fundoPrimarioSuave }}
+        style={{ flex: 1, height: 46, borderRadius: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: cores.fundoPrimario, opacity: resultadoPronto ? 1 : 0.45 }}>
+        <Check size={16} color={cores.textoSobrePrimario} />
+        <Text style={{ color: cores.textoSobrePrimario, fontSize: 13, fontWeight: "700" }}>Confirmar</Text>
+      </Pressable>
+    </View>
+  </View>;
+}
 
 interface BuscaMapaProps {
   value: string;
@@ -28,11 +184,13 @@ interface BuscaMapaProps {
   onMenuAbertoChange?: (aberto: boolean) => void;
   placeholder?: string;
   placeholderSuggestions?: string[];
+  onConfirm?: () => void;
 }
 
 export default function BuscaMapa({ value, onChangeText, onClose, onFocus, active, focusRequest = 0,
   modais, modalSelecionadoId, onSelecionarModal, onMenuAbertoChange,
   placeholder = "Buscar linha, parada ou destino", placeholderSuggestions = [],
+  onConfirm,
 }: BuscaMapaProps) {
   const tutorial = useTutorial();
   const wasTransport = useRef(false);
@@ -41,6 +199,32 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const insets = useSafeAreaInsets();
   const inputRef = useRef<TextInput>(null);
   const [menuAberto, setMenuAberto] = useState(false);
+  const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
+  const [tecladoAberto, setTecladoAberto] = useState(false);
+  const [layoutGeral, setLayoutGeral] = useState(false);
+  const [layoutSimbolos, setLayoutSimbolos] = useState(false);
+  const textoStoreRef = useRef<TextoBuscaStore | null>(null);
+  if (!textoStoreRef.current) textoStoreRef.current = criarTextoBuscaStore(value);
+  const textoStore = textoStoreRef.current;
+  const textoRef = useRef(value);
+  const selecaoRef = useRef({ start: value.length, end: value.length });
+  const callbackTextoRef = useRef(onChangeText);
+  callbackTextoRef.current = onChangeText;
+  const timerPublicacaoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const esperaBackspaceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeticaoBackspaceRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [painelMontado, setPainelMontado] = useState(false);
+  const [painelVozAberto, setPainelVozAberto] = useState(false);
+  const [ouvindo, setOuvindo] = useState(false);
+  const [solicitandoVoz, setSolicitandoVoz] = useState(false);
+  const [transcricaoVoz, setTranscricaoVoz] = useState("");
+  const [resultadoVozPronto, setResultadoVozPronto] = useState(false);
+  const [erroVoz, setErroVoz] = useState("");
+  const vozEmAndamentoRef = useRef(false);
+  const tentativaPermissaoMicrofoneRef = useRef(false);
+  const textoAnteriorVozRef = useRef(value);
+  const [movimentoReduzido, setMovimentoReduzido] = useState(false);
+  const deslocamentoPainel = useRef(new Animated.Value(0)).current;
   const animatedPlaceholder = useAnimatedPlaceholder(placeholderSuggestions, value.length === 0);
   const selecionado = identidadeModalMapa(modalSelecionadoId);
   const IconSelecionado = selecionado.Icon;
@@ -49,6 +233,60 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   // OutsetBoxShadowDrawable recorta o interior. A sombra por elevation pode
   // aparecer através de superfícies translúcidas no Android.
   const sombraExternaAndroid = Platform.OS === "android" && Number(Platform.Version) >= 28;
+
+  useSpeechRecognitionEvent("start", () => { vozEmAndamentoRef.current = true; setOuvindo(true); setSolicitandoVoz(false); setErroVoz(""); });
+  useSpeechRecognitionEvent("end", () => { vozEmAndamentoRef.current = false; setOuvindo(false); setSolicitandoVoz(false); });
+  useSpeechRecognitionEvent("result", (event) => {
+    const texto = event.results[0]?.transcript ? normalizarTranscricao(event.results[0].transcript.trim()) : "";
+    if (!texto) return;
+    setTranscricaoVoz(texto);
+    if (event.isFinal) {
+      setResultadoVozPronto(true);
+      substituirTexto(texto, true);
+    }
+  });
+  useSpeechRecognitionEvent("error", (event) => {
+    vozEmAndamentoRef.current = false;
+    setOuvindo(false);
+    setSolicitandoVoz(false);
+    setResultadoVozPronto(false);
+    if (event.error === "aborted") return;
+    const mensagens: Record<string, string> = {
+      "not-allowed": "A permissão do microfone foi negada. Habilite-a nas configurações do aplicativo.",
+      "service-not-allowed": "O serviço de reconhecimento de voz está desativado ou indisponível neste aparelho.",
+      "language-not-supported": "O idioma português não está disponível no serviço de reconhecimento.",
+      "no-speech": "Nenhuma fala foi detectada. Tente novamente.",
+      "audio-capture": "Não foi possível acessar o microfone.",
+      network: "Falha de conexão durante o reconhecimento de voz.",
+    };
+    const mensagem = mensagens[event.error] ?? "Ocorreu um erro durante o reconhecimento de voz. Tente novamente.";
+    setErroVoz(mensagem);
+  });
+
+  const publicarTexto = useCallback((texto: string, imediato = false) => {
+    textoRef.current = texto;
+    textoStore.set(texto);
+    if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current);
+    if (imediato) {
+      timerPublicacaoRef.current = null;
+      callbackTextoRef.current(texto);
+    } else {
+      timerPublicacaoRef.current = setTimeout(() => {
+        timerPublicacaoRef.current = null;
+        callbackTextoRef.current(texto);
+      }, 120);
+    }
+  }, [textoStore]);
+
+  useEffect(() => {
+    if (textoStore.getSnapshot() === value) return;
+    // Do not overwrite keystrokes while their coalesced parent update is pending.
+    if (timerPublicacaoRef.current) return;
+    textoRef.current = value;
+    selecaoRef.current = { start: value.length, end: value.length };
+    textoStore.set(value);
+  }, [textoStore, value]);
+  useEffect(() => () => { if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current); }, []);
 
   useEffect(() => {
     if ((wasTransport.current && tutorial.chapter !== 6) || tutorial.step === "transportMap" || tutorial.step === "journeyDone") setMenuAberto(false);
@@ -59,12 +297,228 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   }, [menuAberto, onMenuAbertoChange]);
 
   useEffect(() => {
+    let ativo = true;
+    carregarModoTecladoPesquisa().then((modo) => { if (ativo) setModoTeclado(modo); });
+    const subscription = DeviceEventEmitter.addListener("noponto:modo-teclado-pesquisa", (modo: ModoTecladoPesquisa) => {
+      setModoTeclado(modo);
+      setTecladoAberto(modo === "noponto" && active);
+    });
+    return () => { ativo = false; subscription.remove(); };
+  }, [active]);
+  useEffect(() => {
     if (active) {
       setMenuAberto(false);
       inputRef.current?.focus();
+      setTecladoAberto(modoTeclado === "noponto");
     }
-    else inputRef.current?.blur();
-  }, [active, focusRequest]);
+    else {
+      inputRef.current?.blur();
+      setTecladoAberto(false);
+      setPainelVozAberto(false);
+      vozEmAndamentoRef.current = false;
+      setSolicitandoVoz(false);
+      setOuvindo(false);
+      ExpoSpeechRecognitionModule.abort();
+    }
+  }, [active, focusRequest, modoTeclado]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (estado) => {
+      if (estado !== "active") {
+        if (modoTeclado === "noponto") inputRef.current?.blur();
+        vozEmAndamentoRef.current = false;
+        ExpoSpeechRecognitionModule.abort();
+        setOuvindo(false);
+        setSolicitandoVoz(false);
+        if (esperaBackspaceRef.current) clearTimeout(esperaBackspaceRef.current);
+        if (repeticaoBackspaceRef.current) clearInterval(repeticaoBackspaceRef.current);
+        esperaBackspaceRef.current = null;
+        repeticaoBackspaceRef.current = null;
+      }
+      if (estado === "active" && modoTeclado === "noponto") {
+        // Rebuild the custom panel from its preserved state without refocusing the native input.
+        inputRef.current?.blur();
+      }
+    });
+    return () => {
+      subscription.remove();
+      if (esperaBackspaceRef.current) clearTimeout(esperaBackspaceRef.current);
+      if (repeticaoBackspaceRef.current) clearInterval(repeticaoBackspaceRef.current);
+    };
+  }, [modoTeclado]);
+  useEffect(() => {
+    let vigente = true;
+    AccessibilityInfo.isReduceMotionEnabled().then((reduzido) => { if (vigente) setMovimentoReduzido(reduzido); });
+    const assinatura = AccessibilityInfo.addEventListener("reduceMotionChanged", setMovimentoReduzido);
+    return () => { vigente = false; assinatura.remove(); };
+  }, []);
+  useEffect(() => {
+    const aberto = active && modoTeclado === "noponto" && tecladoAberto;
+    if (aberto) {
+      setPainelMontado(true);
+      deslocamentoPainel.setValue(movimentoReduzido ? 0 : 240);
+      const quadro = requestAnimationFrame(() => Animated.timing(deslocamentoPainel, {
+        toValue: 0, duration: movimentoReduzido ? 0 : 180, useNativeDriver: true,
+      }).start());
+      return () => cancelAnimationFrame(quadro);
+    }
+    if (!painelMontado) return;
+    if (movimentoReduzido) { setPainelMontado(false); return; }
+    const animacao = Animated.timing(deslocamentoPainel, { toValue: 240, duration: 150, useNativeDriver: true });
+    animacao.start(({ finished }) => { if (finished) setPainelMontado(false); });
+    return () => animacao.stop();
+  }, [active, modoTeclado, tecladoAberto, movimentoReduzido, painelMontado, deslocamentoPainel]);
+  useEffect(() => {
+    DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", painelMontado);
+    return () => { if (painelMontado) DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", false); };
+  }, [painelMontado]);
+  useEffect(() => {
+    if (!active || modoTeclado !== "noponto" || !tecladoAberto) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setTecladoAberto(false);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [active, modoTeclado, tecladoAberto]);
+
+  const inserir = (texto: string) => {
+    const atual = textoRef.current;
+    const { start, end } = selecaoRef.current;
+    const inicio = Math.min(start, end);
+    const fim = Math.max(start, end);
+    const proxima = atual.slice(0, inicio) + texto + atual.slice(fim);
+    publicarTexto(proxima);
+    selecaoRef.current = { start: inicio + texto.length, end: inicio + texto.length };
+  };
+  const substituirTexto = (proximo: string, imediato = false) => {
+    selecaoRef.current = { start: proximo.length, end: proximo.length };
+    publicarTexto(proximo, imediato);
+  };
+  const apagar = () => {
+    const atual = textoRef.current;
+    const { start, end } = selecaoRef.current;
+    const inicio = Math.min(start, end);
+    const fim = Math.max(start, end);
+    const proxima = inicio === fim ? atual.slice(0, Math.max(0, inicio - 1)) + atual.slice(fim) : atual.slice(0, inicio) + atual.slice(fim);
+    const cursor = inicio === fim ? Math.max(0, inicio - 1) : inicio;
+    publicarTexto(proxima);
+    selecaoRef.current = { start: cursor, end: cursor };
+  };
+  const pararBackspace = () => {
+    if (esperaBackspaceRef.current) clearTimeout(esperaBackspaceRef.current);
+    if (repeticaoBackspaceRef.current) clearInterval(repeticaoBackspaceRef.current);
+    esperaBackspaceRef.current = null;
+    repeticaoBackspaceRef.current = null;
+  };
+  const encerrarBusca = () => {
+    pararBackspace();
+    if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current);
+    timerPublicacaoRef.current = null;
+    vozEmAndamentoRef.current = false;
+    setSolicitandoVoz(false);
+    setOuvindo(false);
+    setPainelVozAberto(false);
+    ExpoSpeechRecognitionModule.abort();
+    inputRef.current?.blur();
+    setTecladoAberto(false);
+    onClose();
+  };
+  const iniciarBackspace = () => {
+    pararBackspace();
+    apagar();
+    esperaBackspaceRef.current = setTimeout(() => {
+      esperaBackspaceRef.current = null;
+      repeticaoBackspaceRef.current = setInterval(apagar, 80);
+    }, 350);
+  };
+  const limpar = () => substituirTexto("");
+  const confirmarPesquisa = () => {
+    publicarTexto(textoRef.current, true);
+    if (onConfirm) onConfirm();
+    else setTecladoAberto(false);
+  };
+  const iniciarVoz = async () => {
+    if (vozEmAndamentoRef.current) return;
+    textoAnteriorVozRef.current = textoRef.current;
+    setPainelVozAberto(true);
+    vozEmAndamentoRef.current = true;
+    setSolicitandoVoz(true);
+    setErroVoz("");
+    setTranscricaoVoz("");
+    setResultadoVozPronto(false);
+    try {
+      let permissao = Platform.OS === "android"
+        ? await ExpoSpeechRecognitionModule.getMicrophonePermissionsAsync()
+        : await ExpoSpeechRecognitionModule.getPermissionsAsync();
+      if (!vozEmAndamentoRef.current) return;
+      // The previously installed development APK lacked RECORD_AUDIO. Make one
+      // native request after this update even if Expo's cached response says it
+      // cannot ask again; the request result then distinguishes denial from grant.
+      const precisaSolicitar = !permissao.granted && (
+        permissao.status === "undetermined" || permissao.canAskAgain || !tentativaPermissaoMicrofoneRef.current
+      );
+      if (!permissao.granted && precisaSolicitar) {
+        tentativaPermissaoMicrofoneRef.current = true;
+        permissao = Platform.OS === "android"
+          ? await ExpoSpeechRecognitionModule.requestMicrophonePermissionsAsync()
+          : await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+        if (!vozEmAndamentoRef.current) return;
+      }
+      if (!permissao.granted) {
+        vozEmAndamentoRef.current = false;
+        setSolicitandoVoz(false);
+        setErroVoz(permissao.canAskAgain
+          ? "A permissão do microfone foi negada. Permita o acesso para pesquisar por voz."
+          : "A permissão do microfone foi bloqueada. Habilite-a nas configurações do aplicativo.");
+        return;
+      }
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        vozEmAndamentoRef.current = false;
+        setSolicitandoVoz(false);
+        setErroVoz("O reconhecimento de voz não está disponível neste aparelho.");
+        return;
+      }
+      inputRef.current?.blur();
+      ExpoSpeechRecognitionModule.start({ lang: "pt-BR", interimResults: true, continuous: false });
+    } catch {
+      vozEmAndamentoRef.current = false;
+      setSolicitandoVoz(false);
+      setOuvindo(false);
+      setErroVoz("Não foi possível iniciar o reconhecimento. Verifique a permissão e o serviço de voz.");
+    }
+  };
+  const cancelarVoz = () => {
+    ExpoSpeechRecognitionModule.abort();
+    vozEmAndamentoRef.current = false;
+    setSolicitandoVoz(false);
+    setOuvindo(false);
+  };
+  const cancelarPainelVoz = () => {
+    cancelarVoz();
+    setPainelVozAberto(false);
+    setErroVoz("");
+    setTranscricaoVoz("");
+    setResultadoVozPronto(false);
+    substituirTexto(textoAnteriorVozRef.current, true);
+    setTecladoAberto(true);
+  };
+  const pararReconhecimentoVoz = () => {
+    if (vozEmAndamentoRef.current) ExpoSpeechRecognitionModule.stop();
+  };
+  const confirmarResultadoVoz = () => {
+    if (!resultadoVozPronto) return;
+    publicarTexto(textoRef.current, true);
+    setPainelVozAberto(false);
+    setTecladoAberto(false);
+    setErroVoz("");
+    setTranscricaoVoz("");
+    setResultadoVozPronto(false);
+    onConfirm?.();
+  };
+  const botoes = (rotulos: string[]) => rotulos.map((rotulo, index) => <TeclaPesquisa key={`${rotulo}-${index}`} label={rotulo === "Espaço" ? "espaço" : rotulo} cores={cores}
+    principal={rotulo === "Buscar"} accessibilityLabel={rotulo === "⌫" ? "Apagar último caractere" : rotulo === "Limpar" ? "Limpar pesquisa" : rotulo === "Buscar" ? "Confirmar pesquisa" : rotulo === "ABC" ? "Abrir teclado alfabético" : rotulo === "?123" ? "Abrir números e símbolos" : `Digitar ${rotulo}`}
+    onPressInExtra={rotulo === "⌫" ? iniciarBackspace : undefined} onPressOutExtra={rotulo === "⌫" ? pararBackspace : undefined}
+    onPress={() => rotulo === "⌫" ? undefined : rotulo === "Limpar" ? limpar() : rotulo === "Buscar" ? confirmarPesquisa() : rotulo === "Espaço" ? inserir(" ") : rotulo === "ABC" ? (setLayoutGeral(true), setLayoutSimbolos(false)) : rotulo === "?123" ? (setLayoutGeral(true), setLayoutSimbolos(true)) : inserir(rotulo)} />);
+  const prefixos = ["SV", "SN", "SP", "SR", "LECD"];
 
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 30 }]}>
@@ -81,15 +535,13 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 16,
             color: `rgba(0,0,0,${escuro ? 0.24 : 0.07})` }] } : {}) }}>
         <Search size={18} color={selecionado.cor} />
-        <TextInput ref={inputRef} accessibilityLabel="Buscar linhas ou destinos"
-          style={{ flex: 1, minWidth: 0, fontSize: 13, color: cores.textoPrimario,
-            ...SEM_CAMADA_INTERNA, borderRadius: 0, outlineWidth: 0,
-            paddingVertical: 0, paddingHorizontal: 0 }}
-          underlineColorAndroid="transparent" placeholder={animatedPlaceholder || placeholder}
-          placeholderTextColor={cores.textoSecundario} value={value}
-          onFocus={() => { setMenuAberto(false); onFocus(); }}
-          onChangeText={onChangeText} returnKeyType="search" />
-        {active && <Pressable onPress={() => { setMenuAberto(false); onClose(); }} accessibilityRole="button"
+        <CampoPesquisa store={textoStore} inputRef={inputRef} cores={cores}
+          placeholder={animatedPlaceholder || placeholder} placeholderTextColor={cores.textoSecundario}
+          showSoftInputOnFocus={modoTeclado === "sistema"}
+          onFocus={() => { setMenuAberto(false); onFocus(); setTecladoAberto(modoTeclado === "noponto"); }}
+          onChangeText={(text) => { selecaoRef.current = { start: text.length, end: text.length }; publicarTexto(text); }}
+          selecaoRef={selecaoRef} onSubmitEditing={confirmarPesquisa} />
+        {active && <Pressable onPress={() => { setMenuAberto(false); encerrarBusca(); }} accessibilityRole="button"
           accessibilityLabel="Fechar busca" hitSlop={4}>
           <X size={16} color={cores.iconeSecundario} />
         </Pressable>}
@@ -113,7 +565,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
         borderColor: escuro ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.65)",
         backgroundColor: escuro ? "rgba(24,30,40,0.95)" : "rgba(255,255,255,0.88)",
         shadowColor: "#000", shadowOffset: { width: 0, height: 5 },
-        shadowOpacity: escuro ? 0.3 : 0.1, shadowRadius: 12, elevation: 8,
+        shadowOpacity: escuro ? 0.3 : 0.1, shadowRadius: 12, elevation: 70, zIndex: 70,
         ...(sombraExternaAndroid ? { elevation: 0, shadowOpacity: 0,
           boxShadow: [{ offsetX: 0, offsetY: 5, blurRadius: 24,
             color: `rgba(0,0,0,${escuro ? 0.3 : 0.1})` }] } : {}) }}>
@@ -141,6 +593,33 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           </Pressable>;
         })}
       </TutorialTarget>}
+      {painelMontado && <Animated.View pointerEvents={active && modoTeclado === "noponto" && tecladoAberto ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0, bottom: insets.bottom, minHeight: painelVozAberto ? 320 : 300, paddingHorizontal: painelVozAberto ? 10 : 7, paddingTop: painelVozAberto ? 10 : 6, paddingBottom: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda, borderTopLeftRadius: painelVozAberto ? 18 : 0, borderTopRightRadius: painelVozAberto ? 18 : 0, zIndex: 35, elevation: 35 }, { transform: [{ translateY: deslocamentoPainel }] }]}>
+        {painelVozAberto ? <PainelPesquisaVoz cores={cores} ouvindo={ouvindo} solicitando={solicitandoVoz} transcricao={transcricaoVoz} erro={erroVoz} resultadoPronto={resultadoVozPronto} movimentoReduzido={movimentoReduzido}
+          onMicrofone={ouvindo ? pararReconhecimentoVoz : iniciarVoz} onCancelar={cancelarPainelVoz} onConfirmar={confirmarResultadoVoz}
+          onAbrirConfiguracoes={() => { void Linking.openSettings().catch(() => setErroVoz("Abra as configurações do Android e habilite a permissão do microfone para o NoPonto.")); }} /> : <>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: cores.fundoPrimario }}><Text style={{ color: cores.textoSobrePrimario, fontWeight: "700", fontSize: 12 }}>{nomeSelecionado}</Text></View>
+            <Pressable accessibilityRole="button" accessibilityLabel={ouvindo ? "Cancelar pesquisa por voz" : solicitandoVoz ? "Solicitando permissão do microfone" : "Pesquisar por voz"} accessibilityState={{ selected: ouvindo, busy: solicitandoVoz }} disabled={solicitandoVoz} onPress={ouvindo ? cancelarVoz : iniciarVoz} android_ripple={{ color: cores.fundoPrimarioSuave }} style={{ height: 36, width: 38, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: ouvindo ? cores.perigo : cores.borda, backgroundColor: ouvindo ? `${cores.perigo}22` : cores.fundoCard, opacity: solicitandoVoz ? 0.65 : 1 }}><Mic size={18} color={ouvindo ? cores.perigo : cores.iconeSecundario} /></Pressable>
+          </View>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={layoutGeral ? "Alternar para teclado numérico" : "Alternar para teclado alfabético"} accessibilityState={{ selected: layoutGeral }} android_ripple={{ color: cores.fundoPrimarioSuave }} onPress={() => setLayoutGeral((v) => !v)} style={{ minWidth: 48, height: 36, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1, borderColor: layoutGeral ? cores.textoDestaque : cores.borda, backgroundColor: layoutGeral ? cores.fundoPrimarioSuave : cores.fundoCard, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}><KeyboardIcon size={16} color={cores.iconeSecundario} /><Text style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 12 }}>{layoutGeral ? "123" : "ABC"}</Text></Pressable>
+          </View>
+        </View>
+        {(ouvindo || transcricaoVoz || erroVoz) && <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 5, paddingBottom: 5, gap: 8 }}><Text accessibilityLiveRegion="polite" style={{ flex: 1, color: erroVoz ? cores.perigo : cores.textoSecundario, fontSize: 12 }}>{erroVoz || (ouvindo ? `Ouvindo… ${transcricaoVoz}` : `Reconhecido: ${transcricaoVoz}`)}</Text>{erroVoz.includes("configurações do aplicativo") && <Pressable accessibilityRole="button" accessibilityLabel="Abrir configurações do aplicativo" onPress={() => { void Linking.openSettings().catch(() => setErroVoz("Abra as configurações do Android e habilite a permissão do microfone para o NoPonto.")); }} hitSlop={6}><Text style={{ color: cores.textoDestaque, fontSize: 12, fontWeight: "700" }}>Configurações</Text></Pressable>}</View>}
+        {(modalSelecionadoId === "onibus" || modalSelecionadoId === "todos") && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ width: "100%", flexDirection: "row", gap: 5, alignItems: "center" }}>{prefixos.map((prefixo) => <TeclaPesquisa key={prefixo} label={prefixo} compacta cores={cores} accessibilityLabel={`Inserir prefixo ${prefixo}`} onPress={() => inserir(prefixo)} />)}</ScrollView>}
+        {modalSelecionadoId === "trem" && !layoutGeral ? <View>{[[["Santa Cruz", "santa_cruz"], ["Japeri", "japeri"]], [["Deodoro", "deodoro"], ["Belford Roxo", "belford_roxo"]], [["Saracuruna", "saracuruna"], ["Vila Inhomirim", "vila_inhomirim"]], [["Guapimirim", "guapimirim"], ["Paracambi", "paracambi"]]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map(([ramal, chave]) => <TeclaPesquisa key={ramal} label={ramal} cores={cores} accentColor={CORES_RAMAIS_TREM[chave]} selected={textoRef.current === ramal} accessibilityLabel={`Pesquisar ramal ${ramal}`} onPress={() => { substituirTexto(ramal, true); onConfirm?.(); }} />)}</View>)}</View> : layoutGeral ? <>
+          {(layoutSimbolos ? [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"], ["*", "\"", "'", ":", ";", "!", "?", "⌫"]] : [["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], ["A", "S", "D", "F", "G", "H", "J", "K", "L"], ["Z", "X", "C", "V", "B", "N", "M", "⌫"]]).map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{botoes(row)}</View>)}
+          <View style={{ flexDirection: "row" }}>{[layoutSimbolos ? "ABC" : "?123", "Espaço", "Limpar", "Buscar"].map((key) => <TeclaPesquisa key={key} label={key === "Espaço" ? "espaço" : key} cores={cores} grow={key === "Espaço" ? 3 : 1} principal={key === "Buscar"} accessibilityLabel={key === "?123" ? "Números e símbolos" : key === "ABC" ? "Voltar às letras" : key === "Espaço" ? "Inserir espaço" : key} onPress={() => key === "?123" ? setLayoutSimbolos(true) : key === "ABC" ? setLayoutSimbolos(false) : key === "Espaço" ? inserir(" ") : key === "Limpar" ? limpar() : key === "Buscar" ? confirmarPesquisa() : undefined} />)}</View>
+        </> : <View style={{ flexDirection: "row", alignItems: "stretch" }}>
+          <View style={{ flex: 3 }}>
+            {[["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", ""]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map((key, j) => key ? <TeclaPesquisa key={key} label={key} cores={cores} onPress={() => inserir(key)} /> : <View key={`vazio-${j}`} style={{ flex: 1, margin: 3 }} />)}</View>)}
+          </View>
+          <View style={{ flex: 1, marginVertical: 3 }}>{["⌫", "Limpar", "Buscar"].map((key) => <View key={key} style={{ height: 50, marginVertical: 2 }}>{botoes([key])}</View>)}</View>
+        </View>}
+        <View style={{ height: 36, marginTop: 2, alignItems: "center", justifyContent: "center" }}><Pressable accessibilityRole="button" accessibilityLabel="Encerrar busca e recolher teclado" onPress={encerrarBusca} hitSlop={8} android_ripple={{ color: cores.fundoPrimarioSuave, borderless: true }} style={{ width: 48, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 14 }}><ChevronDown size={20} color={cores.iconeSecundario} /></Pressable></View>
+        </>}
+      </Animated.View>}
     </View>
   );
 }

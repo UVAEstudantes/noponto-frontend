@@ -1,5 +1,6 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
+import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
@@ -174,17 +175,6 @@ const COR_PRIORIDADE = [
   { fundo: "#e0f2fe", texto: "#0369a1" }, // 2 - azul
   { fundo: "#f3f4f6", texto: "#6b7280" }, // 3 - cinza
 ];
-const CORES_RAMAIS_TREM: Record<string, string> = {
-  deodoro: "#ba0c2f",
-  santa_cruz: "#64a70b",
-  japeri: "#92c1e9",
-  saracuruna: "#de7c00",
-  belford_roxo: "#5c068c",
-  paracambi: "#00a3e0",
-  guapimirim: "#f1b500",
-  vila_inhomirim: "#c4b000",
-};
-
 function iconeParaCategoria(cat: string): LucideIcon {
   return ICONE_CAT[cat] ?? MapPin;
 }

@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { DeviceEventEmitter } from "react-native";
 import {
   ESTILO_MAPA_PADRAO,
   EstiloMapaId,
@@ -26,6 +27,14 @@ const CHAVE_ESTILO_MAPA = "@estiloMapaSelecionado";
 const CHAVE_MODAL_SELECIONADO = "@modalSelecionado";
 const CHAVE_LATERALIDADE = "@preferenciaLateralidade";
 const CHAVE_ANIMACAO_ABERTURA = "@animacaoAbertura";
+const CHAVE_TECLADO_PESQUISA = "@tecladoPesquisa";
+export type ModoTecladoPesquisa = "noponto" | "sistema";
+export const carregarModoTecladoPesquisa = async (): Promise<ModoTecladoPesquisa> => {
+  try { return (await AsyncStorage.getItem(CHAVE_TECLADO_PESQUISA)) === "sistema" ? "sistema" : "noponto"; }
+  catch { return "noponto"; }
+};
+export const salvarModoTecladoPesquisa = (modo: ModoTecladoPesquisa): Promise<void> =>
+  AsyncStorage.setItem(CHAVE_TECLADO_PESQUISA, modo).then(() => { DeviceEventEmitter.emit("noponto:modo-teclado-pesquisa", modo); });
 
 export const carregarAnimacaoAbertura = async (): Promise<boolean> => {
   try {

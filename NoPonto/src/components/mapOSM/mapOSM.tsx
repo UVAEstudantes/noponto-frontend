@@ -5,6 +5,7 @@ import {
 } from "@/src/constants/estilosMapa";
 import React, {
   forwardRef,
+  memo,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -371,4 +372,4 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
 
 MapaOSM.displayName = "MapaOSM";
 
-export default MapaOSM;
+export default memo(MapaOSM);
