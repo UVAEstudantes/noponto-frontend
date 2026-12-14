@@ -1,15 +1,26 @@
-import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';
-import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
+import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import InputBusca from "@/src/components/inputBusca";
 import Chegada from "@/src/components/linhasComponents/chegada";
+import LocalButton from "@/src/components/mapaComponents/localButton";
 import SelectTransporte from "@/src/components/linhasComponents/selectTransporte";
 import Tarifas from "@/src/components/linhasComponents/tarifas";
+import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSheet";
 import MapaOSM from "@/src/components/mapOSM/mapOSM";
 import { MapaOSMRef } from "@/src/components/mapOSM/types";
+import { chegadasDoRadar } from "@/src/services/apresentacaoRadar";
+import { localizarVeiculoDoEvento } from "@/src/services/eventosParada";
+import { buscarIntervaloLinha } from "@/src/services/intervaloLinha";
+import {
+  distanciaGeografica,
+  RAIO_RADAR_METROS,
+  type ParadaRadar,
+} from "@/src/services/radarParada";
+import { useConsultaEventosParada } from "@/src/hooks/useConsultaEventosParada";
+import type { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
 import SearchSections from "@/src/components/searchSections";
 import Select from "@/src/components/select";
 import { useMobilidadeRio } from "@/src/hooks/useMobilidadeRio";
@@ -777,22 +788,189 @@ const Linhas = () => {
     );
   }, [itinerario, padraoVersaoFiltro]);
 
+  // ─── Parada monitorada e chegadas reais ───────────────────────────────────
+
+  const [paradaManualId, setParadaManualId] = useState<string | null>(null);
+  const [intervaloMinutos, setIntervaloMinutos] = useState<number | null>(null);
+
+  useEffect(() => {
+    setParadaManualId(null);
+  }, [linhaSelecionada?.linha.id, padraoVersaoSelecionado]);
+
+  const paradaAutomatica = useMemo(() => {
+    if (!location?.coords || paradasSentido.length === 0) return null;
+    return paradasSentido.reduce<Parada | null>((melhor, parada) => {
+      const distancia = distanciaGeografica(location.coords, parada);
+      if (distancia > RAIO_RADAR_METROS) return melhor;
+      if (!melhor) return parada;
+      return distancia < distanciaGeografica(location.coords, melhor)
+        ? parada
+        : melhor;
+    }, null);
+  }, [location, paradasSentido]);
+
+  const paradaAtual = useMemo(
+    () =>
+      (paradaManualId
+        ? paradasSentido.find((parada) => parada.paradaId === paradaManualId)
+        : null) ?? paradaAutomatica,
+    [paradaManualId, paradasSentido, paradaAutomatica],
+  );
+
+  const paradasOrdenadas = useMemo(
+    () => [...paradasSentido].sort((a, b) => a.ordem - b.ordem),
+    [paradasSentido],
+  );
+  const indiceParadaAtual = paradasOrdenadas.findIndex(
+    (parada) => parada.paradaId === paradaAtual?.paradaId,
+  );
+  const podeParadaAnterior = indiceParadaAtual > 0;
+  const podeProximaParada =
+    indiceParadaAtual >= 0 && indiceParadaAtual < paradasOrdenadas.length - 1;
+  const irParaParada = (indice: number) => {
+    const parada = paradasOrdenadas[indice];
+    if (!parada) return;
+    setParadaManualId(parada.paradaId);
+    mapRef.current?.fitToCoordinates([
+      { latitude: parada.latitude - 0.0015, longitude: parada.longitude - 0.0015 },
+      { latitude: parada.latitude + 0.0015, longitude: parada.longitude + 0.0015 },
+    ]);
+  };
+
+  const paradaRadar = useMemo<ParadaRadar | null>(() => {
+    if (
+      !paradaAtual ||
+      !linhaSelecionada ||
+      !sentidoSelecionado ||
+      !padraoVersaoSelecionado
+    )
+      return null;
+    return {
+      parada: paradaAtual,
+      distancia: location?.coords
+        ? distanciaGeografica(location.coords, paradaAtual)
+        : 0,
+      vinculos: [
+        {
+          linhaId: linhaSelecionada.linha.id,
+          sentidoId: sentidoSelecionado,
+          padraoVersaoId: padraoVersaoSelecionado,
+          padraoOperacionalId: padraoSelecionado?.padraoOperacionalId ?? null,
+          destino: padraoSelecionado?.sentidoNome ?? "",
+        },
+      ],
+    };
+  }, [
+    paradaAtual,
+    linhaSelecionada,
+    sentidoSelecionado,
+    padraoVersaoSelecionado,
+    padraoSelecionado,
+    location,
+  ]);
+
+  const consultaChegada = useConsultaEventosParada(
+    paradaRadar,
+    modalAtual ?? "onibus",
+    Boolean(paradaRadar) && isFocused,
+  );
+
+  const linhasRadar = useMemo<LinhaSelecionadaInfo[]>(
+    () =>
+      linhaSelecionada
+        ? [
+            {
+              linhaId: linhaSelecionada.linha.id,
+              linhaCodigo:
+                linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome,
+              nomeExibicao: linhaSelecionada.nomeExibicao,
+              modal: modalAtual ?? "onibus",
+              cor: "#2563eb",
+              ativa: true,
+              modoSentido: "ambos",
+              mostrarParadas: true,
+            },
+          ]
+        : [],
+    [linhaSelecionada, modalAtual],
+  );
+
+  useEffect(() => {
+    setIntervaloMinutos(null);
+    if (!linhaSelecionada || !paradaAtual || !modalAtual) return;
+    let ativo = true;
+    void buscarIntervaloLinha({
+      linhaId: linhaSelecionada.linha.id,
+      codigoLinha:
+        linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome,
+      paradaId: paradaAtual.paradaId,
+      sentidoId: sentidoSelecionado,
+      padraoVersaoId: padraoVersaoSelecionado,
+    })
+      .then((intervalo) => {
+        if (ativo) setIntervaloMinutos(intervalo?.intervaloMinutos ?? null);
+      })
+      .catch(() => {
+        if (ativo) setIntervaloMinutos(null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [
+    linhaSelecionada,
+    paradaAtual,
+    sentidoSelecionado,
+    padraoVersaoSelecionado,
+    modalAtual,
+  ]);
+
   const veiculos = useMemo<VeiculoTempoReal[]>(() => {
-    if (!linhaSelecionada || !modalAtual || (!padraoVersaoSelecionado
-      && !(ROAD_PRESENCE_ENABLED && (modalAtual==='onibus' || modalAtual==='brt')))) return [];
+    if (!linhaSelecionada || !modalAtual || !sentidoSelecionado
+      || (!padraoVersaoSelecionado
+        && !(ROAD_PRESENCE_ENABLED && (modalAtual==='onibus' || modalAtual==='brt')))) return [];
     const codigo = linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome;
-    return getVeiculosPorCodigo(
-      codigo,
-      padraoVersaoFiltro ? new Set([padraoVersaoFiltro]) : null,
-      linhaSelecionada.linha.id,
+    const linhaId = linhaSelecionada.linha.id;
+    // Sem a versão do padrão, o vínculo pelo sentido ainda identifica o ônibus.
+    return getVeiculosPorCodigo(codigo, null, linhaId).filter((v) =>
+      (!v.linhaId || v.linhaId === linhaId)
+      && (v.padraoVersaoId === padraoVersaoFiltro
+        || (!v.padraoVersaoId
+          && (!v.sentidoId || v.sentidoId === sentidoSelecionado))),
     );
   }, [
     linhaSelecionada,
     modalAtual,
+    sentidoSelecionado,
     padraoVersaoSelecionado,
     padraoVersaoFiltro,
     getVeiculosPorCodigo,
   ]);
+
+  const chegadas = useMemo(
+    () =>
+      paradaRadar
+        ? chegadasDoRadar(
+            consultaChegada.eventos,
+            paradaRadar,
+            linhasRadar,
+            consultaChegada.recebidoEm,
+            consultaChegada.agora,
+            veiculos,
+            [],
+          )
+        : [],
+    [paradaRadar, consultaChegada.eventos, consultaChegada.recebidoEm,
+      consultaChegada.agora, linhasRadar, veiculos],
+  );
+
+  // A próxima viagem é o próximo veículo distinto, não outra etapa do mesmo.
+  const proximaChegada = useMemo(() => {
+    const primeira = chegadas[0];
+    if (!primeira) return null;
+    const identidade = primeira.vehicleId ?? primeira.id;
+    return chegadas.slice(1)
+      .find((item) => (item.vehicleId ?? item.id) !== identidade) ?? null;
+  }, [chegadas]);
 
   const dadosParaMapa = useMemo(() => {
     if (!linhaSelecionada || !modalAtual || ((!sentidoSelecionado || !padraoVersaoSelecionado)
@@ -866,6 +1044,25 @@ const Linhas = () => {
   ]);
 
   const mapRef = useRef<MapaOSMRef>(null);
+
+  const focarChegada = useCallback(
+    (chegada: ChegadaParadaInfo) => {
+      const evento = consultaChegada.eventosPorId.get(chegada.id);
+      const referencia = evento
+        ? localizarVeiculoDoEvento(evento, veiculos, [])
+        : null;
+      if (referencia) mapRef.current?.focarVeiculo({ ...referencia, zoom: 17 });
+    },
+    [consultaChegada.eventosPorId, veiculos],
+  );
+
+  const focarParada = useCallback((parada: Parada) => {
+    mapRef.current?.fitToCoordinates([
+      { latitude: parada.latitude - 0.0015, longitude: parada.longitude - 0.0015 },
+      { latitude: parada.latitude + 0.0015, longitude: parada.longitude + 0.0015 },
+    ]);
+  }, []);
+
   useEffect(() => {
     if (!poiSelecionado) {
       mapRef.current?.limparPoi();
@@ -965,6 +1162,10 @@ const Linhas = () => {
     paddingTop: containerH.value > screenH * 0.95 ? sbH : 0,
   }));
 
+  const localButtonStyle = useAnimatedStyle(() => ({
+    bottom: containerH.value + 16,
+  }));
+
   const scrollRef = useRef<FlatList>(null);
   const scrollDown = useCallback(() => {
     setTimeout(
@@ -984,6 +1185,10 @@ const Linhas = () => {
           linhasParaMostrar={dadosParaMapa}
           darkMode={temaAtual === "escuro"}
           estiloMapa={estiloMapaAtual}
+          onStopPress={(parada) => {
+            if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
+              setParadaManualId(parada.paradaId);
+          }}
         />
       }
 
@@ -1170,7 +1375,23 @@ const Linhas = () => {
                     </Text>
                   </Text>
 
-                  <Chegada intervalo="~20 min" />
+                  <Chegada
+                    parada={paradaAtual}
+                    chegada={chegadas[0] ?? null}
+                    proxima={proximaChegada}
+                    intervalo={
+                      intervaloMinutos != null
+                        ? `~${Math.round(intervaloMinutos)} min`
+                        : null
+                    }
+                    carregando={consultaChegada.carregando}
+                    podeAnterior={podeParadaAnterior}
+                    podeProxima={podeProximaParada}
+                    onParadaAnterior={() => irParaParada(indiceParadaAtual - 1)}
+                    onProximaParada={() => irParaParada(indiceParadaAtual + 1)}
+                    onFocarParada={focarParada}
+                    onFocarChegada={focarChegada}
+                  />
                   <Tarifas
                     linhaId={linhaSelecionada.linha.id}
                   />
@@ -1195,6 +1416,16 @@ const Linhas = () => {
             </>
           )}
         />
+      </Animated.View>
+
+      <Animated.View
+        pointerEvents="box-none"
+        style={[
+          { position: "absolute", right: 16, zIndex: 30, elevation: 30 },
+          localButtonStyle,
+        ]}
+      >
+        <LocalButton location={location} mapRef={mapRef} />
       </Animated.View>
     </View>
   );

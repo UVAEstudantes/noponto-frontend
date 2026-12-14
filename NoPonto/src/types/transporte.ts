@@ -171,6 +171,11 @@ export interface OpcaoBusca {
   searchTokens: string[];
 }
 
+export interface IntervaloLinhaDto {
+  intervaloMinutos: number | null;
+  origem?: string | null;
+}
+
 export interface ParadaProximaDto {
   paradaId: string;
   nome: string;

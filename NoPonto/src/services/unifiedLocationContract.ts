@@ -41,6 +41,8 @@ export function composeUnifiedLines(lines: LinhaParaMostrar[], snapshot: Unified
       && (!v.line.validatedAt || Date.parse(v.line.validatedAt) <= now && now - Date.parse(v.line.validatedAt) < 600_000)
       && gpsPresentation(Date.parse(v.location.physicalAt),now,policy).visible && Date.parse(v.location.validUntil) > now);
     const previousById = new Map((line.posicoes ?? []).map(p => [p.ordem || p.id, p]));
+    // Snapshot transitório sem veículos não apaga a última posição já validada.
+    if (!positions.length) return line;
     return { ...line, posicoes: positions.map(v => {
       const previous = previousById.get(v.order);
       const age = now - Date.parse(v.location.physicalAt);
