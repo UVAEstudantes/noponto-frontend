@@ -10,8 +10,9 @@ import { linhasParadaProgramacao, contextosLinhaProgramacao, type LinhaParadaPro
 import { selecionarDataHoraProgramacao } from '../../services/radarProgramacoesPicker';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
+import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
+import { resumoRepeticao } from './radarProgramado/repeticao';
 
-const diasSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
 export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: EntradaPreviaNotificacaoRadar & { paradaAberta?: import('../../types/transporte').Parada | null }; sugeridas?: string[] }) {
@@ -290,7 +291,7 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   const ordered = [...linhasParada].sort((a,b) => Number(suggested.has(b.linhaId))-Number(suggested.has(a.linhaId)) || a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   const shown = todas ? ordered : ordered.filter((l,i) => suggested.has(l.linhaId) || draft?.configuracao.linhasSelecionadas.includes(l.linhaId) || i < 3);
   const back = () => { if (!busy) { falhar(''); definirToast(''); if (draft) editar(null); else abrir(false); } };
-  const scheduleDays = (p: RadarProgramacao) => p.dataLocal ? p.dataLocal.split('-').reverse().join('/') : p.dias.length === 7 ? 'Todos os dias' : [...p.dias].sort().map(d => diasSemana[d]).join(' · ');
+  const scheduleDays = (p: RadarProgramacao) => resumoRepeticao(p.dias, p.dataLocal);
   const stateName = (state: string) => ({ativa:'Ativa',pausada:'Pausada',concluida:'Concluída'}[state] ?? state);
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
@@ -354,8 +355,10 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
             <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View></View>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => void escolherDataHora('time')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={muted}>Começar às</Text><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Text style={muted}>Até {end(draft.horaLocal)} · 1 hora de Radar</Text></View><View style={{borderRadius:18,padding:14,backgroundColor:tint}}><Clock3 size={25} color={destaque}/></View></Pressable>
-              <View style={{flexDirection:'row',backgroundColor:cores.fundoSecundario,borderRadius:12,padding:4}}>{['Uma vez','Semanal'].map((label,i) => {const selected = i === 0 ? draft.dataLocal !== null : draft.dataLocal === null;return <Pressable key={label} accessibilityRole="button" accessibilityState={{selected,disabled:busy}} disabled={busy} onPress={() => i === 0 ? void escolherDataHora('date') : editar({...draft,dataLocal:null})} style={{flex:1,minHeight:42,alignItems:'center',justifyContent:'center',borderRadius:9,backgroundColor:selected ? '#FFC107' : 'transparent'}}><Text style={{fontWeight:'700',fontSize:14,color:selected ? '#302600' : cores.textoSecundario}}>{label}</Text></Pressable>;})}</View>
-              {draft.dataLocal ? <Pressable accessibilityRole="button" accessibilityLabel="Alterar data" disabled={busy} onPress={() => void escolherDataHora('date')} style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:44}}><CalendarClock size={20} color={destaque}/><Text style={{...txt,flex:1,fontWeight:'600'}}>{draft.dataLocal.split('-').reverse().join('/')}</Text><ChevronRight size={18} color={cores.textoSecundario}/></Pressable> : <View style={{flexDirection:'row',gap:4}}>{diasSemana.map((day,i) => {const selected = draft.dias.includes(i);return <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={day} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={() => editar({...draft,dias:selected ? draft.dias.filter(d => d !== i) : [...draft.dias,i]})} style={{flex:1,minHeight:44,borderRadius:11,alignItems:'center',justifyContent:'center',backgroundColor:selected ? tint : 'transparent',borderWidth:1,borderColor:selected ? '#FFC107' : cores.bordaSuave}}><Text adjustsFontSizeToFit numberOfLines={1} style={{fontSize:12,fontWeight:'700',color:selected ? destaque : cores.textoSecundario}}>{day}</Text></Pressable>;})}</View>}
+              <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
+                onUmaVez={() => void escolherDataHora('date')}
+                onAlterarData={() => void escolherDataHora('date')}
+                onDias={dias => editar({...draft,dataLocal:null,dias})} />
               <Text style={{...muted,fontSize:11}}>Horário de {draft.fuso.replace(/_/g,' ')}</Text>
             </View>
             <View style={{...surface,padding:16}}>

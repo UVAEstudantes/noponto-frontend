@@ -12,6 +12,13 @@ function montar(theme='claro',list=[],custom={}) {
  const api={pushConfirmado:custom.pushConfirmado ?? true,assinar:()=>()=>{},reconciliar:async()=>{},prepararProgramacoes:async()=>{calls.push('preparar');if(custom.preparar)return custom.preparar();},requisitarProgramacoes:async(method,suffix,body)=>{calls.push({method,suffix,body});return method==='GET' ? suffix ? saved : list : {};}};
  const linhasMock=custom.linhasParada ?? (async id=>{calls.push({stop:id});return [1,2,3,4,5].map(i=>({linhaId:i===5?'L':`L${i}`,codigo:i===5?'838':String(i),nome:i===5?'Linha sugerida':`Linha ${i}`}));});
  const contextosMock=custom.contextos ?? (async(id,l)=>[{linhaId:l.linhaId,sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'},{linhaId:l.linhaId,sentidoId:'S2',padraoOperacionalId:'O2',padraoVersaoId:'V2',destino:'Bairro'}]);
+ const repeticao=h.carregar('../components/mapaComponents/radarProgramado/repeticao.ts');
+ const opcoesRepeticao=h.carregar('../components/mapaComponents/radarProgramado/OpcoesRepeticao.tsx',{
+  'react-native':Object.fromEntries(['View','Text','Pressable'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['CalendarClock','Check','ChevronRight'].map(n=>[n,n])),
+  '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  './repeticao':repeticao,
+ });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
   'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
   'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown','MoreHorizontal','Pencil','Copy','Pause','Play','Trash2'].map(n=>[n,n])),
@@ -22,8 +29,13 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarParadaMetadata':{metadataParadaRadar:async()=>({nome:'Parada original'})},
   '../../services/radarProgramacoesPicker':{selecionarDataHoraProgramacao:async(mode)=>mode==='time'?'09:30':'2026-12-20'},
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
+  './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
+  './radarProgramado/repeticao':repeticao,
  }).default;
- const render=()=>h.render(()=>Component({entrada:entry,sugeridas:['L']}));
+ // Expande componentes-funcao filhos para o teste enxergar a arvore final.
+ const expandir=v=>Array.isArray(v)?v.map(expandir):v&&typeof v==='object'
+  ?typeof v.type==='function'?expandir(v.type(v.props)):{...v,props:{...v.props,children:expandir(v.props?.children)}}:v;
+ const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L']})));
  const find=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label || n.type==='Pressable' && text(n.props.children)===label);
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
