@@ -1,5 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { precisaRegistrarToken } from './avisosEnrollment';
 import { api } from './api';
 import {
   decidirExibicao,
@@ -9,6 +12,7 @@ import {
 } from './avisos';
 
 const CHAVE_DISPENSADOS = '@noponto/avisos-dispensados';
+const CHAVE_TOKEN_REGISTRADO = '@noponto/avisos-token-registrado';
 
 export function versaoAtualApp(): string {
   return Constants.expoConfig?.version ?? '0.0.0';
@@ -48,5 +52,41 @@ export async function buscarDecisaoAvisos(): Promise<DecisaoExibicao> {
     return decidirExibicao(versaoAtualApp(), versaoInfo, avisos, dispensados);
   } catch {
     return { bloqueante: null, fila: [] };
+  }
+}
+
+
+// Enrollment proprio de avisos: registra o token de push no backend para o
+// aparelho receber avisos sem depender do Radar. So usa permissao ja
+// concedida; nunca pede permissao nova e qualquer falha e silenciosa.
+export async function registrarDispositivoAvisos(): Promise<void> {
+  try {
+    const permissao = await Notifications.getPermissionsAsync();
+    if (!permissao.granted) return;
+
+    const projectId =
+      Constants.easConfig?.projectId ??
+      Constants.expoConfig?.extra?.eas?.projectId;
+    if (!projectId) return;
+
+    const devicePushToken = await Notifications.getDevicePushTokenAsync();
+    const { data: token } = await Notifications.getExpoPushTokenAsync({
+      projectId,
+      devicePushToken,
+    });
+
+    const registrado = await AsyncStorage.getItem(CHAVE_TOKEN_REGISTRADO);
+    if (!precisaRegistrarToken(token, registrado)) return;
+
+    const resposta = await api.post('/avisos/dispositivo', {
+      token,
+      plataforma: Platform.OS,
+      versaoApp: versaoAtualApp(),
+    });
+    if (resposta.ok) {
+      await AsyncStorage.setItem(CHAVE_TOKEN_REGISTRADO, token);
+    }
+  } catch {
+    // Sem rede ou sem token: o app segue normal e tenta na proxima abertura.
   }
 }
