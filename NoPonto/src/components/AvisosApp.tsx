@@ -15,6 +15,17 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
   const [indice, setIndice] = useState(0);
 
+  // Toast some sozinho apos 15s, contando como visto.
+  useEffect(() => {
+    const item = decisao?.fila[indice];
+    if (!item || decisao?.bloqueante) return;
+    const temporizador = setTimeout(() => {
+      void dispensarAviso(item.chave);
+      setIndice(atual => atual + 1);
+    }, 15000);
+    return () => clearTimeout(temporizador);
+  }, [decisao, indice]);
+
   useEffect(() => {
     if (!ready) return;
     let ativo = true;
