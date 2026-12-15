@@ -19,6 +19,19 @@ function montar(theme='claro',list=[],custom={}) {
   '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   './repeticao':repeticao,
  });
+ const seletores=h.carregar('../components/mapaComponents/radarProgramado/seletores.ts');
+ const seletorHorario=h.carregar('../components/mapaComponents/radarProgramado/SeletorHorario.tsx',{
+  'react-native':Object.fromEntries(['Modal','View','Text','Pressable','ScrollView'].map(n=>[n,n])),
+  '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  './seletores':seletores,
+ });
+ const seletorData=h.carregar('../components/mapaComponents/radarProgramado/SeletorData.tsx',{
+  'react-native':Object.fromEntries(['Modal','View','Text','Pressable'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['ChevronLeft','ChevronRight'].map(n=>[n,n])),
+  '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  './repeticao':repeticao,
+  './seletores':seletores,
+ });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
   'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
   'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown','MoreHorizontal','Pencil','Copy','Pause','Play','Trash2'].map(n=>[n,n])),
@@ -27,9 +40,10 @@ function montar(theme='claro',list=[],custom={}) {
   '../Confirmacao':{__esModule:true,default:'Confirmacao'},
   '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:linhasMock,contextosLinhaProgramacao:contextosMock},
   '../../services/radarParadaMetadata':{metadataParadaRadar:async()=>({nome:'Parada original'})},
-  '../../services/radarProgramacoesPicker':{selecionarDataHoraProgramacao:async(mode)=>mode==='time'?'09:30':'2026-12-20'},
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
+  './radarProgramado/SeletorHorario':seletorHorario,
+  './radarProgramado/SeletorData':seletorData,
   './radarProgramado/repeticao':repeticao,
  }).default;
  // Expande componentes-funcao filhos para o teste enxergar a arvore final.
@@ -65,9 +79,9 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  m.tap('Ver todas as linhas (5)');assert.equal(nodes(m.h.output).filter(n=>n.props?.accessibilityLabel?.startsWith('Monitorar linha ')).length,5);
  m.tap('Monitorar linha 838');await m.settle();m.tap('Sentido Bairro');m.tap('Priorizar Linha sugerida');
  assert.equal(m.find('Priorizar Linha sugerida').props.accessibilityState.checked,true);
- m.tap('Horário de início: 08:00');await m.settle();m.tap('Uma vez');await m.settle();assert.match(text(m.h.output),/20\/12\/2026/);
+ m.tap('Horário de início: 08:00');m.tap('Hora 09');m.tap('Minuto 30');m.tap('Confirmar horário');m.tap('Uma vez');m.tap('Próximo mês');m.tap('Dia 25');m.tap('Confirmar data');const esperado=new Date();esperado.setMonth(esperado.getMonth()+1,25);assert.ok(text(m.h.output).includes(`25/${String(esperado.getMonth()+1).padStart(2,'0')}/${esperado.getFullYear()}`));
  m.tap('Salvar programação');await m.settle();const sent=m.calls.find(c=>c.method==='POST');assert.ok(sent);
- assert.equal(sent.body.configuracao.paradaId,'manual');assert.equal(sent.body.horaLocal,'09:30:00');assert.equal(sent.body.dataLocal,'2026-12-20');assert.deepEqual(sent.body.dias,[]);
+ assert.equal(sent.body.configuracao.paradaId,'manual');assert.equal(sent.body.horaLocal,'09:30:00');assert.equal(sent.body.dataLocal,`${esperado.getFullYear()}-${String(esperado.getMonth()+1).padStart(2,'0')}-25`);assert.deepEqual(sent.body.dias,[]);
  assert.deepEqual(sent.body.configuracao.contextos,[{linhaId:'L',sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V'}]);assert.deepEqual(sent.body.configuracao.linhasPrioritarias,['L']);
  assert.equal(JSON.stringify(m.entry),before);assert.equal(m.h.timerCount,0);
 });
