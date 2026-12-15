@@ -245,7 +245,9 @@ export const radarRemotoAndroid = criarRadarRemoto({
 diagnosticarRadar('modulo.android', 'carregado');
 
 configurarRecebimentoRemoto(data =>
-  radarRemotoAndroid.autorizarNotificacao(data)
+  data.mode === 'aviso' || data.mode === 'atualizacao'
+    ? true
+    : radarRemotoAndroid.autorizarNotificacao(data)
 );
 
 Notifications.addNotificationReceivedListener(
