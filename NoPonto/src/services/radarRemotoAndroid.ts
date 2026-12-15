@@ -263,22 +263,32 @@ Notifications.addNotificationReceivedListener(
   }
 );
 
-Notifications.addNotificationResponseReceivedListener(
-  response => {
-    const dados = response.notification.request.content.data;
-    if (dados?.mode === 'radar-enrollment') {
-      void radarRemotoAndroid.confirmar(dados);
-    }
-    // Toque em push de aviso abre o link, quando houver.
-    if (
-      (dados?.mode === 'aviso' || dados?.mode === 'atualizacao') &&
-      typeof dados.url === 'string' &&
-      dados.url
-    ) {
-      void Linking.openURL(dados.url).catch(() => {});
-    }
+function tratarRespostaNotificacao(
+  response: Notifications.NotificationResponse | null
+) {
+  const dados = response?.notification.request.content.data;
+  if (!dados) return;
+  if (dados.mode === 'radar-enrollment') {
+    void radarRemotoAndroid.confirmar(dados);
   }
+  // Toque em push de aviso abre o link, quando houver.
+  if (
+    (dados.mode === 'aviso' || dados.mode === 'atualizacao') &&
+    typeof dados.url === 'string' &&
+    dados.url
+  ) {
+    void Linking.openURL(dados.url).catch(() => {});
+  }
+}
+
+Notifications.addNotificationResponseReceivedListener(
+  tratarRespostaNotificacao
 );
+
+// Toque que abriu o app fechado nao passa pelo listener; vem na ultima resposta.
+void Notifications.getLastNotificationResponseAsync()
+  .then(tratarRespostaNotificacao)
+  .catch(() => {});
 
 // Expo Android also emits this event when getDevicePushTokenAsync reads an
 // unchanged token. Re-enqueuing reconciliation on every read creates a loop.
