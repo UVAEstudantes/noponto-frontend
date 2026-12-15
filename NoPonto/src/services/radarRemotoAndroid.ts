@@ -5,7 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
 import { diagnosticarRadar, etapaRadar } from './radarRemotoDiagnostico';
-import { Platform, AppState } from 'react-native';
+import { Linking, Platform, AppState } from 'react-native';
 import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
 import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
@@ -265,13 +265,17 @@ Notifications.addNotificationReceivedListener(
 
 Notifications.addNotificationResponseReceivedListener(
   response => {
+    const dados = response.notification.request.content.data;
+    if (dados?.mode === 'radar-enrollment') {
+      void radarRemotoAndroid.confirmar(dados);
+    }
+    // Toque em push de aviso abre o link, quando houver.
     if (
-      response.notification.request.content.data?.mode ===
-      'radar-enrollment'
+      (dados?.mode === 'aviso' || dados?.mode === 'atualizacao') &&
+      typeof dados.url === 'string' &&
+      dados.url
     ) {
-      void radarRemotoAndroid.confirmar(
-        response.notification.request.content.data
-      );
+      void Linking.openURL(dados.url).catch(() => {});
     }
   }
 );
