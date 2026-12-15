@@ -6,6 +6,7 @@ import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import InputBusca from "@/src/components/inputBusca";
 import Chegada from "@/src/components/linhasComponents/chegada";
+import TecladoPesquisa from "@/src/components/linhasComponents/TecladoPesquisa"; // [TECLADO]
 import LocalButton from "@/src/components/mapaComponents/localButton";
 import SelectTransporte from "@/src/components/linhasComponents/selectTransporte";
 import Tarifas from "@/src/components/linhasComponents/tarifas";
@@ -33,7 +34,11 @@ import {
   buscarPoisPorParada,
 } from "@/src/services/mobilidadeRio";
 import { registrarSelecaoBusca } from "@/src/services/searchHistory";
-import { carregarModalSelecionado } from "@/src/services/storage";
+import {
+  carregarModalSelecionado,
+  carregarModoTecladoPesquisa, // [TECLADO]
+  type ModoTecladoPesquisa, // [TECLADO]
+} from "@/src/services/storage";
 import { useIsFocused } from "@react-navigation/native";
 import {
   ModalApiTransporte,
@@ -88,6 +93,7 @@ import React, {
 } from "react";
 import {
   Dimensions,
+  DeviceEventEmitter, // [TECLADO]
   FlatList,
   Keyboard,
   Linking,
@@ -105,6 +111,7 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context"; // [TECLADO]
 
 // ─── Categorias → ícones ──────────────────────────────────────────────────────
 
@@ -484,6 +491,7 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
 
 const Linhas = () => {
   const { temaAtual, estiloMapaAtual, cores } = useTema();
+  const insets = useSafeAreaInsets(); // [TECLADO]
   const isFocused = useIsFocused();
   const favoritos = useFavoritos();
   const { itinerariosPorId, estadosItinerarios, garantirItinerario, getVeiculosPorCodigo } =
@@ -502,6 +510,30 @@ const Linhas = () => {
   }, []);
 
   useUserLocationWatch(isFocused && locationGranted, setLocation);
+
+  // ─── Teclado de pesquisa ─────────────────────────────────────────────────
+  // [TECLADO]
+  const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
+  const [tecladoAberto, setTecladoAberto] = useState(false);
+  useEffect(() => {
+    let ativo = true;
+    carregarModoTecladoPesquisa().then((modo) => { if (ativo) setModoTeclado(modo); });
+    const sub = DeviceEventEmitter.addListener(
+      "noponto:modo-teclado-pesquisa",
+      (modo: ModoTecladoPesquisa) => {
+        setModoTeclado(modo);
+        if (modo !== "noponto") setTecladoAberto(false);
+      },
+    );
+    return () => { ativo = false; sub.remove(); };
+  }, []);
+  useEffect(() => {
+    if (!isFocused) setTecladoAberto(false);
+  }, [isFocused]);
+  const abrirTeclado = useCallback(() => {
+    if (modoTeclado === "noponto") setTecladoAberto(true);
+  }, [modoTeclado]);
+  const fecharTeclado = useCallback(() => setTecladoAberto(false), []);
 
   // ─── Modal de transporte ──────────────────────────────────────────────────
 
@@ -581,6 +613,21 @@ const Linhas = () => {
   }, [busca, linhaSelecionada, modal]);
 
   const buscaAtiva = busca !== "" && opcoesBusca.length > 0;
+
+  // [TECLADO] mesma lógica que antes ficava inline no onChangeText do InputBusca
+  const alterarBusca = (t: string) => {
+    setBusca(t);
+    if (
+      linhaSelecionada &&
+      t !== (linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome)
+    ) {
+      setLinhaSelecionada(null);
+      setSentidoSelecionado(null);
+      setPadraoVersaoSelecionado(null);
+      setPois([]);
+      setPoiSelecionado(null);
+    }
+  };
 
   // ─── Sentidos reais ───────────────────────────────────────────────────────
 
@@ -708,6 +755,7 @@ const Linhas = () => {
       setPadraoVersaoSelecionado(null);
       setPois([]);
       setPoiSelecionado(null);
+      setTecladoAberto(false); // [TECLADO]
       Keyboard.dismiss();
 
     },
@@ -1131,6 +1179,22 @@ const Linhas = () => {
       containerH.value = withSpring(screenH * 0.75);
   }, [sentidoSelecionado, linhaSelecionada, containerH, screenH]);
 
+  // [TECLADO] teclado virtual aberto: painel ocupa a tela toda; ao fechar, volta ao tamanho normal
+  useEffect(() => {
+    if (tecladoAberto) {
+      containerH.value = withSpring(screenH);
+    } else {
+      containerH.value = withSpring(
+        sentidoSelecionado
+          ? screenH * 0.75
+          : linhaSelecionada
+            ? screenH * 0.55
+            : DEF_H,
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tecladoAberto]);
+
   const panGesture = Gesture.Pan()
     .onStart(() => {
       startH.value = containerH.value;
@@ -1254,7 +1318,7 @@ const Linhas = () => {
           keyboardShouldPersistTaps="handled"
           data={[{ key: "content" }]}
           keyExtractor={(i) => i.key}
-          contentContainerStyle={{ paddingBottom: 100 }}
+          contentContainerStyle={{ paddingBottom: tecladoAberto ? 320 + insets.bottom : 100 }} // [TECLADO]
           renderItem={() => (
             <>
               {/* Busca */}
@@ -1267,21 +1331,11 @@ const Linhas = () => {
                   icon={iconeBusca}
                   className="w-full"
                   value={busca}
-                  onChangeText={(t) => {
-                    setBusca(t);
-                    if (
-                      linhaSelecionada &&
-                      t !==
-                        (linhaSelecionada.linha.codigo ||
-                          linhaSelecionada.linha.nome)
-                    ) {
-                      setLinhaSelecionada(null);
-                      setSentidoSelecionado(null);
-                      setPadraoVersaoSelecionado(null);
-                      setPois([]);
-                      setPoiSelecionado(null);
-                    }
-                  }}
+                  showSoftInputOnFocus={modoTeclado === "sistema"} // [TECLADO]
+                  onFocus={abrirTeclado} // [TECLADO]
+                  onPressIn={abrirTeclado} // [TECLADO]
+                  onSubmitEditing={fecharTeclado} // [TECLADO]
+                  onChangeText={alterarBusca} // [TECLADO]
                 />
 
                 {!linhaSelecionada && (opcoesBusca.length > 0 || carregandoBusca) && (
@@ -1417,6 +1471,15 @@ const Linhas = () => {
       >
         <LocalButton location={location} mapRef={mapRef} />
       </Animated.View>
+
+      {/* [TECLADO] teclado virtual; o tipo muda conforme o modal selecionado */}
+      <TecladoPesquisa
+        visivel={tecladoAberto && modoTeclado === "noponto" && isFocused}
+        modalId={categoriaBusca}
+        value={busca}
+        onChange={alterarBusca}
+        onFechar={fecharTeclado}
+      />
     </View>
   );
 };
