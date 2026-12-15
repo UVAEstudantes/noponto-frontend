@@ -6,12 +6,22 @@ import { useAnimatedPlaceholder } from "@/src/hooks/useAnimatedPlaceholder";
 import type { ModalTransporteDto } from "@/src/types/transporte";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
-import { Check, ChevronDown, Delete, Keyboard as KeyboardIcon, Mic, Search, X } from "lucide-react-native";
+import { ArrowBigUp, Check, ChevronDown, Delete, Keyboard as KeyboardIcon, Mic, Search, X } from "lucide-react-native";
 import React, { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, AppState, BackHandler, DeviceEventEmitter, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { carregarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
+
+type Cores = ReturnType<typeof useTema>["cores"];
+type ModoShift = "off" | "shift" | "caps";
+
+// Tempo máximo entre dois toques no shift para ativar o caps lock.
+const INTERVALO_DUPLO_TOQUE_MS = 320;
+// Tempo sem digitar antes de avisar o componente pai (que costuma refazer a busca).
+const ATRASO_PUBLICACAO_MS = 180;
+// Deslocamento usado para esconder o painel do teclado abaixo da tela.
+const DESLOCAMENTO_PAINEL = 340;
 
 // O reconhecedor separa prefixo e número ("SV 866"); a busca espera "SV866".
 function normalizarTranscricao(texto: string): string {
@@ -22,6 +32,17 @@ const SEM_CAMADA_INTERNA = {
   backgroundColor: "transparent", borderWidth: 0,
   shadowColor: "transparent", shadowOpacity: 0, shadowRadius: 0, elevation: 0,
 } as const;
+
+const LINHAS_LETRAS = [
+  ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+  ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+  ["⇧", "Z", "X", "C", "V", "B", "N", "M", "⌫"],
+];
+const LINHAS_SIMBOLOS = [
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+  ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"],
+  ["*", "\"", "'", ":", ";", "!", "?", "⌫"],
+];
 
 interface TextoBuscaStore {
   getSnapshot: () => string;
@@ -39,7 +60,7 @@ function criarTextoBuscaStore(valorInicial: string): TextoBuscaStore {
 }
 
 const CampoPesquisa = memo(function CampoPesquisa({ store, inputRef, cores, placeholder, placeholderTextColor, showSoftInputOnFocus, onFocus, onChangeText, selecaoRef, onSubmitEditing }: {
-  store: TextoBuscaStore; inputRef: React.RefObject<TextInput | null>; cores: ReturnType<typeof useTema>["cores"];
+  store: TextoBuscaStore; inputRef: React.RefObject<TextInput | null>; cores: Cores;
   placeholder: string; placeholderTextColor: string; showSoftInputOnFocus: boolean;
   onFocus: () => void; onChangeText: (value: string) => void;
   selecaoRef: React.MutableRefObject<{ start: number; end: number }>; onSubmitEditing?: () => void;
@@ -57,15 +78,50 @@ const CampoPesquisa = memo(function CampoPesquisa({ store, inputRef, cores, plac
     returnKeyType="search" onSubmitEditing={onSubmitEditing} />;
 });
 
-function TeclaPesquisa({ label, accessibilityLabel, onPress, onPressInExtra, onPressOutExtra, cores, principal = false, compacta = false, accentColor, selected = false, grow = 1 }: {
+interface TeclaPesquisaProps {
   label: string; accessibilityLabel?: string; onPress: () => void;
   onPressInExtra?: () => void; onPressOutExtra?: () => void;
-  cores: ReturnType<typeof useTema>["cores"]; principal?: boolean; compacta?: boolean; accentColor?: string; selected?: boolean; grow?: number;
-}) {
+  cores: Cores; principal?: boolean; compacta?: boolean; accentColor?: string; selected?: boolean; grow?: number;
+  suave?: boolean; destacada?: boolean; capsLock?: boolean; somenteIcone?: boolean; empilhado?: boolean;
+  textoPequeno?: boolean; altura?: number;
+  // Dispara onPress no instante do toque (como teclados de verdade), sem esperar soltar o dedo.
+  aoTocar?: boolean;
+}
+
+function coresIguais(a: Cores, b: Cores) {
+  if (a === b) return true;
+  const chaves = Object.keys(a) as (keyof Cores)[];
+  if (chaves.length !== Object.keys(b).length) return false;
+  return chaves.every((chave) => a[chave] === b[chave]);
+}
+
+// Callbacks são ignorados na comparação: todos só usam refs/setters estáveis (acoesRef),
+// então nunca ficam "velhos". Assim a tecla só re-renderiza quando algo visual muda.
+function propsIguais(anterior: TeclaPesquisaProps, proximo: TeclaPesquisaProps) {
+  const a = anterior as unknown as Record<string, unknown>;
+  const p = proximo as unknown as Record<string, unknown>;
+  const chaves = Object.keys(p);
+  if (chaves.length !== Object.keys(a).length) return false;
+  for (const chave of chaves) {
+    if (typeof p[chave] === "function" && typeof a[chave] === "function") continue;
+    if (chave === "cores") {
+      if (!coresIguais(a[chave] as Cores, p[chave] as Cores)) return false;
+      continue;
+    }
+    if (a[chave] !== p[chave]) return false;
+  }
+  return true;
+}
+
+const TeclaPesquisa = memo(function TeclaPesquisa({ label, accessibilityLabel, onPress, onPressInExtra, onPressOutExtra, cores, principal = false, compacta = false, accentColor, selected = false, grow = 1, suave = false, destacada = false, capsLock = false, somenteIcone = false, empilhado = false, textoPequeno = false, altura, aoTocar = false }: TeclaPesquisaProps) {
   const escala = useRef(new Animated.Value(1)).current;
   const balão = useRef(new Animated.Value(0)).current;
   const animacaoEscalaRef = useRef<Animated.CompositeAnimation | null>(null);
   const animacaoBalaoRef = useRef<Animated.CompositeAnimation | null>(null);
+  const disparouNoToqueRef = useRef(false);
+  const especial = label === "⌫" || label === "⇧";
+  const comBalao = label.length === 1 && !especial;
+  const alturaExterna = altura ?? (compacta ? 42 : 50);
   const animar = (valor: number) => {
     animacaoEscalaRef.current?.stop();
     animacaoEscalaRef.current = Animated.timing(escala, { toValue: valor, duration: 65, useNativeDriver: true });
@@ -77,28 +133,59 @@ function TeclaPesquisa({ label, accessibilityLabel, onPress, onPressInExtra, onP
     animacaoBalaoRef.current = Animated.timing(balão, { toValue: valor, duration: valor ? 35 : 65, useNativeDriver: true });
     animacaoBalaoRef.current.start();
   };
-  const fundo = principal ? cores.fundoPrimario : accentColor ? (selected ? accentColor : `${accentColor}22`) : cores.fundoApp;
-  const fundoPressionado = cores.fundoSecundario;
+  const ativaCheia = principal || destacada;
+  const fundo = ativaCheia ? cores.fundoPrimario : suave ? cores.fundoSecundario : cores.fundoCard;
+  const fundoPressionado = suave ? cores.borda : cores.fundoSecundario;
+  const corTexto = ativaCheia ? cores.textoSobrePrimario : cores.textoPrimario;
+  const corIcone = ativaCheia ? cores.textoSobrePrimario : cores.iconeSecundario;
   // shortcut: reactCompiler ignora style-função no Pressable; estado local garante o feedback.
   const [pressionada, setPressionada] = useState(false);
-  return <Animated.View style={{ flex: compacta ? 1 : grow, minWidth: 0, height: compacta ? 42 : 50, margin: compacta ? 0 : 3, alignItems: "stretch", borderRadius: 9, borderWidth: 1, borderColor: principal ? cores.textoDestaque : accentColor ?? cores.borda, backgroundColor: fundo, transform: [{ scale: escala }] }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? `Digitar ${label}`} accessibilityState={selected ? { selected: true } : undefined}
+  return <Animated.View style={{ flex: compacta ? 1 : grow, minWidth: 0, height: alturaExterna, margin: compacta ? 0 : 3, alignItems: "stretch", borderRadius: 9, borderWidth: (selected && accentColor) ? 1.5 : 1, borderColor: ativaCheia ? cores.textoDestaque : selected && accentColor ? accentColor : cores.borda, backgroundColor: fundo, transform: [{ scale: escala }] }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? `Digitar ${label}`} accessibilityState={selected || destacada ? { selected: true } : undefined}
       android_ripple={{ color: cores.fundoPrimarioSuave }}
-      onPress={onPress}
-      onPressIn={() => { setPressionada(true); animar(0.94); if (label.length === 1) animarBalao(1); onPressInExtra?.(); }}
-      onPressOut={() => { setPressionada(false); animar(1); animarBalao(0); onPressOutExtra?.(); }}
-      style={{ height: compacta ? 40 : 48, alignSelf: "stretch", paddingHorizontal: compacta ? 4 : 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: pressionada ? fundoPressionado : "transparent" }}>
+      onPress={() => {
+        // Se a ação já foi disparada no toque, ignora; cobre também ativação por leitor de tela.
+        if (disparouNoToqueRef.current) { disparouNoToqueRef.current = false; return; }
+        onPress();
+      }}
+      onPressIn={() => {
+        setPressionada(true); animar(0.94); if (comBalao) animarBalao(1); onPressInExtra?.();
+        if (aoTocar) { disparouNoToqueRef.current = true; onPress(); }
+      }}
+      onPressOut={() => {
+        setPressionada(false); animar(1); animarBalao(0); onPressOutExtra?.();
+        setTimeout(() => { disparouNoToqueRef.current = false; }, 0);
+      }}
+      style={{ height: alturaExterna - 2, alignSelf: "stretch", paddingHorizontal: compacta ? 4 : 0, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: pressionada ? fundoPressionado : "transparent" }}>
       {label === "⌫"
-        ? <Delete size={18} color={principal ? cores.textoSobrePrimario : cores.iconeSecundario} />
-        : <Text allowFontScaling={false} style={{ textAlign: "center", color: principal ? cores.textoSobrePrimario : selected ? "#FFFFFF" : cores.textoPrimario, fontSize: compacta ? 13 : 15, fontWeight: "700" }}>{label}</Text>}
+        ? <Delete size={18} color={corIcone} />
+        : label === "⇧"
+          ? <View pointerEvents="none" style={{ alignItems: "center", justifyContent: "center", gap: 2 }}>
+              <ArrowBigUp size={20} color={destacada ? cores.textoSobrePrimario : corIcone} fill={destacada ? cores.textoSobrePrimario : "none"} />
+              {capsLock && <View style={{ width: 12, height: 2.5, borderRadius: 2, backgroundColor: cores.textoSobrePrimario }} />}
+            </View>
+          : somenteIcone
+            ? <Search size={20} color={corIcone} />
+            : empilhado
+              ? <View pointerEvents="none" style={{ alignItems: "center", justifyContent: "center", gap: 4 }}>
+                  <Search size={18} color={corIcone} />
+                  <Text allowFontScaling={false} numberOfLines={1} style={{ textAlign: "center", color: corTexto, fontSize: 11, fontWeight: "700" }}>{label}</Text>
+                </View>
+              : accentColor
+                ? <View pointerEvents="none" style={{ width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 5 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accentColor }} />
+                    <Text allowFontScaling={false} numberOfLines={1} style={{ flexShrink: 1, textAlign: "center", color: corTexto, fontSize: compacta ? 13 : 14, fontWeight: "700" }}>{label}</Text>
+                    {selected && <Check size={13} color={accentColor} />}
+                  </View>
+                : <Text allowFontScaling={false} style={{ textAlign: "center", color: corTexto, fontSize: textoPequeno ? 12 : compacta ? 13 : 15, fontWeight: "700" }}>{label}</Text>}
     </Pressable>
-    {label.length === 1 && <Animated.View pointerEvents="none" style={{ position: "absolute", alignSelf: "center", bottom: "100%", minWidth: 34, height: 38, marginBottom: 3, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoPainel, borderWidth: 1, borderColor: cores.borda, elevation: 5, opacity: balão, transform: [{ translateY: balão.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}><Text style={{ color: cores.textoPrimario, fontSize: 18, fontWeight: "600" }}>{label}</Text></Animated.View>}
+    {comBalao && <Animated.View pointerEvents="none" style={{ position: "absolute", alignSelf: "center", bottom: "100%", minWidth: 34, height: 38, marginBottom: 3, paddingHorizontal: 8, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoPainel, borderWidth: 1, borderColor: cores.borda, elevation: 5, opacity: balão, transform: [{ translateY: balão.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}><Text style={{ color: cores.textoPrimario, fontSize: 18, fontWeight: "600" }}>{label}</Text></Animated.View>}
   </Animated.View>;
-}
+}, propsIguais);
 
 function PainelPesquisaVoz({ cores, ouvindo, solicitando, transcricao, erro, resultadoPronto, movimentoReduzido,
   onMicrofone, onCancelar, onConfirmar, onAbrirConfiguracoes }: {
-  cores: ReturnType<typeof useTema>["cores"]; ouvindo: boolean; solicitando: boolean;
+  cores: Cores; ouvindo: boolean; solicitando: boolean;
   transcricao: string; erro: string; resultadoPronto: boolean; movimentoReduzido: boolean;
   onMicrofone: () => void; onCancelar: () => void; onConfirmar: () => void; onAbrirConfiguracoes: () => void;
 }) {
@@ -171,6 +258,18 @@ function PainelPesquisaVoz({ cores, ouvindo, solicitando, transcricao, erro, res
   </View>;
 }
 
+interface AcoesTeclado {
+  inserir: (texto: string) => void;
+  digitar: (rotulo: string) => void;
+  limpar: () => void;
+  dispararBusca: (texto?: string) => void;
+  confirmarPesquisa: () => void;
+  iniciarBackspace: () => void;
+  pararBackspace: () => void;
+  alternarShift: () => void;
+  teclaInferior: (tecla: string) => void;
+}
+
 interface BuscaMapaProps {
   value: string;
   onChangeText: (value: string) => void;
@@ -203,6 +302,9 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const [tecladoAberto, setTecladoAberto] = useState(false);
   const [layoutGeral, setLayoutGeral] = useState(false);
   const [layoutSimbolos, setLayoutSimbolos] = useState(false);
+  const [shiftModo, setShiftModo] = useState<ModoShift>("shift");
+  const shiftRef = useRef<ModoShift>("shift");
+  const ultimoToqueShiftRef = useRef(0);
   const textoStoreRef = useRef<TextoBuscaStore | null>(null);
   if (!textoStoreRef.current) textoStoreRef.current = criarTextoBuscaStore(value);
   const textoStore = textoStoreRef.current;
@@ -225,6 +327,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const textoAnteriorVozRef = useRef(value);
   const [movimentoReduzido, setMovimentoReduzido] = useState(false);
   const deslocamentoPainel = useRef(new Animated.Value(0)).current;
+  const acoesRef = useRef<AcoesTeclado>({} as AcoesTeclado);
   const animatedPlaceholder = useAnimatedPlaceholder(placeholderSuggestions, value.length === 0);
   const selecionado = identidadeModalMapa(modalSelecionadoId);
   const IconSelecionado = selecionado.Icon;
@@ -274,9 +377,21 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
       timerPublicacaoRef.current = setTimeout(() => {
         timerPublicacaoRef.current = null;
         callbackTextoRef.current(texto);
-      }, 120);
+      }, ATRASO_PUBLICACAO_MS);
     }
   }, [textoStore]);
+
+  // Ao abrir o teclado, o shift começa ativo se o campo estiver vazio (primeira letra maiúscula).
+  const resetarShift = useCallback(() => {
+    const modo: ModoShift = textoRef.current.length === 0 ? "shift" : "off";
+    shiftRef.current = modo;
+    setShiftModo(modo);
+  }, []);
+  const definirShift = (modo: ModoShift) => {
+    if (shiftRef.current === modo) return;
+    shiftRef.current = modo;
+    setShiftModo(modo);
+  };
 
   useEffect(() => {
     if (textoStore.getSnapshot() === value) return;
@@ -310,6 +425,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
       setMenuAberto(false);
       inputRef.current?.focus();
       setTecladoAberto(modoTeclado === "noponto");
+      resetarShift();
     }
     else {
       inputRef.current?.blur();
@@ -320,7 +436,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
       setOuvindo(false);
       ExpoSpeechRecognitionModule.abort();
     }
-  }, [active, focusRequest, modoTeclado]);
+  }, [active, focusRequest, modoTeclado, resetarShift]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (estado) => {
       if (estado !== "active") {
@@ -355,7 +471,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     const aberto = active && modoTeclado === "noponto" && tecladoAberto;
     if (aberto) {
       setPainelMontado(true);
-      deslocamentoPainel.setValue(movimentoReduzido ? 0 : 240);
+      deslocamentoPainel.setValue(movimentoReduzido ? 0 : DESLOCAMENTO_PAINEL);
       const quadro = requestAnimationFrame(() => Animated.timing(deslocamentoPainel, {
         toValue: 0, duration: movimentoReduzido ? 0 : 180, useNativeDriver: true,
       }).start());
@@ -363,7 +479,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     }
     if (!painelMontado) return;
     if (movimentoReduzido) { setPainelMontado(false); return; }
-    const animacao = Animated.timing(deslocamentoPainel, { toValue: 240, duration: 150, useNativeDriver: true });
+    const animacao = Animated.timing(deslocamentoPainel, { toValue: DESLOCAMENTO_PAINEL, duration: 150, useNativeDriver: true });
     animacao.start(({ finished }) => { if (finished) setPainelMontado(false); });
     return () => animacao.stop();
   }, [active, modoTeclado, tecladoAberto, movimentoReduzido, painelMontado, deslocamentoPainel]);
@@ -402,6 +518,8 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     const cursor = inicio === fim ? Math.max(0, inicio - 1) : inicio;
     publicarTexto(proxima);
     selecaoRef.current = { start: cursor, end: cursor };
+    // Campo vazio de novo: volta a capitalizar a primeira letra.
+    if (proxima.length === 0 && shiftRef.current === "off") definirShift("shift");
   };
   const pararBackspace = () => {
     if (esperaBackspaceRef.current) clearTimeout(esperaBackspaceRef.current);
@@ -430,12 +548,42 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
       repeticaoBackspaceRef.current = setInterval(apagar, 80);
     }, 350);
   };
-  const limpar = () => substituirTexto("");
-  const confirmarPesquisa = () => {
-    publicarTexto(textoRef.current, true);
+  const limpar = () => {
+    substituirTexto("");
+    resetarShift();
+  };
+  const dispararBusca = (texto = textoRef.current) => {
+    publicarTexto(texto, true);
     if (onConfirm) onConfirm();
     else setTecladoAberto(false);
   };
+  const confirmarPesquisa = () => dispararBusca();
+  // Digita um caractere respeitando shift (só a próxima letra) e caps lock (todas as letras).
+  const digitar = (rotulo: string) => {
+    const ehLetra = /^[A-Z]$/.test(rotulo);
+    const texto = ehLetra && shiftRef.current === "off" ? rotulo.toLowerCase() : rotulo;
+    inserir(texto);
+    if (ehLetra && shiftRef.current === "shift") definirShift("off");
+  };
+  // Um toque liga/desliga o shift; dois toques rápidos ligam o caps lock.
+  const alternarShift = () => {
+    const agora = Date.now();
+    const duplo = agora - ultimoToqueShiftRef.current < INTERVALO_DUPLO_TOQUE_MS;
+    ultimoToqueShiftRef.current = agora;
+    if (duplo) definirShift("caps");
+    else definirShift(shiftRef.current === "off" ? "shift" : "off");
+  };
+  const teclaInferior = (tecla: string) => {
+    if (tecla === "?123") setLayoutSimbolos(true);
+    else if (tecla === "ABC") setLayoutSimbolos(false);
+    else if (tecla === "Espaço") inserir(" ");
+    else if (tecla === "Buscar") confirmarPesquisa();
+    else digitar(tecla);
+  };
+  // Os callbacks das teclas passam sempre por aqui, então as teclas (memoizadas)
+  // não precisam re-renderizar a cada letra digitada.
+  acoesRef.current = { inserir, digitar, limpar, dispararBusca, confirmarPesquisa, iniciarBackspace, pararBackspace, alternarShift, teclaInferior };
+
   const iniciarVoz = async () => {
     if (vozEmAndamentoRef.current) return;
     textoAnteriorVozRef.current = textoRef.current;
@@ -506,7 +654,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   };
   const confirmarResultadoVoz = () => {
     if (!resultadoVozPronto) return;
-    publicarTexto(textoRef.current, true);
+    dispararBusca(textoRef.current);
     setPainelVozAberto(false);
     setTecladoAberto(false);
     setErroVoz("");
@@ -514,10 +662,22 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     setResultadoVozPronto(false);
     onConfirm?.();
   };
-  const botoes = (rotulos: string[]) => rotulos.map((rotulo, index) => <TeclaPesquisa key={`${rotulo}-${index}`} label={rotulo === "Espaço" ? "espaço" : rotulo} cores={cores}
-    principal={rotulo === "Buscar"} accessibilityLabel={rotulo === "⌫" ? "Apagar último caractere" : rotulo === "Limpar" ? "Limpar pesquisa" : rotulo === "Buscar" ? "Confirmar pesquisa" : rotulo === "ABC" ? "Abrir teclado alfabético" : rotulo === "?123" ? "Abrir números e símbolos" : `Digitar ${rotulo}`}
-    onPressInExtra={rotulo === "⌫" ? iniciarBackspace : undefined} onPressOutExtra={rotulo === "⌫" ? pararBackspace : undefined}
-    onPress={() => rotulo === "⌫" ? undefined : rotulo === "Limpar" ? limpar() : rotulo === "Buscar" ? confirmarPesquisa() : rotulo === "Espaço" ? inserir(" ") : rotulo === "ABC" ? (setLayoutGeral(true), setLayoutSimbolos(false)) : rotulo === "?123" ? (setLayoutGeral(true), setLayoutSimbolos(true)) : inserir(rotulo)} />);
+  // Linhas de teclas do layout alfabético / símbolos (⇧ = shift, ⌫ = apagar).
+  const botoes = (rotulos: string[]) => rotulos.map((rotulo, index) => {
+    const ehLetra = !layoutSimbolos && /^[A-Z]$/.test(rotulo);
+    const texto = ehLetra && shiftModo === "off" ? rotulo.toLowerCase() : rotulo;
+    const ehShift = rotulo === "⇧";
+    const ehApagar = rotulo === "⌫";
+    return <TeclaPesquisa key={`${rotulo}-${index}`} label={texto} cores={cores}
+      grow={ehShift || ehApagar ? 1.5 : 1} suave={ehShift || ehApagar}
+      destacada={ehShift && shiftModo !== "off"} capsLock={ehShift && shiftModo === "caps"}
+      aoTocar={!ehApagar}
+      accessibilityLabel={ehApagar ? "Apagar último caractere" : ehShift ? (shiftModo === "caps" ? "Caps lock ativo" : shiftModo === "shift" ? "Maiúscula ativa" : "Ativar maiúscula") : `Digitar ${texto}`}
+      onPressInExtra={ehApagar ? () => acoesRef.current.iniciarBackspace() : undefined}
+      onPressOutExtra={ehApagar ? () => acoesRef.current.pararBackspace() : undefined}
+      onPress={() => ehApagar ? undefined : ehShift ? acoesRef.current.alternarShift() : acoesRef.current.digitar(rotulo)} />;
+  });
+  const linhaInferiorAlfabetica = [layoutSimbolos ? "ABC" : "?123", ",", "Espaço", ".", "Buscar"];
   const prefixos = ["SV", "SN", "SP", "SR", "LECD"];
 
   return (
@@ -538,7 +698,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
         <CampoPesquisa store={textoStore} inputRef={inputRef} cores={cores}
           placeholder={animatedPlaceholder || placeholder} placeholderTextColor={cores.textoSecundario}
           showSoftInputOnFocus={modoTeclado === "sistema"}
-          onFocus={() => { setMenuAberto(false); onFocus(); setTecladoAberto(modoTeclado === "noponto"); }}
+          onFocus={() => { setMenuAberto(false); onFocus(); setTecladoAberto(modoTeclado === "noponto"); resetarShift(); }}
           onChangeText={(text) => { selecaoRef.current = { start: text.length, end: text.length }; publicarTexto(text); }}
           selecaoRef={selecaoRef} onSubmitEditing={confirmarPesquisa} />
         {active && <Pressable onPress={() => { setMenuAberto(false); encerrarBusca(); }} accessibilityRole="button"
@@ -593,31 +753,42 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           </Pressable>;
         })}
       </TutorialTarget>}
-      {painelMontado && <Animated.View pointerEvents={active && modoTeclado === "noponto" && tecladoAberto ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0, bottom: insets.bottom, minHeight: painelVozAberto ? 320 : 300, paddingHorizontal: painelVozAberto ? 10 : 7, paddingTop: painelVozAberto ? 10 : 6, paddingBottom: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda, borderTopLeftRadius: painelVozAberto ? 18 : 0, borderTopRightRadius: painelVozAberto ? 18 : 0, zIndex: 35, elevation: 35 }, { transform: [{ translateY: deslocamentoPainel }] }]}>
+      {painelMontado && <Animated.View pointerEvents={active && modoTeclado === "noponto" && tecladoAberto ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0, bottom: insets.bottom, minHeight: painelVozAberto ? 320 : 260, paddingHorizontal: painelVozAberto ? 10 : 7, paddingTop: painelVozAberto ? 10 : 6, paddingBottom: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda, borderTopLeftRadius: painelVozAberto ? 18 : 0, borderTopRightRadius: painelVozAberto ? 18 : 0, zIndex: 35, elevation: 35 }, { transform: [{ translateY: deslocamentoPainel }] }]}>
         {painelVozAberto ? <PainelPesquisaVoz cores={cores} ouvindo={ouvindo} solicitando={solicitandoVoz} transcricao={transcricaoVoz} erro={erroVoz} resultadoPronto={resultadoVozPronto} movimentoReduzido={movimentoReduzido}
           onMicrofone={ouvindo ? pararReconhecimentoVoz : iniciarVoz} onCancelar={cancelarPainelVoz} onConfirmar={confirmarResultadoVoz}
           onAbrirConfiguracoes={() => { void Linking.openSettings().catch(() => setErroVoz("Abra as configurações do Android e habilite a permissão do microfone para o NoPonto.")); }} /> : <>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: cores.fundoPrimario }}><Text style={{ color: cores.textoSobrePrimario, fontWeight: "700", fontSize: 12 }}>{nomeSelecionado}</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel={ouvindo ? "Cancelar pesquisa por voz" : solicitandoVoz ? "Solicitando permissão do microfone" : "Pesquisar por voz"} accessibilityState={{ selected: ouvindo, busy: solicitandoVoz }} disabled={solicitandoVoz} onPress={ouvindo ? cancelarVoz : iniciarVoz} android_ripple={{ color: cores.fundoPrimarioSuave }} style={{ height: 36, width: 38, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: ouvindo ? cores.perigo : cores.borda, backgroundColor: ouvindo ? `${cores.perigo}22` : cores.fundoCard, opacity: solicitandoVoz ? 0.65 : 1 }}><Mic size={18} color={ouvindo ? cores.perigo : cores.iconeSecundario} /></Pressable>
-          </View>
-          <View style={{ flexDirection: "row", gap: 12 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={ouvindo ? "Cancelar pesquisa por voz" : solicitandoVoz ? "Solicitando permissão do microfone" : "Pesquisar por voz"} accessibilityState={{ selected: ouvindo, busy: solicitandoVoz }} disabled={solicitandoVoz} onPress={ouvindo ? cancelarVoz : iniciarVoz} android_ripple={{ color: cores.fundoPrimarioSuave }} style={{ height: 36, width: 38, alignItems: "center", justifyContent: "center", borderRadius: 10, borderWidth: 1, borderColor: ouvindo ? cores.perigo : cores.borda, backgroundColor: ouvindo ? `${cores.perigo}22` : cores.fundoCard, opacity: solicitandoVoz ? 0.65 : 1 }}><Mic size={18} color={ouvindo ? cores.perigo : cores.iconeSecundario} /></Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Pressable accessibilityRole="button" accessibilityLabel={layoutGeral ? "Alternar para teclado numérico" : "Alternar para teclado alfabético"} accessibilityState={{ selected: layoutGeral }} android_ripple={{ color: cores.fundoPrimarioSuave }} onPress={() => setLayoutGeral((v) => !v)} style={{ minWidth: 48, height: 36, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1, borderColor: layoutGeral ? cores.textoDestaque : cores.borda, backgroundColor: layoutGeral ? cores.fundoPrimarioSuave : cores.fundoCard, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}><KeyboardIcon size={16} color={cores.iconeSecundario} /><Text style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 12 }}>{layoutGeral ? "123" : "ABC"}</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Fechar busca e recolher teclado" onPress={encerrarBusca} hitSlop={6} android_ripple={{ color: cores.fundoPrimarioSuave }} style={{ height: 36, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}><ChevronDown size={16} color={cores.iconeSecundario} /><Text style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 12 }}>Fechar</Text></Pressable>
           </View>
         </View>
         {(ouvindo || transcricaoVoz || erroVoz) && <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 5, paddingBottom: 5, gap: 8 }}><Text accessibilityLiveRegion="polite" style={{ flex: 1, color: erroVoz ? cores.perigo : cores.textoSecundario, fontSize: 12 }}>{erroVoz || (ouvindo ? `Ouvindo… ${transcricaoVoz}` : `Reconhecido: ${transcricaoVoz}`)}</Text>{erroVoz.includes("configurações do aplicativo") && <Pressable accessibilityRole="button" accessibilityLabel="Abrir configurações do aplicativo" onPress={() => { void Linking.openSettings().catch(() => setErroVoz("Abra as configurações do Android e habilite a permissão do microfone para o NoPonto.")); }} hitSlop={6}><Text style={{ color: cores.textoDestaque, fontSize: 12, fontWeight: "700" }}>Configurações</Text></Pressable>}</View>}
-        {(modalSelecionadoId === "onibus" || modalSelecionadoId === "todos") && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ width: "100%", flexDirection: "row", gap: 5, alignItems: "center" }}>{prefixos.map((prefixo) => <TeclaPesquisa key={prefixo} label={prefixo} compacta cores={cores} accessibilityLabel={`Inserir prefixo ${prefixo}`} onPress={() => inserir(prefixo)} />)}</ScrollView>}
-        {modalSelecionadoId === "trem" && !layoutGeral ? <View>{[[["Santa Cruz", "santa_cruz"], ["Japeri", "japeri"]], [["Deodoro", "deodoro"], ["Belford Roxo", "belford_roxo"]], [["Saracuruna", "saracuruna"], ["Vila Inhomirim", "vila_inhomirim"]], [["Guapimirim", "guapimirim"], ["Paracambi", "paracambi"]]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map(([ramal, chave]) => <TeclaPesquisa key={ramal} label={ramal} cores={cores} accentColor={CORES_RAMAIS_TREM[chave]} selected={textoRef.current === ramal} accessibilityLabel={`Pesquisar ramal ${ramal}`} onPress={() => { substituirTexto(ramal, true); onConfirm?.(); }} />)}</View>)}</View> : layoutGeral ? <>
-          {(layoutSimbolos ? [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], ["@", "#", "$", "%", "&", "-", "+", "(", ")", "/"], ["*", "\"", "'", ":", ";", "!", "?", "⌫"]] : [["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"], ["A", "S", "D", "F", "G", "H", "J", "K", "L"], ["Z", "X", "C", "V", "B", "N", "M", "⌫"]]).map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{botoes(row)}</View>)}
-          <View style={{ flexDirection: "row" }}>{[layoutSimbolos ? "ABC" : "?123", "Espaço", "Limpar", "Buscar"].map((key) => <TeclaPesquisa key={key} label={key === "Espaço" ? "espaço" : key} cores={cores} grow={key === "Espaço" ? 3 : 1} principal={key === "Buscar"} accessibilityLabel={key === "?123" ? "Números e símbolos" : key === "ABC" ? "Voltar às letras" : key === "Espaço" ? "Inserir espaço" : key} onPress={() => key === "?123" ? setLayoutSimbolos(true) : key === "ABC" ? setLayoutSimbolos(false) : key === "Espaço" ? inserir(" ") : key === "Limpar" ? limpar() : key === "Buscar" ? confirmarPesquisa() : undefined} />)}</View>
+        {(modalSelecionadoId === "onibus" || modalSelecionadoId === "todos") && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ width: "100%", flexDirection: "row", gap: 5, alignItems: "center" }}>{prefixos.map((prefixo) => <TeclaPesquisa key={prefixo} label={prefixo} compacta cores={cores} accessibilityLabel={`Inserir prefixo ${prefixo}`} onPress={() => acoesRef.current.inserir(prefixo)} />)}</ScrollView>}
+        {modalSelecionadoId === "trem" && !layoutGeral ? <View>{[[["Santa Cruz", "santa_cruz"], ["Japeri", "japeri"]], [["Deodoro", "deodoro"], ["Belford Roxo", "belford_roxo"]], [["Saracuruna", "saracuruna"], ["Vila Inhomirim", "vila_inhomirim"]], [["Guapimirim", "guapimirim"], ["Paracambi", "paracambi"]]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map(([ramal, chave]) => <TeclaPesquisa key={ramal} label={ramal} cores={cores} accentColor={CORES_RAMAIS_TREM[chave]} selected={textoRef.current === ramal} accessibilityLabel={`Pesquisar ramal ${ramal}`} onPress={() => acoesRef.current.dispararBusca(ramal)} />)}</View>)}</View> : layoutGeral ? <>
+          {(layoutSimbolos ? LINHAS_SIMBOLOS : LINHAS_LETRAS).map((row, i) => <View key={i} style={{ flexDirection: "row" }}>
+            {!layoutSimbolos && i === 1 && <View style={{ flex: 0.5 }} />}
+            {botoes(row)}
+            {!layoutSimbolos && i === 1 && <View style={{ flex: 0.5 }} />}
+          </View>)}
+          <View style={{ flexDirection: "row" }}>{linhaInferiorAlfabetica.map((key) => <TeclaPesquisa key={key} label={key === "Espaço" ? "espaço" : key} cores={cores}
+            grow={key === "Espaço" ? 4 : key === "," || key === "." ? 1 : 1.5}
+            principal={key === "Buscar"} somenteIcone={key === "Buscar"} suave={key === "?123" || key === "ABC"}
+            aoTocar={key !== "Buscar"}
+            accessibilityLabel={key === "?123" ? "Números e símbolos" : key === "ABC" ? "Voltar às letras" : key === "Espaço" ? "Inserir espaço" : key === "Buscar" ? "Confirmar pesquisa" : `Digitar ${key}`}
+            onPress={() => acoesRef.current.teclaInferior(key)} />)}</View>
         </> : <View style={{ flexDirection: "row", alignItems: "stretch" }}>
           <View style={{ flex: 3 }}>
-            {[["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["", "0", ""]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map((key, j) => key ? <TeclaPesquisa key={key} label={key} cores={cores} onPress={() => inserir(key)} /> : <View key={`vazio-${j}`} style={{ flex: 1, margin: 3 }} />)}</View>)}
+            {[["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]].map((row, i) => <View key={i} style={{ flexDirection: "row" }}>{row.map((key) => <TeclaPesquisa key={key} label={key} cores={cores} aoTocar onPress={() => acoesRef.current.digitar(key)} />)}</View>)}
+            <View style={{ flexDirection: "row" }}><TeclaPesquisa label="0" cores={cores} grow={1} aoTocar onPress={() => acoesRef.current.digitar("0")} /></View>
           </View>
-          <View style={{ flex: 1, marginVertical: 3 }}>{["⌫", "Limpar", "Buscar"].map((key) => <View key={key} style={{ height: 50, marginVertical: 2 }}>{botoes([key])}</View>)}</View>
+          <View style={{ flex: 1 }}>
+            <TeclaPesquisa label="⌫" cores={cores} grow={0} suave accessibilityLabel="Apagar último caractere" onPressInExtra={() => acoesRef.current.iniciarBackspace()} onPressOutExtra={() => acoesRef.current.pararBackspace()} onPress={() => undefined} />
+            <TeclaPesquisa label="Limpar" cores={cores} grow={0} suave textoPequeno accessibilityLabel="Limpar pesquisa" onPress={() => acoesRef.current.limpar()} />
+            <TeclaPesquisa label="Buscar" cores={cores} grow={0} principal empilhado altura={106} accessibilityLabel="Confirmar pesquisa" onPress={() => acoesRef.current.confirmarPesquisa()} />
+          </View>
         </View>}
-        <View style={{ height: 36, marginTop: 2, alignItems: "center", justifyContent: "center" }}><Pressable accessibilityRole="button" accessibilityLabel="Encerrar busca e recolher teclado" onPress={encerrarBusca} hitSlop={8} android_ripple={{ color: cores.fundoPrimarioSuave, borderless: true }} style={{ width: 48, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 14 }}><ChevronDown size={20} color={cores.iconeSecundario} /></Pressable></View>
         </>}
       </Animated.View>}
     </View>
