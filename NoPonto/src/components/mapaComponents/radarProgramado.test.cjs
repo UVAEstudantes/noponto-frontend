@@ -1,22 +1,24 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { criarHarness } = require('../../hooks/radarTestHarness.cjs');
+const { criarHarness, adiada } = require('../../hooks/radarTestHarness.cjs');
 const { temas } = require('../../constants/tema.ts');
 const nodes = v => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === 'object' ? [v,...nodes(v.props?.children)] : [];
 const text = v => Array.isArray(v) ? v.map(text).join('') : v && typeof v === 'object' ? text(v.props?.children) : v == null || typeof v==='boolean' ? '' : String(v);
 const saved = {id:'saved',nome:'Trabalho',fuso:'America/Fortaleza',horaLocal:'08:00:00',dataLocal:null,dias:[1,2,3,4,5],estado:'ativa',revisao:7,
  configuracao:{paradaId:'original',contextos:[{linhaId:'L',sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V'}],linhasSelecionadas:['L'],linhasPrioritarias:['L'],antecedenciaMinutos:5},proximaExecucaoUtc:'2026-12-20T11:00:00Z'};
-function montar(theme='claro',list=[]) {
+function montar(theme='claro',list=[],custom={}) {
  const h=criarHarness(),calls=[];
  const entry={linhas:[{linhaId:'L',ativa:true},{linhaId:'L1',ativa:true}],itinerarios:{},realtime:{},parada:{parada:{paradaId:'automatica',nome:'Mais próxima'}},paradaAberta:{paradaId:'manual',nome:'Parada escolhida no mapa'},modal:'todos'};
- const api={pushConfirmado:true,assinar:()=>()=>{},reconciliar:async()=>{},prepararProgramacoes:async()=>calls.push('preparar'),requisitarProgramacoes:async(method,suffix,body)=>{calls.push({method,suffix,body});return method==='GET' ? suffix ? saved : list : {};}};
+ const api={pushConfirmado:custom.pushConfirmado ?? true,assinar:()=>()=>{},reconciliar:async()=>{},prepararProgramacoes:async()=>{calls.push('preparar');if(custom.preparar)return custom.preparar();},requisitarProgramacoes:async(method,suffix,body)=>{calls.push({method,suffix,body});return method==='GET' ? suffix ? saved : list : {};}};
+ const linhasMock=custom.linhasParada ?? (async id=>{calls.push({stop:id});return [1,2,3,4,5].map(i=>({linhaId:i===5?'L':`L${i}`,codigo:i===5?'838':String(i),nome:i===5?'Linha sugerida':`Linha ${i}`}));});
+ const contextosMock=custom.contextos ?? (async(id,l)=>[{linhaId:l.linhaId,sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'},{linhaId:l.linhaId,sentidoId:'S2',padraoOperacionalId:'O2',padraoVersaoId:'V2',destino:'Bairro'}]);
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
   'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
   'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown','MoreHorizontal','Pencil','Copy','Pause','Play','Trash2'].map(n=>[n,n])),
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   '../Confirmacao':{__esModule:true,default:'Confirmacao'},
-  '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:async id=>{calls.push({stop:id});return [1,2,3,4,5].map(i=>({linhaId:i===5?'L':`L${i}`,codigo:i===5?'838':String(i),nome:i===5?'Linha sugerida':`Linha ${i}`}));},contextosLinhaProgramacao:async(id,l)=>[{linhaId:l.linhaId,sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'},{linhaId:l.linhaId,sentidoId:'S2',padraoOperacionalId:'O2',padraoVersaoId:'V2',destino:'Bairro'}]},
+  '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:linhasMock,contextosLinhaProgramacao:contextosMock},
   '../../services/radarParadaMetadata':{metadataParadaRadar:async()=>({nome:'Parada original'})},
   '../../services/radarProgramacoesPicker':{selecionarDataHoraProgramacao:async(mode)=>mode==='time'?'09:30':'2026-12-20'},
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
@@ -26,7 +28,7 @@ function montar(theme='claro',list=[]) {
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
  render();
- return {h,entry,calls,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
+ return {h,entry,api,calls,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
 }
 for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascunho isolado no tema ${theme}`,async()=>{
  const m=montar(theme),before=JSON.stringify(m.entry);await m.open();assert.equal(m.find('Nova programação').props.style.backgroundColor,'#FFC107');m.tap('Nova programação');await m.settle();
@@ -67,4 +69,46 @@ for (const operation of ['Editar','Duplicar']) test(`${operation} preserva parad
 });
 test('sem parada manual impede criar com parada automatica',async()=>{
  const m=montar();m.entry.paradaAberta=null;await m.open();m.tap('Nova programação');assert.match(text(m.h.output),/Abra uma parada no mapa/);assert.equal(m.find('Salvar programação'),undefined);
+});
+test('tela inicial mostra skeleton enquanto carrega programacoes',async()=>{
+ const m=montar(),d=adiada();m.api.requisitarProgramacoes=async()=>d.promise;
+ m.tap('Abrir Radar Programado');
+ assert.ok(m.find('Carregando programações'));
+ assert.equal(text(m.h.output).includes('Seu Radar, na sua rotina'),false);
+ d.resolve([]);await m.settle();
+ assert.equal(m.find('Carregando programações'),undefined);
+ assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
+});
+test('prepara notificacoes automaticamente ao abrir sem exigir toque',async()=>{
+ const m=montar('claro',[],{pushConfirmado:false,preparar:async()=>{}});
+ await m.open();
+ assert.ok(m.calls.includes('preparar'));
+ assert.match(text(m.h.output),/Notificações prontas/);
+ assert.equal(m.find('Ativar notificações'),undefined);
+ assert.notEqual(m.find('Nova programação').props.disabled,true);
+});
+test('expandir linha mostra skeleton inline sem bloquear',async()=>{
+ const d=adiada();let chamadas=0;
+ const m=montar('claro',[],{contextos:async()=>{chamadas++;return d.promise;}});
+ await m.open();m.tap('Nova programação');await m.settle();
+ m.tap('Sentidos da linha 2');
+ assert.ok(m.find('Carregando sentidos da linha'));
+ assert.notEqual(m.find('Salvar programação').props.disabled,true);
+ d.resolve([{linhaId:'L2',sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'}]);
+ await m.settle();
+ assert.equal(m.find('Carregando sentidos da linha'),undefined);
+ assert.ok(m.find('Sentido Centro'));assert.equal(chamadas,1);
+});
+test('selecionar linha em background faz rollback e avisa em toast ao falhar',async()=>{
+ const d=adiada();
+ const m=montar('claro',[],{contextos:async()=>d.promise});
+ await m.open();m.tap('Nova programação');await m.settle();
+ m.tap('Monitorar linha 838');
+ assert.equal(m.find('Monitorar linha 838').props.accessibilityState.checked,true);
+ assert.ok(m.find('Carregando sentidos da linha'));
+ assert.notEqual(m.find('Salvar programação').props.disabled,true);
+ d.reject(new Error('falha'));await m.settle();
+ assert.equal(m.find('Monitorar linha 838').props.accessibilityState.checked,false);
+ assert.match(text(m.h.output),/Não foi possível carregar os sentidos desta linha/);
+ await m.h.avancar(4000);assert.equal(m.h.timerCount,0);
 });
