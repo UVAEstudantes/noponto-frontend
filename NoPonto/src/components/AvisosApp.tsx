@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Megaphone, TriangleAlert, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,17 +14,26 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   const insets = useSafeAreaInsets();
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
   const [indice, setIndice] = useState(0);
+  const progresso = useRef(new Animated.Value(0)).current;
 
   // Toast some sozinho apos 15s, contando como visto.
   useEffect(() => {
     const item = decisao?.fila[indice];
     if (!item || decisao?.bloqueante) return;
-    const temporizador = setTimeout(() => {
-      void dispensarAviso(item.chave);
-      setIndice(atual => atual + 1);
-    }, 15000);
+    const temporizador = setTimeout(() => dispensarComAnimacao(item), 15000);
     return () => clearTimeout(temporizador);
   }, [decisao, indice]);
+
+  useEffect(() => {
+    if (!decisao?.fila[indice] || decisao?.bloqueante) return;
+    progresso.setValue(0);
+    Animated.timing(progresso, {
+      toValue: 1,
+      duration: 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [decisao, indice, progresso]);
 
   useEffect(() => {
     if (!ready) return;
@@ -38,6 +47,18 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   }, [ready]);
 
   if (!decisao) return null;
+
+  const dispensarComAnimacao = (item: ItemExibicao) => {
+    void dispensarAviso(item.chave);
+    Animated.timing(progresso, {
+      toValue: 0,
+      duration: 240,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setIndice(atual => atual + 1);
+    });
+  };
 
   const abrirUrl = (item: ItemExibicao) => {
     if (item.url) void Linking.openURL(item.url).catch(() => {});
@@ -74,15 +95,12 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   const item = decisao.fila[indice];
   if (!item) return null;
 
-  const dispensar = () => {
-    void dispensarAviso(item.chave);
-    setIndice(atual => atual + 1);
-  };
+  const dispensar = () => dispensarComAnimacao(item);
 
   return (
     <Portal>
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 999, elevation: 23 }]}>
-        <View
+        <Animated.View
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
           style={[
@@ -93,6 +111,10 @@ export function AvisosApp({ ready }: { ready: boolean }) {
               right: Math.max(insets.right, 16),
               backgroundColor: cores.fundoCard,
               borderColor: cores.bordaSuave,
+              opacity: progresso,
+              transform: [
+                { translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
+              ],
             },
           ]}
         >
@@ -129,7 +151,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
           >
             <X size={18} color={cores.textoSecundario} strokeWidth={2} />
           </Pressable>
-        </View>
+        </Animated.View>
       </View>
     </Portal>
   );
