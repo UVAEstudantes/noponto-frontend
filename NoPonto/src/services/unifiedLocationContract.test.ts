@@ -23,7 +23,8 @@ test('838 composition replaces source arbitration preserves other lines and neve
   assert.equal(p.longitude, .003); assert.equal(p.latitude, .002); assert.equal(p.velocidade, undefined); assert.equal(p.posicaoNaRota, null);
   assert.equal(p.backendUnified, true); assert.equal(result[0].cor, '#abcd00'); assert.equal(result[0].segmentos, lines[0].segmentos);
   assert.equal(result[1], lines[1]); assert.equal(composeUnifiedLines(lines, null, now), lines);
-  assert.equal(composeUnifiedLines(lines, snapshot(), now + 600000)[0].posicoes!.length, 0);
+  // Snapshot expirado mantém a última posição legada em vez de sumir com o veículo.
+  assert.equal(composeUnifiedLines(lines, snapshot(), now + 600000)[0].posicoes!.length, 1);
 });
 test('GTFS motion uses its own confirmed projection instead of an older native snapshot', () => {
   const s = snapshot(); const v = s.vehicles[0]; v.location.source = 'GTFSRT_BUS'; v.motionEligible = true;
@@ -57,14 +58,14 @@ test('cohort revisions never compare across lines and delayed transfer has only 
   assert.equal(composeUnifiedSnapshots(lines,[a,b],now).flatMap(l=>l.posicoes??[]).length,0);
 });
 
-test('843 line expiry conflict and GPS expiry remove marker without restoring stale operations', () => {
+test('843 line expiry conflict and GPS expiry keep legacy marker without restoring stale operations', () => {
   const s=snapshot(); s.lineCode='843'; s.vehicles[0].line.serviceCode='843';
   const lines=[{nome:'843',modal:'onibus',linhaId:'line',posicoes:[{id:'A12345',latitude:0,longitude:0}]}];
   s.vehicles[0].line.validatedAt=new Date(now-600000).toISOString();
-  assert.equal(composeUnifiedLines(lines,s,now)[0].posicoes!.length,0);
+  assert.equal(composeUnifiedLines(lines,s,now)[0].posicoes!.length,1);
   delete s.vehicles[0].line.validatedAt; s.vehicles[0].line.state=4;
-  assert.equal(composeUnifiedLines(lines,s,now)[0].posicoes!.length,0);
-  s.vehicles[0].line.state=1; assert.equal(composeUnifiedLines(lines,s,now+610000)[0].posicoes!.length,0);
+  assert.equal(composeUnifiedLines(lines,s,now)[0].posicoes!.length,1);
+  s.vehicles[0].line.state=1; assert.equal(composeUnifiedLines(lines,s,now+610000)[0].posicoes!.length,1);
 });
 
 test('return direction without a loaded segment preserves physical GPS without inventing projection', () => {

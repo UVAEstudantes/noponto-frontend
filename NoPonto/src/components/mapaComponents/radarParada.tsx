@@ -164,7 +164,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
   const corConsulta = radar.statusConsulta === "erro" ? cores.perigo
     : radar.statusConsulta === "sucesso" ? cores.sucesso : cores.textoSecundario;
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 22 }]}>
-    {(!recolhido || conteudoMontado) && <Animated.View pointerEvents={recolhido || !visivel ? "none" : "auto"}
+    {(!recolhido || conteudoMontado || configAberta) && <Animated.View pointerEvents={recolhido || !visivel ? "none" : "auto"}
       accessibilityElementsHidden={recolhido} importantForAccessibility={recolhido ? "no-hide-descendants" : "auto"}
       style={[{ position: "absolute", left: Math.max(14, insets.left + 8), right: Math.max(14, insets.right + 8),
         bottom, borderRadius: 26, backgroundColor: "transparent",

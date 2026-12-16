@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Ponto",
     "slug": "NoPonto",
-    "version": "2.0.0",
+    "version": "1.7.0-beta",
     "orientation": "portrait",
     "icon": "./assets/noponto_launcher_legacy.png",
     "scheme": "noponto",
@@ -43,7 +43,18 @@
       "expo-web-browser",
       ["expo-navigation-bar", { "enforceContrast": false }],
       "expo-video",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Permitir que o NoPonto use o microfone para pesquisar por voz.",
+          "speechRecognitionPermission": "Permitir que o NoPonto reconheça sua fala para preencher a pesquisa.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.tts"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

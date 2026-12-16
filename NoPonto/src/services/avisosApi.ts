@@ -1,0 +1,98 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { precisaRegistrarToken } from './avisosEnrollment';
+import { obterInstalacaoId } from './instalacaoId';
+import { api } from './api';
+import {
+  decidirExibicao,
+  type Aviso,
+  type DecisaoExibicao,
+  type VersaoAppInfo,
+} from './avisos';
+
+const CHAVE_DISPENSADOS = '@noponto/avisos-dispensados';
+const CHAVE_TOKEN_REGISTRADO = '@noponto/avisos-token-registrado';
+
+export function versaoAtualApp(): string {
+  return Constants.expoConfig?.version ?? '0.0.0';
+}
+
+async function lerDispensados(): Promise<Set<string>> {
+  try {
+    const bruto = await AsyncStorage.getItem(CHAVE_DISPENSADOS);
+    const lista = bruto ? JSON.parse(bruto) : [];
+    return new Set(Array.isArray(lista) ? lista.filter(item => typeof item === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export async function dispensarAviso(chave: string): Promise<void> {
+  try {
+    const dispensados = await lerDispensados();
+    dispensados.add(chave);
+    await AsyncStorage.setItem(CHAVE_DISPENSADOS, JSON.stringify([...dispensados]));
+  } catch {
+    // Falha ao persistir nao pode quebrar o uso do app.
+  }
+}
+
+// Busca versao e avisos no servidor. Qualquer falha retorna decisao vazia:
+// sem rede, nada acontece e o app segue normal.
+export async function buscarDecisaoAvisos(): Promise<DecisaoExibicao> {
+  try {
+    const [respostaVersao, respostaAvisos, dispensados] = await Promise.all([
+      api.get<VersaoAppInfo>('/app/versao'),
+      api.get<Aviso[]>('/avisos'),
+      lerDispensados(),
+    ]);
+    const versaoInfo = respostaVersao.ok ? respostaVersao.data ?? null : null;
+    const avisos = respostaAvisos.ok && Array.isArray(respostaAvisos.data) ? respostaAvisos.data : [];
+    return decidirExibicao(versaoAtualApp(), versaoInfo, avisos, dispensados);
+  } catch {
+    return { bloqueante: null, fila: [] };
+  }
+}
+
+
+// Enrollment proprio de avisos: registra o token de push no backend para o
+// aparelho receber avisos sem depender do Radar. So usa permissao ja
+// concedida; nunca pede permissao nova e qualquer falha e silenciosa.
+export async function registrarDispositivoAvisos(): Promise<void> {
+  try {
+    const permissao = await Notifications.getPermissionsAsync();
+    if (!permissao.granted) return;
+
+    const projectId =
+      Constants.easConfig?.projectId ??
+      Constants.expoConfig?.extra?.eas?.projectId;
+    if (!projectId) return;
+
+    const devicePushToken = await Notifications.getDevicePushTokenAsync();
+    const { data: token } = await Notifications.getExpoPushTokenAsync({
+      projectId,
+      devicePushToken,
+    });
+
+    const instalacaoId = await obterInstalacaoId();
+    // O marcador junta token e instalacao: aparelho ja registrado sem o
+    // ID de instalacao registra de novo uma vez para o backend vincular.
+    const marcador = `v2|${token}|${instalacaoId}`;
+    const registrado = await AsyncStorage.getItem(CHAVE_TOKEN_REGISTRADO);
+    if (!precisaRegistrarToken(marcador, registrado)) return;
+
+    const resposta = await api.post('/avisos/dispositivo', {
+      token,
+      instalacaoId,
+      plataforma: Platform.OS,
+      versaoApp: versaoAtualApp(),
+    });
+    if (resposta.ok) {
+      await AsyncStorage.setItem(CHAVE_TOKEN_REGISTRADO, marcador);
+    }
+  } catch {
+    // Sem rede ou sem token: o app segue normal e tenta na proxima abertura.
+  }
+}

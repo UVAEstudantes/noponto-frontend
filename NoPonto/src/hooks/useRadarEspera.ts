@@ -37,6 +37,7 @@ const sessao = criarSessaoRadarEspera({
 });
 
 export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
+  paradaAberta?: import('../types/transporte').Parada | null;
   selecaoDeliberada?: boolean;
   /** A sessão Native Probe substitui temporariamente apenas o aviso local legado. */
   suprimirNotificacaoLocal?: boolean;
@@ -221,7 +222,7 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     mensagem: estadoRemoto?.mensagem ?? (estadoRemoto?.modo === 'expirado'
       ? 'A sessão de uma hora expirou. Ative novamente para renovar intencionalmente.' : null),
   } : situacao;
-  return { ...situacaoAtual, previa, disponiveis, selecionadas: ids, preferencias, carregado, erroPreferencias, diagnosticos,
+  return { entradaProgramacao: entrada, ...situacaoAtual, previa, disponiveis, selecionadas: ids, preferencias, carregado, erroPreferencias, diagnosticos,
     sentidosDisponiveis, sentidosSelecionados,
     modoRemoto: remotoHabilitado, estadoRemoto: estadoRemoto?.modo ?? 'inativo', expiraEm: estadoRemoto?.sessao?.expiraEm ?? null,
     operacaoRemota: operacaoPendente ?? estadoRemoto?.operacao ?? null,

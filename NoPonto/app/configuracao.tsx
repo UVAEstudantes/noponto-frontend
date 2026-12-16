@@ -3,7 +3,7 @@ import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { estilosMapaDisponiveis } from "@/src/constants/estilosMapa";
 import { useTema } from "@/src/hooks/useTema";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import {
   BookOpen,
@@ -20,14 +20,24 @@ import {
   Radar,
   Sun,
   Volume2,
+  MessageSquareWarning,
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import { FormularioReporte } from "@/src/components/FormularioReporte";
+import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 
 const Configuracao = () => {
   const tutorial = useTutorial();
   const insets = useSafeAreaInsets();
   const [tutorialAberto, setTutorialAberto] = useState(false);
+  const [reporteAberto, setReporteAberto] = useState(false);
+  const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
+  useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
+  const escolherTeclado = (modo: ModoTecladoPesquisa) => {
+    setModoTeclado(modo);
+    void salvarModoTecladoPesquisa(modo).catch(() => Alert.alert("Não foi possível salvar", "Tente novamente."));
+  };
   const {
     temaAtual,
     preferenciaTema,
@@ -92,6 +102,20 @@ const Configuracao = () => {
         >
           Preferências visuais
         </Text>
+
+        <View className="mt-5 rounded-2xl p-4" style={{ backgroundColor: cores.fundoCard, borderColor: cores.borda, borderWidth: 1 }}>
+          <View className="flex-row items-center">
+            <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: cores.fundoSecundario }}><Monitor size={20} color={cores.iconeSecundario} /></View>
+            <View className="ml-3 flex-1"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Teclado de pesquisa</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>Escolha como digitar nas buscas do mapa.</Text></View>
+          </View>
+          <View className="mt-4 flex-row gap-2">
+            {([{ id: "noponto", titulo: "NoPonto" }, { id: "sistema", titulo: "Do sistema" }] as const).map((item) => {
+              const selecionado = modoTeclado === item.id;
+              return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: selecionado }} onPress={() => escolherTeclado(item.id)} className="h-12 flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoPainel, borderColor: selecionado ? cores.fundoPrimario : cores.borda, borderWidth: 1 }}><Text className="text-sm font-semibold" style={{ color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario }}>{item.titulo}</Text></Pressable>;
+            })}
+          </View>
+          <Text className="mt-3 text-sm" style={{ color: cores.textoSecundario }}>{modoTeclado === "noponto" ? "Teclas integradas à busca, sem abrir o teclado do aparelho." : "Usa o teclado instalado no aparelho, como Gboard ou SwiftKey."}</Text>
+        </View>
 
         <View
           className="mt-6 rounded-2xl p-4"
@@ -357,6 +381,18 @@ const Configuracao = () => {
           <Pressable accessibilityRole="button" onPress={() => tutorial.replay()} style={{ minHeight: 46, padding: 12, gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFC107" }}>
               <Text style={{ color: "#222222", fontSize: 15, fontWeight: "700" }}>Assistir tutorial completo</Text><ArrowRight size={17} color="#222222" />
             </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Reportar problema"
+            onPress={() => setReporteAberto(true)}
+            style={{ padding: 16, gap: 14, borderRadius: 20, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <View style={{ padding: 12, borderRadius: 14, backgroundColor: "#FFC10720" }}><MessageSquareWarning size={23} color={temaAtual === "escuro" ? "#FFC107" : "#916500"} /></View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>Reportar problema</Text>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Algo não funcionou? Conte pra gente direto pelo app.</Text>
+              </View>
+              <ArrowRight size={18} color={cores.iconeSecundario} />
+            </View>
+          </Pressable>
         </View>
         {tutorialAberto && <View style={{ gap: 8, marginTop: 12 }}>
           {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }] as const).map(chapter => <Pressable key={chapter.id} accessibilityRole="button"
@@ -430,6 +466,7 @@ const Configuracao = () => {
         </View>
 
       <GatewayFooter />
+      <FormularioReporte visivel={reporteAberto} aoFechar={() => setReporteAberto(false)} />
       </ScrollView>
     </SafeAreaView>
   );

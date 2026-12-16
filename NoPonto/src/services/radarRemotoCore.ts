@@ -24,6 +24,9 @@ export interface PortaRadarRemoto {
 }
 export class ErroRadarRemoto extends Error { constructor(public status: number, public code = 'radar_indisponivel') { super(code); } }
 const CREDENTIAL = 'radar.installation.v1', PENDING = 'radar.enrollment.v1', TOKEN = 'radar.token.v1';
+// Marcador local de que existe programacao ativa: permite revalidar o
+// enrollment na abertura do app sem consultar a lista toda vez.
+const PROGRAMACOES_ATIVAS = 'radar.programacoes-ativas.v1';
 
 /** Fila de comandos, sem polling de chegadas. Fonte de verdade e prazo são os do backend. */
 export function criarRadarRemoto(port: PortaRadarRemoto) {
@@ -56,7 +59,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     catch (e) {
       if (e instanceof ErroRadarRemoto && e.status === 401) {
         await stopLocalSession(state.sessao?.sessaoId);
-        registration = null;
+        registration = null; pushConfirmado = false;
         await Promise.all([port.remove(CREDENTIAL), port.remove(PENDING), port.remove(TOKEN)]);
         emit({ sessao: null, modo: 'indisponivel' });
         await port.clearNotifications();
@@ -99,22 +102,41 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     if (!active && state.sessao?.sessaoId) void stopLocalSession(state.sessao.sessaoId);
     emit({ sessao: session, modo: active ? 'ativo' : session?.estado === 'expirada' || session?.estado === 'ativa' ? 'expirado' : 'inativo' });
   }
-  async function enroll(ask: boolean) {
+  async function enroll(ask: boolean, preserveSession = false) {
     const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean }>('GET', '/radar/instalacao/push');
     const token = await port.token(ask);
     if (status.registered && status.possessionConfirmed && await port.read(TOKEN) === token) return true;
     const old = JSON.parse(await port.read(PENDING) ?? 'null') as Pendente | null;
-    if (old?.token === token && old.expires > port.now()) { emit({ modo: 'pendente' }); return false; }
+    if (old?.token === token && old.expires > port.now()) { if (!preserveSession) emit({ modo: 'pendente' }); return false; }
     const pending = { enrollmentId: port.id(), token, expires: port.now() + 120000 };
     await port.write(PENDING, JSON.stringify(pending));
-    emit({ modo: 'pendente', mensagem: 'Aguardando confirmação push neste aparelho. Mantenha o app aberto.' });
+    if (!preserveSession) emit({ modo: 'pendente', mensagem: 'Aguardando confirmação push neste aparelho. Mantenha o app aberto.' });
     await authenticated('POST', '/radar/instalacao/push/confirmacoes', {
       enrollmentId: pending.enrollmentId, projectId: port.projectId, expoPushToken: token,
       ...(port.nativeV1 ? { capabilities: ['native-v1'] } : {}),
     });
     return false;
   }
+  let pushConfirmado = false;
   let desired: ConfiguracaoRemota | null = null;
+  // Falha ao gravar o marcador nao pode quebrar a requisicao que o originou.
+  async function registrarProgramacoesAtivas(ativas: boolean) {
+    try { await port.write(PROGRAMACOES_ATIVAS, ativas ? '1' : '0'); }
+    catch (e) { diagnosticarRadar('programacoes.marcador', 'falha', e); }
+  }
+  async function atualizarMarcadorProgramacoes(method: string, suffix: string, body: unknown, resultado: unknown) {
+    if (method === 'GET' && suffix === '' && Array.isArray(resultado)) {
+      await registrarProgramacoesAtivas(resultado.some(p => (p as { estado?: string })?.estado === 'ativa'));
+      return;
+    }
+    // Salvar ou reativar confirma que existe programacao ativa. Pausar e
+    // excluir nao apagam o marcador: pode haver outra ativa, e a listagem
+    // seguinte da tela corrige o marcador com a lista completa.
+    if ((method === 'POST' || method === 'PUT')
+      && ((body as { ativa?: boolean } | undefined)?.ativa === true
+        || (resultado as { estado?: string } | undefined)?.estado === 'ativa'))
+      await registrarProgramacoesAtivas(true);
+  }
   async function configure(config: ConfiguracaoRemota, allowActivation = false) {
     const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
     accept(current);
@@ -151,6 +173,79 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     }
   }
   return {
+    prepararProgramacoes() {
+      const work = queue.catch(() => {}).then(async () => {
+        await credential(true);
+        pushConfirmado = false;
+        pushConfirmado = await enroll(true, true);
+        if (!pushConfirmado) throw new ErroRadarRemoto(409, 'push_pendente');
+      });
+      queue = work;
+      return work;
+    },
+    // Revalida credencial e token na abertura do app quando existe
+    // programacao ativa, sem pedir permissao nova e sem bloquear a abertura:
+    // qualquer falha so e registrada e a proxima abertura tenta de novo.
+    revalidarProgramacoesAoAbrir() {
+      const work = queue.catch(() => {}).then(async () => {
+        try {
+          const marcador = await port.read(PROGRAMACOES_ATIVAS);
+          if (marcador === '0') return;
+          if (marcador !== '1') {
+            // Sem marcador: quem nunca usou o Radar nao ganha instalacao
+            // nova; quem ja tinha programacao antes do marcador existir e
+            // descoberto numa consulta unica que grava o marcador.
+            if (!await credential()) return;
+            try {
+              const lista = await authenticated<{ estado: string }[]>('GET', '/radar/programacoes');
+              const ativas = Array.isArray(lista) && lista.some(p => p?.estado === 'ativa');
+              await registrarProgramacoesAtivas(ativas);
+              if (!ativas) return;
+            } catch (e) {
+              // Credencial perdida no servidor: a instalacao local ja foi
+              // limpa pelo 401; segue para revincular com credencial nova.
+              if (!(e instanceof ErroRadarRemoto) || e.status !== 401) throw e;
+              await registrarProgramacoesAtivas(true);
+            }
+          }
+          await credential(true);
+          pushConfirmado = false;
+          pushConfirmado = await enroll(false, true);
+          diagnosticarRadar('programacoes.revalidacao', pushConfirmado ? 'confirmado' : 'pendente');
+        } catch (e) {
+          diagnosticarRadar('programacoes.revalidacao', 'falha', e);
+        }
+      });
+      queue = work;
+      return work;
+    },
+    async requisitarProgramacoes<T>(method: string, suffix = '', body?: unknown): Promise<T> {
+      await credential(true);
+      const resultado = await authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      await atualizarMarcadorProgramacoes(method, suffix, body, resultado);
+      return resultado;
+    },
+    // Lista sem criar instalacao: quem nunca usou o Radar nao ganha registro
+    // so por abrir o app. Retorna null quando nao ha credencial neste aparelho.
+    async listarProgramacoesExistentes<T>(): Promise<T | null> {
+      if (!await credential()) return null;
+      return authenticated<T>('GET', '/radar/programacoes');
+    },
+    // Pula somente a ocorrencia identificada, sem pausar a recorrencia. O
+    // instante evita que uma acao atrasada silencie a ocorrencia seguinte.
+    async pularOcorrenciaProgramacao(
+      programacaoId: string,
+      ocorrenciaUtc?: string | null,
+    ): Promise<{ pulada: boolean }> {
+      if (!ocorrenciaUtc) return { pulada: false };
+      if (!await credential()) throw new ErroRadarRemoto(401);
+      return authenticated(
+        'POST',
+        `/radar/programacoes/${encodeURIComponent(programacaoId)}/pular-ocorrencia`,
+        { ocorrenciaUtc },
+      );
+    },
+    get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },
     assinar(fn: (s: EstadoRemoto) => void) { listeners.add(fn); fn(state); return () => { listeners.delete(fn); }; },
     reconciliar: () => serial('reconciliar', async () => {
@@ -180,6 +275,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       diagnosticarRadar('push.prova', 'valida');
       await authenticated('POST', '/radar/instalacao/push/confirmar', { enrollmentId: p.enrollmentId, proof: data.proof });
       await port.write(TOKEN, p.token); await port.remove(PENDING);
+      pushConfirmado = true;
       const config = desired; desired = null;
       if (config) await configure(config, true);
       else accept(await authenticated<SessaoRemota | null>('GET', '/radar/sessao'));
@@ -198,6 +294,18 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         void stopLocalSession(state.sessao.sessaoId);
         emit({ modo: 'expirado' });
       }
+    },
+    async autorizarNotificacao(data: Record<string, unknown>) {
+      if (data.mode !== 'remote-radar' || typeof data.sessionId !== 'string'
+        || !Number.isFinite(Date.parse(String(data.validUntil)))
+        || Date.parse(String(data.validUntil)) <= port.now() || !await credential()) return false;
+      try {
+        const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
+        if (!current || current.sessaoId !== data.sessionId || current.revisao !== data.revision
+          || current.estado !== 'ativa' || Date.parse(current.expiraEm) <= port.now()) return false;
+        accept(current);
+        return true;
+      } catch { return false; }
     },
     permite(data: Record<string, unknown>) {
       const current = state.sessao;

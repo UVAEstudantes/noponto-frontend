@@ -13,6 +13,11 @@ interface Props {
   accessibilityLabel?: string;
   placeholderSuggestions?: string[];
   embedded?: boolean;
+  // [TECLADO] suporte ao teclado virtual
+  showSoftInputOnFocus?: boolean;
+  onFocus?: () => void;
+  onPressIn?: () => void;
+  onSubmitEditing?: () => void;
 }
 
 export default function InputBusca(props: Props) {
@@ -53,6 +58,10 @@ export default function InputBusca(props: Props) {
         onChangeText={props.onChangeText}
         accessibilityLabel={props.accessibilityLabel ?? props.placeholder}
         returnKeyType="search"
+        showSoftInputOnFocus={props.showSoftInputOnFocus ?? true}
+        onFocus={props.onFocus}
+        onPressIn={props.onPressIn}
+        onSubmitEditing={props.onSubmitEditing}
       />
 
       {props.icon && (

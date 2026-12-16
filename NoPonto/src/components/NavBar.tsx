@@ -16,6 +16,7 @@ import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import NavBarIcon from "./NavBarIcon";
 import {
   Animated,
+  DeviceEventEmitter,
   Easing,
   Pressable,
   Text,
@@ -103,15 +104,21 @@ export function NavBarIndicator({
 export default function NavBar() {
   const pathname = usePathname();
   const [mapFeedback, setMapFeedback] = useState(0);
+  const [tecladoPesquisaVisivel, setTecladoPesquisaVisivel] = useState(false);
   const { cores } = useTema();
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const tutorial = useTutorial();
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener("noponto:teclado-pesquisa-visivel", setTecladoPesquisaVisivel);
+    return () => subscription.remove();
+  }, []);
   const cx = width / 2;
   const height = ALTURA_NAVBAR + bottom;
   const extra = 14;
   // Raio de 32dp: círculo de 25dp + folga real de 7dp, sem máscara.
   const d = `M 0 ${extra} L ${cx - 49} ${extra} C ${cx - 39} ${extra}, ${cx - 32} 17, ${cx - 32} 33 A 32 32 0 0 0 ${cx + 32} 33 C ${cx + 32} 17, ${cx + 39} ${extra}, ${cx + 49} ${extra} L ${width} ${extra} L ${width} ${height + extra} L 0 ${height + extra} Z`;
+  if (tecladoPesquisaVisivel) return null;
   return (
     <View
       style={{

@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LocalButton from "./localButton";
+import { BotaoReporteFlutuante } from "../BotaoReporteFlutuante";
 
 interface MapControlsProps {
   lateralidade: PreferenciaLateralidade;
@@ -38,6 +39,7 @@ export default function MapControls({ lateralidade, modalAtivo, location, mapRef
         gap: 10,
         alignItems: lado === "right" ? "flex-end" : "flex-start",
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
+      <BotaoReporteFlutuante />
       <LocalButton location={location} mapRef={mapRef} onRequestLocation={onRequestLocation} />
       <Pressable onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}

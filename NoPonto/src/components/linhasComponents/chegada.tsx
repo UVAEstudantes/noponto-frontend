@@ -1,15 +1,127 @@
 import { useTema } from "@/src/hooks/useTema";
-import { BusFront, HistoryIcon, Hourglass } from "lucide-react-native";
-import { Text, View } from "react-native";
+import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSheet";
+import type { Parada } from "@/src/types/transporte";
+import {
+  BusFront,
+  ChevronLeft,
+  ChevronRight,
+  HistoryIcon,
+  Hourglass,
+  Map,
+  MapPin,
+} from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, {
+  Easing,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 interface Props {
-  intervalo?: string;
+  parada?: Parada | null;
+  chegada?: ChegadaParadaInfo | null;
+  proxima?: ChegadaParadaInfo | null;
+  intervalo?: string | null;
+  carregando?: boolean;
+  erro?: string | null;
+  podeAnterior?: boolean;
+  podeProxima?: boolean;
+  onParadaAnterior?: () => void;
+  onProximaParada?: () => void;
+  onFocarParada?: (parada: Parada) => void;
+  onFocarChegada?: (chegada: ChegadaParadaInfo) => void;
 }
 
-export default function Chegada(props: Props) {
+function minutos(segundos?: number | null) {
+  if (segundos == null) return null;
+  return Math.max(1, Math.ceil(segundos / 60));
+}
+
+function chegadaLabel(chegada?: ChegadaParadaInfo | null) {
+  const min = minutos(chegada?.etaSeg);
+  return min == null ? "Sem previsão" : `Aprox. ${min} min`;
+}
+
+export default function Chegada({
+  parada,
+  chegada,
+  proxima,
+  intervalo,
+  carregando,
+  erro,
+  podeAnterior,
+  podeProxima,
+  onParadaAnterior,
+  onProximaParada,
+  onFocarParada,
+  onFocarChegada,
+}: Props) {
   const { cores, temaAtual } = useTema();
   const headerAccent =
     temaAtual === "escuro" ? cores.textoDestaque : cores.iconePrimario;
+  const podeFocar = Boolean(
+    chegada?.referenciaDisponivel && onFocarChegada,
+  );
+  const podeFocarProxima = Boolean(
+    proxima?.referenciaDisponivel && onFocarChegada,
+  );
+  const proximaLabel =
+    proxima?.horarioPrevistoLocal ??
+    (minutos(proxima?.etaSeg) != null
+      ? `Aprox. ${minutos(proxima?.etaSeg)} min`
+      : null);
+
+  const arraste = useSharedValue(0);
+  const gestureParada = Gesture.Pan()
+    .activeOffsetX([-12, 12])
+    .onUpdate((evento) => {
+      arraste.value = Math.max(-90, Math.min(90, evento.translationX));
+    })
+    .onEnd((evento) => {
+      const avancar = evento.translationX > 50 && podeProxima && onProximaParada;
+      const voltar = evento.translationX < -50 && podeAnterior && onParadaAnterior;
+      arraste.value = withTiming(0, {
+        duration: 120,
+        easing: Easing.out(Easing.quad),
+      });
+      if (avancar) runOnJS(onProximaParada!)();
+      else if (voltar) runOnJS(onParadaAnterior!)();
+    });
+  const estiloArraste = useAnimatedStyle(() => ({
+    transform: [{ translateX: arraste.value }],
+  }));
+
+  const seta = (lado: "anterior" | "proxima") => {
+    const anterior = lado === "anterior";
+    // lado = posição visual; a ação é invertida para bater com o arraste
+    // (arrastar para a direita avança, como o usuário espera).
+    const ativo = anterior ? podeProxima : podeAnterior;
+    const acao = anterior ? onProximaParada : onParadaAnterior;
+    const Icone = anterior ? ChevronLeft : ChevronRight;
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={
+          anterior ? "Próxima parada" : "Parada anterior"
+        }
+        disabled={!ativo}
+        onPress={acao}
+        hitSlop={8}
+        style={{
+          width: 32,
+          height: 44,
+          alignItems: "center",
+          justifyContent: "center",
+          opacity: ativo ? 1 : 0.25,
+        }}
+      >
+        <Icone size={20} color={cores.iconeSecundario} />
+      </Pressable>
+    );
+  };
 
   return (
     <View
@@ -20,10 +132,101 @@ export default function Chegada(props: Props) {
         borderWidth: 1,
       }}
     >
-      {/* header */}
+      {/* parada observada */}
+      <View
+        style={{
+          backgroundColor: cores.fundoNav,
+          borderBottomColor: cores.borda,
+          borderBottomWidth: 1,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingHorizontal: 6,
+            paddingTop: 8,
+          }}
+        >
+          {seta("anterior")}
+          <GestureDetector gesture={gestureParada}>
+            <Animated.View style={[{ flex: 1 }, estiloArraste]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  parada
+                    ? `Parada observada ${parada.nome}. Toque para ver no mapa`
+                    : "Nenhuma parada próxima"
+                }
+                disabled={!parada || !onFocarParada}
+                onPress={() => parada && onFocarParada?.(parada)}
+              >
+                <Animated.View
+                  style={{ alignItems: "center", paddingVertical: 4 }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <MapPin size={16} color={cores.iconeSecundario} />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: 14,
+                        fontWeight: "700",
+                        color: cores.textoPrimario,
+                        maxWidth: 220,
+                      }}
+                    >
+                      {parada?.nome ?? "Nenhuma parada próxima"}
+                    </Text>
+                    {parada?.codigo && (
+                      <View
+                        style={{
+                          paddingHorizontal: 7,
+                          paddingVertical: 2,
+                          borderRadius: 999,
+                          backgroundColor: cores.fundoCard,
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: "700",
+                            color: cores.textoSecundario,
+                          }}
+                        >
+                          {parada.codigo}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    style={{
+                      marginTop: 2,
+                      fontSize: 11,
+                      color: cores.textoSecundario,
+                    }}
+                  >
+                    {parada
+                      ? "Toque para ver no mapa · arraste para trocar"
+                      : "Aproxime-se de uma parada desta linha e sentido"}
+                  </Text>
+                </Animated.View>
+              </Pressable>
+            </Animated.View>
+          </GestureDetector>
+          {seta("proxima")}
+        </View>
+      </View>
+
+      {/* chegada estimada */}
       <View
         className="p-4 flex-row items-center"
-        style={{ backgroundColor: cores.fundoNav }}
+        style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}
       >
         <HistoryIcon color={cores.iconeSecundario} size={20} />
         <Text
@@ -32,13 +235,45 @@ export default function Chegada(props: Props) {
         >
           Chegada Estimada
         </Text>
-        <Text className="font-semibold" style={{ color: headerAccent }}>
-          Aprox. 5 minutos
-        </Text>
+        {chegada ? (
+          <Pressable
+            onPress={() => onFocarChegada?.(chegada)}
+            disabled={!podeFocar}
+            accessibilityRole={podeFocar ? "button" : undefined}
+            accessibilityLabel={
+              podeFocar
+                ? `Chegada estimada ${chegadaLabel(chegada)}. Mostrar veículo no mapa`
+                : undefined
+            }
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              minHeight: 32,
+            }}
+          >
+            <Text className="font-semibold" style={{ color: headerAccent }}>
+              {chegadaLabel(chegada)}
+            </Text>
+            {podeFocar && <Map size={14} color={headerAccent} />}
+          </Pressable>
+        ) : (
+          <Text className="font-semibold" style={{ color: headerAccent }}>
+            {carregando ? "Consultando…" : "Sem previsão"}
+          </Text>
+        )}
       </View>
 
       {/* próxima viagem */}
-      <View
+      <Pressable
+        accessibilityRole={podeFocarProxima ? "button" : undefined}
+        accessibilityLabel={
+          podeFocarProxima
+            ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa`
+            : undefined
+        }
+        disabled={!podeFocarProxima}
+        onPress={() => proxima && onFocarChegada?.(proxima)}
         className="p-4 flex-row items-center"
         style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}
       >
@@ -50,9 +285,12 @@ export default function Chegada(props: Props) {
           Próxima Viagem
         </Text>
         <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
-          14:30
+          {proximaLabel ?? "Sem informação"}
         </Text>
-      </View>
+        {podeFocarProxima && (
+          <Map size={14} color={cores.iconeSecundario} style={{ marginLeft: 6 }} />
+        )}
+      </Pressable>
 
       {/* intervalo */}
       <View className="p-4 flex-row items-center">
@@ -64,9 +302,22 @@ export default function Chegada(props: Props) {
           Intervalo
         </Text>
         <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
-          {props.intervalo}
+          {intervalo ?? "Sem informação"}
         </Text>
       </View>
+
+      {erro && (
+        <Text
+          style={{
+            paddingHorizontal: 16,
+            paddingBottom: 12,
+            fontSize: 11,
+            color: cores.textoSecundario,
+          }}
+        >
+          {erro}
+        </Text>
+      )}
     </View>
   );
 }

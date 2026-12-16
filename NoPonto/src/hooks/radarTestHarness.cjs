@@ -13,6 +13,7 @@ function criarHarness() {
   const react = {
     createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
     Fragment: "Fragment",
+    memo: (component) => component,
     useRef(value) { const i = indice++; return slots[i] ??= { current: value }; },
     useState(value) {
       const i = indice++;

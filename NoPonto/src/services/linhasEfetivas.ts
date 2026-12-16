@@ -1,20 +1,18 @@
 import type { LinhaSelecionadaInfo } from "../hooks/useMobilidadeRio";
 import type { LinhaFavorita } from "./favoritos";
 import type { CategoriaTransporteV2 } from "../types/estruturaV2";
+import { CORES_RAMAIS_TREM } from "../constants/coresRamalTrem";
 
 export const LIMITE_FAVORITAS_VISIVEIS = 10;
 export type ViewModeMapa = "normal" | "favoritos";
 export type SearchCategoryMapa = CategoriaTransporteV2 | "todos";
 const cores = { onibus: "#F59E0B", brt: "#0EA5E9", trem: "#A855F7", metro: "#14B8A6" };
-const ramais: Record<string, string> = { deodoro: "#ba0c2f", santa_cruz: "#64a70b",
-  japeri: "#92c1e9", saracuruna: "#de7c00", belford_roxo: "#5c068c",
-  paracambi: "#00a3e0", guapimirim: "#f1b500", vila_inhomirim: "#c4b000" };
 
 export function configuracaoFavorita(favorita: LinhaFavorita): LinhaSelecionadaInfo {
   const nome = `${favorita.codigo} ${favorita.nome}`.toLowerCase().normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
   const corRamal = favorita.modal === "trem"
-    ? Object.entries(ramais).find(([ramal]) => nome.includes(ramal))?.[1] : undefined;
+    ? Object.entries(CORES_RAMAIS_TREM).find(([ramal]) => nome.includes(ramal))?.[1] : undefined;
   return { linhaId: favorita.linhaId, linhaCodigo: favorita.codigo || favorita.nome,
     nomeExibicao: favorita.nome, subtitulo: favorita.nome, modal: favorita.modal,
     cor: corRamal ?? cores[favorita.modal], ativa: true, modoSentido: "ambos", mostrarParadas: true };

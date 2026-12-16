@@ -5,6 +5,7 @@ import {
 } from "@/src/constants/estilosMapa";
 import React, {
   forwardRef,
+  memo,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -274,6 +275,14 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       );
     }, [mapReady, mapGeneration, location]);
 
+    // Primeira posição real após o mapa carregar: usa a mesma animação do botão de centralizar.
+    const centeredGeneration = useRef(-1);
+    useEffect(() => {
+      if (!mapReady || !location?.coords || centeredGeneration.current === mapGeneration) return;
+      centeredGeneration.current = mapGeneration;
+      injectWebViewCommand(webViewRef, `if(window.centerOnUser) window.centerOnUser();`);
+    }, [mapReady, mapGeneration, location]);
+
     const latestTutorialMeasurement = useRef<object | null>(null);
     const activeTutorialRequest = useRef(tutorialRequest);
     activeTutorialRequest.current = tutorialRequest;
@@ -363,4 +372,4 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
 
 MapaOSM.displayName = "MapaOSM";
 
-export default MapaOSM;
+export default memo(MapaOSM);
