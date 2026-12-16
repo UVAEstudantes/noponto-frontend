@@ -13,6 +13,7 @@ import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { resumoRepeticao } from './radarProgramado/repeticao';
+import { assinarAberturaRadarProgramado, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
@@ -62,6 +63,14 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
       .finally(() => { if (alive) carregarLinhas(false); });
     return () => { alive = false; };
   },[paradaId,tentativaLinhas]);
+  // Toast e push de aviso previo pedem esta tela; o pedido pode ter sido
+  // feito antes de ela montar e vale por pouco tempo.
+  useEffect(() => assinarAberturaRadarProgramado(() => {
+    const pedido = consumirPedidoAberturaRadarProgramado();
+    if (!pedido) return;
+    abrir(true); carregarLista(true);
+    if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
+  }), []);
   useEffect(() => api.assinar(() => {
     if (api.pushConfirmado) estadoPush('pronto');
   }),[]);
