@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import { MessageSquareWarning } from 'lucide-react-native';
+import { MessageCirclePlus } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { FormularioReporte } from './FormularioReporte';
 
@@ -25,7 +25,7 @@ export function BotaoReporteFlutuante() {
           },
         ]}
       >
-        <MessageSquareWarning size={22} color={cores.iconePrimario} strokeWidth={2} />
+        <MessageCirclePlus size={22} color={cores.iconePrimario} strokeWidth={2} />
       </Pressable>
       <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" />
     </>
