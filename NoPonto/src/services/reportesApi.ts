@@ -19,6 +19,19 @@ export async function enviarReporte(entrada: {
     // ID de instalacao permite responder direto a quem reportou; se
     // falhar, o reporte segue sem ele.
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);
+    // Modelo e versao do sistema via Platform, sem dependencia nova;
+    // indisponivel ou falha apenas omite os campos.
+    let modeloAparelho: string | undefined;
+    let versaoSistema: string | undefined;
+    try {
+      const constantes = Platform.constants as Record<string, unknown>;
+      if (typeof constantes.Model === 'string') modeloAparelho = constantes.Model;
+      const release = constantes.Release ?? constantes.systemVersion;
+      if (typeof release === 'string' && release)
+        versaoSistema = Platform.OS === 'android' ? `Android ${release}` : `${Platform.OS} ${release}`;
+    } catch {
+      // Segue sem os campos.
+    }
     const payload = montarPayloadReporte({
       tipo: entrada.tipo,
       titulo: entrada.titulo,
@@ -27,6 +40,8 @@ export async function enviarReporte(entrada: {
       plataforma: Platform.OS,
       contexto: entrada.contexto,
       instalacaoId,
+      modeloAparelho,
+      versaoSistema,
     });
     const resposta = await api.post<{ id?: string }>('/reportes', payload);
     if (!resposta.ok)
