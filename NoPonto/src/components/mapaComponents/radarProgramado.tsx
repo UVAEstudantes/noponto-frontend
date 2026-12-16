@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, LayoutAnimation, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, CalendarClock, Clock3, Star, MapPin, Plus, Minus, RefreshCw, BellRing, Check, ChevronRight, ChevronDown, MoreHorizontal, Pencil, Copy, Pause, Play, Trash2, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Clock3, Star, MapPin, Plus, Minus, RefreshCw, BellRing, Check, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
@@ -9,10 +9,12 @@ import { metadataParadaRadar } from '../../services/radarParadaMetadata';
 import { linhasParadaProgramacao, contextosLinhaProgramacao, type LinhaParadaProgramacao } from '../../services/radarProgramacoesSelecao';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
+import CardProgramacao from './radarProgramado/CardProgramacao';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { resumoRepeticao } from './radarProgramado/repeticao';
+import { assinarAberturaRadarProgramado, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
@@ -35,6 +37,8 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   const [carregandoLista, carregarLista] = useState(false);
   const [linhasCarregando, marcarLinhaCarregando] = useState<Record<string, boolean>>({});
   const [toast, definirToast] = useState('');
+  const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
+  const alternandoRef = useRef(new Set<string>());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listaEmAndamento = useRef(false);
   const paradasRef = useRef<Record<string, string>>({});
@@ -62,6 +66,14 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
       .finally(() => { if (alive) carregarLinhas(false); });
     return () => { alive = false; };
   },[paradaId,tentativaLinhas]);
+  // Toast e push de aviso previo pedem esta tela; o pedido pode ter sido
+  // feito antes de ela montar e vale por pouco tempo.
+  useEffect(() => assinarAberturaRadarProgramado(() => {
+    const pedido = consumirPedidoAberturaRadarProgramado();
+    if (!pedido) return;
+    abrir(true); carregarLista(true);
+    if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
+  }), []);
   useEffect(() => api.assinar(() => {
     if (api.pushConfirmado) estadoPush('pronto');
   }),[]);
@@ -73,6 +85,10 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   }
   async function atualizar() {
     const values = await api.requisitarProgramacoes<RadarProgramacao[]>('GET'); listar(values);
+    // Agrupa nomes de paradas e linhas: uma atualizacao de estado no fim,
+    // em vez de redesenhar a lista a cada parada consultada.
+    const paradasNovas: Record<string, string> = {};
+    const linhasNovas: Record<string, string> = {};
     await Promise.all([...new Set(values.map(p => p.configuracao.paradaId))].map(async id => {
       const faltaParada = !paradasRef.current[id], faltaLinhas = !linhasCarregadasRef.current[id];
       if (!faltaParada && !faltaLinhas) return;
@@ -80,13 +96,17 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
         faltaParada ? metadataParadaRadar(id) : Promise.resolve(null),
         faltaLinhas ? linhasParadaProgramacao(id) : Promise.resolve(null),
       ]);
-      if (stop.status === 'fulfilled' && stop.value) registrarParada(id, stop.value.nome);
+      if (stop.status === 'fulfilled' && stop.value) {
+        paradasRef.current[id] = stop.value.nome;
+        paradasNovas[id] = stop.value.nome;
+      }
       if (lines.status === 'fulfilled' && Array.isArray(lines.value)) {
-        const lista = lines.value;
         linhasCarregadasRef.current[id] = true;
-        guardarNomesLinhas(old => ({...old,...Object.fromEntries(lista.map(l => [l.linhaId,`${l.codigo} · ${l.nome}`]))}));
+        Object.assign(linhasNovas, Object.fromEntries(lines.value.map(l => [l.linhaId, `${l.codigo} · ${l.nome}`])));
       }
     }));
+    if (Object.keys(paradasNovas).length) guardarParadas(old => ({...old, ...paradasNovas}));
+    if (Object.keys(linhasNovas).length) guardarNomesLinhas(old => ({...old, ...linhasNovas}));
   }
   async function sincronizar(reconciliar = true) {
     if (listaEmAndamento.current) return;
@@ -148,6 +168,51 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   async function prepararPush() {
     await api.prepararProgramacoes(); estadoPush('pronto');
   }
+  // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
+  const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
+    if (alternandoRef.current.has(p.id)) return;
+    alternandoRef.current.add(p.id);
+    definirAlternandoIds(new Set(alternandoRef.current));
+    falhar('');
+    listar(old => old.map(item => item.id === p.id
+      ? { ...item, estado: ativa ? 'ativa' : 'pausada', proximaExecucaoUtc: ativa ? item.proximaExecucaoUtc : null }
+      : item));
+    try {
+      if (ativa) await prepararPush();
+      const estado = ativa ? 'ativa' : 'pausada';
+      try {
+        await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...p, estado }));
+      } catch (e) {
+        if ((e as { code?: string }).code !== 'revisao_desatualizada') throw e;
+        const fresca = await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`);
+        if (fresca.estado !== estado) {
+          await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
+        }
+      }
+      await atualizar();
+    } catch (e) {
+      listar(old => old.map(item => item.id === p.id ? p : item));
+      falhar(mensagemProgramacao(e));
+      if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
+      if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
+    } finally {
+      alternandoRef.current.delete(p.id);
+      definirAlternandoIds(new Set(alternandoRef.current));
+    }
+  }, []);
+  const alternarMenuCard = useCallback((id: string) => {
+    LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    abrirMenu(atual => atual === id ? null : id);
+  }, []);
+  const editarCard = useCallback((p: RadarProgramacao) => {
+    void executar(async () => abrirRascunho(
+      await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`),
+    ));
+  }, []);
+  const duplicarCard = useCallback((p: RadarProgramacao) => {
+    abrirRascunho({ ...p, id: '', nome: `${p.nome.slice(0, 72)} (cópia)`, revisao: 0, estado: 'ativa' });
+  }, []);
+  const excluirCard = useCallback((p: RadarProgramacao) => confirmar(p), []);
   function selecionarContexto(linhaId: string, sentidoId: string) {
     if (!draft) return;
     const old = draft.configuracao;
@@ -287,8 +352,24 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   const ordered = [...linhasParada].sort((a,b) => Number(suggested.has(b.linhaId))-Number(suggested.has(a.linhaId)) || a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   const shown = todas ? ordered : ordered.filter((l,i) => suggested.has(l.linhaId) || draft?.configuracao.linhasSelecionadas.includes(l.linhaId) || i < 3);
   const back = () => { if (!busy) { falhar(''); definirToast(''); if (draft) editar(null); else abrir(false); } };
-  const scheduleDays = (p: RadarProgramacao) => resumoRepeticao(p.dias, p.dataLocal);
-  const stateName = (state: string) => ({ativa:'Ativa',pausada:'Pausada',concluida:'Concluída'}[state] ?? state);
+  // Dados prontos para os cards, calculados uma vez por mudanca da lista.
+  const cards = useMemo(() => {
+    const nomes = new Map<string, string>();
+    entrada.linhas.forEach(l => nomes.set(l.linhaId, l.nomeExibicao));
+    linhasParada.forEach(l => nomes.set(l.linhaId, l.nome));
+    Object.entries(nomesLinhas).forEach(([id, nome]) => nomes.set(id, nome));
+    return lista.map(p => ({
+      programacao: p,
+      paradaNome: nomesParadas[p.configuracao.paradaId]
+        ?? (entrada.paradaAberta?.paradaId === p.configuracao.paradaId ? entrada.paradaAberta.nome : null)
+        ?? `Parada ${p.configuracao.paradaId}`,
+      linhas: p.configuracao.linhasSelecionadas.map(id => ({
+        id,
+        nome: nomes.get(id) ?? id,
+        prioritaria: p.configuracao.linhasPrioritarias.includes(id),
+      })),
+    }));
+  }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
@@ -330,24 +411,23 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
               </View>)}
             </View>}
             {!lista.length && !carregandoLista && !busy && <View style={{...surface,padding:26,alignItems:'center',gap:12}}><CalendarClock size={38} color={destaque}/><Text style={{...txt,fontSize:18,fontWeight:'800'}}>Seu Radar, na sua rotina</Text><Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa e programe quando deseja acompanhar seu embarque.</Text></View>}
-            {lista.map(p => <View key={p.id} style={{...surface,overflow:'hidden'}}>
-              <View style={{padding:16,gap:10}}>
-                <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,flex:1,fontWeight:'800',fontSize:16}}>{p.nome}</Text><View style={{paddingHorizontal:9,paddingVertical:4,borderRadius:20,backgroundColor:p.estado === 'ativa' ? tint : cores.fundoSecundario}}><Text style={{fontSize:11,fontWeight:'700',color:p.estado === 'ativa' ? destaque : cores.textoSecundario}}>{stateName(p.estado)}</Text></View>{iconButton(`Ações de ${p.nome}`,MoreHorizontal,() => {transition();abrirMenu(menu === p.id ? null : p.id);})}</View>
-                <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Text style={{...txt,fontSize:29,fontWeight:'800',letterSpacing:-1}}>{p.horaLocal.slice(0,5)}</Text><Text style={muted}>até {end(p.horaLocal)}</Text></View>
-                <Text style={{...muted,fontWeight:'600'}}>{scheduleDays(p)}</Text>
-                <View style={{flexDirection:'row',gap:6,alignItems:'center'}}><MapPin size={15} color={cores.textoSecundario}/><Text style={{...txt,fontSize:13,flex:1}}>{nomeParada(p.configuracao.paradaId)}</Text></View>
-                <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{p.configuracao.linhasSelecionadas.map(id => <View key={id} style={{flexDirection:'row',alignItems:'center',gap:4,borderRadius:8,paddingVertical:5,paddingHorizontal:8,backgroundColor:cores.fundoSecundario}}>{p.configuracao.linhasPrioritarias.includes(id) && <Star size={12} color={destaque} fill="#FFC107"/>}<Text style={{...txt,fontSize:12}}>{nomeLinha(id)}</Text></View>)}</View>
-              </View>
-              <View style={{paddingHorizontal:16,paddingVertical:11,backgroundColor:p.proximaExecucaoUtc ? tint : cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:7}}><CalendarClock size={15} color={destaque}/><Text style={{fontSize:12,fontWeight:'700',color:p.proximaExecucaoUtc ? destaque : cores.textoSecundario}}>{p.proximaExecucaoUtc ? `Próxima · ${new Date(p.proximaExecucaoUtc).toLocaleString('pt-BR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'})}` : p.estado === 'pausada' ? 'Pausada por você' : 'Sem próxima ativação'}</Text></View>
-              {menu === p.id && <View style={{padding:8,flexDirection:'row',flexWrap:'wrap',borderTopWidth:1,borderColor:cores.bordaSuave}}>
-                {action('Editar',Pencil,() => void executar(async () => abrirRascunho(await api.requisitarProgramacoes<RadarProgramacao>('GET',`/${p.id}`))))}
-                {action('Duplicar',Copy,() => abrirRascunho({...p,id:'',nome:`${p.nome.slice(0,72)} (cópia)`,revisao:0,estado:'ativa'}))}
-                {action(p.estado === 'ativa' ? 'Pausar' : 'Reativar',p.estado === 'ativa' ? Pause : Play,() => void executar(async () => {if (p.estado !== 'ativa') await prepararPush();await api.requisitarProgramacoes('PUT',`/${p.id}`,pedidoProgramacao({...p,estado:p.estado === 'ativa' ? 'pausada' : 'ativa'}));await atualizar();}))}
-                {action('Excluir',Trash2,() => confirmar(p),true)}
-              </View>}
-            </View>)}
+            {cards.map(card => <CardProgramacao
+              key={card.programacao.id}
+              programacao={card.programacao}
+              paradaNome={card.paradaNome}
+              linhas={card.linhas}
+              menuAberto={menu === card.programacao.id}
+              alternando={alternandoIds.has(card.programacao.id)}
+              ocupado={busy}
+              onAlternar={alternarEstado}
+              onMenu={alternarMenuCard}
+              onEditar={editarCard}
+              onDuplicar={duplicarCard}
+              onExcluir={excluirCard}
+            />)}
           </>}
           {draft && <>
+            <View style={{...surface,padding:16,gap:6}}><Text style={{...txt,fontWeight:'800'}}>Nome da programação</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,paddingHorizontal:14,paddingVertical:8}}/></View>
             <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View></View>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={muted}>Começar às</Text><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Text style={muted}>Até {end(draft.horaLocal)} · 1 hora de Radar</Text><Text style={{...muted,color:destaque,fontWeight:'700'}}>{resumoRepeticao(draft.dias,draft.dataLocal)} · avisa {draft.configuracao.antecedenciaMinutos} min antes</Text></View><View style={{borderRadius:18,padding:14,backgroundColor:tint}}><Clock3 size={25} color={destaque}/></View></Pressable>
@@ -388,7 +468,6 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
               <Text style={{...muted,fontSize:11,marginTop:8}}>★ Marque suas linhas prioritárias. Sua seleção no mapa permanece igual.</Text>
             </View>
             <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
-            <View style={{...surface,paddingHorizontal:16,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:12}}><Text style={{...txt,fontWeight:'700'}}>Nome</Text><TextInput accessibilityLabel="Nome (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,flex:1,minHeight:48,textAlign:'right',paddingVertical:8}}/></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
           </>}
           <View style={{paddingHorizontal:4,gap:6}}>

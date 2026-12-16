@@ -34,9 +34,15 @@ function montar(theme='claro',list=[],custom={}) {
   './repeticao':repeticao,
   './seletores':seletores,
  });
+ const cardProgramacao=h.carregar('../components/mapaComponents/radarProgramado/CardProgramacao.tsx',{
+  'react-native':Object.fromEntries(['View','Text','Pressable','Switch'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreHorizontal','Pencil','Star','Trash2'].map(n=>[n,n])),
+  '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  './repeticao':repeticao,
+ });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
   'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
-  'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown','MoreHorizontal','Pencil','Copy','Pause','Play','Trash2'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown'].map(n=>[n,n])),
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   '../Confirmacao':{__esModule:true,default:'Confirmacao'},
@@ -45,6 +51,7 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
+  './radarProgramado/CardProgramacao':cardProgramacao,
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
   './radarProgramado/SeletorData':seletorData,
@@ -159,4 +166,15 @@ test('salvar aguarda sentidos de linha selecionada carregando',async()=>{
  m.tap('Salvar programação');await m.settle();
  const sent=m.calls.find(c=>c.method==='POST');assert.ok(sent);
  assert.deepEqual(sent.body.configuracao.linhasSelecionadas,['L']);
+});
+test('interruptor do card pausa sem acao Pausar no menu',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ const interruptor=m.find('Desativar programação Trabalho');
+ assert.ok(interruptor);assert.equal(interruptor.type,'Switch');assert.equal(interruptor.props.value,true);
+ interruptor.props.onValueChange(false);await m.settle();
+ const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
+ assert.equal(sent.body.ativa,false);
+ m.tap('Ações de Trabalho');
+ assert.match(text(m.h.output),/Editar/);assert.match(text(m.h.output),/Duplicar/);assert.match(text(m.h.output),/Excluir/);
+ assert.equal(text(m.h.output).includes('Pausar'),false);
 });
