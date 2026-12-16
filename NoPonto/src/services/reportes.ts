@@ -20,6 +20,8 @@ export interface ReportePayload {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  modeloAparelho?: string;
+  versaoSistema?: string;
 }
 
 export type ValidacaoReporte =
@@ -52,6 +54,8 @@ export function montarPayloadReporte(entrada: {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  modeloAparelho?: string;
+  versaoSistema?: string;
 }): ReportePayload {
   const contexto = entrada.contexto?.trim();
   return {
@@ -62,5 +66,7 @@ export function montarPayloadReporte(entrada: {
     plataforma: entrada.plataforma,
     ...(contexto ? { contexto } : {}),
     ...(entrada.instalacaoId ? { instalacaoId: entrada.instalacaoId } : {}),
+    ...(entrada.modeloAparelho?.trim() ? { modeloAparelho: entrada.modeloAparelho.trim() } : {}),
+    ...(entrada.versaoSistema?.trim() ? { versaoSistema: entrada.versaoSistema.trim() } : {}),
   };
 }

@@ -39,4 +39,8 @@ test('payload apara espacos, sem contato e omite contexto e instalacao vazios', 
     montarPayloadReporte({ tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' }),
     { tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' },
   );
+  assert.deepEqual(
+    montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', modeloAparelho: ' Redmi Note 10 Pro ', versaoSistema: 'Android 13' }),
+    { tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', modeloAparelho: 'Redmi Note 10 Pro', versaoSistema: 'Android 13' },
+  );
 });
