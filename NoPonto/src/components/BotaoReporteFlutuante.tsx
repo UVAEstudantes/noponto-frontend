@@ -18,14 +18,14 @@ export function BotaoReporteFlutuante() {
         style={({ pressed }) => [
           styles.botao,
           {
-            backgroundColor: cores.fundoPainel,
-            borderColor: cores.borda,
+            backgroundColor: cores.fundoPrimario,
+            borderColor: cores.fundoPrimario,
             shadowColor: cores.sombra,
             opacity: pressed ? 0.85 : 1,
           },
         ]}
       >
-        <Flag size={22} color={cores.iconePrimario} strokeWidth={2} />
+        <Flag size={22} color={cores.textoSobrePrimario} strokeWidth={2} />
       </Pressable>
       <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" />
     </View>
