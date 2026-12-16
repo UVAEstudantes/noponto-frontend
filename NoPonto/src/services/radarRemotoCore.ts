@@ -24,6 +24,9 @@ export interface PortaRadarRemoto {
 }
 export class ErroRadarRemoto extends Error { constructor(public status: number, public code = 'radar_indisponivel') { super(code); } }
 const CREDENTIAL = 'radar.installation.v1', PENDING = 'radar.enrollment.v1', TOKEN = 'radar.token.v1';
+// Marcador local de que existe programacao ativa: permite revalidar o
+// enrollment na abertura do app sem consultar a lista toda vez.
+const PROGRAMACOES_ATIVAS = 'radar.programacoes-ativas.v1';
 
 /** Fila de comandos, sem polling de chegadas. Fonte de verdade e prazo são os do backend. */
 export function criarRadarRemoto(port: PortaRadarRemoto) {
@@ -116,6 +119,24 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
   }
   let pushConfirmado = false;
   let desired: ConfiguracaoRemota | null = null;
+  // Falha ao gravar o marcador nao pode quebrar a requisicao que o originou.
+  async function registrarProgramacoesAtivas(ativas: boolean) {
+    try { await port.write(PROGRAMACOES_ATIVAS, ativas ? '1' : '0'); }
+    catch (e) { diagnosticarRadar('programacoes.marcador', 'falha', e); }
+  }
+  async function atualizarMarcadorProgramacoes(method: string, suffix: string, body: unknown, resultado: unknown) {
+    if (method === 'GET' && suffix === '' && Array.isArray(resultado)) {
+      await registrarProgramacoesAtivas(resultado.some(p => (p as { estado?: string })?.estado === 'ativa'));
+      return;
+    }
+    // Salvar ou reativar confirma que existe programacao ativa. Pausar e
+    // excluir nao apagam o marcador: pode haver outra ativa, e a listagem
+    // seguinte da tela corrige o marcador com a lista completa.
+    if ((method === 'POST' || method === 'PUT')
+      && ((body as { ativa?: boolean } | undefined)?.ativa === true
+        || (resultado as { estado?: string } | undefined)?.estado === 'ativa'))
+      await registrarProgramacoesAtivas(true);
+  }
   async function configure(config: ConfiguracaoRemota, allowActivation = false) {
     const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
     accept(current);
@@ -164,7 +185,9 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     },
     async requisitarProgramacoes<T>(method: string, suffix = '', body?: unknown): Promise<T> {
       await credential(true);
-      return authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      const resultado = await authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      await atualizarMarcadorProgramacoes(method, suffix, body, resultado);
+      return resultado;
     },
     get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },

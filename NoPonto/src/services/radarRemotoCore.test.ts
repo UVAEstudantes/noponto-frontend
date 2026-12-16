@@ -10,6 +10,7 @@ function fixture() {
   let now = Date.parse('2026-11-06T12:00:00Z'), current: SessaoRemota | null = null, confirmed = false;
   let error: number | null = null, token = 'ExpoPushToken[synthetic]', removed = 0, registrations = 0, serial = 0;
   let conflictOnActivate = false;
+  let programacoes: { estado: string }[] = [];
   const stoppedLocally: (string | null)[] = [];
   const port: PortaRadarRemoto = {
     projectId: 'project', id: () => `enrollment-${++serial}`, now: () => now,
@@ -29,6 +30,11 @@ function fixture() {
       if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed } as T;
       if (route.endsWith('/confirmar')) { confirmed = true; return {} as T; }
       if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1')); return {} as T; }
+      if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
+      if (route.startsWith('/radar/programacoes')) {
+        const ativa = (body as any)?.ativa === true;
+        return { estado: ativa ? 'ativa' : 'pausada' } as T;
+      }
       if (route === '/radar/sessao' && method === 'GET') return current as T;
       if (route === '/radar/sessao') {
         const data = body as any;
@@ -54,6 +60,7 @@ function fixture() {
   return { port, client, secure, calls, proof, get current() { return current; }, get registrations() { return registrations; },
     get removed() { return removed; }, set error(v: number | null) { error = v; }, set token(v: string) { token = v; },
     set conflictOnActivate(v: boolean) { conflictOnActivate = v; },
+    set programacoes(v: { estado: string }[]) { programacoes = v; },
     advance(ms: number) { now += ms; }, restarted: () => criarRadarRemoto(port), stoppedLocally,
   };
 }
@@ -241,4 +248,24 @@ test('push desconhecido so e autorizado apos conferir sessao autenticada do serv
  assert.equal(await restarted.autorizarNotificacao({...data,validUntil:'invalido'}),false);
  assert.equal(await restarted.autorizarNotificacao(data),true);
  assert.equal(restarted.permite(data),true);
+});
+
+test('marcador local acompanha programacoes ativas nas requisicoes existentes', async () => {
+  const f = fixture();
+  const marcador = () => f.secure.get('radar.programacoes-ativas.v1');
+  f.programacoes = [{ estado: 'pausada' }];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '0');
+  f.programacoes = [{ estado: 'pausada' }, { estado: 'ativa' }];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '1');
+  // Pausar uma nao apaga o marcador sem a listagem completa.
+  await f.client.requisitarProgramacoes('PUT', '/id', { ativa: false });
+  assert.equal(marcador(), '1');
+  f.programacoes = [];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '0');
+  // Salvar ativa marca na hora, mesmo se o app fechar antes de listar.
+  await f.client.requisitarProgramacoes('POST', '', { ativa: true });
+  assert.equal(marcador(), '1');
 });
