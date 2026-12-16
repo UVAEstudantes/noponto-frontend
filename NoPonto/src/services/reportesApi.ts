@@ -22,13 +22,20 @@ export async function enviarReporte(entrada: {
     // ID de instalacao permite responder direto a quem reportou; se
     // falhar, o reporte segue sem ele.
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);
-    // Modelo e versao do sistema via Platform, sem dependencia nova;
-    // indisponivel ou falha apenas omite os campos.
+    // Modelo comercial via expo-device, com fallback para o codigo do
+    // Platform; indisponivel ou falha apenas omite os campos.
     let modeloAparelho: string | undefined;
     let versaoSistema: string | undefined;
     try {
+      const dispositivo = await import('expo-device');
+      if (dispositivo.modelName) modeloAparelho = dispositivo.modelName;
+    } catch {
+      // Segue para o fallback do Platform.
+    }
+    try {
       const constantes = Platform.constants as Record<string, unknown>;
-      if (typeof constantes.Model === 'string') modeloAparelho = constantes.Model;
+      if (!modeloAparelho && typeof constantes.Model === 'string')
+        modeloAparelho = constantes.Model;
       const release = constantes.Release ?? constantes.systemVersion;
       if (typeof release === 'string' && release)
         versaoSistema = Platform.OS === 'android' ? `Android ${release}` : `${Platform.OS} ${release}`;
