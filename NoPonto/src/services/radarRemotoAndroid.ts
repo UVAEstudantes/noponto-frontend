@@ -247,7 +247,8 @@ diagnosticarRadar('modulo.android', 'carregado');
 configurarRecebimentoRemoto(data =>
   data.mode === 'aviso' ||
   data.mode === 'atualizacao' ||
-  data.mode === 'reporte-resposta'
+  data.mode === 'reporte-resposta' ||
+  data.mode === 'reporte-novo'
     ? true
     : radarRemotoAndroid.autorizarNotificacao(data)
 );
