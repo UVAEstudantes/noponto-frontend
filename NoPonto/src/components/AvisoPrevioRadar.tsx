@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
+  notificarOcorrenciaSilenciada,
   proximoInstanteAvisoPrevio,
   selecionarAvisoPrevio,
   solicitarAberturaRadarProgramado,
@@ -144,6 +145,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
       }
       marcarAvisada(aviso.chave);
       definirAviso(null);
+      notificarOcorrenciaSilenciada(aviso.programacaoId);
       definirFeedback('Programação silenciada dessa vez.');
       setTimeout(() => definirFeedback(''), 4000);
       void avaliarRef.current();

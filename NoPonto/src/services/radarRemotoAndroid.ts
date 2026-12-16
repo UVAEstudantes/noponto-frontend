@@ -12,6 +12,7 @@ import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
 import {
   ACAO_ABRIR_AVISO_PREVIO,
   ACAO_SILENCIAR_AVISO_PREVIO,
+  CANAL_PUSH_AVISO_PREVIO,
   CATEGORIA_PUSH_AVISO_PREVIO,
   MODO_PUSH_AVISO_PREVIO,
   interpretarPushAvisoPrevio,
@@ -262,8 +263,17 @@ configurarRecebimentoRemoto(data =>
       : radarRemotoAndroid.autorizarNotificacao(data)
 );
 
-// Acoes do push de aviso previo. O backend precisa enviar o push com
-// categoryId igual a esta categoria para os botoes aparecerem.
+// Canal e acoes do push de aviso previo, registrados na abertura do app
+// (este modulo e importado no layout raiz). O backend envia o push com o
+// mesmo channelId/categoryId e prioridade alta; sem o canal registrado o
+// Android usa o canal generico, e sem a categoria os botoes nao aparecem.
+void Notifications.setNotificationChannelAsync(CANAL_PUSH_AVISO_PREVIO, {
+  name: 'Radar Programado',
+  importance: Notifications.AndroidImportance.HIGH,
+  lightColor: '#FFC107',
+  showBadge: false,
+}).catch(() => {});
+
 void Notifications.setNotificationCategoryAsync(CATEGORIA_PUSH_AVISO_PREVIO, [
   {
     identifier: ACAO_SILENCIAR_AVISO_PREVIO,

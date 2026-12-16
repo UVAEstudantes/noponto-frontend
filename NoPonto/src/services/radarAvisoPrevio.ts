@@ -2,10 +2,16 @@ import type { RadarProgramacao } from './radarProgramacoes';
 
 // Aviso previo do Radar Programado: 30 minutos antes de cada ocorrencia.
 // Com o app aberto quem avisa e o toast; fechado, o push do backend usa o
-// modo e a categoria abaixo, com as acoes de silenciar e abrir.
+// modo, a categoria e o canal abaixo, com as acoes de silenciar e abrir.
 export const ANTECEDENCIA_AVISO_PREVIO_MS = 30 * 60_000;
 export const MODO_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
-export const CATEGORIA_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
+// Sem '-' nem ':' no identificador da categoria: com esses caracteres o
+// expo-notifications nao casa a categoria registrada e os botoes nao
+// aparecem na notificacao. O backend envia o mesmo categoryId.
+export const CATEGORIA_PUSH_AVISO_PREVIO = 'radar_aviso_previo';
+// Canal proprio de importancia alta, registrado no app; o backend envia o
+// mesmo channelId. Sem canal, o aviso caia no canal generico do Expo.
+export const CANAL_PUSH_AVISO_PREVIO = 'radar-aviso-previo-v1';
 export const ACAO_SILENCIAR_AVISO_PREVIO = 'silenciar';
 export const ACAO_ABRIR_AVISO_PREVIO = 'abrir';
 

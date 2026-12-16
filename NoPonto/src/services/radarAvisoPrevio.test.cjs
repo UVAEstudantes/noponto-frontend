@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ANTECEDENCIA_AVISO_PREVIO_MS,
+  CANAL_PUSH_AVISO_PREVIO,
+  CATEGORIA_PUSH_AVISO_PREVIO,
   chaveAvisoPrevio,
   selecionarAvisoPrevio,
   proximoInstanteAvisoPrevio,
@@ -77,4 +79,12 @@ test('pedido de abertura avisa ouvintes, vale para quem monta depois e expira', 
 
   solicitarAberturaRadarProgramado('p2', agora);
   assert.equal(consumirPedidoAberturaRadarProgramado(agora + 3 * 60_000), null);
+});
+
+test('categoria do push nao tem hifen nem dois pontos e canal e o do backend', () => {
+  // Com '-' ou ':' o expo-notifications nao casa a categoria registrada e
+  // os botoes somem; canal precisa ser o mesmo channelId que o backend envia.
+  assert.equal(CATEGORIA_PUSH_AVISO_PREVIO, 'radar_aviso_previo');
+  assert.doesNotMatch(CATEGORIA_PUSH_AVISO_PREVIO, /[-:]/);
+  assert.equal(CANAL_PUSH_AVISO_PREVIO, 'radar-aviso-previo-v1');
 });
