@@ -29,6 +29,9 @@ export interface ReportePayload {
   tema?: string;
   escalaFonte?: number;
   tamanhoTela?: string;
+  bateriaPercentual?: number;
+  bateriaCarregando?: boolean;
+  modoEconomiaBateria?: boolean;
 }
 
 export type ValidacaoReporte =
@@ -70,6 +73,9 @@ export function montarPayloadReporte(entrada: {
   tema?: string;
   escalaFonte?: number;
   tamanhoTela?: string;
+  bateriaPercentual?: number;
+  bateriaCarregando?: boolean;
+  modoEconomiaBateria?: boolean;
 }): ReportePayload {
   const contexto = entrada.contexto?.trim();
   return {
@@ -89,5 +95,8 @@ export function montarPayloadReporte(entrada: {
     ...(entrada.tema?.trim() ? { tema: entrada.tema.trim() } : {}),
     ...(typeof entrada.escalaFonte === 'number' && Number.isFinite(entrada.escalaFonte) ? { escalaFonte: entrada.escalaFonte } : {}),
     ...(entrada.tamanhoTela?.trim() ? { tamanhoTela: entrada.tamanhoTela.trim() } : {}),
+    ...(typeof entrada.bateriaPercentual === 'number' && Number.isFinite(entrada.bateriaPercentual) ? { bateriaPercentual: Math.min(100, Math.max(0, Math.round(entrada.bateriaPercentual))) } : {}),
+    ...(typeof entrada.bateriaCarregando === 'boolean' ? { bateriaCarregando: entrada.bateriaCarregando } : {}),
+    ...(typeof entrada.modoEconomiaBateria === 'boolean' ? { modoEconomiaBateria: entrada.modoEconomiaBateria } : {}),
   };
 }

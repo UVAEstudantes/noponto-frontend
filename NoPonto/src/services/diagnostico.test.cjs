@@ -18,6 +18,7 @@ const {
   mapearTipoRede,
   mapearPermissaoNotificacao,
   funcionalidadeDaRota,
+  mapearBateria,
   MAX_EVENTOS_DIAGNOSTICO,
   LIMITE_FLUXO_LOGS,
 } = mod.exports;
@@ -51,4 +52,17 @@ test('anel de eventos limita quantidade e tamanho total', () => {
   assert.ok(fluxo.length <= LIMITE_FLUXO_LOGS);
   assert.ok(!fluxo.includes('evento 0 '));
   assert.ok(fluxo.includes(`evento ${MAX_EVENTOS_DIAGNOSTICO + 9} `));
+});
+
+test('mapeia bateria e omite desconhecidos', () => {
+  assert.deepEqual(
+    mapearBateria({ nivel: 0.83, estadoCarga: 2, economiaAtiva: true }),
+    { bateriaPercentual: 83, bateriaCarregando: true, modoEconomiaBateria: true },
+  );
+  assert.deepEqual(
+    mapearBateria({ nivel: 0.5, estadoCarga: 1, economiaAtiva: false }),
+    { bateriaPercentual: 50, bateriaCarregando: false, modoEconomiaBateria: false },
+  );
+  assert.deepEqual(mapearBateria({ nivel: -1, estadoCarga: 0, economiaAtiva: null }), {});
+  assert.deepEqual(mapearBateria({}), {});
 });

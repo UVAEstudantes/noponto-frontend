@@ -71,3 +71,30 @@ export function funcionalidadeDaRota(rota: string | null | undefined): string | 
   };
   return nomes[limpa] ?? limpa.replace(/^\//, '');
 }
+
+export interface BateriaDiagnostico {
+  bateriaPercentual?: number;
+  bateriaCarregando?: boolean;
+  modoEconomiaBateria?: boolean;
+}
+
+// Mapeia o estado do expo-battery para o vocabulario do reporte.
+// Nivel fora de 0..1 (ex.: -1 desconhecido) e estado desconhecido
+// apenas omitem o campo.
+export function mapearBateria(estado: {
+  nivel?: number | null;
+  estadoCarga?: number | null;
+  economiaAtiva?: boolean | null;
+}): BateriaDiagnostico {
+  const bateria: BateriaDiagnostico = {};
+  if (typeof estado.nivel === 'number' && estado.nivel >= 0 && estado.nivel <= 1)
+    bateria.bateriaPercentual = Math.round(estado.nivel * 100);
+  // BatteryState: 0 desconhecido, 1 descarregando, 2 carregando, 3 cheia.
+  if (estado.estadoCarga === 2 || estado.estadoCarga === 3)
+    bateria.bateriaCarregando = true;
+  else if (estado.estadoCarga === 1)
+    bateria.bateriaCarregando = false;
+  if (typeof estado.economiaAtiva === 'boolean')
+    bateria.modoEconomiaBateria = estado.economiaAtiva;
+  return bateria;
+}

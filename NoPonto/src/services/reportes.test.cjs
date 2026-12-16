@@ -54,3 +54,12 @@ test('payload inclui pacote de diagnostico e omite vazios', () => {
   assert.equal('tipoRede' in semDiagnostico, false);
   assert.equal('escalaFonte' in semDiagnostico, false);
 });
+
+test('payload inclui bateria e omite invalidos', () => {
+  assert.deepEqual(
+    montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', bateriaPercentual: 83.6, bateriaCarregando: false, modoEconomiaBateria: true }),
+    { tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', bateriaPercentual: 84, bateriaCarregando: false, modoEconomiaBateria: true },
+  );
+  const semBateria = montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', bateriaPercentual: NaN });
+  assert.equal('bateriaPercentual' in semBateria, false);
+});
