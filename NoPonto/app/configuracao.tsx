@@ -20,15 +20,18 @@ import {
   Radar,
   Sun,
   Volume2,
+  MessageSquareWarning,
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import { FormularioReporte } from "@/src/components/FormularioReporte";
 import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 
 const Configuracao = () => {
   const tutorial = useTutorial();
   const insets = useSafeAreaInsets();
   const [tutorialAberto, setTutorialAberto] = useState(false);
+  const [reporteAberto, setReporteAberto] = useState(false);
   const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
   useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
   const escolherTeclado = (modo: ModoTecladoPesquisa) => {
@@ -378,6 +381,18 @@ const Configuracao = () => {
           <Pressable accessibilityRole="button" onPress={() => tutorial.replay()} style={{ minHeight: 46, padding: 12, gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFC107" }}>
               <Text style={{ color: "#222222", fontSize: 15, fontWeight: "700" }}>Assistir tutorial completo</Text><ArrowRight size={17} color="#222222" />
             </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Reportar problema"
+            onPress={() => setReporteAberto(true)}
+            style={{ padding: 16, gap: 14, borderRadius: 20, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+            <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+              <View style={{ padding: 12, borderRadius: 14, backgroundColor: "#FFC10720" }}><MessageSquareWarning size={23} color={temaAtual === "escuro" ? "#FFC107" : "#916500"} /></View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>Reportar problema</Text>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Algo nao funcionou? Conte pra gente direto pelo app.</Text>
+              </View>
+              <ArrowRight size={18} color={cores.iconeSecundario} />
+            </View>
+          </Pressable>
         </View>
         {tutorialAberto && <View style={{ gap: 8, marginTop: 12 }}>
           {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }] as const).map(chapter => <Pressable key={chapter.id} accessibilityRole="button"
@@ -451,6 +466,7 @@ const Configuracao = () => {
         </View>
 
       <GatewayFooter />
+      <FormularioReporte visivel={reporteAberto} aoFechar={() => setReporteAberto(false)} />
       </ScrollView>
     </SafeAreaView>
   );
