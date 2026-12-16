@@ -1,9 +1,9 @@
 import React, { memo } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
-import { CalendarClock, Copy, MapPin, MoreHorizontal, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Copy, MapPin, MoreHorizontal, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
 import type { RadarProgramacao } from '../../../services/radarProgramacoes';
-import { resumoRepeticao } from './repeticao';
+import { DIAS_SEMANA } from './repeticao';
 
 export interface LinhaCardProgramacao {
   id: string;
@@ -46,15 +46,16 @@ function CardProgramacao({
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const ativa = p.estado === 'ativa';
   const alternavel = ativa || p.estado === 'pausada';
-  const proxima = p.proximaExecucaoUtc
-    ? `Próxima · ${new Date(p.proximaExecucaoUtc).toLocaleString('pt-BR', {
-      day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',
-    })}`
+  const proximaData = p.proximaExecucaoUtc ? new Date(p.proximaExecucaoUtc) : null;
+  const proxima = proximaData
+    ? `Próx: ${DIAS_SEMANA[proximaData.getDay()]}, ${proximaData.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
     : p.estado === 'pausada'
       ? 'Pausada por você'
       : p.estado === 'erro'
         ? 'Precisa de atenção'
         : 'Sem próxima ativação';
+  // Chip mostra so o codigo da linha; o nome completo fica na edicao.
+  const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
 
   const acao = (rotulo: string, Icone: LucideIcon, executar: () => void, destrutiva = false) => (
     <Pressable
@@ -86,11 +87,17 @@ function CardProgramacao({
     }}>
       <View style={{ paddingHorizontal: 15, paddingTop: 13, paddingBottom: 12, gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: '800' }}>
-              {p.nome}
-            </Text>
-            <Text style={{ color: ativa ? destaque : cores.textoSecundario, fontSize: 11, fontWeight: '700' }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: '800' }}>
+            {p.nome}
+          </Text>
+          <View style={{
+            borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
+            backgroundColor: ativa ? (temaAtual === 'escuro' ? '#1E2B1A' : '#E4F2DF') : cores.fundoSecundario,
+          }}>
+            <Text style={{
+              color: ativa ? (temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E') : cores.textoSecundario,
+              fontSize: 11, fontWeight: '700',
+            }}>
               {ativa ? 'Ativa' : p.estado === 'pausada' ? 'Pausada' : p.estado}
             </Text>
           </View>
@@ -119,9 +126,8 @@ function CardProgramacao({
           <Text style={{ color: cores.textoPrimario, fontSize: 27, fontWeight: '800', letterSpacing: -0.8 }}>
             {p.horaLocal.slice(0, 5)}
           </Text>
-          <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>até {fim(p.horaLocal)}</Text>
-          <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '600' }}>
-            · {resumoRepeticao(p.dias, p.dataLocal)}
+          <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>
+            até {fim(p.horaLocal)} · {p.configuracao.antecedenciaMinutos} min antes
           </Text>
         </View>
 
@@ -130,6 +136,22 @@ function CardProgramacao({
           <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 13 }}>
             {paradaNome}
           </Text>
+          {p.dataLocal
+            ? <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>
+                {p.dataLocal.split('-').reverse().join('/')}
+              </Text>
+            : <View style={{ flexDirection: 'row', gap: 5 }}>
+                {DIAS_SEMANA.map((dia, i) => (
+                  <Text key={dia} style={{
+                    fontSize: 11,
+                    fontWeight: p.dias.includes(i) ? '800' : '500',
+                    color: p.dias.includes(i) ? cores.textoPrimario : cores.textoSecundario,
+                    opacity: p.dias.includes(i) ? 1 : 0.55,
+                  }}>
+                    {dia[0]}
+                  </Text>
+                ))}
+              </View>}
         </View>
 
         {!!linhas.length && (
@@ -145,7 +167,7 @@ function CardProgramacao({
               >
                 {linha.prioritaria && <Star size={11} color={destaque} fill="#FFC107" />}
                 <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 12 }}>
-                  {linha.nome}
+                  {codigoLinha(linha.nome)}
                 </Text>
               </View>
             ))}
@@ -153,11 +175,7 @@ function CardProgramacao({
         )}
       </View>
 
-      <View style={{
-        paddingHorizontal: 15, paddingVertical: 9, borderTopWidth: 1, borderColor: cores.bordaSuave,
-        flexDirection: 'row', alignItems: 'center', gap: 7,
-      }}>
-        <CalendarClock size={15} color={ativa ? destaque : cores.textoSecundario} />
+      <View style={{ paddingHorizontal: 15, paddingBottom: 11, alignItems: 'flex-end' }}>
         <Text style={{
           color: ativa ? destaque : cores.textoSecundario,
           fontSize: 12, fontWeight: '700',
