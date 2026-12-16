@@ -42,6 +42,7 @@ function mount(opcoes = {}) {
     'expo-constants': { __esModule: true, default: { expoConfig: { extra: { radarRemoteEnabled: true } } } },
     '../services/storage': { carregarPreferenciasRadarEspera: async () => ({ prioritarias: [], janelaMinutos: 10 }), salvarPreferenciasRadarEspera: async () => {} },
     '../services/radarRemotoAndroid': { radarRemotoAndroid: remote },
+    '../services/pushEnrollment': { garantirEnrollmentsPush: async () => true },
     '../services/notificacaoRadarLocal': { clienteRadarEspera: { invalidar() {}, remover: async () => { local.push('remove-local'); return 'encerrada'; },
       autorizar: async () => { local.push('authorize-local'); return 'exibida'; }, publicar: async () => { local.push('publish-local'); return 'exibida'; } } },
   });

@@ -32,6 +32,7 @@ function montar(opcoes = {}) {
     '../services/storage': { async carregarPreferenciasRadarEspera() { return { prioritarias: ['C'], janelaMinutos: 5 }; },
       async salvarPreferenciasRadarEspera(p) { salvas.push(p); } },
     '../services/notificacaoRadarLocal': { clienteRadarEspera: client },
+    '../services/pushEnrollment': { garantirEnrollmentsPush: async opcoes => { chamadas.push({ garantirPush: opcoes }); return true; } },
     ...(opcoes.remoto ? { '../services/radarRemotoAndroid': { radarRemotoAndroid: opcoes.remoto } } : {}),
   });
   const e = entrada(h.now);

@@ -49,6 +49,7 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:linhasMock,contextosLinhaProgramacao:contextosMock},
   '../../services/radarParadaMetadata':{metadataParadaRadar:async()=>({nome:'Parada original'})},
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
+  '../../services/pushEnrollment':{garantirEnrollmentsPush:async opcoes=>{calls.push({garantirPush:opcoes});return true;}},
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
@@ -123,6 +124,8 @@ test('prepara notificacoes automaticamente ao abrir sem exigir toque',async()=>{
  const m=montar('claro',[],{pushConfirmado:false,preparar:async()=>{}});
  await m.open();
  assert.ok(m.calls.includes('preparar'));
+ // Preparar o push da programacao tambem registra o enrollment de avisos.
+ assert.ok(m.calls.some(c=>c.garantirPush?.incluirRadar===false));
  assert.match(text(m.h.output),/Notificações prontas/);
  assert.equal(m.find('Ativar notificações'),undefined);
  assert.notEqual(m.find('Nova programação').props.disabled,true);

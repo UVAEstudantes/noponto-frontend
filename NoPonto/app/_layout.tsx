@@ -24,6 +24,7 @@ import { Provider as PaperProvider } from "react-native-paper";
 import "../global.css";
 import { instalarCapturaErrosDiagnostico } from "@/src/services/diagnosticoApp";
 import { registrarCanalECategoriaAvisoPrevio } from "@/src/services/avisoPrevioCanalCategoria";
+import { garantirEnrollmentsPush } from "@/src/services/pushEnrollment";
 import { funcionalidadeDaRota, registrarEventoDiagnostico } from "@/src/services/diagnostico";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -58,13 +59,17 @@ const ConteudoLayout = () => {
   }, [rotaAtual]);
   useEffect(() => {
     startupSession.noPontoStartupStarted = true;
-    if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true)
-      // Reconcilia a sessao manual e, em seguida, revalida o enrollment de
-      // quem so tem programacao ativa. Nenhum dos dois bloqueia a abertura.
-      void import('../src/services/radarRemotoAndroid').then(async m => {
-        await m.radarRemotoAndroid.reconciliar();
-        await m.radarRemotoAndroid.revalidarProgramacoesAoAbrir();
-      }).catch(() => {});
+    // Reconcilia a sessao manual e, em seguida, registra o token nos
+    // enrollments de avisos e do Radar se a permissao ja existe, sem
+    // depender de ativar radar ou programar. Sem permissao, nada e pedido
+    // na abertura; o pedido acontece no ponto de uso. Nada bloqueia abrir.
+    void (async () => {
+      if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true) {
+        const m = await import('../src/services/radarRemotoAndroid').catch(() => null);
+        await m?.radarRemotoAndroid.reconciliar().catch(() => {});
+      }
+      await garantirEnrollmentsPush({ solicitarPermissao: false });
+    })().catch(() => {});
   }, []);
   useEffect(() => {
     if (!opening || Platform.OS !== "android") return;

@@ -4,6 +4,7 @@ import { versaoAtualApp } from './avisosApi';
 import { obterInstalacaoId } from './instalacaoId';
 import { montarPayloadReporte, type TipoReporte } from './reportes';
 import { coletarDiagnosticoReporte } from './diagnosticoApp';
+import { garantirEnrollmentsPush } from './pushEnrollment';
 
 export type ResultadoReporte =
   | { ok: true; id?: string }
@@ -19,6 +20,11 @@ export async function enviarReporte(entrada: {
   ultimaFuncionalidade?: string;
 }): Promise<ResultadoReporte> {
   try {
+    // Ponto de uso com contexto: pede a permissao de notificacao se ainda
+    // nao houver e registra o token antes de criar o reporte, para a
+    // resposta do admin encontrar o vinculo. Negar a permissao ou falhar
+    // o registro nao bloqueia o envio do reporte.
+    await garantirEnrollmentsPush({ solicitarPermissao: true }).catch(() => false);
     // ID de instalacao permite responder direto a quem reportou; se
     // falhar, o reporte segue sem ele.
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);

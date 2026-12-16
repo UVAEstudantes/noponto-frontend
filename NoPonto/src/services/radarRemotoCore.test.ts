@@ -263,94 +263,50 @@ test('push desconhecido so e autorizado apos conferir sessao autenticada do serv
  assert.equal(restarted.permite(data),true);
 });
 
-test('marcador local acompanha programacoes ativas nas requisicoes existentes', async () => {
+test('garantir push cria instalacao e enrollment sem sessao nem programacao, sem pedir permissao', async () => {
   const f = fixture();
-  const marcador = () => f.secure.get('radar.programacoes-ativas.v1');
-  f.programacoes = [{ estado: 'pausada' }];
-  await f.client.requisitarProgramacoes('GET');
-  assert.equal(marcador(), '0');
-  f.programacoes = [{ estado: 'pausada' }, { estado: 'ativa' }];
-  await f.client.requisitarProgramacoes('GET');
-  assert.equal(marcador(), '1');
-  // Pausar uma nao apaga o marcador sem a listagem completa.
-  await f.client.requisitarProgramacoes('PUT', '/id', { ativa: false });
-  assert.equal(marcador(), '1');
-  f.programacoes = [];
-  await f.client.requisitarProgramacoes('GET');
-  assert.equal(marcador(), '0');
-  // Salvar ativa marca na hora, mesmo se o app fechar antes de listar.
-  await f.client.requisitarProgramacoes('POST', '', { ativa: true });
-  assert.equal(marcador(), '1');
+  // Sem ativar radar nem programar: o enrollment nasce so com a permissao
+  // ja concedida, e a prova pendente nao bloqueia quem chamou.
+  assert.equal(await f.client.garantirPush(), false);
+  assert.equal(f.registrations, 1);
+  assert.equal(f.current, null);
+  assert.equal(f.calls.some(c => c.route === '/radar/programacoes'), false);
+  assert.equal(f.pedidosToken.at(-1), false);
+  await f.client.confirmar(f.proof());
+  assert.equal(f.client.pushConfirmado, true);
+  // Ja confirmado e registrado: garantir de novo nao pede nova confirmacao.
+  const confirmacoes = f.calls.filter(c => c.route.endsWith('/confirmacoes')).length;
+  assert.equal(await f.restarted().garantirPush(), true);
+  assert.equal(f.calls.filter(c => c.route.endsWith('/confirmacoes')).length, confirmacoes);
 });
 
-test('revalidacao ao abrir renova enrollment vencido sem pedir permissao', async () => {
+test('garantir push renova enrollment perdido no servidor sem depender de programacao', async () => {
   const f = fixture();
-  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  assert.equal(await f.client.garantirPush(), false);
   await f.client.confirmar(f.proof());
-  f.programacoes = [{ estado: 'ativa' }];
-  await f.client.requisitarProgramacoes('GET');
-  // Token venceu no servidor enquanto o app ficou fechado.
+  // Servidor perdeu o vinculo (ex.: Redis recriado) com o app fechado.
   f.pushRegistrado = false;
   const confirmacoes = () => f.calls.filter(c => c.route.endsWith('/confirmacoes')).length;
   const antes = confirmacoes();
   const reaberto = f.restarted();
-  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(await reaberto.garantirPush(), false);
   assert.equal(confirmacoes(), antes + 1);
-  assert.equal(f.pedidosToken.at(-1), false);
-  assert.equal(reaberto.pushConfirmado, false);
-  await reaberto.confirmar(f.proof());
-  assert.equal(reaberto.pushConfirmado, true);
-  // Ja confirmado e registrado: revalidar de novo nao pede nova confirmacao.
-  await reaberto.revalidarProgramacoesAoAbrir();
-  assert.equal(confirmacoes(), antes + 1);
-  assert.equal(reaberto.pushConfirmado, true);
-});
-
-test('revalidacao sem marcador descobre programacao antiga uma unica vez', async () => {
-  const f = fixture();
-  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
-  await f.client.confirmar(f.proof());
-  f.programacoes = [{ estado: 'ativa' }];
-  f.pushRegistrado = false;
-  const reaberto = f.restarted();
-  await reaberto.revalidarProgramacoesAoAbrir();
-  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
-  assert.equal(f.calls.filter(c => c.route === '/radar/programacoes' && c.method === 'GET').length, 1);
   assert.equal(f.pedidosToken.at(-1), false);
   await reaberto.confirmar(f.proof());
   assert.equal(reaberto.pushConfirmado, true);
 });
 
-test('revalidacao nao cria instalacao nem consulta lista sem programacao', async () => {
+test('garantir push revincula apos credencial perdida no servidor', async () => {
   const f = fixture();
-  await f.client.revalidarProgramacoesAoAbrir();
-  assert.equal(f.registrations, 0);
-  assert.equal(f.calls.length, 0);
-  // Com credencial mas sem programacao ativa, grava marcador zero e para.
-  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  assert.equal(await f.client.garantirPush(), false);
   await f.client.confirmar(f.proof());
-  f.programacoes = [{ estado: 'pausada' }];
-  const reaberto = f.restarted();
-  await reaberto.revalidarProgramacoesAoAbrir();
-  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '0');
-  const chamadas = f.calls.length;
-  await f.restarted().revalidarProgramacoesAoAbrir();
-  assert.equal(f.calls.length, chamadas);
-});
-
-test('revalidacao revincula apos credencial perdida no servidor', async () => {
-  const f = fixture();
-  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
-  await f.client.confirmar(f.proof());
-  f.programacoes = [{ estado: 'ativa' }];
-  await f.client.requisitarProgramacoes('GET');
-  // Servidor esqueceu a credencial; a reconciliacao da abertura limpa o local.
+  // Servidor esqueceu a credencial; a reconciliacao da abertura limpa o
+  // local e o garantir push seguinte recria instalacao e enrollment.
   f.credencialPerdida = true; f.pushRegistrado = false;
   const reaberto = f.restarted();
   await reaberto.reconciliar();
   assert.equal(f.secure.has('radar.installation.v1'), false);
-  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
-  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(await reaberto.garantirPush(), false);
   assert.equal(f.registrations, 2);
   assert.equal(f.secure.has('radar.installation.v1'), true);
   assert.equal(f.pedidosToken.at(-1), false);
@@ -358,17 +314,12 @@ test('revalidacao revincula apos credencial perdida no servidor', async () => {
   assert.equal(reaberto.pushConfirmado, true);
 });
 
-test('revalidacao com falha nao lanca nem bloqueia a abertura', async () => {
+test('garantir push propaga falha para quem chama decidir nao bloquear', async () => {
   const f = fixture();
-  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
-  await f.client.confirmar(f.proof());
-  f.programacoes = [{ estado: 'ativa' }];
-  await f.client.requisitarProgramacoes('GET');
   f.tokenErro = 'permissao_negada';
-  await f.restarted().revalidarProgramacoesAoAbrir();
+  await assert.rejects(f.client.garantirPush(), (e: any) => e.code === 'permissao_negada');
   f.tokenErro = null; f.error = 503;
-  await f.restarted().revalidarProgramacoesAoAbrir();
-  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
+  await assert.rejects(f.client.garantirPush(), (e: any) => e.status === 503);
 });
 
 test('enrollment legado sem capability nativa e refeito no build com notificacao rica', async () => {

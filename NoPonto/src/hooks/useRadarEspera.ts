@@ -12,6 +12,7 @@ import type { DiagnosticoCandidatoRadar } from '../services/notificacoesRadar';
 import type { ConfiguracaoRemota, EstadoRemoto, OperacaoRemota } from '../services/radarRemotoCore';
 import { configurarRadarRemoto, direcoesDisponiveisRadar } from '../services/radarRemotoContexto';
 import { diagnosticarRadar } from '../services/radarRemotoDiagnostico';
+import { garantirEnrollmentsPush } from '../services/pushEnrollment';
 
 const CONFIGURACAO_INDISPONIVEL = 'Não foi possível preparar a configuração remota. Aguarde os contextos desta parada carregarem e tente novamente.';
 
@@ -301,12 +302,22 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         if (!mudouAutomaticamente && entrada.parada) {
           ancoragem.current = { id: entrada.parada.parada.paradaId, nome: entrada.parada.parada.nome };
         }
-        return remoto.ativar(configuration).finally(() => concluirOperacao('ativar'));
+        // Ativar ja pede a permissao e faz o enrollment do Radar; em
+        // seguida registra tambem o de avisos, sem esperar outra feature.
+        return remoto.ativar(configuration)
+          .then(() => garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }))
+          .catch(() => false)
+          .finally(() => concluirOperacao('ativar'));
       }
       if (entrada.parada) ancoragem.current = { id: entrada.parada.parada.paradaId, nome: entrada.parada.parada.nome };
       // O formulário pode ativar antes do efeito de observação do componente pai.
       void sessao.observar(atual.current);
-      return sessao.ativar();
+      // A sessao local pede a permissao; com ela concedida, o token tambem
+      // vai para o enrollment de avisos.
+      return sessao.ativar().then(async resultado => {
+        await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
+        return resultado;
+      });
     }, encerrar: () => {
       if (remotoHabilitado) {
         if (!iniciarOperacao('encerrar')) return Promise.resolve();

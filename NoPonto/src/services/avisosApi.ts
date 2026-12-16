@@ -60,15 +60,20 @@ export async function buscarDecisaoAvisos(): Promise<DecisaoExibicao> {
 // Enrollment proprio de avisos: registra o token de push no backend para o
 // aparelho receber avisos sem depender do Radar. So usa permissao ja
 // concedida; nunca pede permissao nova e qualquer falha e silenciosa.
-export async function registrarDispositivoAvisos(): Promise<void> {
+// Com forcar, registra mesmo com o marcador local fresco: o servidor pode
+// ter perdido o vinculo sem o app saber (ex.: Redis recriado), e o POST e
+// idempotente. Retorna true quando o vinculo esta registrado no servidor.
+export async function registrarDispositivoAvisos(
+  opcoes: { forcar?: boolean } = {},
+): Promise<boolean> {
   try {
     const permissao = await Notifications.getPermissionsAsync();
-    if (!permissao.granted) return;
+    if (!permissao.granted) return false;
 
     const projectId =
       Constants.easConfig?.projectId ??
       Constants.expoConfig?.extra?.eas?.projectId;
-    if (!projectId) return;
+    if (!projectId) return false;
 
     const devicePushToken = await Notifications.getDevicePushTokenAsync();
     const { data: token } = await Notifications.getExpoPushTokenAsync({
@@ -82,7 +87,8 @@ export async function registrarDispositivoAvisos(): Promise<void> {
     // vinculo se recuperar se o servidor o perder sem o app saber.
     const agoraMs = Date.now();
     const registrado = await AsyncStorage.getItem(CHAVE_TOKEN_REGISTRADO);
-    if (!precisaRegistrarToken(token, instalacaoId, registrado, agoraMs)) return;
+    if (!opcoes.forcar && !precisaRegistrarToken(token, instalacaoId, registrado, agoraMs))
+      return true;
 
     const resposta = await api.post('/avisos/dispositivo', {
       token,
@@ -90,13 +96,18 @@ export async function registrarDispositivoAvisos(): Promise<void> {
       plataforma: Platform.OS,
       versaoApp: versaoAtualApp(),
     });
-    if (resposta.ok) {
+    if (!resposta.ok) return false;
+    try {
       await AsyncStorage.setItem(
         CHAVE_TOKEN_REGISTRADO,
         montarMarcadorToken(token, instalacaoId, agoraMs),
       );
+    } catch {
+      // Marcador e so otimizacao; o vinculo no servidor ja esta registrado.
     }
+    return true;
   } catch {
     // Sem rede ou sem token: o app segue normal e tenta na proxima abertura.
+    return false;
   }
 }
