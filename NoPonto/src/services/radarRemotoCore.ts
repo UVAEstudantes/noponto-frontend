@@ -183,6 +183,42 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       queue = work;
       return work;
     },
+    // Revalida credencial e token na abertura do app quando existe
+    // programacao ativa, sem pedir permissao nova e sem bloquear a abertura:
+    // qualquer falha so e registrada e a proxima abertura tenta de novo.
+    revalidarProgramacoesAoAbrir() {
+      const work = queue.catch(() => {}).then(async () => {
+        try {
+          const marcador = await port.read(PROGRAMACOES_ATIVAS);
+          if (marcador === '0') return;
+          if (marcador !== '1') {
+            // Sem marcador: quem nunca usou o Radar nao ganha instalacao
+            // nova; quem ja tinha programacao antes do marcador existir e
+            // descoberto numa consulta unica que grava o marcador.
+            if (!await credential()) return;
+            try {
+              const lista = await authenticated<{ estado: string }[]>('GET', '/radar/programacoes');
+              const ativas = Array.isArray(lista) && lista.some(p => p?.estado === 'ativa');
+              await registrarProgramacoesAtivas(ativas);
+              if (!ativas) return;
+            } catch (e) {
+              // Credencial perdida no servidor: a instalacao local ja foi
+              // limpa pelo 401; segue para revincular com credencial nova.
+              if (!(e instanceof ErroRadarRemoto) || e.status !== 401) throw e;
+              await registrarProgramacoesAtivas(true);
+            }
+          }
+          await credential(true);
+          pushConfirmado = false;
+          pushConfirmado = await enroll(false, true);
+          diagnosticarRadar('programacoes.revalidacao', pushConfirmado ? 'confirmado' : 'pendente');
+        } catch (e) {
+          diagnosticarRadar('programacoes.revalidacao', 'falha', e);
+        }
+      });
+      queue = work;
+      return work;
+    },
     async requisitarProgramacoes<T>(method: string, suffix = '', body?: unknown): Promise<T> {
       await credential(true);
       const resultado = await authenticated<T>(method, '/radar/programacoes' + suffix, body);
