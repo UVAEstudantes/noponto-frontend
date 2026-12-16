@@ -3,6 +3,7 @@ import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
 import { obterInstalacaoId } from './instalacaoId';
 import { montarPayloadReporte, type TipoReporte } from './reportes';
+import { coletarDiagnosticoReporte } from './diagnosticoApp';
 
 export type ResultadoReporte =
   | { ok: true; id?: string }
@@ -14,6 +15,8 @@ export async function enviarReporte(entrada: {
   titulo: string;
   texto: string;
   contexto?: string;
+  tema?: string;
+  ultimaFuncionalidade?: string;
 }): Promise<ResultadoReporte> {
   try {
     // ID de instalacao permite responder direto a quem reportou; se
@@ -32,7 +35,10 @@ export async function enviarReporte(entrada: {
     } catch {
       // Segue sem os campos.
     }
+    const diagnostico = await coletarDiagnosticoReporte(entrada.tema).catch(() => ({}));
     const payload = montarPayloadReporte({
+      ...diagnostico,
+      ultimaFuncionalidade: entrada.ultimaFuncionalidade,
       tipo: entrada.tipo,
       titulo: entrada.titulo,
       texto: entrada.texto,

@@ -5,6 +5,8 @@ import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-nat
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
 import { enviarReporte } from '../services/reportesApi';
+import { usePathname } from 'expo-router';
+import { funcionalidadeDaRota } from '../services/diagnostico';
 
 type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
 
@@ -27,7 +29,8 @@ export function FormularioReporte({
   aoFechar: () => void;
   contexto?: string;
 }) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
+  const rotaAtual = usePathname();
   const insets = useSafeAreaInsets();
   const rolagem = useRef<ScrollView>(null);
   // Altura do fundo sem teclado, medida uma vez: base fixa para ancorar no teclado.
@@ -71,7 +74,7 @@ export function FormularioReporte({
     }
     setEstado('enviando');
     setErro('');
-    const resultado = await enviarReporte({ tipo, titulo, texto, contexto });
+    const resultado = await enviarReporte({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
     if (resultado.ok) {
       setEstado('sucesso');
     } else {

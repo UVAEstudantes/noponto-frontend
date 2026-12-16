@@ -7,7 +7,7 @@ import { ProvedorTema } from "@/src/context/ProvedorTema";
 import { ProvedorIndicadores } from "@/src/context/ProvedorIndicadores";
 import { useTema } from "@/src/hooks/useTema";
 import { StatusBar } from "expo-status-bar";
-import { Tabs } from "expo-router";
+import { Tabs, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import * as NavigationBar from "expo-navigation-bar";
@@ -20,6 +20,8 @@ import Constants from "expo-constants";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Provider as PaperProvider } from "react-native-paper";
 import "../global.css";
+import { instalarCapturaErrosDiagnostico } from "@/src/services/diagnosticoApp";
+import { funcionalidadeDaRota, registrarEventoDiagnostico } from "@/src/services/diagnostico";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 // Keep the session flag through route remounts and Fast Refresh; no persistence.
@@ -42,6 +44,12 @@ const ConteudoLayout = () => {
   const completeOpening = useCallback(() => {
     setOpening(false);
   }, []);
+  const rotaAtual = usePathname();
+  useEffect(() => { instalarCapturaErrosDiagnostico(); }, []);
+  useEffect(() => {
+    const funcionalidade = funcionalidadeDaRota(rotaAtual);
+    if (funcionalidade) registrarEventoDiagnostico(`tela: ${funcionalidade}`);
+  }, [rotaAtual]);
   useEffect(() => {
     startupSession.noPontoStartupStarted = true;
     if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true)
