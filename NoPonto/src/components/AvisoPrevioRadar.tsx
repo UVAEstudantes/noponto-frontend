@@ -2,14 +2,12 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
 import { BellRing, Check, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
-  assinarAberturaRadarProgramado,
   proximoInstanteAvisoPrevio,
   selecionarAvisoPrevio,
   solicitarAberturaRadarProgramado,
@@ -25,7 +23,6 @@ const RECHEQUE_MAXIMO_MS = 15 * 60_000;
 export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
-  const router = useRouter();
   const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
   const [erroAcao, definirErroAcao] = useState('');
   const [silenciando, definirSilenciando] = useState(false);
@@ -35,12 +32,8 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avaliarRef = useRef<() => Promise<void>>(async () => {});
 
-  // Toque no push ou no toast pede a tela do Radar Programado; ela vive no
-  // painel da parada do mapa, entao primeiro volta para a tela inicial.
-  useEffect(() => assinarAberturaRadarProgramado(() => {
-    router.navigate('/');
-  }), [router]);
-
+  // Toque no toast ou no push pede a tela ao hospedeiro global, que abre a
+  // lista por cima da tela atual sem depender de uma parada aberta.
   useEffect(() => {
     if (!ready || Platform.OS !== 'android'
       || Constants.expoConfig?.extra?.radarRemoteEnabled !== true) return;
