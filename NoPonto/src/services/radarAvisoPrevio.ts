@@ -5,9 +5,10 @@ import type { RadarProgramacao } from './radarProgramacoes';
 // so com dados (titulo/mensagem dentro dos dados, sem titulo/corpo na
 // mensagem Expo) e o servico FCM nativo reconstroi a mensagem com o modo,
 // a categoria e o canal abaixo para o expo-notifications montar a
-// notificacao com as acoes de silenciar e abrir. Com titulo/corpo na
-// mensagem, o FCM postaria direto na bandeja em segundo plano e os botoes
-// da categoria nunca apareceriam.
+// notificacao com uma acao so, Silenciar dessa vez: tocar na notificacao
+// ja abre a lista, entao nao ha botao Abrir. Com titulo/corpo na mensagem,
+// o FCM postaria direto na bandeja em segundo plano e o botao da categoria
+// nunca apareceria.
 export const ANTECEDENCIA_AVISO_PREVIO_MS = 30 * 60_000;
 export const MODO_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
 // Sem '-' nem ':' no identificador da categoria: com esses caracteres o
@@ -18,6 +19,10 @@ export const CATEGORIA_PUSH_AVISO_PREVIO = 'radar_aviso_previo';
 // mesmo channelId. Sem canal, o aviso caia no canal generico do Expo.
 export const CANAL_PUSH_AVISO_PREVIO = 'radar-aviso-previo-v1';
 export const ACAO_SILENCIAR_AVISO_PREVIO = 'silenciar';
+// Legado: notificacoes postadas antes da remocao do botao Abrir ainda podem
+// responder com este identificador. A categoria nova registra so Silenciar
+// e o toque na notificacao abre a lista; a resposta antiga cai no mesmo
+// caminho de abertura no tratamento da resposta.
 export const ACAO_ABRIR_AVISO_PREVIO = 'abrir';
 
 export interface AvisoPrevio {
@@ -26,6 +31,23 @@ export interface AvisoPrevio {
   horaLocal: string;
   inicioUtc: string;
   chave: string;
+}
+
+// Texto do aviso, igual ao titulo/mensagem que o backend manda no push:
+// titulo curto com nome e horario, descricao curta com os minutos que
+// faltam. Nome padrao gerado pelo app ("Radar 08:00") ou vazio nao repete
+// o horario no titulo.
+export function textoAvisoPrevio(
+  nome: string,
+  horaLocal: string,
+  minutos: number,
+): { titulo: string; descricao: string } {
+  const nomeLimpo = nome.trim();
+  const titulo = !nomeLimpo || nomeLimpo === `Radar ${horaLocal}`
+    ? `Radar Programado · ${horaLocal}`
+    : `${nomeLimpo} · ${horaLocal}`;
+  const restantes = Math.min(30, Math.max(1, minutos));
+  return { titulo, descricao: `Radar Programado começa em ${restantes} min` };
 }
 
 // Identidade de uma ocorrencia: mesma programacao em outro dia e outro aviso.

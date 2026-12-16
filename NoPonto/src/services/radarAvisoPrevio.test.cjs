@@ -13,6 +13,7 @@ const {
   consumirPedidoAberturaRadarProgramado,
   notificarOcorrenciaSilenciada,
   assinarOcorrenciaSilenciada,
+  textoAvisoPrevio,
 } = require('./radarAvisoPrevio.ts');
 
 const inicio = Date.parse('2026-12-16T11:00:00.000Z');
@@ -91,6 +92,24 @@ test('ocorrencia silenciada avisa ouvintes ate cancelar a assinatura', () => {
   cancelar();
   notificarOcorrenciaSilenciada('p1');
   assert.deepEqual(recebidos, ['p1']);
+});
+
+test('texto do aviso destaca nome e horario com descricao curta', () => {
+  // Mesmo texto do titulo/mensagem que o backend manda no push.
+  assert.deepEqual(textoAvisoPrevio('Teste', '19:50', 30), {
+    titulo: 'Teste · 19:50',
+    descricao: 'Radar Programado começa em 30 min',
+  });
+  // Nome padrao gerado pelo app nao repete o horario.
+  assert.equal(textoAvisoPrevio('Radar 08:00', '08:00', 30).titulo, 'Radar Programado · 08:00');
+  assert.equal(textoAvisoPrevio('  ', '08:00', 30).titulo, 'Radar Programado · 08:00');
+  // Minutos limitados a janela do aviso.
+  assert.equal(textoAvisoPrevio('Trabalho', '08:00', 12).descricao,
+    'Radar Programado começa em 12 min');
+  assert.equal(textoAvisoPrevio('Trabalho', '08:00', 45).descricao,
+    'Radar Programado começa em 30 min');
+  assert.equal(textoAvisoPrevio('Trabalho', '08:00', 0).descricao,
+    'Radar Programado começa em 1 min');
 });
 
 test('categoria do push nao tem hifen nem dois pontos e canal e o do backend', () => {
