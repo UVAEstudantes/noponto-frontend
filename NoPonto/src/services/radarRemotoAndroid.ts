@@ -348,6 +348,60 @@ void Notifications.getLastNotificationResponseAsync()
   })
   .catch(() => {});
 
+// Silenciar com o processo morto quem executa e o receiver nativo, com o
+// token assinado do aviso. O JS so sincroniza as origens HTTPS da API na
+// abertura (o receiver nao le o SecureStore nem a configuracao do app) e
+// funciona como rede de seguranca: se o receiver falhou, o pendente e
+// tentado de novo aqui com a credencial e limpo apos confirmar, o que
+// tambem dispensa a notificacao de falha que ficou na bandeja.
+interface ModuloSilenciarNativo {
+  sincronizarOrigensRadar: (origensJson: string) => Promise<boolean>;
+  obterSilenciarPendente: () => Promise<string>;
+  limparSilenciarPendente: (programacaoId: string, ocorrenciaUtc: string) => Promise<boolean>;
+}
+
+async function sincronizarSilenciarNativo(): Promise<void> {
+  if (!nativeV1) return;
+  try {
+    const { requireNativeModule } = await import('expo-modules-core');
+    const nativo = requireNativeModule<ModuloSilenciarNativo>('RadarNativeNotification');
+    const origens = [
+      ...((Constants.expoConfig?.extra?.radarApiOrigins ?? []) as string[]),
+      configuredOrigin,
+      baseUrl,
+    ].filter((origem, indice, todas) =>
+      typeof origem === 'string' && origem.startsWith('https://')
+      && todas.indexOf(origem) === indice);
+    if (origens.length) await nativo.sincronizarOrigensRadar(JSON.stringify(origens));
+    const pendentes = JSON.parse(await nativo.obterSilenciarPendente()) as {
+      programacaoId?: unknown; ocorrenciaUtc?: unknown;
+    }[];
+    for (const pendente of Array.isArray(pendentes) ? pendentes : []) {
+      const { programacaoId, ocorrenciaUtc } = pendente;
+      if (typeof programacaoId !== 'string' || typeof ocorrenciaUtc !== 'string') continue;
+      // Depois da janela da sessao nao ha mais o que silenciar: limpa o
+      // registro e a notificacao em vez de tentar para sempre.
+      if (Date.parse(ocorrenciaUtc) + 60 * 60_000 <= Date.now()) {
+        await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+        continue;
+      }
+      try {
+        const resultado = await radarRemotoAndroid
+          .pularOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
+        await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+        if (resultado.pulada) notificarOcorrenciaSilenciada(programacaoId);
+        diagnosticarRadar('aviso-previo.silenciar-pendente', 'confirmado');
+      } catch {
+        diagnosticarRadar('aviso-previo.silenciar-pendente', 'falha');
+      }
+    }
+  } catch {
+    diagnosticarRadar('aviso-previo.silenciar-nativo', 'indisponivel');
+  }
+}
+
+void sincronizarSilenciarNativo();
+
 // Expo Android also emits this event when getDevicePushTokenAsync reads an
 // unchanged token. Re-enqueuing reconciliation on every read creates a loop.
 // Keep only an in-memory comparison; foreground recovery remains independent.
