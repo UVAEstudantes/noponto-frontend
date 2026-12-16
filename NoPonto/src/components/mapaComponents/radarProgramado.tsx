@@ -8,6 +8,7 @@ import type { EntradaPreviaNotificacaoRadar } from '../../services/previaNotific
 import { metadataParadaRadar } from '../../services/radarParadaMetadata';
 import { linhasParadaProgramacao, contextosLinhaProgramacao, type LinhaParadaProgramacao } from '../../services/radarProgramacoesSelecao';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
+import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
@@ -155,7 +156,7 @@ export default function RadarProgramado({
     let alive = true;
     void sincronizar(true);
     if (!api.pushConfirmado) {
-      void api.prepararProgramacoes().then(() => { if (alive) estadoPush('pronto'); })
+      void prepararPush().then(() => { if (alive) estadoPush('pronto'); })
         .catch(e => {
           if (!alive) return;
           if ((e as {code?:string}).code === 'push_pendente') estadoPush('pendente');
@@ -188,6 +189,9 @@ export default function RadarProgramado({
   }
   async function prepararPush() {
     await api.prepararProgramacoes(); estadoPush('pronto');
+    // Programar ja pede a permissao e faz o enrollment do Radar; em
+    // seguida registra tambem o de avisos, sem esperar outra feature.
+    await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
   }
   // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
   const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
