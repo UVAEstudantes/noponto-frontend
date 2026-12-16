@@ -18,7 +18,21 @@ import { assinarAberturaRadarProgramado, consumirPedidoAberturaRadarProgramado }
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
-export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: EntradaPreviaNotificacaoRadar & { paradaAberta?: import('../../types/transporte').Parada | null }; sugeridas?: string[] }) {
+type EntradaRadarProgramado = Pick<EntradaPreviaNotificacaoRadar, 'linhas'> & {
+  paradaAberta?: import('../../types/transporte').Parada | null;
+};
+
+export default function RadarProgramado({
+  entrada = { linhas: [] },
+  sugeridas = [],
+  mostrarEntrada = true,
+  atenderAbertura = false,
+}: {
+  entrada?: EntradaRadarProgramado;
+  sugeridas?: string[];
+  mostrarEntrada?: boolean;
+  atenderAbertura?: boolean;
+}) {
   const { cores, temaAtual } = useTema();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>([]);
@@ -68,12 +82,17 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   },[paradaId,tentativaLinhas]);
   // Toast e push de aviso previo pedem esta tela; o pedido pode ter sido
   // feito antes de ela montar e vale por pouco tempo.
-  useEffect(() => assinarAberturaRadarProgramado(() => {
-    const pedido = consumirPedidoAberturaRadarProgramado();
-    if (!pedido) return;
-    abrir(true); carregarLista(true);
-    if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
-  }), []);
+  // So a instancia global atende toast/push. A instancia da parada nao
+  // consome o pedido, pois ela nem sempre esta montada quando ele chega.
+  useEffect(() => {
+    if (!atenderAbertura) return;
+    return assinarAberturaRadarProgramado(() => {
+      const pedido = consumirPedidoAberturaRadarProgramado();
+      if (!pedido) return;
+      editar(null); abrir(true); carregarLista(true);
+      if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
+    });
+  }, [atenderAbertura]);
   useEffect(() => api.assinar(() => {
     if (api.pushConfirmado) estadoPush('pronto');
   }),[]);
@@ -371,10 +390,10 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
+    {mostrarEntrada && <Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
-    </Pressable>
+    </Pressable>}
     <Modal visible={aberto} animationType="slide" onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>

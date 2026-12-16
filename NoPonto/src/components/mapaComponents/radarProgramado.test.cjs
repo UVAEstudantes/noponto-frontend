@@ -60,7 +60,7 @@ function montar(theme='claro',list=[],custom={}) {
  // Expande componentes-funcao filhos para o teste enxergar a arvore final.
  const expandir=v=>Array.isArray(v)?v.map(expandir):v&&typeof v==='object'
   ?typeof v.type==='function'?expandir(v.type(v.props)):{...v,props:{...v.props,children:expandir(v.props?.children)}}:v;
- const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L']})));
+ const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],...(custom.props??{})})));
  const find=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label || n.type==='Pressable' && text(n.props.children)===label);
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
@@ -177,4 +177,14 @@ test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  m.tap('Ações de Trabalho');
  assert.match(text(m.h.output),/Editar/);assert.match(text(m.h.output),/Duplicar/);assert.match(text(m.h.output),/Excluir/);
  assert.equal(text(m.h.output).includes('Pausar'),false);
+});
+test('instancia global abre a lista e o menu pelo pedido do aviso previo',async()=>{
+ const m=montar('claro',[saved],{props:{mostrarEntrada:false,atenderAbertura:true}});
+ assert.equal(m.find('Abrir Radar Programado'),undefined);
+ m.avisoPrevio.solicitarAberturaRadarProgramado('saved',m.h.now);
+ m.render();await m.settle();
+ const modal=nodes(m.h.output).find(n=>n.type==='Modal');
+ assert.equal(modal.props.visible,true);
+ assert.match(text(m.h.output),/Trabalho/);
+ assert.match(text(m.h.output),/Editar/);
 });
