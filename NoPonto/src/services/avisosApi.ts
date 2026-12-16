@@ -79,7 +79,7 @@ export async function registrarDispositivoAvisos(): Promise<void> {
     const instalacaoId = await obterInstalacaoId();
     // O marcador junta token e instalacao: aparelho ja registrado sem o
     // ID de instalacao registra de novo uma vez para o backend vincular.
-    const marcador = `${token}|${instalacaoId}`;
+    const marcador = `v2|${token}|${instalacaoId}`;
     const registrado = await AsyncStorage.getItem(CHAVE_TOKEN_REGISTRADO);
     if (!precisaRegistrarToken(marcador, registrado)) return;
 
