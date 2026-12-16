@@ -2,36 +2,40 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CheckCircle2, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
-import { LIMITE_TEXTO_REPORTE, validarReporte } from '../services/reportes';
+import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
 import { enviarReporte } from '../services/reportesApi';
 
 type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
 
-// Formulario simples de reporte de problema, aberto das configuracoes.
+// Formulario de reporte: tipo, titulo e descricao, sem dado pessoal.
 export function FormularioReporte({
   visivel,
   aoFechar,
+  contexto = 'configuracoes',
 }: {
   visivel: boolean;
   aoFechar: () => void;
+  contexto?: string;
 }) {
   const { cores } = useTema();
+  const [tipo, setTipo] = useState<TipoReporte>('problema');
+  const [titulo, setTitulo] = useState('');
   const [texto, setTexto] = useState('');
-  const [contato, setContato] = useState('');
   const [estado, setEstado] = useState<Estado>('editando');
   const [erro, setErro] = useState('');
 
   const fechar = () => {
     if (estado === 'enviando') return;
+    setTipo('problema');
+    setTitulo('');
     setTexto('');
-    setContato('');
     setEstado('editando');
     setErro('');
     aoFechar();
   };
 
   const enviar = async () => {
-    const validacao = validarReporte(texto, contato);
+    const validacao = validarReporte({ tipo, titulo, texto });
     if (!validacao.valido) {
       setEstado('erro');
       setErro(validacao.erro);
@@ -39,7 +43,7 @@ export function FormularioReporte({
     }
     setEstado('enviando');
     setErro('');
-    const resultado = await enviarReporte({ texto, contato, contexto: 'configuracoes' });
+    const resultado = await enviarReporte({ tipo, titulo, texto, contexto });
     if (resultado.ok) {
       setEstado('sucesso');
     } else {
@@ -56,7 +60,7 @@ export function FormularioReporte({
           style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda }]}
         >
           <View style={styles.cabecalho}>
-            <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Reportar problema</Text>
+            <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fechar formulario"
@@ -85,32 +89,63 @@ export function FormularioReporte({
           ) : (
             <>
               <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-                Conte o que aconteceu. A versao do app vai junto automaticamente.
+                Conte pra gente. A versao do app vai junto automaticamente, sem dado pessoal.
               </Text>
+              <View style={styles.tipos}>
+                {TIPOS_REPORTE.map(opcao => {
+                  const selecionado = tipo === opcao.valor;
+                  return (
+                    <Pressable
+                      key={opcao.valor}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: selecionado }}
+                      accessibilityLabel={opcao.rotulo}
+                      disabled={estado === 'enviando'}
+                      onPress={() => setTipo(opcao.valor)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
+                          borderColor: selecionado ? cores.fundoPrimario : cores.borda,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.textoChip,
+                          { color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario },
+                        ]}
+                      >
+                        {opcao.rotulo}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <TextInput
+                accessibilityLabel="Titulo do reporte"
+                value={titulo}
+                onChangeText={setTitulo}
+                placeholder="Titulo curto"
+                placeholderTextColor={cores.textoSecundario}
+                maxLength={LIMITE_TITULO_REPORTE}
+                editable={estado !== 'enviando'}
+                style={[
+                  styles.campoTitulo,
+                  { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
+                ]}
+              />
               <TextInput
                 accessibilityLabel="Descricao do problema"
                 value={texto}
                 onChangeText={setTexto}
-                placeholder="Ex.: a linha 855 nao aparece no mapa"
+                placeholder="Descreva com detalhes: o que aconteceu, onde e quando"
                 placeholderTextColor={cores.textoSecundario}
                 multiline
                 maxLength={LIMITE_TEXTO_REPORTE}
                 editable={estado !== 'enviando'}
                 style={[
                   styles.campoTexto,
-                  { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
-                ]}
-              />
-              <TextInput
-                accessibilityLabel="Contato opcional"
-                value={contato}
-                onChangeText={setContato}
-                placeholder="Contato para retorno (opcional)"
-                placeholderTextColor={cores.textoSecundario}
-                autoCapitalize="none"
-                editable={estado !== 'enviando'}
-                style={[
-                  styles.campoContato,
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
                 ]}
               />
@@ -168,7 +203,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     textAlignVertical: 'top',
   },
-  campoContato: {
+  tipos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    minHeight: 38,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textoChip: { fontSize: 13, fontWeight: '600' },
+  campoTitulo: {
     minHeight: 48,
     borderWidth: 1,
     borderRadius: 14,

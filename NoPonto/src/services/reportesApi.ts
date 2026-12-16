@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
-import { montarPayloadReporte } from './reportes';
+import { montarPayloadReporte, type TipoReporte } from './reportes';
 
 export type ResultadoReporte =
   | { ok: true; id?: string }
@@ -9,14 +9,16 @@ export type ResultadoReporte =
 
 // Envia o reporte com contexto automatico de versao e plataforma.
 export async function enviarReporte(entrada: {
+  tipo: TipoReporte;
+  titulo: string;
   texto: string;
-  contato: string;
   contexto?: string;
 }): Promise<ResultadoReporte> {
   try {
     const payload = montarPayloadReporte({
+      tipo: entrada.tipo,
+      titulo: entrada.titulo,
       texto: entrada.texto,
-      contato: entrada.contato,
       versaoApp: versaoAtualApp(),
       plataforma: Platform.OS,
       contexto: entrada.contexto,
