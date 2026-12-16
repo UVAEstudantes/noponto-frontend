@@ -11,6 +11,8 @@ const {
   solicitarAberturaRadarProgramado,
   assinarAberturaRadarProgramado,
   consumirPedidoAberturaRadarProgramado,
+  notificarOcorrenciaSilenciada,
+  assinarOcorrenciaSilenciada,
 } = require('./radarAvisoPrevio.ts');
 
 const inicio = Date.parse('2026-12-16T11:00:00.000Z');
@@ -79,6 +81,16 @@ test('pedido de abertura avisa ouvintes, vale para quem monta depois e expira', 
 
   solicitarAberturaRadarProgramado('p2', agora);
   assert.equal(consumirPedidoAberturaRadarProgramado(agora + 3 * 60_000), null);
+});
+
+test('ocorrencia silenciada avisa ouvintes ate cancelar a assinatura', () => {
+  const recebidos = [];
+  const cancelar = assinarOcorrenciaSilenciada(id => recebidos.push(id));
+  notificarOcorrenciaSilenciada('p1');
+  assert.deepEqual(recebidos, ['p1']);
+  cancelar();
+  notificarOcorrenciaSilenciada('p1');
+  assert.deepEqual(recebidos, ['p1']);
 });
 
 test('categoria do push nao tem hifen nem dois pontos e canal e o do backend', () => {
