@@ -14,7 +14,7 @@ export interface EstadoRemoto {
   operacao: OperacaoRemota | null;
 }
 interface Registro { credencial: string; instalacaoId: string; credencialExpiraEm: string }
-interface Pendente { enrollmentId: string; token: string; expires: number }
+interface Pendente { enrollmentId: string; token: string; expires: number; nativeV1?: boolean }
 export interface PortaRadarRemoto {
   request<T>(method: string, route: string, credential?: string, body?: unknown): Promise<T>;
   read(key: string): Promise<string | null>; write(key: string, value: string): Promise<void>; remove(key: string): Promise<void>;
@@ -103,12 +103,20 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     emit({ sessao: session, modo: active ? 'ativo' : session?.estado === 'expirada' || session?.estado === 'ativa' ? 'expirado' : 'inativo' });
   }
   async function enroll(ask: boolean, preserveSession = false) {
-    const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean }>('GET', '/radar/instalacao/push');
+    const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean; nativeV1?: boolean }>('GET', '/radar/instalacao/push');
     const token = await port.token(ask);
-    if (status.registered && status.possessionConfirmed && await port.read(TOKEN) === token) return true;
+    // Token igual nao basta: enrollment criado por build sem a capability
+    // nativa (ex.: dev client no mesmo pacote .dev) mantem o push legado
+    // para sempre se a capability registrada divergir da deste build.
+    // Backend antigo nao informa nativeV1; nesse caso o comportamento
+    // anterior e preservado ate o deploy do campo.
+    const capabilityDivergente = typeof status.nativeV1 === 'boolean'
+      && status.nativeV1 !== !!port.nativeV1;
+    if (!capabilityDivergente && status.registered && status.possessionConfirmed && await port.read(TOKEN) === token) return true;
     const old = JSON.parse(await port.read(PENDING) ?? 'null') as Pendente | null;
-    if (old?.token === token && old.expires > port.now()) { if (!preserveSession) emit({ modo: 'pendente' }); return false; }
-    const pending = { enrollmentId: port.id(), token, expires: port.now() + 120000 };
+    if (old?.token === token && old.expires > port.now()
+      && (old.nativeV1 === undefined || old.nativeV1 === !!port.nativeV1)) { if (!preserveSession) emit({ modo: 'pendente' }); return false; }
+    const pending = { enrollmentId: port.id(), token, expires: port.now() + 120000, nativeV1: !!port.nativeV1 };
     await port.write(PENDING, JSON.stringify(pending));
     if (!preserveSession) emit({ modo: 'pendente', mensagem: 'Aguardando confirmação push neste aparelho. Mantenha o app aberto.' });
     await authenticated('POST', '/radar/instalacao/push/confirmacoes', {
