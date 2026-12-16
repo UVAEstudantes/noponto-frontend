@@ -84,6 +84,7 @@ import React, {
 } from "react";
 import { Alert, AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
 
 const MAX_LINHAS = 10;
 const Home = () => {
@@ -1165,6 +1166,7 @@ const Home = () => {
           setParadaExpandida(false);
         }}
       />
+      <BotaoReporteFlutuante />
     </View>
   );
 };
