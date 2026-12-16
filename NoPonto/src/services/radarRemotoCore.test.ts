@@ -12,10 +12,12 @@ function fixture() {
   let conflictOnActivate = false;
   let programacoes: { estado: string }[] = [];
   let credencialPerdida = false, tokenErro: string | null = null;
+  let nativeV1 = false, statusNativeV1: boolean | undefined, pendingNativeV1 = false;
   const pedidosToken: boolean[] = [];
   const stoppedLocally: (string | null)[] = [];
   const port: PortaRadarRemoto = {
-    projectId: 'project', id: () => `enrollment-${++serial}`, now: () => now,
+    projectId: 'project', get nativeV1() { return nativeV1; },
+    id: () => `enrollment-${++serial}`, now: () => now,
     read: async k => secure.get(k) ?? null, write: async (k, v) => { secure.set(k, v); }, remove: async k => { secure.delete(k); },
     token: async (ask: boolean) => { pedidosToken.push(ask); if (tokenErro) throw new ErroRadarRemoto(0, tokenErro); return token; },
     clearNotifications: async () => { removed++; },
@@ -31,9 +33,10 @@ function fixture() {
       if (credencialPerdida) throw new ErroRadarRemoto(401);
       if (error) throw new ErroRadarRemoto(error);
       if (route === '/radar/instalacao') return { credencialExpiraEm: new Date(now + 180 * 86400000).toISOString() } as T;
-      if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed } as T;
-      if (route.endsWith('/confirmar')) { confirmed = true; return {} as T; }
-      if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1')); return {} as T; }
+      if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed, nativeV1: statusNativeV1 } as T;
+      if (route.endsWith('/confirmar')) { confirmed = true; statusNativeV1 = pendingNativeV1; return {} as T; }
+      if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1'));
+        pendingNativeV1 = ((body as any)?.capabilities ?? []).includes('native-v1'); return {} as T; }
       if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
       if (route.startsWith('/radar/programacoes')) {
         const ativa = (body as any)?.ativa === true;
@@ -68,6 +71,8 @@ function fixture() {
     set pushRegistrado(v: boolean) { confirmed = v; },
     set credencialPerdida(v: boolean) { credencialPerdida = v; },
     set tokenErro(v: string | null) { tokenErro = v; },
+    set nativeV1(v: boolean) { nativeV1 = v; },
+    set statusNativeV1(v: boolean | undefined) { statusNativeV1 = v; },
     pedidosToken,
     advance(ms: number) { now += ms; }, restarted: () => criarRadarRemoto(port), stoppedLocally,
   };
@@ -364,4 +369,29 @@ test('revalidacao com falha nao lanca nem bloqueia a abertura', async () => {
   f.tokenErro = null; f.error = 503;
   await f.restarted().revalidarProgramacoesAoAbrir();
   assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
+});
+
+test('enrollment legado sem capability nativa e refeito no build com notificacao rica', async () => {
+  const f = fixture();
+  // Enrollment criado por build sem capability nativa, com o mesmo token.
+  await f.client.ativar(config); await f.client.confirmar(f.proof());
+  assert.equal(f.client.estado.modo, 'ativo');
+  const confirmacoes = () => f.calls.filter(c => c.route.endsWith('/confirmacoes'));
+  assert.equal(confirmacoes().length, 1);
+  assert.equal((confirmacoes()[0].body as any).capabilities, undefined);
+  // Mesmo aparelho e token, agora em build com capability nativa: o status
+  // divergente forca novo enrollment em vez de manter o push legado.
+  f.nativeV1 = true;
+  await f.client.reconciliar();
+  assert.equal(confirmacoes().length, 2);
+  assert.deepEqual((confirmacoes()[1].body as any).capabilities, ['native-v1']);
+  await f.client.confirmar(f.proof());
+  assert.equal(f.client.estado.modo, 'ativo');
+  // Capability ja alinhada: reconciliar nao pede nova confirmacao.
+  await f.client.reconciliar();
+  assert.equal(confirmacoes().length, 2);
+  // Backend antigo sem o campo nativeV1 preserva o comportamento anterior.
+  f.statusNativeV1 = undefined;
+  await f.client.reconciliar();
+  assert.equal(confirmacoes().length, 2);
 });
