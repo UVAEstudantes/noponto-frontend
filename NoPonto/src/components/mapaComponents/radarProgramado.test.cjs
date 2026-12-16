@@ -138,3 +138,18 @@ test('selecionar linha em background faz rollback e avisa em toast ao falhar',as
  assert.match(text(m.h.output),/Não foi possível carregar os sentidos desta linha/);
  await m.h.avancar(4000);assert.equal(m.h.timerCount,0);
 });
+test('salvar aguarda sentidos de linha selecionada carregando',async()=>{
+ const d=adiada();
+ const m=montar('claro',[],{contextos:async()=>d.promise});
+ await m.open();m.tap('Nova programação');await m.settle();
+ m.tap('Monitorar linha 838');
+ assert.ok(m.find('Carregando sentidos da linha'));
+ m.tap('Salvar programação');await m.settle();
+ assert.equal(m.calls.some(c=>c.method==='POST'),false);
+ assert.match(text(m.h.output),/Aguarde carregar os sentidos das linhas selecionadas/);
+ d.resolve([{linhaId:'L',sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'}]);
+ await m.settle();
+ m.tap('Salvar programação');await m.settle();
+ const sent=m.calls.find(c=>c.method==='POST');assert.ok(sent);
+ assert.deepEqual(sent.body.configuracao.linhasSelecionadas,['L']);
+});

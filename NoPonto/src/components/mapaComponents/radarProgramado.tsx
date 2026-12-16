@@ -13,7 +13,6 @@ import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { resumoRepeticao } from './radarProgramado/repeticao';
-import { assinarAberturaRadarProgramado, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
@@ -63,14 +62,6 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
       .finally(() => { if (alive) carregarLinhas(false); });
     return () => { alive = false; };
   },[paradaId,tentativaLinhas]);
-  // Toast e push de aviso previo pedem esta tela; o pedido pode ter sido
-  // feito antes de ela montar e vale por pouco tempo.
-  useEffect(() => assinarAberturaRadarProgramado(() => {
-    const pedido = consumirPedidoAberturaRadarProgramado();
-    if (!pedido) return;
-    abrir(true); carregarLista(true);
-    if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
-  }), []);
   useEffect(() => api.assinar(() => {
     if (api.pushConfirmado) estadoPush('pronto');
   }),[]);
@@ -267,6 +258,9 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
   }
   async function salvar() {
     if (!draft) return;
+    // Linha selecionada sem sentidos carregados ainda não tem contexto:
+    // salvar agora a descartaria do pedido ou geraria contexto_incompativel.
+    if (draft.configuracao.linhasSelecionadas.some(id => linhasCarregando[id])) { falhar('Aguarde carregar os sentidos das linhas selecionadas para salvar.'); return; }
     if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draft.horaLocal) || (!draft.dataLocal && !draft.dias.length)
       || (draft.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dataLocal) || Number.isNaN(Date.parse(draft.dataLocal))))
       || !draft.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
@@ -354,7 +348,6 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
             </View>)}
           </>}
           {draft && <>
-            <View style={{...surface,padding:16,gap:6}}><Text style={{...txt,fontWeight:'800'}}>Nome da programação</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,paddingHorizontal:14,paddingVertical:8}}/></View>
             <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View></View>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={muted}>Começar às</Text><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Text style={muted}>Até {end(draft.horaLocal)} · 1 hora de Radar</Text><Text style={{...muted,color:destaque,fontWeight:'700'}}>{resumoRepeticao(draft.dias,draft.dataLocal)} · avisa {draft.configuracao.antecedenciaMinutos} min antes</Text></View><View style={{borderRadius:18,padding:14,backgroundColor:tint}}><Clock3 size={25} color={destaque}/></View></Pressable>
@@ -395,6 +388,7 @@ export default function RadarProgramado({ entrada, sugeridas = [] }: { entrada: 
               <Text style={{...muted,fontSize:11,marginTop:8}}>★ Marque suas linhas prioritárias. Sua seleção no mapa permanece igual.</Text>
             </View>
             <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
+            <View style={{...surface,paddingHorizontal:16,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:12}}><Text style={{...txt,fontWeight:'700'}}>Nome</Text><TextInput accessibilityLabel="Nome (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,flex:1,minHeight:48,textAlign:'right',paddingVertical:8}}/></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
           </>}
           <View style={{paddingHorizontal:4,gap:6}}>
