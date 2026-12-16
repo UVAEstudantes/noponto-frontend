@@ -1,0 +1,73 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  ANTECEDENCIA_AVISO_PREVIO_MS,
+  chaveAvisoPrevio,
+  selecionarAvisoPrevio,
+  proximoInstanteAvisoPrevio,
+  interpretarPushAvisoPrevio,
+  solicitarAberturaRadarProgramado,
+  assinarAberturaRadarProgramado,
+  consumirPedidoAberturaRadarProgramado,
+} = require('./radarAvisoPrevio.ts');
+
+const inicio = Date.parse('2026-12-16T11:00:00.000Z');
+const programacao = (extra = {}) => ({
+  id: 'p1', nome: 'Ida para o trabalho', horaLocal: '08:00:00', estado: 'ativa',
+  proximaExecucaoUtc: new Date(inicio).toISOString(), ...extra,
+});
+
+test('avisa dentro da janela de 30 minutos e nao fora dela', () => {
+  const lista = [programacao()];
+  assert.equal(selecionarAvisoPrevio(lista, inicio - ANTECEDENCIA_AVISO_PREVIO_MS - 1, new Set()), null);
+  const aviso = selecionarAvisoPrevio(lista, inicio - ANTECEDENCIA_AVISO_PREVIO_MS, new Set());
+  assert.equal(aviso.nome, 'Ida para o trabalho');
+  assert.equal(aviso.horaLocal, '08:00');
+  assert.equal(selecionarAvisoPrevio(lista, inicio, new Set()), null);
+});
+
+test('nao repete aviso ja mostrado nem avisa programacao pausada', () => {
+  const lista = [programacao(), programacao({ id: 'p2', estado: 'pausada' })];
+  const jaAvisadas = new Set([chaveAvisoPrevio('p1', new Date(inicio).toISOString())]);
+  assert.equal(selecionarAvisoPrevio(lista, inicio - 10 * 60_000, jaAvisadas), null);
+});
+
+test('proximo instante agenda o timer para 30 minutos antes', () => {
+  const lista = [programacao()];
+  assert.equal(
+    proximoInstanteAvisoPrevio(lista, inicio - 2 * 60 * 60_000, new Set()),
+    inicio - ANTECEDENCIA_AVISO_PREVIO_MS,
+  );
+  assert.equal(proximoInstanteAvisoPrevio(lista, inicio - 5 * 60_000, new Set()), inicio - 5 * 60_000);
+  assert.equal(proximoInstanteAvisoPrevio(lista, inicio + 1, new Set()), null);
+});
+
+test('interpreta apenas push de aviso previo com programacao', () => {
+  assert.deepEqual(
+    interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo', programacaoId: 'p1' }),
+    { programacaoId: 'p1' },
+  );
+  assert.equal(interpretarPushAvisoPrevio({ mode: 'aviso', programacaoId: 'p1' }), null);
+  assert.equal(interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo' }), null);
+  assert.equal(interpretarPushAvisoPrevio(null), null);
+});
+
+test('pedido de abertura avisa ouvintes, vale para quem monta depois e expira', () => {
+  const agora = 1_000_000;
+  const recebidos = [];
+  const cancelar = assinarAberturaRadarProgramado(p => recebidos.push(p.programacaoId), agora);
+  solicitarAberturaRadarProgramado('p1', agora);
+  assert.deepEqual(recebidos, ['p1']);
+  cancelar();
+
+  const tardios = [];
+  const cancelarTardio = assinarAberturaRadarProgramado(p => tardios.push(p.programacaoId), agora + 60_000);
+  assert.deepEqual(tardios, ['p1']);
+  cancelarTardio();
+
+  assert.equal(consumirPedidoAberturaRadarProgramado(agora + 60_000).programacaoId, 'p1');
+  assert.equal(consumirPedidoAberturaRadarProgramado(agora + 60_000), null);
+
+  solicitarAberturaRadarProgramado('p2', agora);
+  assert.equal(consumirPedidoAberturaRadarProgramado(agora + 3 * 60_000), null);
+});

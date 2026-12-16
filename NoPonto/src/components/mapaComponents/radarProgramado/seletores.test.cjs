@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { formatarHora, partesHora, formatarDataLocal, partesData, gradeDoMes, dataPassada, deslocarMes } = require('./seletores.ts');
+const { formatarHora, partesHora, formatarDataLocal, partesData, gradeDoMes, dataPassada, deslocarMes, indiceRoleta } = require('./seletores.ts');
 
 test('formata e interpreta horario local', () => {
   assert.equal(formatarHora(8, 5), '08:05');
@@ -24,4 +24,12 @@ test('data passada e navegacao entre meses', () => {
   assert.equal(formatarDataLocal(2026, 9, 5), '2026-10-05');
   assert.deepEqual(partesData('2026-12-20', hoje), { ano: 2026, mes: 11, dia: 20 });
   assert.deepEqual(partesData(null, hoje), { ano: 2026, mes: 9, dia: 23 });
+});
+
+test('indice da roleta arredonda e limita nas pontas', () => {
+  assert.equal(indiceRoleta(0, 48, 60), 0);
+  assert.equal(indiceRoleta(48 * 30 - 10, 48, 60), 30);
+  assert.equal(indiceRoleta(-200, 48, 60), 0);
+  assert.equal(indiceRoleta(48 * 99, 48, 60), 59);
+  assert.equal(indiceRoleta(Number.NaN, 48, 60), 0);
 });

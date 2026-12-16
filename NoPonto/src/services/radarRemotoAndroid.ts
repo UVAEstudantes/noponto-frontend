@@ -10,6 +10,14 @@ import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
 import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
 import {
+  ACAO_ABRIR_AVISO_PREVIO,
+  ACAO_SILENCIAR_AVISO_PREVIO,
+  CATEGORIA_PUSH_AVISO_PREVIO,
+  MODO_PUSH_AVISO_PREVIO,
+  interpretarPushAvisoPrevio,
+  solicitarAberturaRadarProgramado,
+} from './radarAvisoPrevio';
+import {
   interpretarRespostaRadar,
   opcoesRequisicaoRadar,
 } from './radarRemotoHttp';
@@ -245,13 +253,31 @@ export const radarRemotoAndroid = criarRadarRemoto({
 diagnosticarRadar('modulo.android', 'carregado');
 
 configurarRecebimentoRemoto(data =>
-  data.mode === 'aviso' ||
-  data.mode === 'atualizacao' ||
-  data.mode === 'reporte-resposta' ||
-  data.mode === 'reporte-novo'
-    ? true
-    : radarRemotoAndroid.autorizarNotificacao(data)
+  // Aviso previo com o app aberto quem mostra e o toast, sem duplicar banner.
+  data.mode === MODO_PUSH_AVISO_PREVIO
+    ? false
+    : data.mode === 'aviso' ||
+      data.mode === 'atualizacao' ||
+      data.mode === 'reporte-resposta' ||
+      data.mode === 'reporte-novo'
+      ? true
+      : radarRemotoAndroid.autorizarNotificacao(data)
 );
+
+// Acoes do push de aviso previo. O backend precisa enviar o push com
+// categoryId igual a esta categoria para os botoes aparecerem.
+void Notifications.setNotificationCategoryAsync(CATEGORIA_PUSH_AVISO_PREVIO, [
+  {
+    identifier: ACAO_SILENCIAR_AVISO_PREVIO,
+    buttonTitle: 'Silenciar dessa vez',
+    options: { opensAppToForeground: false },
+  },
+  {
+    identifier: ACAO_ABRIR_AVISO_PREVIO,
+    buttonTitle: 'Abrir',
+    options: { opensAppToForeground: true },
+  },
+]).catch(() => {});
 
 Notifications.addNotificationReceivedListener(
   notification => {
@@ -273,6 +299,20 @@ function tratarRespostaNotificacao(
   if (!dados) return;
   if (dados.mode === 'radar-enrollment') {
     void radarRemotoAndroid.confirmar(dados);
+  }
+  const avisoPrevio = interpretarPushAvisoPrevio(dados);
+  if (avisoPrevio) {
+    if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
+      // Silenciar pula so esta ocorrencia; a recorrencia continua ativa.
+      void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId)
+        .then(() => Notifications.dismissNotificationAsync(
+          response.notification.request.identifier
+        ))
+        .catch(() => {});
+    } else {
+      // Toque na notificacao ou na acao Abrir leva a tela do Radar Programado.
+      solicitarAberturaRadarProgramado(avisoPrevio.programacaoId);
+    }
   }
   // Toque em push de aviso ou resposta de reporte abre o link, quando houver.
   if (

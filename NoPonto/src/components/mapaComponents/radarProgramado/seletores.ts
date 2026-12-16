@@ -42,3 +42,9 @@ export function deslocarMes(ano: number, mes: number, delta: number): { ano: num
   const data = new Date(ano, mes + delta, 1);
   return { ano: data.getFullYear(), mes: data.getMonth() };
 }
+
+// Indice da roleta para um deslocamento de rolagem, limitado aos valores existentes.
+export function indiceRoleta(deslocamento: number, alturaItem: number, total: number): number {
+  if (!Number.isFinite(deslocamento) || alturaItem <= 0 || total <= 0) return 0;
+  return Math.min(Math.max(Math.round(deslocamento / alturaItem), 0), total - 1);
+}

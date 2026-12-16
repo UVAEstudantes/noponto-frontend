@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTema } from '../../../hooks/useTema';
-import { formatarHora, partesHora } from './seletores';
+import { formatarHora, indiceRoleta, partesHora } from './seletores';
 
 type Props = {
   visivel: boolean;
@@ -16,15 +16,151 @@ const ALTURA_ITEM = 48;
 const ITENS_VISIVEIS = 5;
 const ALTURA_ROTULO = 28;
 
+type ItemProps = {
+  rotulo: string;
+  valor: number;
+  ativo: boolean;
+  perto: boolean;
+  destaque: string;
+  corTexto: string;
+  onEscolher: (valor: number) => void;
+};
+
+// Item memoizado: durante o arrasto so os vizinhos do valor central re-renderizam.
+const ItemRoleta = memo(function ItemRoleta({ rotulo, valor, ativo, perto, destaque, corTexto, onEscolher }: ItemProps) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={`${rotulo} ${String(valor).padStart(2, '0')}`}
+      accessibilityState={{ selected: ativo }}
+      onPress={() => onEscolher(valor)}
+      style={{ height: ALTURA_ITEM, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Text
+        style={{
+          fontSize: ativo ? 28 : 21,
+          fontWeight: ativo ? '800' : '500',
+          color: ativo ? destaque : corTexto,
+          opacity: perto ? 1 : 0.45,
+        }}
+      >
+        {String(valor).padStart(2, '0')}
+      </Text>
+    </Pressable>
+  );
+});
+
+type ColunaProps = {
+  rotulo: string;
+  valores: number[];
+  inicial: number;
+  selecionado: number;
+  destaque: string;
+  corTexto: string;
+  corRotulo: string;
+  onEscolher: (valor: number) => void;
+};
+
+// Coluna da roleta. A posicao da rolagem nao e controlada por prop: controlar
+// o contentOffset a cada evento brigava com o momentum e travava o arrasto.
+function ColunaRoleta({ rotulo, valores, inicial, selecionado, destaque, corTexto, corRotulo, onEscolher }: ColunaProps) {
+  const referencia = useRef<ScrollView>(null);
+  const valorAtual = useRef(inicial);
+  const posicionado = useRef(false);
+
+  // Cada abertura reposiciona a coluna no valor inicial, uma unica vez.
+  useEffect(() => {
+    posicionado.current = false;
+    valorAtual.current = inicial;
+  }, [inicial]);
+
+  const posicionar = useCallback(() => {
+    if (posicionado.current) return;
+    posicionado.current = true;
+    referencia.current?.scrollTo({ y: inicial * ALTURA_ITEM, animated: false });
+  }, [inicial]);
+
+  const registrar = useCallback(
+    (deslocamento: number) => {
+      const valor = valores[indiceRoleta(deslocamento, ALTURA_ITEM, valores.length)];
+      if (valor !== valorAtual.current) {
+        valorAtual.current = valor;
+        onEscolher(valor);
+      }
+      return valor;
+    },
+    [valores, onEscolher],
+  );
+
+  // Durante o arrasto so acompanha o valor central, sem forcar posicao.
+  const aoRolar = useCallback(
+    (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
+      registrar(evento.nativeEvent.contentOffset.y);
+    },
+    [registrar],
+  );
+
+  // O encaixe so acontece quando o momentum termina, nunca no meio dele.
+  const aoAssentar = useCallback(
+    (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const deslocamento = evento.nativeEvent.contentOffset.y;
+      const valor = registrar(deslocamento);
+      if (Math.abs(deslocamento - valor * ALTURA_ITEM) > 1) {
+        referencia.current?.scrollTo({ y: valor * ALTURA_ITEM, animated: true });
+      }
+    },
+    [registrar],
+  );
+
+  const tocar = useCallback(
+    (valor: number) => {
+      valorAtual.current = valor;
+      onEscolher(valor);
+      referencia.current?.scrollTo({ y: valor * ALTURA_ITEM, animated: true });
+    },
+    [onEscolher],
+  );
+
+  return (
+    <View style={{ flex: 1, gap: 8 }}>
+      <Text style={{ height: ALTURA_ROTULO - 8, textAlign: 'center', fontSize: 12, fontWeight: '700', color: corRotulo }}>{rotulo}</Text>
+      <ScrollView
+        ref={referencia}
+        showsVerticalScrollIndicator={false}
+        snapToInterval={ALTURA_ITEM}
+        decelerationRate="fast"
+        scrollEventThrottle={16}
+        onScroll={aoRolar}
+        onMomentumScrollEnd={aoAssentar}
+        onContentSizeChange={posicionar}
+        contentContainerStyle={{ paddingVertical: ALTURA_ITEM * Math.floor(ITENS_VISIVEIS / 2) }}
+        style={{ height: ALTURA_ITEM * ITENS_VISIVEIS }}
+      >
+        {valores.map((valor) => (
+          <ItemRoleta
+            key={valor}
+            rotulo={rotulo}
+            valor={valor}
+            ativo={valor === selecionado}
+            perto={Math.abs(valor - selecionado) < 2}
+            destaque={destaque}
+            corTexto={corTexto}
+            onEscolher={tocar}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 // Seletor de horario em roleta: a faixa central e fixa e os numeros rolam por ela.
 export default function SeletorHorario({ visivel, horaLocal, onCancelar, onConfirmar }: Props) {
   const { cores, temaAtual } = useTema();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const fundoSelecionado = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
-  const [hora, definirHora] = useState(8);
-  const [minuto, definirMinuto] = useState(0);
-  const colunaHora = useRef<ScrollView>(null);
-  const colunaMinuto = useRef<ScrollView>(null);
+  const inicial = partesHora(horaLocal);
+  const [hora, definirHora] = useState(inicial.hora);
+  const [minuto, definirMinuto] = useState(inicial.minuto);
 
   useEffect(() => {
     if (!visivel) return;
@@ -32,67 +168,6 @@ export default function SeletorHorario({ visivel, horaLocal, onCancelar, onConfi
     definirHora(partes.hora);
     definirMinuto(partes.minuto);
   }, [visivel, horaLocal]);
-
-  function coluna(
-    rotulo: string,
-    valores: number[],
-    selecionado: number,
-    escolher: (valor: number) => void,
-    referencia: React.RefObject<ScrollView | null>,
-  ) {
-    // O valor escolhido e sempre o que esta na faixa central da roleta.
-    function aoRolar(evento: NativeSyntheticEvent<NativeScrollEvent>) {
-      const indice = Math.round(evento.nativeEvent.contentOffset.y / ALTURA_ITEM);
-      const valor = valores[Math.min(Math.max(indice, 0), valores.length - 1)];
-      if (valor !== selecionado) escolher(valor);
-    }
-
-    return (
-      <View style={{ flex: 1, gap: 8 }}>
-        <Text style={{ height: ALTURA_ROTULO - 8, textAlign: 'center', fontSize: 12, fontWeight: '700', color: cores.textoSecundario }}>{rotulo}</Text>
-        <ScrollView
-          ref={referencia}
-          showsVerticalScrollIndicator={false}
-          snapToInterval={ALTURA_ITEM}
-          decelerationRate="fast"
-          scrollEventThrottle={16}
-          onScroll={aoRolar}
-          contentOffset={{ x: 0, y: selecionado * ALTURA_ITEM }}
-          contentContainerStyle={{ paddingVertical: ALTURA_ITEM * Math.floor(ITENS_VISIVEIS / 2) }}
-          style={{ height: ALTURA_ITEM * ITENS_VISIVEIS }}
-        >
-          {valores.map((valor) => {
-            const ativo = valor === selecionado;
-            const distancia = Math.abs(valor - selecionado);
-            return (
-              <Pressable
-                key={valor}
-                accessibilityRole="radio"
-                accessibilityLabel={`${rotulo} ${String(valor).padStart(2, '0')}`}
-                accessibilityState={{ selected: ativo }}
-                onPress={() => {
-                  escolher(valor);
-                  referencia.current?.scrollTo({ y: valor * ALTURA_ITEM, animated: true });
-                }}
-                style={{ height: ALTURA_ITEM, alignItems: 'center', justifyContent: 'center' }}
-              >
-                <Text
-                  style={{
-                    fontSize: ativo ? 28 : 21,
-                    fontWeight: ativo ? '800' : '500',
-                    color: ativo ? destaque : cores.textoSecundario,
-                    opacity: distancia >= 2 ? 0.45 : 1,
-                  }}
-                >
-                  {String(valor).padStart(2, '0')}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
-    );
-  }
 
   return (
     <Modal visible={visivel} transparent animationType="fade" onRequestClose={onCancelar}>
@@ -119,8 +194,30 @@ export default function SeletorHorario({ visivel, horaLocal, onCancelar, onConfi
                 borderColor: '#FFC107',
               }}
             />
-            {coluna('Hora', HORAS, hora, definirHora, colunaHora)}
-            {coluna('Minuto', MINUTOS, minuto, definirMinuto, colunaMinuto)}
+            {visivel && (
+              <>
+                <ColunaRoleta
+                  rotulo="Hora"
+                  valores={HORAS}
+                  inicial={inicial.hora}
+                  selecionado={hora}
+                  destaque={destaque}
+                  corTexto={cores.textoSecundario}
+                  corRotulo={cores.textoSecundario}
+                  onEscolher={definirHora}
+                />
+                <ColunaRoleta
+                  rotulo="Minuto"
+                  valores={MINUTOS}
+                  inicial={inicial.minuto}
+                  selecionado={minuto}
+                  destaque={destaque}
+                  corTexto={cores.textoSecundario}
+                  corRotulo={cores.textoSecundario}
+                  onEscolher={definirMinuto}
+                />
+              </>
+            )}
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Pressable
