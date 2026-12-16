@@ -23,6 +23,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Provider as PaperProvider } from "react-native-paper";
 import "../global.css";
 import { instalarCapturaErrosDiagnostico } from "@/src/services/diagnosticoApp";
+import { registrarCanalECategoriaAvisoPrevio } from "@/src/services/avisoPrevioCanalCategoria";
 import { funcionalidadeDaRota, registrarEventoDiagnostico } from "@/src/services/diagnostico";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -48,6 +49,9 @@ const ConteudoLayout = () => {
   }, []);
   const rotaAtual = usePathname();
   useEffect(() => { instalarCapturaErrosDiagnostico(); }, []);
+  // Canal e botoes do aviso previo registrados sempre na abertura, sem
+  // depender do Radar remoto estar habilitado.
+  useEffect(() => { void registrarCanalECategoriaAvisoPrevio(); }, []);
   useEffect(() => {
     const funcionalidade = funcionalidadeDaRota(rotaAtual);
     if (funcionalidade) registrarEventoDiagnostico(`tela: ${funcionalidade}`);
