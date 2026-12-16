@@ -25,6 +25,23 @@ interface Props {
   onExcluir: (programacao: RadarProgramacao) => void;
 }
 
+const ROTULOS_ESTADO: Record<string, string> = {
+  ativa: 'Ativa',
+  pausada: 'Pausada',
+  erro: 'Erro',
+  concluida: 'Concluída',
+};
+
+const MOTIVOS_RESULTADO: Record<string, string> = {
+  credencial_invalida: 'credencial perdida no servidor',
+  contexto_incompativel: 'linhas ou sentidos incompatíveis',
+  contexto_incompativel_ou_desatualizado: 'dados da parada desatualizados',
+  parada_inexistente: 'parada não encontrada',
+  ativada_sem_push: 'ativou sem token de notificação',
+  perdida: 'horário perdido',
+  sessao_ja_ativa: 'já havia uma sessão ativa',
+};
+
 const fim = (hora: string) =>
   `${String((Number(hora.slice(0, 2)) + 1) % 24).padStart(2, '0')}:${hora.slice(3, 5)}`;
 
@@ -52,8 +69,12 @@ function CardProgramacao({
     : p.estado === 'pausada'
       ? 'Pausada por você'
       : p.estado === 'erro'
-        ? 'Precisa de atenção'
-        : 'Sem próxima ativação';
+        ? `Precisa de atenção${p.ultimoResultado && MOTIVOS_RESULTADO[p.ultimoResultado]
+          ? `: ${MOTIVOS_RESULTADO[p.ultimoResultado]}`
+          : ''}`
+        : p.estado === 'concluida'
+          ? 'Concluída'
+          : 'Sem próxima ativação';
   // Chip mostra so o codigo da linha; o nome completo fica na edicao.
   const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
 
@@ -98,7 +119,7 @@ function CardProgramacao({
               color: ativa ? (temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E') : cores.textoSecundario,
               fontSize: 11, fontWeight: '700',
             }}>
-              {ativa ? 'Ativa' : p.estado === 'pausada' ? 'Pausada' : p.estado}
+              {ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
           </View>
           <Switch
@@ -178,7 +199,7 @@ function CardProgramacao({
       <View style={{ paddingHorizontal: 15, paddingBottom: 11, alignItems: 'flex-end' }}>
         <Text style={{
           color: ativa ? destaque : cores.textoSecundario,
-          fontSize: 12, fontWeight: '700',
+          fontSize: 12, fontWeight: '700', textAlign: 'right',
         }}>
           {proxima}
         </Text>

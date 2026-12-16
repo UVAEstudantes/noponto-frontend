@@ -27,6 +27,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const [erroAcao, definirErroAcao] = useState('');
   const [silenciando, definirSilenciando] = useState(false);
   const [feedback, definirFeedback] = useState('');
+  const [agora, definirAgora] = useState(() => Date.now());
   const jaAvisadas = useRef<Set<string>>(new Set());
   const avisadasCarregadas = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -97,6 +98,14 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     };
   }, [ready]);
 
+  // Atualiza a contagem enquanto o toast fica visivel.
+  useEffect(() => {
+    if (!aviso) return;
+    definirAgora(Date.now());
+    const intervalo = setInterval(() => definirAgora(Date.now()), 15_000);
+    return () => clearInterval(intervalo);
+  }, [aviso?.chave]);
+
   const marcarAvisada = (chave: string) => {
     jaAvisadas.current.add(chave);
     void AsyncStorage.setItem(CHAVE_AVISADAS, JSON.stringify([...jaAvisadas.current])).catch(() => {});
@@ -125,7 +134,14 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     definirErroAcao('');
     try {
       const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
-      await radarRemotoAndroid.pularOcorrenciaProgramacao(aviso.programacaoId);
+      const resultado = await radarRemotoAndroid.pularOcorrenciaProgramacao(
+        aviso.programacaoId,
+        aviso.inicioUtc,
+      );
+      if (!resultado.pulada) {
+        definirErroAcao('Essa ocorrência já passou ou mudou, então nada foi silenciado.');
+        return;
+      }
       marcarAvisada(aviso.chave);
       definirAviso(null);
       definirFeedback('Programação silenciada dessa vez.');
@@ -141,7 +157,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   if (!aviso && !feedback) return null;
 
   const minutos = aviso
-    ? Math.max(1, Math.ceil((Date.parse(aviso.inicioUtc) - Date.now()) / 60_000))
+    ? Math.max(1, Math.ceil((Date.parse(aviso.inicioUtc) - agora) / 60_000))
     : 0;
 
   return (

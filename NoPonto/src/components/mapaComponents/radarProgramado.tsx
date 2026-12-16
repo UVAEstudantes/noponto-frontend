@@ -510,7 +510,9 @@ export default function RadarProgramado({
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}
           </View>
         </ScrollView>
-        {!draft && <View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{primary('Nova programação',novo)}</View>}
+        {!draft && <View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{atenderAbertura && !entrada.paradaAberta
+          ? <Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa para criar uma nova programação.</Text>
+          : primary('Nova programação',novo)}</View>}
         {draft && <View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}

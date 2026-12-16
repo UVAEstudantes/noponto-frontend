@@ -77,10 +77,15 @@ export function proximoInstanteAvisoPrevio(
 // Dados do push de aviso previo enviado pelo backend.
 export function interpretarPushAvisoPrevio(
   dados: Record<string, unknown> | null | undefined,
-): { programacaoId: string } | null {
+): { programacaoId: string; ocorrenciaUtc: string | null } | null {
   if (!dados || dados.mode !== MODO_PUSH_AVISO_PREVIO) return null;
   const programacaoId = dados.programacaoId;
-  return typeof programacaoId === 'string' && programacaoId ? { programacaoId } : null;
+  if (typeof programacaoId !== 'string' || !programacaoId) return null;
+  const ocorrenciaUtc = typeof dados.ocorrenciaUtc === 'string'
+    && Number.isFinite(Date.parse(dados.ocorrenciaUtc))
+    ? dados.ocorrenciaUtc
+    : null;
+  return { programacaoId, ocorrenciaUtc };
 }
 
 // Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do

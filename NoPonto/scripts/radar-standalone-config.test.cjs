@@ -68,7 +68,8 @@ test('config local sem perfil prepara o app Dev para expo run:android', () => {
 
 test('EAS producao preserva identificador e configuracao original', () => {
   assert.equal(profiles.production.env.APP_VARIANT, 'production');
-  assert.ok(profiles.production.env.EXPO_PUBLIC_API_FALLBACK_URL);
+  assert.equal(profiles.production.env.EXPO_PUBLIC_API_FALLBACK_URL, undefined);
+  assert.equal(profiles.production.env.EXPO_PUBLIC_RADAR_REMOTE_ENABLED, 'true');
   withEnv({ EAS_BUILD: 'true' }, () => {
     const output = config();
     assert.equal(output.name, base.name);
@@ -83,7 +84,8 @@ test('EAS preview gera APK standalone com o applicationId de produção', () => 
   assert.equal(profiles.preview.distribution, 'internal');
   assert.equal(profiles.preview.android.buildType, 'apk');
   assert.equal(profiles.preview.env.APP_VARIANT, 'production');
-  assert.ok(profiles.preview.env.EXPO_PUBLIC_API_FALLBACK_URL);
+  assert.equal(profiles.preview.env.EXPO_PUBLIC_API_FALLBACK_URL, undefined);
+  assert.equal(profiles.preview.env.EXPO_PUBLIC_RADAR_REMOTE_ENABLED, 'true');
   withEnv({ ...profiles.preview.env, EAS_BUILD: 'true' }, () => {
     const output = config();
     assert.equal(output.name, 'No Ponto');
@@ -157,7 +159,7 @@ test('build remoto exige arquivo Firebase e preserva referencia externa sem ler 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('script productionRelease valida config Expo antes do Gradle e preserva URLs informadas', () => {
+test('script productionRelease valida config Expo antes do Gradle e deriva URLs da origem informada', () => {
   const release = fs.readFileSync(path.join(__dirname, 'build-release-local.ps1'), 'utf8');
   const preflight = release.indexOf('Assert-ProductionExpoConfig');
   const gradle = release.indexOf(':app:assembleProductionRelease');
@@ -165,19 +167,18 @@ test('script productionRelease valida config Expo antes do Gradle e preserva URL
   assert.match(release, /\$env:APP_VARIANT = 'production'/);
   assert.match(release, /\$env:NODE_ENV = 'production'/);
   assert.match(release, /\$env:EXPO_PUBLIC_RADAR_REMOTE_ENABLED = 'true'/);
-  for (const key of ['EXPO_PUBLIC_RADAR_API_BASE_URL', 'EXPO_PUBLIC_API_BASE_URL', 'EXPO_PUBLIC_GPS_HUB_URL']) {
-    assert.doesNotMatch(release, new RegExp(`\\$env:${key}\\s*=`));
-    assert.doesNotMatch(release, new RegExp(`Remove-Item Env:${key}`));
-  }
+  assert.match(release, /\$env:EXPO_PUBLIC_API_BASE_URL = \$origem/);
+  assert.match(release, /\$env:EXPO_PUBLIC_RADAR_API_BASE_URL = \$origem/);
+  assert.match(release, /\$env:EXPO_PUBLIC_GPS_HUB_URL = \(\s*\$origem\.Replace\('https:', 'wss:'\) \+ '\/hub\/gps'\s*\)/);
   assert.ok(fs.readFileSync(path.join(__dirname, 'android-local-build-common.ps1'), 'utf8')
     .includes('node_modules/expo/bin/cli'), 'preflight executes Expo CLI as a child process inheriting the process environment');
 });
 
-test('production bundle declares two HTTPS gateway origins for standalone Radar', () => {
+test('production bundle declares the HTTPS gateway origin for standalone Radar', () => {
   withEnv({ ...profiles.production.env, EAS_BUILD: 'true' }, () => {
     const output = config();
-    assert.deepEqual(output.extra.radarApiOrigins, [profiles.production.env.EXPO_PUBLIC_RADAR_API_BASE_URL, profiles.production.env.EXPO_PUBLIC_API_FALLBACK_URL]);
-    assert.notEqual(output.extra.radarApiOrigins[0], output.extra.radarApiOrigins[1]);
+    assert.deepEqual(output.extra.radarApiOrigins, [profiles.production.env.EXPO_PUBLIC_RADAR_API_BASE_URL]);
+    assert.equal(output.extra.radarRemoteEnabled, true);
     assert.equal(new URL(profiles.production.env.EXPO_PUBLIC_GPS_HUB_URL).hostname, new URL(output.extra.radarApiOrigins[0]).hostname);
   });
 });
