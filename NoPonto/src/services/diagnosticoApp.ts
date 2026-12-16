@@ -1,5 +1,6 @@
 import { Dimensions, PixelRatio } from 'react-native';
 import {
+  mapearBateria,
   mapearPermissaoNotificacao,
   mapearTipoRede,
   obterFluxoLogsDiagnostico,
@@ -13,6 +14,9 @@ export interface DiagnosticoReporte {
   tema?: string;
   escalaFonte?: number;
   tamanhoTela?: string;
+  bateriaPercentual?: number;
+  bateriaCarregando?: boolean;
+  modoEconomiaBateria?: boolean;
 }
 
 let capturaInstalada = false;
@@ -70,6 +74,18 @@ export async function coletarDiagnosticoReporte(
     diagnostico.tamanhoTela = `${Math.round(width)}x${Math.round(height)}`;
   } catch {
     // Segue sem escala de fonte e tamanho de tela.
+  }
+
+  try {
+    const bateria = await import('expo-battery');
+    const [nivel, estadoCarga, economiaAtiva] = await Promise.all([
+      bateria.getBatteryLevelAsync().catch(() => null),
+      bateria.getBatteryStateAsync().catch(() => null),
+      bateria.isLowPowerModeEnabledAsync().catch(() => null),
+    ]);
+    Object.assign(diagnostico, mapearBateria({ nivel, estadoCarga, economiaAtiva }));
+  } catch {
+    // Segue sem bateria (build antigo sem o modulo, por exemplo).
   }
 
   diagnostico.fluxoLogs = obterFluxoLogsDiagnostico();
