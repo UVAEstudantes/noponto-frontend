@@ -5,7 +5,7 @@ import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import type { DecisaoExibicao, ItemExibicao } from '../services/avisos';
-import { buscarDecisaoAvisos, dispensarAviso, registrarDispositivoAvisos } from '../services/avisosApi';
+import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
 
 // Mostra avisos do servidor e o aviso de atualizacao ao abrir o app.
 // Segue o padrao visual do HealthToast; bloqueante cobre a tela toda.
@@ -38,7 +38,6 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready) return;
     let ativo = true;
-    void registrarDispositivoAvisos();
     void buscarDecisaoAvisos().then(resultado => {
       if (ativo) setDecisao(resultado);
     });

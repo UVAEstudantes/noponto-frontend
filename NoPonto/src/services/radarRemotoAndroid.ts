@@ -7,6 +7,7 @@ import Constants from 'expo-constants';
 import { codigoErroRadar, diagnosticarRadar, etapaRadar, familiaRotaRadar } from './radarRemotoDiagnostico';
 import { Linking, Platform, AppState } from 'react-native';
 import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
+import { registrarDispositivoAvisos } from './avisosApi';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
 import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
 import {
@@ -356,6 +357,11 @@ Notifications.addPushTokenListener(token => {
   if (typeof token.data !== 'string' || token.data === ultimoTokenNotificado) return;
   ultimoTokenNotificado = token.data;
   if (AppState.currentState === 'active') {
-    void radarRemotoAndroid.reconciliar();
+    // Token novo vale para os dois enrollments, nao so para a sessao do
+    // Radar: sem isso o vinculo de avisos ficaria com o token antigo.
+    void radarRemotoAndroid.reconciliar()
+      .then(() => radarRemotoAndroid.garantirPush())
+      .catch(() => {});
+    void registrarDispositivoAvisos({ forcar: true });
   }
 });
