@@ -24,6 +24,9 @@ export interface PortaRadarRemoto {
 }
 export class ErroRadarRemoto extends Error { constructor(public status: number, public code = 'radar_indisponivel') { super(code); } }
 const CREDENTIAL = 'radar.installation.v1', PENDING = 'radar.enrollment.v1', TOKEN = 'radar.token.v1';
+// Marcador local de que existe programacao ativa: permite revalidar o
+// enrollment na abertura do app sem consultar a lista toda vez.
+const PROGRAMACOES_ATIVAS = 'radar.programacoes-ativas.v1';
 
 /** Fila de comandos, sem polling de chegadas. Fonte de verdade e prazo são os do backend. */
 export function criarRadarRemoto(port: PortaRadarRemoto) {
@@ -116,6 +119,24 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
   }
   let pushConfirmado = false;
   let desired: ConfiguracaoRemota | null = null;
+  // Falha ao gravar o marcador nao pode quebrar a requisicao que o originou.
+  async function registrarProgramacoesAtivas(ativas: boolean) {
+    try { await port.write(PROGRAMACOES_ATIVAS, ativas ? '1' : '0'); }
+    catch (e) { diagnosticarRadar('programacoes.marcador', 'falha', e); }
+  }
+  async function atualizarMarcadorProgramacoes(method: string, suffix: string, body: unknown, resultado: unknown) {
+    if (method === 'GET' && suffix === '' && Array.isArray(resultado)) {
+      await registrarProgramacoesAtivas(resultado.some(p => (p as { estado?: string })?.estado === 'ativa'));
+      return;
+    }
+    // Salvar ou reativar confirma que existe programacao ativa. Pausar e
+    // excluir nao apagam o marcador: pode haver outra ativa, e a listagem
+    // seguinte da tela corrige o marcador com a lista completa.
+    if ((method === 'POST' || method === 'PUT')
+      && ((body as { ativa?: boolean } | undefined)?.ativa === true
+        || (resultado as { estado?: string } | undefined)?.estado === 'ativa'))
+      await registrarProgramacoesAtivas(true);
+  }
   async function configure(config: ConfiguracaoRemota, allowActivation = false) {
     const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
     accept(current);
@@ -162,9 +183,47 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       queue = work;
       return work;
     },
+    // Revalida credencial e token na abertura do app quando existe
+    // programacao ativa, sem pedir permissao nova e sem bloquear a abertura:
+    // qualquer falha so e registrada e a proxima abertura tenta de novo.
+    revalidarProgramacoesAoAbrir() {
+      const work = queue.catch(() => {}).then(async () => {
+        try {
+          const marcador = await port.read(PROGRAMACOES_ATIVAS);
+          if (marcador === '0') return;
+          if (marcador !== '1') {
+            // Sem marcador: quem nunca usou o Radar nao ganha instalacao
+            // nova; quem ja tinha programacao antes do marcador existir e
+            // descoberto numa consulta unica que grava o marcador.
+            if (!await credential()) return;
+            try {
+              const lista = await authenticated<{ estado: string }[]>('GET', '/radar/programacoes');
+              const ativas = Array.isArray(lista) && lista.some(p => p?.estado === 'ativa');
+              await registrarProgramacoesAtivas(ativas);
+              if (!ativas) return;
+            } catch (e) {
+              // Credencial perdida no servidor: a instalacao local ja foi
+              // limpa pelo 401; segue para revincular com credencial nova.
+              if (!(e instanceof ErroRadarRemoto) || e.status !== 401) throw e;
+              await registrarProgramacoesAtivas(true);
+            }
+          }
+          await credential(true);
+          pushConfirmado = false;
+          pushConfirmado = await enroll(false, true);
+          diagnosticarRadar('programacoes.revalidacao', pushConfirmado ? 'confirmado' : 'pendente');
+        } catch (e) {
+          diagnosticarRadar('programacoes.revalidacao', 'falha', e);
+        }
+      });
+      queue = work;
+      return work;
+    },
     async requisitarProgramacoes<T>(method: string, suffix = '', body?: unknown): Promise<T> {
       await credential(true);
-      return authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      const resultado = await authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      await atualizarMarcadorProgramacoes(method, suffix, body, resultado);
+      return resultado;
     },
     // Lista sem criar instalacao: quem nunca usou o Radar nao ganha registro
     // so por abrir o app. Retorna null quando nao ha credencial neste aparelho.
