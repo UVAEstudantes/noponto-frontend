@@ -1,0 +1,120 @@
+import type { RadarProgramacao } from './radarProgramacoes';
+
+// Aviso previo do Radar Programado: 30 minutos antes de cada ocorrencia.
+// Com o app aberto quem avisa e o toast; fechado, o push do backend usa o
+// modo e a categoria abaixo, com as acoes de silenciar e abrir.
+export const ANTECEDENCIA_AVISO_PREVIO_MS = 30 * 60_000;
+export const MODO_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
+export const CATEGORIA_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
+export const ACAO_SILENCIAR_AVISO_PREVIO = 'silenciar';
+export const ACAO_ABRIR_AVISO_PREVIO = 'abrir';
+
+export interface AvisoPrevio {
+  programacaoId: string;
+  nome: string;
+  horaLocal: string;
+  inicioUtc: string;
+  chave: string;
+}
+
+// Identidade de uma ocorrencia: mesma programacao em outro dia e outro aviso.
+export function chaveAvisoPrevio(programacaoId: string, inicioUtc: string): string {
+  return `${programacaoId}|${inicioUtc}`;
+}
+
+function inicioValido(p: RadarProgramacao): number | null {
+  if (p.estado !== 'ativa' || !p.proximaExecucaoUtc) return null;
+  const inicio = Date.parse(p.proximaExecucaoUtc);
+  return Number.isFinite(inicio) ? inicio : null;
+}
+
+function montarAviso(p: RadarProgramacao): AvisoPrevio {
+  return {
+    programacaoId: p.id,
+    nome: p.nome,
+    horaLocal: p.horaLocal.slice(0, 5),
+    inicioUtc: p.proximaExecucaoUtc as string,
+    chave: chaveAvisoPrevio(p.id, p.proximaExecucaoUtc as string),
+  };
+}
+
+// Aviso que deve estar visivel agora: janela de 30 min antes do inicio,
+// ainda nao avisado, o mais cedo primeiro.
+export function selecionarAvisoPrevio(
+  programacoes: readonly RadarProgramacao[],
+  agora: number,
+  jaAvisadas: ReadonlySet<string>,
+): AvisoPrevio | null {
+  const candidatos = programacoes
+    .map(p => ({ p, inicio: inicioValido(p) }))
+    .filter((c): c is { p: RadarProgramacao; inicio: number } =>
+      c.inicio !== null
+      && agora >= c.inicio - ANTECEDENCIA_AVISO_PREVIO_MS
+      && agora < c.inicio
+      && !jaAvisadas.has(chaveAvisoPrevio(c.p.id, c.p.proximaExecucaoUtc as string)))
+    .sort((a, b) => a.inicio - b.inicio);
+  return candidatos.length ? montarAviso(candidatos[0].p) : null;
+}
+
+// Instante em que o proximo aviso deve aparecer, para agendar um timer leve.
+// Dentro da janela de aviso, retorna o proprio agora.
+export function proximoInstanteAvisoPrevio(
+  programacoes: readonly RadarProgramacao[],
+  agora: number,
+  jaAvisadas: ReadonlySet<string>,
+): number | null {
+  let proximo: number | null = null;
+  for (const p of programacoes) {
+    const inicio = inicioValido(p);
+    if (inicio === null || inicio <= agora) continue;
+    if (jaAvisadas.has(chaveAvisoPrevio(p.id, p.proximaExecucaoUtc as string))) continue;
+    const instante = Math.max(agora, inicio - ANTECEDENCIA_AVISO_PREVIO_MS);
+    if (proximo === null || instante < proximo) proximo = instante;
+  }
+  return proximo;
+}
+
+// Dados do push de aviso previo enviado pelo backend.
+export function interpretarPushAvisoPrevio(
+  dados: Record<string, unknown> | null | undefined,
+): { programacaoId: string } | null {
+  if (!dados || dados.mode !== MODO_PUSH_AVISO_PREVIO) return null;
+  const programacaoId = dados.programacaoId;
+  return typeof programacaoId === 'string' && programacaoId ? { programacaoId } : null;
+}
+
+// Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do
+// toque no push. A tela vive dentro do painel da parada, entao o pedido fica
+// pendente por pouco tempo ate ela montar; quem navega nao consome o pedido.
+export interface PedidoAberturaRadarProgramado {
+  programacaoId: string | null;
+  solicitadoEm: number;
+}
+
+const VALIDADE_PEDIDO_ABERTURA_MS = 2 * 60_000;
+let pedidoPendente: PedidoAberturaRadarProgramado | null = null;
+const ouvintesAbertura = new Set<(pedido: PedidoAberturaRadarProgramado) => void>();
+
+export function solicitarAberturaRadarProgramado(programacaoId: string | null, agora = Date.now()): void {
+  pedidoPendente = { programacaoId, solicitadoEm: agora };
+  ouvintesAbertura.forEach(ouvinte => ouvinte(pedidoPendente as PedidoAberturaRadarProgramado));
+}
+
+export function assinarAberturaRadarProgramado(
+  ouvinte: (pedido: PedidoAberturaRadarProgramado) => void,
+  agora = Date.now(),
+): () => void {
+  ouvintesAbertura.add(ouvinte);
+  if (pedidoPendente && agora - pedidoPendente.solicitadoEm <= VALIDADE_PEDIDO_ABERTURA_MS) {
+    ouvinte(pedidoPendente);
+  }
+  return () => { ouvintesAbertura.delete(ouvinte); };
+}
+
+// A tela consome o pedido ao abrir, para nao reabrir sozinha depois.
+export function consumirPedidoAberturaRadarProgramado(agora = Date.now()): PedidoAberturaRadarProgramado | null {
+  const pedido = pedidoPendente;
+  pedidoPendente = null;
+  if (!pedido || agora - pedido.solicitadoEm > VALIDADE_PEDIDO_ABERTURA_MS) return null;
+  return pedido;
+}
