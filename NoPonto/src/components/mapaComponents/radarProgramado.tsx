@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, LayoutAnimation, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, CalendarClock, Clock3, Star, MapPin, Plus, Minus, RefreshCw, BellRing, Check, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, Volume2, MapPin, Plus, Minus, RefreshCw, BellRing, Check, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
@@ -13,7 +13,6 @@ import CardProgramacao from './radarProgramado/CardProgramacao';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
-import { resumoRepeticao } from './radarProgramado/repeticao';
 import { assinarAberturaRadarProgramado, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
@@ -398,13 +397,30 @@ export default function RadarProgramado({
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>
           {iconButton('Voltar do Radar Programado',ArrowLeft,back)}
-          <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{...txt,fontSize:23,fontWeight:'800'}}>{draft ? 'Programar Radar' : 'Radar Programado'}</Text><Text style={muted}>{draft ? 'Deixe seu próximo embarque preparado.' : 'Sua rotina começa antes de sair.'}</Text></View>
-          {!draft && iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}
+          <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{...txt,fontSize:23,fontWeight:'800'}}>{draft ? 'Programar Radar' : 'Radar Programado'}</Text><Text style={muted}>{draft ? 'Configure horário, parada e linhas' : 'Alertas automáticos na sua parada'}</Text></View>
+          {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}</View>}
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
           {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text></View>}
           {!draft && <>
-            {primary('Nova programação',novo)}
+            {!!lista.length && (() => {
+              const ativas = lista.filter(p => p.estado === 'ativa');
+              const proxima = ativas.filter(p => p.proximaExecucaoUtc)
+                .sort((a,b) => String(a.proximaExecucaoUtc).localeCompare(String(b.proximaExecucaoUtc)))[0];
+              const quando = proxima?.proximaExecucaoUtc ? (() => {
+                const d = new Date(proxima.proximaExecucaoUtc), hoje = new Date();
+                const dia = d.toDateString() === hoje.toDateString() ? 'Hoje'
+                  : d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+                return `${dia}, ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+              })() : null;
+              return <View style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:2}}>
+                <View style={{width:7,height:7,borderRadius:4,backgroundColor:destaque}} />
+                <Text numberOfLines={1} style={{...muted,flex:1,color:cores.textoPrimario,fontWeight:'600'}}>
+                  {proxima && quando ? `Próximo alerta: ${quando} · ${proxima.nome}` : 'Nenhum alerta ativo'}
+                </Text>
+                <Text style={{...muted,fontSize:12}}>{ativas.length} {ativas.length === 1 ? 'ativa' : 'ativas'}</Text>
+              </View>;
+            })()}
             {!lista.length && (carregandoLista || busy) && <View accessibilityLabel="Carregando programações" style={{gap:16}}>
               {[0,1].map(i => <View key={i} style={{...surface,overflow:'hidden'}}>
                 <View style={{padding:16,gap:10}}>
@@ -446,10 +462,10 @@ export default function RadarProgramado({
             />)}
           </>}
           {draft && <>
-            <View style={{...surface,padding:16,gap:6}}><Text style={{...txt,fontWeight:'800'}}>Nome da programação</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,paddingHorizontal:14,paddingVertical:8}}/></View>
-            <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View></View>
+            <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
+            <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View><ChevronRight size={19} color={cores.textoSecundario} /></View>
             <View style={{...surface,padding:18,gap:16}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={muted}>Começar às</Text><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Text style={muted}>Até {end(draft.horaLocal)} · 1 hora de Radar</Text><Text style={{...muted,color:destaque,fontWeight:'700'}}>{resumoRepeticao(draft.dias,draft.dataLocal)} · avisa {draft.configuracao.antecedenciaMinutos} min antes</Text></View><View style={{borderRadius:18,padding:14,backgroundColor:tint}}><Clock3 size={25} color={destaque}/></View></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
               <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
                 onUmaVez={() => abrirSeletor('data')}
                 onAlterarData={() => abrirSeletor('data')}
@@ -457,7 +473,7 @@ export default function RadarProgramado({
               <Text style={{...muted,fontSize:11}}>Horário de {draft.fuso.replace(/_/g,' ')}</Text>
             </View>
             <View style={{...surface,padding:16}}>
-              {sectionTitle('Linhas monitoradas','Selecione as linhas e ajuste os sentidos abaixo.')}
+              <View style={{flexDirection:'row',alignItems:'flex-start',gap:8}}><View style={{flex:1}}>{sectionTitle('Linhas monitoradas','Selecione as linhas e marque prioridades')}</View>{!!linhasParada.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} de {linhasParada.length}</Text>}</View>
               {carregandoLinhas ? <View accessibilityLabel="Carregando linhas da parada" style={{paddingTop:4}}>
                 {[0,1,2].map(i => <View key={i} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10}}>
                   {bloco({width:22,height:22,borderRadius:7})}
@@ -494,6 +510,7 @@ export default function RadarProgramado({
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}
           </View>
         </ScrollView>
+        {!draft && <View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{primary('Nova programação',novo)}</View>}
         {draft && <View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}

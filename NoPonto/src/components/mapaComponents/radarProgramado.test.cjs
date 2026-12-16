@@ -71,8 +71,8 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  const m=montar(theme),before=JSON.stringify(m.entry);await m.open();assert.equal(m.find('Nova programação').props.style.backgroundColor,'#FFC107');m.tap('Nova programação');await m.settle();
  assert.match(text(m.h.output),/Parada escolhida no mapa/);
  const ordemTela=text(m.h.output);
- assert.ok(ordemTela.indexOf('Nome da programação') < ordemTela.indexOf('PARADA MONITORADA'));
- assert.ok(ordemTela.indexOf('Nome da programação') < ordemTela.indexOf('Começar às'));
+ assert.ok(ordemTela.indexOf('NOME DA PROGRAMAÇÃO') < ordemTela.indexOf('PARADA MONITORADA'));
+ assert.ok(ordemTela.indexOf('NOME DA PROGRAMAÇÃO') < ordemTela.indexOf('Começar às'));
  assert.ok(nodes(m.h.output).some(n=>n.type==='SafeAreaView' && n.props.style.backgroundColor===temas[theme].cores.fundoApp));
  const scroll=nodes(m.h.output).find(n=>n.type==='ScrollView');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
