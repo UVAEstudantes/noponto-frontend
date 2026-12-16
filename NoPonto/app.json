@@ -43,7 +43,13 @@
       "expo-web-browser",
       ["expo-navigation-bar", { "enforceContrast": false }],
       "expo-video",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#FFC107"
+        }
+      ],
       [
         "expo-speech-recognition",
         {
