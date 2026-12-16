@@ -290,6 +290,22 @@ class RadarNativeNotificationModule : Module() {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarNotificationSession.stop(context)
     }
+    // Origens HTTPS da API para o receiver do Silenciar chamar o backend
+    // com o processo morto; sincronizadas pelo JS na abertura.
+    AsyncFunction("sincronizarOrigensRadar") { origensJson: String ->
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.sincronizarOrigens(context, origensJson)
+    }
+    // Silenciar que falhou no receiver: o JS tenta de novo com a
+    // credencial ao abrir e limpa o registro apos confirmar.
+    AsyncFunction("obterSilenciarPendente") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.pendentesJson(context)
+    }
+    AsyncFunction("limparSilenciarPendente") { programacaoId: String, ocorrenciaUtc: String ->
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.limparPendente(context, programacaoId, ocorrenciaUtc)
+    }
   }
 
   fun receiveRemote(context: Context, data: Map<String, String>, effectivePriority: Int, sentTime: Long, ttlSeconds: Int) {

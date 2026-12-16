@@ -20,15 +20,28 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     Log.i(TAG, "fcm_entry keys=$receivedKeys mode_source=$modeSource")
     val mode = data[MODE_KEY]
     if (mode == MODE_AVISO_PREVIO) {
+      // Fora de primeiro plano, quem monta a notificacao e o modulo
+      // nativo: o botao Silenciar vira PendingIntent para o receiver
+      // proprio e executa com o processo morto, chamando o backend com
+      // o token assinado dos dados. A acao de categoria do
+      // expo-notifications com opensAppToForeground=false ficava
+      // pendente ate a proxima abertura nesse cenario. Payload sem
+      // token (backend anterior) ou app em primeiro plano segue o
+      // caminho do Expo abaixo: em primeiro plano o handler JS suprime
+      // o banner e quem avisa e o toast.
+      if (!RadarAppForeground.emPrimeiroPlano()
+        && RadarAvisoPrevioNativo.mostrar(this, data)) {
+        Log.i(TAG, "fcm_aviso_previo=apresentacao_nativa mode_source=$modeSource")
+        return
+      }
       // Aviso previo chega so com dados (sem titulo/corpo na mensagem Expo):
       // com titulo/corpo o FCM posta a notificacao direto na bandeja com o
       // app em segundo plano, sem passar pelo builder do expo-notifications,
       // e os botoes da categoria nunca sao anexados. Reconstruindo a
       // mensagem com title/message/categoryId/channelId no mapa de dados e
       // delegando ao Expo, quem monta a notificacao e o builder dele, com
-      // as acoes Silenciar/Abrir da categoria registrada e a resposta
-      // chegando no listener JS de sempre. Com o app aberto o handler JS
-      // continua suprimindo o banner e quem avisa e o toast.
+      // as acoes da categoria registrada e a resposta chegando no
+      // listener JS de sempre.
       val apresentavel = mensagemApresentavelAvisoPrevio(remoteMessage, data)
       if (apresentavel != null) {
         Log.i(TAG, "fcm_aviso_previo=apresentacao_expo mode_source=$modeSource")
