@@ -20,6 +20,15 @@ export interface ReportePayload {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  modeloAparelho?: string;
+  versaoSistema?: string;
+  tipoRede?: string;
+  ultimaFuncionalidade?: string;
+  fluxoLogs?: string;
+  permissaoNotificacao?: string;
+  tema?: string;
+  escalaFonte?: number;
+  tamanhoTela?: string;
 }
 
 export type ValidacaoReporte =
@@ -52,6 +61,15 @@ export function montarPayloadReporte(entrada: {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  modeloAparelho?: string;
+  versaoSistema?: string;
+  tipoRede?: string;
+  ultimaFuncionalidade?: string;
+  fluxoLogs?: string;
+  permissaoNotificacao?: string;
+  tema?: string;
+  escalaFonte?: number;
+  tamanhoTela?: string;
 }): ReportePayload {
   const contexto = entrada.contexto?.trim();
   return {
@@ -62,5 +80,14 @@ export function montarPayloadReporte(entrada: {
     plataforma: entrada.plataforma,
     ...(contexto ? { contexto } : {}),
     ...(entrada.instalacaoId ? { instalacaoId: entrada.instalacaoId } : {}),
+    ...(entrada.modeloAparelho?.trim() ? { modeloAparelho: entrada.modeloAparelho.trim() } : {}),
+    ...(entrada.versaoSistema?.trim() ? { versaoSistema: entrada.versaoSistema.trim() } : {}),
+    ...(entrada.tipoRede?.trim() ? { tipoRede: entrada.tipoRede.trim() } : {}),
+    ...(entrada.ultimaFuncionalidade?.trim() ? { ultimaFuncionalidade: entrada.ultimaFuncionalidade.trim() } : {}),
+    ...(entrada.fluxoLogs?.trim() ? { fluxoLogs: entrada.fluxoLogs.trim() } : {}),
+    ...(entrada.permissaoNotificacao?.trim() ? { permissaoNotificacao: entrada.permissaoNotificacao.trim() } : {}),
+    ...(entrada.tema?.trim() ? { tema: entrada.tema.trim() } : {}),
+    ...(typeof entrada.escalaFonte === 'number' && Number.isFinite(entrada.escalaFonte) ? { escalaFonte: entrada.escalaFonte } : {}),
+    ...(entrada.tamanhoTela?.trim() ? { tamanhoTela: entrada.tamanhoTela.trim() } : {}),
   };
 }

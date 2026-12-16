@@ -39,4 +39,18 @@ test('payload apara espacos, sem contato e omite contexto e instalacao vazios', 
     montarPayloadReporte({ tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' }),
     { tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' },
   );
+  assert.deepEqual(
+    montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', modeloAparelho: ' Redmi Note 10 Pro ', versaoSistema: 'Android 13' }),
+    { tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', modeloAparelho: 'Redmi Note 10 Pro', versaoSistema: 'Android 13' },
+  );
+});
+
+test('payload inclui pacote de diagnostico e omite vazios', () => {
+  assert.deepEqual(
+    montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', tipoRede: 'wifi', ultimaFuncionalidade: 'mapa', fluxoLogs: 'log', permissaoNotificacao: 'concedida', tema: 'escuro', escalaFonte: 1.15, tamanhoTela: '393x873' }),
+    { tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1.6.0-beta', plataforma: 'android', tipoRede: 'wifi', ultimaFuncionalidade: 'mapa', fluxoLogs: 'log', permissaoNotificacao: 'concedida', tema: 'escuro', escalaFonte: 1.15, tamanhoTela: '393x873' },
+  );
+  const semDiagnostico = montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', tipoRede: ' ', escalaFonte: NaN });
+  assert.equal('tipoRede' in semDiagnostico, false);
+  assert.equal('escalaFonte' in semDiagnostico, false);
 });

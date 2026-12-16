@@ -3,6 +3,7 @@ import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
 import { obterInstalacaoId } from './instalacaoId';
 import { montarPayloadReporte, type TipoReporte } from './reportes';
+import { coletarDiagnosticoReporte } from './diagnosticoApp';
 
 export type ResultadoReporte =
   | { ok: true; id?: string }
@@ -14,12 +15,30 @@ export async function enviarReporte(entrada: {
   titulo: string;
   texto: string;
   contexto?: string;
+  tema?: string;
+  ultimaFuncionalidade?: string;
 }): Promise<ResultadoReporte> {
   try {
     // ID de instalacao permite responder direto a quem reportou; se
     // falhar, o reporte segue sem ele.
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);
+    // Modelo e versao do sistema via Platform, sem dependencia nova;
+    // indisponivel ou falha apenas omite os campos.
+    let modeloAparelho: string | undefined;
+    let versaoSistema: string | undefined;
+    try {
+      const constantes = Platform.constants as Record<string, unknown>;
+      if (typeof constantes.Model === 'string') modeloAparelho = constantes.Model;
+      const release = constantes.Release ?? constantes.systemVersion;
+      if (typeof release === 'string' && release)
+        versaoSistema = Platform.OS === 'android' ? `Android ${release}` : `${Platform.OS} ${release}`;
+    } catch {
+      // Segue sem os campos.
+    }
+    const diagnostico = await coletarDiagnosticoReporte(entrada.tema).catch(() => ({}));
     const payload = montarPayloadReporte({
+      ...diagnostico,
+      ultimaFuncionalidade: entrada.ultimaFuncionalidade,
       tipo: entrada.tipo,
       titulo: entrada.titulo,
       texto: entrada.texto,
@@ -27,6 +46,8 @@ export async function enviarReporte(entrada: {
       plataforma: Platform.OS,
       contexto: entrada.contexto,
       instalacaoId,
+      modeloAparelho,
+      versaoSistema,
     });
     const resposta = await api.post<{ id?: string }>('/reportes', payload);
     if (!resposta.ok)
