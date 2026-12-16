@@ -53,7 +53,12 @@ const ConteudoLayout = () => {
   useEffect(() => {
     startupSession.noPontoStartupStarted = true;
     if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true)
-      void import('../src/services/radarRemotoAndroid').then(m => m.radarRemotoAndroid.reconciliar()).catch(() => {});
+      // Reconcilia a sessao manual e, em seguida, revalida o enrollment de
+      // quem so tem programacao ativa. Nenhum dos dois bloqueia a abertura.
+      void import('../src/services/radarRemotoAndroid').then(async m => {
+        await m.radarRemotoAndroid.reconciliar();
+        await m.radarRemotoAndroid.revalidarProgramacoesAoAbrir();
+      }).catch(() => {});
   }, []);
   useEffect(() => {
     if (!opening || Platform.OS !== "android") return;
