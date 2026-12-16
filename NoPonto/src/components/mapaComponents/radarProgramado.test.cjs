@@ -12,6 +12,8 @@ function montar(theme='claro',list=[],custom={}) {
  const api={pushConfirmado:custom.pushConfirmado ?? true,assinar:()=>()=>{},reconciliar:async()=>{},prepararProgramacoes:async()=>{calls.push('preparar');if(custom.preparar)return custom.preparar();},requisitarProgramacoes:async(method,suffix,body)=>{calls.push({method,suffix,body});return method==='GET' ? suffix ? saved : list : {};}};
  const linhasMock=custom.linhasParada ?? (async id=>{calls.push({stop:id});return [1,2,3,4,5].map(i=>({linhaId:i===5?'L':`L${i}`,codigo:i===5?'838':String(i),nome:i===5?'Linha sugerida':`Linha ${i}`}));});
  const contextosMock=custom.contextos ?? (async(id,l)=>[{linhaId:l.linhaId,sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'},{linhaId:l.linhaId,sentidoId:'S2',padraoOperacionalId:'O2',padraoVersaoId:'V2',destino:'Bairro'}]);
+ const programacoes=h.carregar('../services/radarProgramacoes.ts');
+ const avisoPrevio=h.carregar('../services/radarAvisoPrevio.ts');
  const repeticao=h.carregar('../components/mapaComponents/radarProgramado/repeticao.ts');
  const opcoesRepeticao=h.carregar('../components/mapaComponents/radarProgramado/OpcoesRepeticao.tsx',{
   'react-native':Object.fromEntries(['View','Text','Pressable'].map(n=>[n,n])),
@@ -41,6 +43,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:linhasMock,contextosLinhaProgramacao:contextosMock},
   '../../services/radarParadaMetadata':{metadataParadaRadar:async()=>({nome:'Parada original'})},
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
+  '../../services/radarProgramacoes':programacoes,
+  '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
   './radarProgramado/SeletorData':seletorData,
@@ -54,11 +58,14 @@ function montar(theme='claro',list=[],custom={}) {
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
  render();
- return {h,entry,api,calls,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
+ return {h,entry,api,calls,avisoPrevio,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
 }
 for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascunho isolado no tema ${theme}`,async()=>{
  const m=montar(theme),before=JSON.stringify(m.entry);await m.open();assert.equal(m.find('Nova programação').props.style.backgroundColor,'#FFC107');m.tap('Nova programação');await m.settle();
  assert.match(text(m.h.output),/Parada escolhida no mapa/);
+ const ordemTela=text(m.h.output);
+ assert.ok(ordemTela.indexOf('Nome da programação') < ordemTela.indexOf('PARADA MONITORADA'));
+ assert.ok(ordemTela.indexOf('Nome da programação') < ordemTela.indexOf('Começar às'));
  assert.ok(nodes(m.h.output).some(n=>n.type==='SafeAreaView' && n.props.style.backgroundColor===temas[theme].cores.fundoApp));
  const scroll=nodes(m.h.output).find(n=>n.type==='ScrollView');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
