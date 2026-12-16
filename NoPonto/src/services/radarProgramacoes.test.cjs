@@ -25,3 +25,19 @@ test('conflito visual permite adjacentes e encontra sobreposicao na virada seman
  assert.equal(conflitoVisual(a,{...a,id:'b',estado:'pausada'}),false);
  assert.equal(conflitoVisual(a,a),false);
 });
+test('pedido deriva linhas dos contextos e filtra prioridade dessincronizada', () => {
+ const r = pedidoProgramacao({ ...p, configuracao: { ...p.configuracao,
+  contextos: [{ linhaId: 'linha', sentidoId: 'ida', padraoOperacionalId: 'op', padraoVersaoId: 'v' },
+              { linhaId: 'linha', sentidoId: 'volta', padraoOperacionalId: 'op2', padraoVersaoId: 'v2' },
+              { linhaId: 'outra', sentidoId: 'ida', padraoOperacionalId: 'op3', padraoVersaoId: 'v3' }],
+  linhasSelecionadas: ['linha', 'carregando-sem-contexto'],
+  linhasPrioritarias: ['carregando-sem-contexto', 'outra'] } });
+ assert.deepEqual(r.configuracao.linhasSelecionadas, ['linha', 'outra']);
+ assert.deepEqual(r.configuracao.linhasPrioritarias, ['outra']);
+});
+test('codigos 422 de validacao exibem recuperacao clara', () => {
+ assert.match(mensagemProgramacao({code:'contexto_incompativel'}), /reabra a parada e selecione as linhas de novo/);
+ assert.match(mensagemProgramacao({code:'contexto_incompativel_ou_desatualizado'}), /mudaram desde a seleção.*reabra a parada/);
+ assert.match(mensagemProgramacao({code:'parada_inexistente'}), /Abra uma parada no mapa/);
+ assert.match(mensagemProgramacao({code:'prioridade_nao_selecionada'}), /retire a prioridade/);
+});

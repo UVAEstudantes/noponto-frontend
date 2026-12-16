@@ -10,10 +10,16 @@ export interface RadarProgramacaoRequest {
   configuracao: ConfiguracaoRemota & { revisaoEsperada: 0; sessaoId: null };
 }
 export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecucaoUtc' | 'ultimaOcorrenciaUtc' | 'ultimoResultado'>): RadarProgramacaoRequest {
+  // Contextos são a fonte única da seleção: linhas ainda carregando sentidos
+  // ou dessincronizadas no rascunho não entram no pedido (evita o 422
+  // contexto_incompativel) e prioridade só vale para linha selecionada.
+  const linhasSelecionadas = [...new Set(p.configuracao.contextos.map(c => c.linhaId))];
   return { nome: p.nome.trim() || `Radar ${p.horaLocal.slice(0, 5)}`, fuso: p.fuso,
     horaLocal: p.horaLocal.length === 5 ? `${p.horaLocal}:00` : p.horaLocal,
     dataLocal: p.dataLocal, dias: p.dataLocal ? [] : p.dias, ativa: p.estado === 'ativa', revisaoEsperada: p.revisao,
-    configuracao: { ...p.configuracao, revisaoEsperada: 0, sessaoId: null } };
+    configuracao: { ...p.configuracao, linhasSelecionadas,
+      linhasPrioritarias: p.configuracao.linhasPrioritarias.filter(id => linhasSelecionadas.includes(id)),
+      revisaoEsperada: 0, sessaoId: null } };
 }
 export function mensagemProgramacao(e: unknown): string {
   const code = (e as { code?: string })?.code;
@@ -22,7 +28,11 @@ export function mensagemProgramacao(e: unknown): string {
     permissao_negada: 'Autorize as notificações nas configurações Android para programar o Radar.',
     push_pendente: 'Aguardando confirmação push. Mantenha o aplicativo aberto e tente salvar novamente.',
     limite_de_programacoes: 'Você pode ter até 20 programações.',
-    horario_sem_ocorrencia_futura: 'Escolha uma data e horário futuros.' } as Record<string, string>)[code ?? ''] ?? 'Não foi possível concluir. Confira a conexão e a compatibilidade da parada e tente novamente.';
+    horario_sem_ocorrencia_futura: 'Escolha uma data e horário futuros.',
+    contexto_incompativel: 'As linhas e sentidos selecionados não combinam com esta parada. Feche, reabra a parada e selecione as linhas de novo.',
+    contexto_incompativel_ou_desatualizado: 'Os dados desta parada mudaram desde a seleção. Feche, reabra a parada e selecione as linhas de novo.',
+    parada_inexistente: 'Esta parada não foi encontrada. Abra uma parada no mapa e crie a programação de novo.',
+    prioridade_nao_selecionada: 'Uma linha prioritária não está selecionada. Selecione a linha ou retire a prioridade dela e tente de novo.' } as Record<string, string>)[code ?? ''] ?? 'Não foi possível concluir. Confira a conexão e a compatibilidade da parada e tente novamente.';
 }
 
 /** Prévia no mesmo fuso; o servidor resolve também fusos diferentes e transições de horário. */
