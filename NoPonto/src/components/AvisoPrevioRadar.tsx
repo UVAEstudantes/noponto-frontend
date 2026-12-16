@@ -12,6 +12,7 @@ import {
   proximoInstanteAvisoPrevio,
   selecionarAvisoPrevio,
   solicitarAberturaRadarProgramado,
+  textoAvisoPrevio,
   type AvisoPrevio,
 } from '../services/radarAvisoPrevio';
 
@@ -161,14 +162,20 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const minutos = aviso
     ? Math.max(1, Math.ceil((Date.parse(aviso.inicioUtc) - agora) / 60_000))
     : 0;
+  const texto = aviso ? textoAvisoPrevio(aviso.nome, aviso.horaLocal, minutos) : null;
 
   return (
     <Portal>
       <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 998, elevation: 22 }]}>
-        <View
+        {/* Tocar no toast abre a lista, igual ao toque na notificacao: a
+            unica acao escrita e Silenciar dessa vez, sem botao Abrir. */}
+        <Pressable
           accessibilityLiveRegion="polite"
-          accessibilityRole="alert"
-          style={[
+          accessibilityRole={aviso ? 'button' : 'alert'}
+          accessibilityLabel={texto ? `Abrir Radar Programado: ${texto.titulo}` : undefined}
+          disabled={!aviso}
+          onPress={abrir}
+          style={({ pressed }) => [
             styles.card,
             {
               top: insets.top + 12,
@@ -176,6 +183,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
               right: Math.max(insets.right, 16),
               backgroundColor: cores.fundoCard,
               borderColor: cores.bordaSuave,
+              opacity: pressed && aviso ? 0.85 : 1,
             },
           ]}
         >
@@ -187,13 +195,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
           <View style={styles.textos}>
             {feedback ? (
               <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{feedback}</Text>
-            ) : aviso && (
+            ) : aviso && texto && (
               <>
                 <Text style={[styles.titulo, { color: cores.textoPrimario }]}>
-                  {aviso.nome} começa às {aviso.horaLocal}
+                  {texto.titulo}
                 </Text>
                 <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-                  O Radar Programado vai começar em {minutos} min.
+                  {texto.descricao}
                 </Text>
                 {!!erroAcao && (
                   <Text style={[styles.descricao, { color: cores.perigo }]}>{erroAcao}</Text>
@@ -208,15 +216,6 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
                     style={({ pressed }) => ({ opacity: pressed || silenciando ? 0.6 : 1 })}
                   >
                     <Text style={styles.link}>{silenciando ? 'Silenciando…' : 'Silenciar dessa vez'}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Abrir Radar Programado"
-                    onPress={abrir}
-                    hitSlop={4}
-                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-                  >
-                    <Text style={styles.link}>Abrir</Text>
                   </Pressable>
                 </View>
               </>
@@ -236,7 +235,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
               <X size={18} color={cores.textoSecundario} strokeWidth={2} />
             </Pressable>
           )}
-        </View>
+        </Pressable>
       </View>
     </Portal>
   );
