@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
@@ -27,6 +28,22 @@ export function FormularioReporte({
   contexto?: string;
 }) {
   const { cores } = useTema();
+  const insets = useSafeAreaInsets();
+  const rolagem = useRef<ScrollView>(null);
+  // Altura do fundo sem teclado, medida uma vez: base fixa para ancorar no teclado.
+  const alturaFundo = useRef(0);
+  const [recuoTeclado, setRecuoTeclado] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    // Mesmo padrão do PainelDemo: o Modal Android não redimensiona sozinho.
+    // O recuo sai do screenY sem descontar insets, senão sobra vão sobre o teclado.
+    const mostrar = Keyboard.addListener('keyboardDidShow', e => {
+      if (alturaFundo.current > 0)
+        setRecuoTeclado(Math.max(0, alturaFundo.current - e.endCoordinates.screenY));
+    });
+    const ocultar = Keyboard.addListener('keyboardDidHide', () => setRecuoTeclado(0));
+    return () => { mostrar.remove(); ocultar.remove(); };
+  }, []);
   const [tipo, setTipo] = useState<TipoReporte>('problema');
   const [titulo, setTitulo] = useState('');
   const [texto, setTexto] = useState('');
@@ -64,12 +81,22 @@ export function FormularioReporte({
   };
 
   return (
-    <Modal visible={visivel} transparent animationType="slide" onRequestClose={fechar}>
-      <View style={styles.fundo}>
+    <Modal visible={visivel} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.raiz}>
+      <View
+        style={[styles.fundo, { paddingBottom: recuoTeclado }]}
+        onLayout={e => { if (recuoTeclado === 0) alturaFundo.current = e.nativeEvent.layout.height; }}
+      >
         <View
           accessibilityViewIsModal
           style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda }]}
         >
+          <ScrollView
+            ref={rolagem}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[styles.conteudo, { paddingBottom: recuoTeclado > 0 ? 16 : Math.max(28, insets.bottom + 16) }]}
+          >
           <View style={styles.cabecalho}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
             <Pressable
@@ -167,6 +194,7 @@ export function FormularioReporte({
                 placeholder="O que aconteceu, onde e quando? Quanto mais detalhe, melhor."
                 placeholderTextColor={cores.textoSecundario}
                 multiline
+                onFocus={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 80)}
                 maxLength={LIMITE_TEXTO_REPORTE}
                 editable={estado !== 'enviando'}
                 style={[
@@ -198,13 +226,16 @@ export function FormularioReporte({
               </Pressable>
             </>
           )}
+          </ScrollView>
         </View>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  raiz: { flex: 1 },
   fundo: {
     flex: 1,
     justifyContent: 'flex-end',
@@ -214,10 +245,12 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    padding: 22,
-    paddingBottom: 28,
-    gap: 10,
+    borderBottomWidth: 0,
+    maxHeight: '94%',
+    flexShrink: 1,
+    overflow: 'hidden',
   },
+  conteudo: { padding: 22, gap: 10 },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titulo: { fontSize: 18, fontWeight: '700' },
   fechar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

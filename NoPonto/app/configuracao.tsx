@@ -25,7 +25,6 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
-import { InstalacaoIdConfiguracao } from "@/src/components/InstalacaoIdConfiguracao";
 import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 
 const Configuracao = () => {
@@ -389,7 +388,7 @@ const Configuracao = () => {
               <View style={{ padding: 12, borderRadius: 14, backgroundColor: "#FFC10720" }}><MessageSquareWarning size={23} color={temaAtual === "escuro" ? "#FFC107" : "#916500"} /></View>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>Reportar problema</Text>
-                <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Algo nao funcionou? Conte pra gente direto pelo app.</Text>
+                <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Algo não funcionou? Conte pra gente direto pelo app.</Text>
               </View>
               <ArrowRight size={18} color={cores.iconeSecundario} />
             </View>
@@ -466,7 +465,6 @@ const Configuracao = () => {
           />
         </View>
 
-      <InstalacaoIdConfiguracao />
       <GatewayFooter />
       <FormularioReporte visivel={reporteAberto} aoFechar={() => setReporteAberto(false)} />
       </ScrollView>
