@@ -12,30 +12,31 @@ mod._compile(
   }).outputText,
   filename,
 );
-const { validarReporte, montarPayloadReporte, LIMITE_TEXTO_REPORTE } = mod.exports;
+const { validarReporte, montarPayloadReporte, LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE } = mod.exports;
 
-test('rejeita texto vazio ou so espacos', () => {
-  assert.equal(validarReporte('', '').valido, false);
-  assert.equal(validarReporte('   ', '').valido, false);
+test('rejeita tipo invalido, titulo vazio e descricao vazia', () => {
+  assert.equal(validarReporte({ tipo: 'x', titulo: 't', texto: 'd' }).valido, false);
+  assert.equal(validarReporte({ tipo: 'problema', titulo: '  ', texto: 'd' }).valido, false);
+  assert.equal(validarReporte({ tipo: 'problema', titulo: 't', texto: '   ' }).valido, false);
 });
 
-test('rejeita texto e contato acima do limite', () => {
-  assert.equal(validarReporte('a'.repeat(LIMITE_TEXTO_REPORTE + 1), '').valido, false);
-  assert.equal(validarReporte('problema', 'a'.repeat(121)).valido, false);
+test('rejeita titulo e descricao acima do limite', () => {
+  assert.equal(validarReporte({ tipo: 'sugestao', titulo: 'a'.repeat(LIMITE_TITULO_REPORTE + 1), texto: 'd' }).valido, false);
+  assert.equal(validarReporte({ tipo: 'outro', titulo: 't', texto: 'a'.repeat(LIMITE_TEXTO_REPORTE + 1) }).valido, false);
 });
 
-test('aceita reporte simples e com contato', () => {
-  assert.equal(validarReporte('onibus nao aparece', '').valido, true);
-  assert.equal(validarReporte('onibus nao aparece', 'eu@exemplo.com').valido, true);
+test('aceita os tres tipos', () => {
+  for (const tipo of ['problema', 'sugestao', 'outro'])
+    assert.equal(validarReporte({ tipo, titulo: 'Titulo', texto: 'Descricao' }).valido, true);
 });
 
-test('payload apara espacos e omite opcionais vazios', () => {
+test('payload apara espacos, sem contato e omite contexto vazio', () => {
   assert.deepEqual(
-    montarPayloadReporte({ texto: '  problema  ', contato: ' ', versaoApp: '1.6.0-beta', plataforma: 'android' }),
-    { texto: 'problema', versaoApp: '1.6.0-beta', plataforma: 'android' },
+    montarPayloadReporte({ tipo: 'problema', titulo: '  Linha some  ', texto: '  detalhe  ', versaoApp: '1.6.0-beta', plataforma: 'android' }),
+    { tipo: 'problema', titulo: 'Linha some', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android' },
   );
   assert.deepEqual(
-    montarPayloadReporte({ texto: 'problema', contato: ' eu@exemplo.com ', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'configuracoes' }),
-    { texto: 'problema', contato: 'eu@exemplo.com', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'configuracoes' },
+    montarPayloadReporte({ tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa' }),
+    { tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa' },
   );
 });
