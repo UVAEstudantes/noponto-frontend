@@ -44,8 +44,15 @@ test('proximo instante agenda o timer para 30 minutos antes', () => {
 
 test('interpreta apenas push de aviso previo com programacao', () => {
   assert.deepEqual(
+    interpretarPushAvisoPrevio({
+      mode: 'radar-aviso-previo', programacaoId: 'p1',
+      ocorrenciaUtc: '2026-12-16T11:00:00.000Z',
+    }),
+    { programacaoId: 'p1', ocorrenciaUtc: '2026-12-16T11:00:00.000Z' },
+  );
+  assert.deepEqual(
     interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo', programacaoId: 'p1' }),
-    { programacaoId: 'p1' },
+    { programacaoId: 'p1', ocorrenciaUtc: null },
   );
   assert.equal(interpretarPushAvisoPrevio({ mode: 'aviso', programacaoId: 'p1' }), null);
   assert.equal(interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo' }), null);

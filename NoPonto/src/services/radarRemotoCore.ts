@@ -231,10 +231,19 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       if (!await credential()) return null;
       return authenticated<T>('GET', '/radar/programacoes');
     },
-    // Pula so a proxima ocorrencia da programacao, sem pausar a recorrencia.
-    async pularOcorrenciaProgramacao(programacaoId: string): Promise<void> {
+    // Pula somente a ocorrencia identificada, sem pausar a recorrencia. O
+    // instante evita que uma acao atrasada silencie a ocorrencia seguinte.
+    async pularOcorrenciaProgramacao(
+      programacaoId: string,
+      ocorrenciaUtc?: string | null,
+    ): Promise<{ pulada: boolean }> {
+      if (!ocorrenciaUtc) return { pulada: false };
       if (!await credential()) throw new ErroRadarRemoto(401);
-      await authenticated('POST', `/radar/programacoes/${encodeURIComponent(programacaoId)}/pular-ocorrencia`);
+      return authenticated(
+        'POST',
+        `/radar/programacoes/${encodeURIComponent(programacaoId)}/pular-ocorrencia`,
+        { ocorrenciaUtc },
+      );
     },
     get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },

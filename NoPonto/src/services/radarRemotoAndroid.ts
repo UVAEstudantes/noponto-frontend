@@ -302,7 +302,7 @@ function tratarRespostaNotificacao(
   if (avisoPrevio) {
     if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
       // Silenciar pula so esta ocorrencia; a recorrencia continua ativa.
-      void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId)
+      void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc)
         .then(() => Notifications.dismissNotificationAsync(
           response.notification.request.identifier
         ))

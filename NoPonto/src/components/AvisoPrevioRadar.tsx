@@ -125,7 +125,14 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     definirErroAcao('');
     try {
       const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
-      await radarRemotoAndroid.pularOcorrenciaProgramacao(aviso.programacaoId);
+      const resultado = await radarRemotoAndroid.pularOcorrenciaProgramacao(
+        aviso.programacaoId,
+        aviso.inicioUtc,
+      );
+      if (!resultado.pulada) {
+        definirErroAcao('Essa ocorrência já passou ou mudou, então nada foi silenciado.');
+        return;
+      }
       marcarAvisada(aviso.chave);
       definirAviso(null);
       definirFeedback('Programação silenciada dessa vez.');
