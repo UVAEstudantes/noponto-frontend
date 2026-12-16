@@ -19,6 +19,24 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     val receivedKeys = (directData.keys + bodyData.orEmpty().keys).distinct().sorted().joinToString(",")
     Log.i(TAG, "fcm_entry keys=$receivedKeys mode_source=$modeSource")
     val mode = data[MODE_KEY]
+    if (mode == MODE_AVISO_PREVIO) {
+      // Aviso previo chega so com dados (sem titulo/corpo na mensagem Expo):
+      // com titulo/corpo o FCM posta a notificacao direto na bandeja com o
+      // app em segundo plano, sem passar pelo builder do expo-notifications,
+      // e os botoes da categoria nunca sao anexados. Reconstruindo a
+      // mensagem com title/message/categoryId/channelId no mapa de dados e
+      // delegando ao Expo, quem monta a notificacao e o builder dele, com
+      // as acoes Silenciar/Abrir da categoria registrada e a resposta
+      // chegando no listener JS de sempre. Com o app aberto o handler JS
+      // continua suprimindo o banner e quem avisa e o toast.
+      val apresentavel = mensagemApresentavelAvisoPrevio(remoteMessage, data)
+      if (apresentavel != null) {
+        Log.i(TAG, "fcm_aviso_previo=apresentacao_expo mode_source=$modeSource")
+        super.onMessageReceived(apresentavel)
+        return
+      }
+      Log.w(TAG, "fcm_aviso_previo=payload_incompleto mode_source=$modeSource")
+    }
     if (mode != MODE_NATIVE_RADAR) {
       Log.i(TAG, "fcm_delegate=expo mode_source=$modeSource")
       super.onMessageReceived(remoteMessage)
@@ -35,6 +53,37 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     } catch (error: Exception) {
       Log.e(TAG, "native_dispatch_exception type=${error.javaClass.simpleName}")
     }
+  }
+
+  // Monta a mensagem que o expo-notifications apresenta em segundo plano:
+  // titulo e texto vem dos dados (titulo/mensagem), a categoria e o canal
+  // sao os registrados no app e o corpo original segue intacto para o JS
+  // ler mode/programacaoId/ocorrenciaUtc da resposta. Payload sem
+  // titulo/mensagem (backend antigo) retorna null e segue o caminho comum.
+  private fun mensagemApresentavelAvisoPrevio(
+    remoteMessage: RemoteMessage,
+    data: Map<String, String>,
+  ): RemoteMessage? {
+    val titulo = data["titulo"]?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: return null
+    val mensagem = data["mensagem"]?.trim()?.takeIf { it.isNotEmpty() }?.take(300) ?: return null
+    val programacaoId = data["programacaoId"]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val categoria = data["categoryId"]?.takeIf { it.matches(CATEGORIA_VALIDA) }
+      ?: CATEGORIA_AVISO_PREVIO
+    val canal = data["channelId"]?.takeIf { it.matches(CANAL_VALIDO) } ?: CANAL_AVISO_PREVIO
+    val rotulo = data["rotulo"]?.trim()?.takeIf { it.isNotEmpty() }
+      ?: "radar-aviso-${programacaoId.replace("-", "")}"
+    val dados = remoteMessage.data.toMutableMap()
+    dados["title"] = titulo
+    dados["message"] = mensagem
+    dados["categoryId"] = categoria
+    dados["channelId"] = canal
+    dados["tag"] = rotulo
+    val builder = RemoteMessage.Builder(remoteMessage.from ?: packageName)
+      .setData(dados)
+      .setCollapseKey(rotulo)
+      .setTtl(remoteMessage.ttl.coerceIn(0, 86_400))
+    remoteMessage.messageId?.let { builder.setMessageId(it) }
+    return builder.build()
   }
 
   private fun parseExpoBody(body: String?): Map<String, String>? {
@@ -63,5 +112,11 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     private const val MODE_KEY = "mode"
     private const val BODY_KEY = "body"
     private const val MODE_NATIVE_RADAR = "remote-radar-native-v1"
+    private const val MODE_AVISO_PREVIO = "radar-aviso-previo"
+    // Mesmos identificadores registrados no JS (radarAvisoPrevio.ts).
+    private const val CATEGORIA_AVISO_PREVIO = "radar_aviso_previo"
+    private const val CANAL_AVISO_PREVIO = "radar-aviso-previo-v1"
+    private val CATEGORIA_VALIDA = Regex("[A-Za-z0-9_]+")
+    private val CANAL_VALIDO = Regex("[A-Za-z0-9_-]+")
   }
 }

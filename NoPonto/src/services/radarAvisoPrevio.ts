@@ -1,8 +1,13 @@
 import type { RadarProgramacao } from './radarProgramacoes';
 
 // Aviso previo do Radar Programado: 30 minutos antes de cada ocorrencia.
-// Com o app aberto quem avisa e o toast; fechado, o push do backend usa o
-// modo, a categoria e o canal abaixo, com as acoes de silenciar e abrir.
+// Com o app aberto quem avisa e o toast; fechado, o push do backend chega
+// so com dados (titulo/mensagem dentro dos dados, sem titulo/corpo na
+// mensagem Expo) e o servico FCM nativo reconstroi a mensagem com o modo,
+// a categoria e o canal abaixo para o expo-notifications montar a
+// notificacao com as acoes de silenciar e abrir. Com titulo/corpo na
+// mensagem, o FCM postaria direto na bandeja em segundo plano e os botoes
+// da categoria nunca apareceriam.
 export const ANTECEDENCIA_AVISO_PREVIO_MS = 30 * 60_000;
 export const MODO_PUSH_AVISO_PREVIO = 'radar-aviso-previo';
 // Sem '-' nem ':' no identificador da categoria: com esses caracteres o
