@@ -1,0 +1,258 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { useRouter } from 'expo-router';
+import { BellRing, Check, X } from 'lucide-react-native';
+import { Portal } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTema } from '../hooks/useTema';
+import type { RadarProgramacao } from '../services/radarProgramacoes';
+import {
+  assinarAberturaRadarProgramado,
+  proximoInstanteAvisoPrevio,
+  selecionarAvisoPrevio,
+  solicitarAberturaRadarProgramado,
+  type AvisoPrevio,
+} from '../services/radarAvisoPrevio';
+
+// Toast de aviso previo do Radar Programado, 30 minutos antes da ocorrencia.
+// Com o app fechado quem avisa e o push do backend; aqui e so app aberto.
+// Segue o padrao visual do toast de AvisosApp.
+const CHAVE_AVISADAS = '@noponto/radar-aviso-previo-avisadas';
+const RECHEQUE_MAXIMO_MS = 15 * 60_000;
+
+export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
+  const { cores } = useTema();
+  const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
+  const [erroAcao, definirErroAcao] = useState('');
+  const [silenciando, definirSilenciando] = useState(false);
+  const [feedback, definirFeedback] = useState('');
+  const jaAvisadas = useRef<Set<string>>(new Set());
+  const avisadasCarregadas = useRef(false);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const avaliarRef = useRef<() => Promise<void>>(async () => {});
+
+  // Toque no push ou no toast pede a tela do Radar Programado; ela vive no
+  // painel da parada do mapa, entao primeiro volta para a tela inicial.
+  useEffect(() => assinarAberturaRadarProgramado(() => {
+    router.navigate('/');
+  }), [router]);
+
+  useEffect(() => {
+    if (!ready || Platform.OS !== 'android'
+      || Constants.expoConfig?.extra?.radarRemoteEnabled !== true) return;
+    let ativo = true;
+
+    const agendar = (atrasoMs: number) => {
+      if (temporizador.current) clearTimeout(temporizador.current);
+      temporizador.current = setTimeout(() => { void avaliarRef.current(); }, atrasoMs);
+    };
+
+    const carregarAvisadas = async () => {
+      if (avisadasCarregadas.current) return;
+      avisadasCarregadas.current = true;
+      try {
+        const salvo = await AsyncStorage.getItem(CHAVE_AVISADAS);
+        const chaves = salvo ? JSON.parse(salvo) as string[] : [];
+        const agora = Date.now();
+        // Descarta ocorrencias que ja comecaram para a lista nao crescer.
+        jaAvisadas.current = new Set(chaves.filter(chave => {
+          const inicio = Date.parse(chave.split('|')[1] ?? '');
+          return Number.isFinite(inicio) && inicio > agora;
+        }));
+      } catch { /* sem persistencia, o aviso pode repetir ao reabrir */ }
+    };
+
+    const avaliar = async () => {
+      if (!ativo) return;
+      try {
+        await carregarAvisadas();
+        const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
+        const lista = await radarRemotoAndroid.listarProgramacoesExistentes<RadarProgramacao[]>();
+        if (!ativo) return;
+        if (!lista) { agendar(RECHEQUE_MAXIMO_MS); return; }
+        const agora = Date.now();
+        const atual = selecionarAvisoPrevio(lista, agora, jaAvisadas.current);
+        definirAviso(anterior => (anterior?.chave === atual?.chave ? anterior : atual));
+        if (atual) {
+          // Mantem o toast ate o inicio e reavalia para o proximo aviso.
+          agendar(Math.max(1000, Date.parse(atual.inicioUtc) - agora));
+          return;
+        }
+        const proximo = proximoInstanteAvisoPrevio(lista, agora, jaAvisadas.current);
+        const atraso = proximo === null
+          ? RECHEQUE_MAXIMO_MS
+          : Math.min(Math.max(proximo - agora, 1000), RECHEQUE_MAXIMO_MS);
+        agendar(atraso);
+      } catch {
+        if (ativo) agendar(RECHEQUE_MAXIMO_MS);
+      }
+    };
+    avaliarRef.current = avaliar;
+    void avaliar();
+
+    const assinatura = AppState.addEventListener('change', estado => {
+      if (estado === 'active') void avaliar();
+    });
+    return () => {
+      ativo = false;
+      assinatura.remove();
+      if (temporizador.current) clearTimeout(temporizador.current);
+    };
+  }, [ready]);
+
+  const marcarAvisada = (chave: string) => {
+    jaAvisadas.current.add(chave);
+    void AsyncStorage.setItem(CHAVE_AVISADAS, JSON.stringify([...jaAvisadas.current])).catch(() => {});
+  };
+
+  const dispensar = () => {
+    if (!aviso) return;
+    marcarAvisada(aviso.chave);
+    definirAviso(null);
+    definirErroAcao('');
+    void avaliarRef.current();
+  };
+
+  const abrir = () => {
+    if (!aviso) return;
+    const programacaoId = aviso.programacaoId;
+    marcarAvisada(aviso.chave);
+    definirAviso(null);
+    definirErroAcao('');
+    solicitarAberturaRadarProgramado(programacaoId);
+  };
+
+  const silenciar = async () => {
+    if (!aviso || silenciando) return;
+    definirSilenciando(true);
+    definirErroAcao('');
+    try {
+      const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
+      await radarRemotoAndroid.pularOcorrenciaProgramacao(aviso.programacaoId);
+      marcarAvisada(aviso.chave);
+      definirAviso(null);
+      definirFeedback('Programação silenciada dessa vez.');
+      setTimeout(() => definirFeedback(''), 4000);
+      void avaliarRef.current();
+    } catch {
+      definirErroAcao('Não foi possível silenciar. Confira a conexão e tente de novo.');
+    } finally {
+      definirSilenciando(false);
+    }
+  };
+
+  if (!aviso && !feedback) return null;
+
+  const minutos = aviso
+    ? Math.max(1, Math.ceil((Date.parse(aviso.inicioUtc) - Date.now()) / 60_000))
+    : 0;
+
+  return (
+    <Portal>
+      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 998, elevation: 22 }]}>
+        <View
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          style={[
+            styles.card,
+            {
+              top: insets.top + 12,
+              left: Math.max(insets.left, 16),
+              right: Math.max(insets.right, 16),
+              backgroundColor: cores.fundoCard,
+              borderColor: cores.bordaSuave,
+            },
+          ]}
+        >
+          <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
+            {feedback
+              ? <Check size={23} color="#906800" strokeWidth={2} />
+              : <BellRing size={23} color="#906800" strokeWidth={2} />}
+          </View>
+          <View style={styles.textos}>
+            {feedback ? (
+              <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{feedback}</Text>
+            ) : aviso && (
+              <>
+                <Text style={[styles.titulo, { color: cores.textoPrimario }]}>
+                  {aviso.nome} começa às {aviso.horaLocal}
+                </Text>
+                <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
+                  O Radar Programado vai começar em {minutos} min.
+                </Text>
+                {!!erroAcao && (
+                  <Text style={[styles.descricao, { color: cores.perigo }]}>{erroAcao}</Text>
+                )}
+                <View style={styles.acoes}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Silenciar essa ocorrência do Radar Programado"
+                    disabled={silenciando}
+                    onPress={() => void silenciar()}
+                    hitSlop={4}
+                    style={({ pressed }) => ({ opacity: pressed || silenciando ? 0.6 : 1 })}
+                  >
+                    <Text style={styles.link}>{silenciando ? 'Silenciando…' : 'Silenciar dessa vez'}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Abrir Radar Programado"
+                    onPress={abrir}
+                    hitSlop={4}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+                  >
+                    <Text style={styles.link}>Abrir</Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+          </View>
+          {!!aviso && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Fechar aviso do Radar Programado"
+              hitSlop={4}
+              onPress={dispensar}
+              style={({ pressed }) => [
+                styles.fechar,
+                { backgroundColor: cores.fundoSecundario, opacity: pressed ? 0.6 : 1 },
+              ]}
+            >
+              <X size={18} color={cores.textoSecundario} strokeWidth={2} />
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </Portal>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    position: 'absolute',
+    alignSelf: 'center',
+    maxWidth: 560,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.13,
+    shadowRadius: 12,
+    elevation: 7,
+  },
+  icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  textos: { flex: 1, gap: 4 },
+  titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  descricao: { fontSize: 12, lineHeight: 17 },
+  acoes: { flexDirection: 'row', gap: 18, marginTop: 4 },
+  link: { fontSize: 13, fontWeight: '700', color: '#906800' },
+  fechar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+});

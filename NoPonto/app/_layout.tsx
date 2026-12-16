@@ -1,5 +1,6 @@
 import { GatewayMonitor } from '../src/components/GatewayStatus';
 import { AvisosApp } from '../src/components/AvisosApp';
+import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -53,12 +54,7 @@ const ConteudoLayout = () => {
   useEffect(() => {
     startupSession.noPontoStartupStarted = true;
     if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true)
-      // Reconcilia a sessao manual e, em seguida, revalida o enrollment de
-      // quem so tem programacao ativa. Nenhum dos dois bloqueia a abertura.
-      void import('../src/services/radarRemotoAndroid').then(async m => {
-        await m.radarRemotoAndroid.reconciliar();
-        await m.radarRemotoAndroid.revalidarProgramacoesAoAbrir();
-      }).catch(() => {});
+      void import('../src/services/radarRemotoAndroid').then(m => m.radarRemotoAndroid.reconciliar()).catch(() => {});
   }, []);
   useEffect(() => {
     if (!opening || Platform.OS !== "android") return;
@@ -105,6 +101,7 @@ const ConteudoLayout = () => {
       <TutorialOverlay />
       <GatewayMonitor ready={!opening && !carregandoTema} />
       <AvisosApp ready={!opening && !carregandoTema} />
+      <AvisoPrevioRadar ready={!opening && !carregandoTema} />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />
