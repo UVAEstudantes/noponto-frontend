@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { Pressable } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LocalButton from "./localButton";
-import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
+import { BotaoReporteFlutuante } from "../BotaoReporteFlutuante";
 
 interface MapControlsProps {
   lateralidade: PreferenciaLateralidade;

@@ -4,12 +4,10 @@ import { MessageSquareWarning } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { FormularioReporte } from './FormularioReporte';
 
-// Botao de reporte da pilha de controles do mapa, acima da localizacao.
-// Fixo e no mesmo padrao visual dos demais botoes da pilha.
+// Botao de reporte no mesmo padrao circular da pilha de controles do mapa.
 export function BotaoReporteFlutuante() {
   const { cores } = useTema();
   const [aberto, setAberto] = useState(false);
-
   return (
     <>
       <Pressable
@@ -23,7 +21,7 @@ export function BotaoReporteFlutuante() {
             backgroundColor: cores.fundoPainel,
             borderColor: cores.borda,
             shadowColor: cores.sombra,
-            opacity: pressed ? 0.8 : 1,
+            opacity: pressed ? 0.85 : 1,
           },
         ]}
       >
@@ -39,12 +37,12 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 999,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowOffset: { width: 0, height: 2 },
+    borderWidth: 1,
     shadowOpacity: 0.15,
     shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
     elevation: 4,
   },
 });
