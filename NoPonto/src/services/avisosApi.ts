@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
-import { precisaRegistrarToken } from './avisosEnrollment';
+import { montarMarcadorToken, precisaRegistrarToken } from './avisosEnrollment';
 import { obterInstalacaoId } from './instalacaoId';
 import { api } from './api';
 import {
@@ -77,11 +77,12 @@ export async function registrarDispositivoAvisos(): Promise<void> {
     });
 
     const instalacaoId = await obterInstalacaoId();
-    // O marcador junta token e instalacao: aparelho ja registrado sem o
-    // ID de instalacao registra de novo uma vez para o backend vincular.
-    const marcador = `v2|${token}|${instalacaoId}`;
+    // O marcador guarda token, instalacao e data: alem de vincular uma
+    // instalacao nova, o app revalida o registro uma vez por dia para o
+    // vinculo se recuperar se o servidor o perder sem o app saber.
+    const agoraMs = Date.now();
     const registrado = await AsyncStorage.getItem(CHAVE_TOKEN_REGISTRADO);
-    if (!precisaRegistrarToken(marcador, registrado)) return;
+    if (!precisaRegistrarToken(token, instalacaoId, registrado, agoraMs)) return;
 
     const resposta = await api.post('/avisos/dispositivo', {
       token,
@@ -90,7 +91,10 @@ export async function registrarDispositivoAvisos(): Promise<void> {
       versaoApp: versaoAtualApp(),
     });
     if (resposta.ok) {
-      await AsyncStorage.setItem(CHAVE_TOKEN_REGISTRADO, marcador);
+      await AsyncStorage.setItem(
+        CHAVE_TOKEN_REGISTRADO,
+        montarMarcadorToken(token, instalacaoId, agoraMs),
+      );
     }
   } catch {
     // Sem rede ou sem token: o app segue normal e tenta na proxima abertura.
