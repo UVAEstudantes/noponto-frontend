@@ -10,25 +10,35 @@ function fixture() {
   let now = Date.parse('2026-11-06T12:00:00Z'), current: SessaoRemota | null = null, confirmed = false;
   let error: number | null = null, token = 'ExpoPushToken[synthetic]', removed = 0, registrations = 0, serial = 0;
   let conflictOnActivate = false;
+  let programacoes: { estado: string }[] = [];
+  let credencialPerdida = false, tokenErro: string | null = null;
+  const pedidosToken: boolean[] = [];
   const stoppedLocally: (string | null)[] = [];
   const port: PortaRadarRemoto = {
     projectId: 'project', id: () => `enrollment-${++serial}`, now: () => now,
     read: async k => secure.get(k) ?? null, write: async (k, v) => { secure.set(k, v); }, remove: async k => { secure.delete(k); },
-    token: async () => token, clearNotifications: async () => { removed++; },
+    token: async (ask: boolean) => { pedidosToken.push(ask); if (tokenErro) throw new ErroRadarRemoto(0, tokenErro); return token; },
+    clearNotifications: async () => { removed++; },
     stopLocalSession: async sessionId => { stoppedLocally.push(sessionId); },
     async request<T>(method: string, route: string, credential?: string, body?: unknown): Promise<T> {
       calls.push({ method, route, body });
       if (method === 'POST' && route === '/radar/instalacoes') {
-        registrations++;
+        registrations++; credencialPerdida = false;
         return { credencial: 'owner.secret', instalacaoId: 'owner', credencialExpiraEm: new Date(now + 180 * 86400000).toISOString() } as T;
       }
       assert.equal(credential, 'owner.secret');
       assert.equal(secure.has('radar.installation.v1'), true);
+      if (credencialPerdida) throw new ErroRadarRemoto(401);
       if (error) throw new ErroRadarRemoto(error);
       if (route === '/radar/instalacao') return { credencialExpiraEm: new Date(now + 180 * 86400000).toISOString() } as T;
       if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed } as T;
       if (route.endsWith('/confirmar')) { confirmed = true; return {} as T; }
       if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1')); return {} as T; }
+      if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
+      if (route.startsWith('/radar/programacoes')) {
+        const ativa = (body as any)?.ativa === true;
+        return { estado: ativa ? 'ativa' : 'pausada' } as T;
+      }
       if (route === '/radar/sessao' && method === 'GET') return current as T;
       if (route === '/radar/sessao') {
         const data = body as any;
@@ -54,6 +64,11 @@ function fixture() {
   return { port, client, secure, calls, proof, get current() { return current; }, get registrations() { return registrations; },
     get removed() { return removed; }, set error(v: number | null) { error = v; }, set token(v: string) { token = v; },
     set conflictOnActivate(v: boolean) { conflictOnActivate = v; },
+    set programacoes(v: { estado: string }[]) { programacoes = v; },
+    set pushRegistrado(v: boolean) { confirmed = v; },
+    set credencialPerdida(v: boolean) { credencialPerdida = v; },
+    set tokenErro(v: string | null) { tokenErro = v; },
+    pedidosToken,
     advance(ms: number) { now += ms; }, restarted: () => criarRadarRemoto(port), stoppedLocally,
   };
 }
@@ -241,4 +256,112 @@ test('push desconhecido so e autorizado apos conferir sessao autenticada do serv
  assert.equal(await restarted.autorizarNotificacao({...data,validUntil:'invalido'}),false);
  assert.equal(await restarted.autorizarNotificacao(data),true);
  assert.equal(restarted.permite(data),true);
+});
+
+test('marcador local acompanha programacoes ativas nas requisicoes existentes', async () => {
+  const f = fixture();
+  const marcador = () => f.secure.get('radar.programacoes-ativas.v1');
+  f.programacoes = [{ estado: 'pausada' }];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '0');
+  f.programacoes = [{ estado: 'pausada' }, { estado: 'ativa' }];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '1');
+  // Pausar uma nao apaga o marcador sem a listagem completa.
+  await f.client.requisitarProgramacoes('PUT', '/id', { ativa: false });
+  assert.equal(marcador(), '1');
+  f.programacoes = [];
+  await f.client.requisitarProgramacoes('GET');
+  assert.equal(marcador(), '0');
+  // Salvar ativa marca na hora, mesmo se o app fechar antes de listar.
+  await f.client.requisitarProgramacoes('POST', '', { ativa: true });
+  assert.equal(marcador(), '1');
+});
+
+test('revalidacao ao abrir renova enrollment vencido sem pedir permissao', async () => {
+  const f = fixture();
+  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  await f.client.confirmar(f.proof());
+  f.programacoes = [{ estado: 'ativa' }];
+  await f.client.requisitarProgramacoes('GET');
+  // Token venceu no servidor enquanto o app ficou fechado.
+  f.pushRegistrado = false;
+  const confirmacoes = () => f.calls.filter(c => c.route.endsWith('/confirmacoes')).length;
+  const antes = confirmacoes();
+  const reaberto = f.restarted();
+  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(confirmacoes(), antes + 1);
+  assert.equal(f.pedidosToken.at(-1), false);
+  assert.equal(reaberto.pushConfirmado, false);
+  await reaberto.confirmar(f.proof());
+  assert.equal(reaberto.pushConfirmado, true);
+  // Ja confirmado e registrado: revalidar de novo nao pede nova confirmacao.
+  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(confirmacoes(), antes + 1);
+  assert.equal(reaberto.pushConfirmado, true);
+});
+
+test('revalidacao sem marcador descobre programacao antiga uma unica vez', async () => {
+  const f = fixture();
+  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  await f.client.confirmar(f.proof());
+  f.programacoes = [{ estado: 'ativa' }];
+  f.pushRegistrado = false;
+  const reaberto = f.restarted();
+  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
+  assert.equal(f.calls.filter(c => c.route === '/radar/programacoes' && c.method === 'GET').length, 1);
+  assert.equal(f.pedidosToken.at(-1), false);
+  await reaberto.confirmar(f.proof());
+  assert.equal(reaberto.pushConfirmado, true);
+});
+
+test('revalidacao nao cria instalacao nem consulta lista sem programacao', async () => {
+  const f = fixture();
+  await f.client.revalidarProgramacoesAoAbrir();
+  assert.equal(f.registrations, 0);
+  assert.equal(f.calls.length, 0);
+  // Com credencial mas sem programacao ativa, grava marcador zero e para.
+  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  await f.client.confirmar(f.proof());
+  f.programacoes = [{ estado: 'pausada' }];
+  const reaberto = f.restarted();
+  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '0');
+  const chamadas = f.calls.length;
+  await f.restarted().revalidarProgramacoesAoAbrir();
+  assert.equal(f.calls.length, chamadas);
+});
+
+test('revalidacao revincula apos credencial perdida no servidor', async () => {
+  const f = fixture();
+  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  await f.client.confirmar(f.proof());
+  f.programacoes = [{ estado: 'ativa' }];
+  await f.client.requisitarProgramacoes('GET');
+  // Servidor esqueceu a credencial; a reconciliacao da abertura limpa o local.
+  f.credencialPerdida = true; f.pushRegistrado = false;
+  const reaberto = f.restarted();
+  await reaberto.reconciliar();
+  assert.equal(f.secure.has('radar.installation.v1'), false);
+  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
+  await reaberto.revalidarProgramacoesAoAbrir();
+  assert.equal(f.registrations, 2);
+  assert.equal(f.secure.has('radar.installation.v1'), true);
+  assert.equal(f.pedidosToken.at(-1), false);
+  await reaberto.confirmar(f.proof());
+  assert.equal(reaberto.pushConfirmado, true);
+});
+
+test('revalidacao com falha nao lanca nem bloqueia a abertura', async () => {
+  const f = fixture();
+  await assert.rejects(f.client.prepararProgramacoes(), (e: any) => e.code === 'push_pendente');
+  await f.client.confirmar(f.proof());
+  f.programacoes = [{ estado: 'ativa' }];
+  await f.client.requisitarProgramacoes('GET');
+  f.tokenErro = 'permissao_negada';
+  await f.restarted().revalidarProgramacoesAoAbrir();
+  f.tokenErro = null; f.error = 503;
+  await f.restarted().revalidarProgramacoesAoAbrir();
+  assert.equal(f.secure.get('radar.programacoes-ativas.v1'), '1');
 });
