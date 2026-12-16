@@ -9,6 +9,13 @@ type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
 
 const ICONES_TIPO = { problema: Bug, sugestao: Lightbulb, outro: MessageCircle } as const;
 
+// Agradecimento final conforme o tipo enviado.
+const MENSAGEM_SUCESSO: Record<TipoReporte, string> = {
+  problema: 'Obrigado pelo relato! Vamos verificar o que aconteceu.',
+  sugestao: 'Obrigado pela ideia! Vamos considerar ela com carinho.',
+  outro: 'Obrigado pela mensagem!',
+};
+
 // Formulário de reporte: tipo, título e descrição, sem dado pessoal.
 export function FormularioReporte({
   visivel,
@@ -80,7 +87,7 @@ export function FormularioReporte({
             <View style={styles.sucesso}>
               <CheckCircle2 size={40} color="#2E7D32" strokeWidth={2} />
               <Text style={[styles.mensagemSucesso, { color: cores.textoPrimario }]}>
-                Reporte enviado. Obrigado por avisar!
+                {MENSAGEM_SUCESSO[tipo]}
               </Text>
               <Pressable
                 accessibilityRole="button"
