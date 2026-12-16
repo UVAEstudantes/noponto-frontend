@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { CalendarClock, Check, ChevronRight } from 'lucide-react-native';
+import { CalendarClock, ChevronRight } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
 import { DIAS_SEMANA, diasDoPreset, presetRepeticao, type PresetRepeticao } from './repeticao';
 
@@ -18,19 +18,19 @@ type Props = {
 
 const PRESETS: { id: PresetRepeticao; rotulo: string }[] = [
   { id: 'uma-vez', rotulo: 'Uma vez' },
-  { id: 'diariamente', rotulo: 'Diariamente' },
-  { id: 'seg-sex', rotulo: 'Seg. a Sex.' },
-  { id: 'personalizado', rotulo: 'Personalizado' },
+  { id: 'diariamente', rotulo: 'Diário' },
+  { id: 'seg-sex', rotulo: 'Seg–Sex' },
+  { id: 'personalizado', rotulo: 'Outro' },
 ];
 
 // Selecao de repeticao no padrao de alarmes: presets primeiro, dias manuais sob demanda.
 export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, onDias, onAlterarData }: Props) {
   const { cores, temaAtual } = useTema();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
-  const fundoSelecionado = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
-  const [personalizadoAberto, abrirPersonalizado] = useState(false);
+  const [, abrirPersonalizado] = useState(false);
   const preset = presetRepeticao(dias, dataLocal);
-  const mostrarDias = personalizadoAberto || preset === 'personalizado';
+  // Dias sempre visiveis fora da execucao unica, como na referencia.
+  const mostrarDias = preset !== 'uma-vez';
 
   function escolher(id: PresetRepeticao) {
     if (id === 'uma-vez') { abrirPersonalizado(false); onUmaVez(); return; }
@@ -40,8 +40,9 @@ export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, o
   }
 
   return (
-    <View style={{ gap: 8 }}>
-      <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>Repetir</Text>
+    <View style={{ gap: 10 }}>
+      <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '700', letterSpacing: 0.6 }}>REPETIR</Text>
+      <View style={{ flexDirection: 'row', gap: 6 }}>
       {PRESETS.map(({ id, rotulo }) => {
         const selecionado = preset === id;
         return (
@@ -54,28 +55,23 @@ export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, o
             onPress={() => escolher(id)}
             android_ripple={{ color: 'rgba(128,128,128,.15)' }}
             style={{
-              minHeight: 52,
-              borderRadius: 16,
-              paddingHorizontal: 16,
-              flexDirection: 'row',
+              flex: 1,
+              minHeight: 42,
+              borderRadius: 999,
+              paddingHorizontal: 6,
               alignItems: 'center',
-              gap: 10,
-              backgroundColor: selecionado ? fundoSelecionado : cores.fundoSecundario,
-              borderWidth: 1,
-              borderColor: selecionado ? '#FFC107' : 'transparent',
+              justifyContent: 'center',
+              backgroundColor: selecionado ? '#FFC107' : cores.fundoSecundario,
               opacity: disabled ? 0.5 : 1,
             }}
           >
-            <View style={{ width: 22, alignItems: 'center' }}>
-              {selecionado && <Check size={18} color={destaque} />}
-            </View>
-            <Text style={{ flex: 1, fontSize: 15, fontWeight: selecionado ? '700' : '500', color: selecionado ? destaque : cores.textoPrimario }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={{ fontSize: 13, fontWeight: selecionado ? '800' : '600', color: selecionado ? '#302600' : cores.textoPrimario }}>
               {rotulo}
             </Text>
-            {id === 'personalizado' && <ChevronRight size={18} color={cores.textoSecundario} />}
           </Pressable>
         );
       })}
+      </View>
 
       {preset === 'uma-vez' && dataLocal && (
         <Pressable
@@ -94,7 +90,7 @@ export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, o
       )}
 
       {mostrarDias && preset !== 'uma-vez' && (
-        <View style={{ flexDirection: 'row', gap: 4, paddingTop: 2 }}>
+        <View style={{ flexDirection: 'row', gap: 6, paddingTop: 2, flexWrap: 'wrap' }}>
           {DIAS_SEMANA.map((dia, i) => {
             const selecionado = dias.includes(i);
             return (
@@ -107,21 +103,22 @@ export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, o
                 onPress={() => onDias(selecionado ? dias.filter((d) => d !== i) : [...dias, i])}
                 style={{
                   flex: 1,
-                  minHeight: 44,
-                  borderRadius: 11,
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
                   alignItems: 'center',
                   justifyContent: 'center',
-                  backgroundColor: selecionado ? fundoSelecionado : 'transparent',
+                  backgroundColor: selecionado ? '#FFC107' : cores.fundoSecundario,
                   borderWidth: 1,
-                  borderColor: selecionado ? '#FFC107' : cores.bordaSuave,
+                  borderColor: 'transparent',
                 }}
               >
                 <Text
                   adjustsFontSizeToFit
                   numberOfLines={1}
-                  style={{ fontSize: 12, fontWeight: '700', color: selecionado ? destaque : cores.textoSecundario }}
+                  style={{ fontSize: 13, fontWeight: '800', color: selecionado ? '#302600' : cores.textoSecundario }}
                 >
-                  {dia}
+                  {dia[0]}
                 </Text>
               </Pressable>
             );
