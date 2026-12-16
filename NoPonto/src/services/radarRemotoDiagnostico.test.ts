@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diagnosticarRadar, etapaRadar } from './radarRemotoDiagnostico';
+import { codigoErroRadar, diagnosticarRadar, etapaRadar, familiaRotaRadar } from './radarRemotoDiagnostico';
 
 test('diagnostico preserva resultado e excecao sem emitir dados sensiveis', async () => {
   const runtime = globalThis as typeof globalThis & { __DEV__?: boolean };
@@ -24,4 +24,20 @@ test('diagnostico preserva resultado e excecao sem emitir dados sensiveis', asyn
     console.info = info;
     if (anterior === undefined) delete runtime.__DEV__; else runtime.__DEV__ = anterior;
   }
+});
+
+test('familia da rota rotula programacoes sem expor identificadores', () => {
+  assert.equal(familiaRotaRadar('/radar/programacoes'), 'programacoes');
+  assert.equal(familiaRotaRadar('/radar/programacoes/abc-123'), 'programacoes');
+  assert.equal(familiaRotaRadar('/radar/programacoes/abc-123?revisaoEsperada=2'), 'programacoes');
+  assert.equal(familiaRotaRadar('/radar/instalacao'), 'instalacao');
+  assert.equal(familiaRotaRadar('/radar/instalacao/push'), 'push.status');
+  assert.equal(familiaRotaRadar('/radar/sessao/abc-123'), 'sessao');
+});
+
+test('codigo de erro do diagnostico aceita so snake_case constante', () => {
+  assert.equal(codigoErroRadar('contexto_incompativel'), 'contexto_incompativel');
+  assert.equal(codigoErroRadar(undefined), 'sem_codigo');
+  assert.equal(codigoErroRadar('Bearer token-secreto'), 'sem_codigo');
+  assert.equal(codigoErroRadar('a'.repeat(80)), 'sem_codigo');
 });

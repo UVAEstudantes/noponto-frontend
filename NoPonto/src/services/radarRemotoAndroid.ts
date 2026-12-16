@@ -4,19 +4,11 @@ import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
-import { diagnosticarRadar, etapaRadar } from './radarRemotoDiagnostico';
+import { codigoErroRadar, diagnosticarRadar, etapaRadar, familiaRotaRadar } from './radarRemotoDiagnostico';
 import { Linking, Platform, AppState } from 'react-native';
 import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
 import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
-import {
-  ACAO_ABRIR_AVISO_PREVIO,
-  ACAO_SILENCIAR_AVISO_PREVIO,
-  CATEGORIA_PUSH_AVISO_PREVIO,
-  MODO_PUSH_AVISO_PREVIO,
-  interpretarPushAvisoPrevio,
-  solicitarAberturaRadarProgramado,
-} from './radarAvisoPrevio';
 import {
   interpretarRespostaRadar,
   opcoesRequisicaoRadar,
@@ -102,13 +94,8 @@ export const radarRemotoAndroid = criarRadarRemoto({
     }, 10000);
 
     try {
-      // Rotas de sessão podem conter identificadores: registra somente a família.
-      const rota = path.startsWith('/radar/sessao') ? 'sessao'
-        : path === '/radar/instalacoes' ? 'instalacoes'
-        : path.endsWith('/renovar') ? 'renovar'
-        : path.endsWith('/confirmacoes') ? 'push.solicitar'
-        : path.endsWith('/confirmar') ? 'push.confirmar'
-        : path.endsWith('/push') ? 'push.status' : 'instalacao';
+      // Rotas podem conter identificadores: registra somente a família.
+      const rota = familiaRotaRadar(path);
       const response = await etapaRadar(`http.${method}.${rota}`, () => gateway.request(
         new URL(path, url).toString(),
         {
@@ -129,6 +116,9 @@ export const radarRemotoAndroid = criarRadarRemoto({
       diagnosticarRadar('http.formato', resultado.ok ? 'ok' : resultado.diagnostico.categoria);
 
       if (!resultado.ok) {
+        // Código do erro no log de diagnóstico (só DEV, via diagnosticarRadar),
+        // sanitizado: sem corpo, token ou credencial.
+        diagnosticarRadar('http.erro', codigoErroRadar(resultado.codigo));
         // Diagnóstico de desenvolvimento sem corpo, token ou credencial.
         // Erros JSON do backend são esperados e não geram ruído no console.
         if (
@@ -253,31 +243,13 @@ export const radarRemotoAndroid = criarRadarRemoto({
 diagnosticarRadar('modulo.android', 'carregado');
 
 configurarRecebimentoRemoto(data =>
-  // Aviso previo com o app aberto quem mostra e o toast, sem duplicar banner.
-  data.mode === MODO_PUSH_AVISO_PREVIO
-    ? false
-    : data.mode === 'aviso' ||
-      data.mode === 'atualizacao' ||
-      data.mode === 'reporte-resposta' ||
-      data.mode === 'reporte-novo'
-      ? true
-      : radarRemotoAndroid.autorizarNotificacao(data)
+  data.mode === 'aviso' ||
+  data.mode === 'atualizacao' ||
+  data.mode === 'reporte-resposta' ||
+  data.mode === 'reporte-novo'
+    ? true
+    : radarRemotoAndroid.autorizarNotificacao(data)
 );
-
-// Acoes do push de aviso previo. O backend precisa enviar o push com
-// categoryId igual a esta categoria para os botoes aparecerem.
-void Notifications.setNotificationCategoryAsync(CATEGORIA_PUSH_AVISO_PREVIO, [
-  {
-    identifier: ACAO_SILENCIAR_AVISO_PREVIO,
-    buttonTitle: 'Silenciar dessa vez',
-    options: { opensAppToForeground: false },
-  },
-  {
-    identifier: ACAO_ABRIR_AVISO_PREVIO,
-    buttonTitle: 'Abrir',
-    options: { opensAppToForeground: true },
-  },
-]).catch(() => {});
 
 Notifications.addNotificationReceivedListener(
   notification => {
@@ -299,20 +271,6 @@ function tratarRespostaNotificacao(
   if (!dados) return;
   if (dados.mode === 'radar-enrollment') {
     void radarRemotoAndroid.confirmar(dados);
-  }
-  const avisoPrevio = interpretarPushAvisoPrevio(dados);
-  if (avisoPrevio) {
-    if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
-      // Silenciar pula so esta ocorrencia; a recorrencia continua ativa.
-      void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId)
-        .then(() => Notifications.dismissNotificationAsync(
-          response.notification.request.identifier
-        ))
-        .catch(() => {});
-    } else {
-      // Toque na notificacao ou na acao Abrir leva a tela do Radar Programado.
-      solicitarAberturaRadarProgramado(avisoPrevio.programacaoId);
-    }
   }
   // Toque em push de aviso ou resposta de reporte abre o link, quando houver.
   if (
