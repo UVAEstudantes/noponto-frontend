@@ -1,18 +1,12 @@
-import React, { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckCircle2, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
 import { enviarReporte } from '../services/reportesApi';
 
 type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
-
-// Agradecimento final conforme o tipo enviado.
-const MENSAGEM_SUCESSO: Record<TipoReporte, string> = {
-  problema: 'Obrigado pelo relato! Vamos verificar o que aconteceu.',
-  sugestao: 'Obrigado pela ideia! Vamos considerar ela com carinho.',
-  outro: 'Obrigado pela mensagem!',
-};
 
 // Formulario de reporte: tipo, titulo e descricao, sem dado pessoal.
 export function FormularioReporte({
@@ -25,6 +19,22 @@ export function FormularioReporte({
   contexto?: string;
 }) {
   const { cores } = useTema();
+  const insets = useSafeAreaInsets();
+  const { height: alturaJanela } = useWindowDimensions();
+  // Altura inicial fixa: recalcular com o teclado aberto oscila no Android.
+  const alturaMaxima = useRef(Math.round(alturaJanela * 0.92)).current;
+  const [tecladoY, setTecladoY] = useState<number | null>(null);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const mostrar = Keyboard.addListener('keyboardDidShow', e =>
+      setTecladoY(e.endCoordinates.screenY),
+    );
+    const ocultar = Keyboard.addListener('keyboardDidHide', () => setTecladoY(null));
+    return () => { mostrar.remove(); ocultar.remove(); };
+  }, []);
+  // Mesmo padrao do PainelDemo: no Android o Modal nao redimensiona sozinho.
+  const alturaComTeclado =
+    tecladoY === null ? undefined : Math.max(220, tecladoY - insets.top);
   const [tipo, setTipo] = useState<TipoReporte>('problema');
   const [titulo, setTitulo] = useState('');
   const [texto, setTexto] = useState('');
@@ -60,20 +70,16 @@ export function FormularioReporte({
   };
 
   return (
-    <Modal visible={visivel} transparent animationType="slide" onRequestClose={fechar}>
+    <Modal visible={visivel} transparent animationType="slide" statusBarTranslucent onRequestClose={fechar}>
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.fundo}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[styles.fundo, alturaComTeclado !== undefined && { height: alturaComTeclado, flex: 0 }]}
       >
         <View
           accessibilityViewIsModal
-          style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda }]}
+          style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda, maxHeight: alturaMaxima }]}
         >
-          <ScrollView
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.conteudo}
-          >
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.conteudo}>
           <View style={styles.cabecalho}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
             <Pressable
@@ -91,7 +97,7 @@ export function FormularioReporte({
             <View style={styles.sucesso}>
               <CheckCircle2 size={40} color="#2E7D32" strokeWidth={2} />
               <Text style={[styles.mensagemSucesso, { color: cores.textoPrimario }]}>
-                {MENSAGEM_SUCESSO[tipo]}
+                Reporte enviado. Obrigado por avisar!
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -204,7 +210,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    maxHeight: '92%',
+    flexShrink: 1,
   },
   conteudo: { padding: 20, gap: 12 },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
