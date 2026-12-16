@@ -100,3 +100,21 @@ test('categoria do push nao tem hifen nem dois pontos e canal e o do backend', (
   assert.doesNotMatch(CATEGORIA_PUSH_AVISO_PREVIO, /[-:]/);
   assert.equal(CANAL_PUSH_AVISO_PREVIO, 'radar-aviso-previo-v1');
 });
+
+test('servico FCM nativo usa o mesmo modo, categoria e canal do aviso previo', () => {
+  // O push chega so com dados e quem monta a notificacao com botoes e o
+  // servico FCM delegando ao expo-notifications; se os identificadores
+  // divergirem entre JS e Kotlin, a categoria registrada nao casa.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const servico = fs.readFileSync(path.resolve(
+    __dirname,
+    '../../modules/radar-native-notification/android/src/main/java/'
+      + 'expo/modules/radarnativenotification/RadarFirebaseMessagingService.kt',
+  ), 'utf8');
+  assert.match(servico, /MODE_AVISO_PREVIO = "radar-aviso-previo"/);
+  assert.match(servico, /CATEGORIA_AVISO_PREVIO = "radar_aviso_previo"/);
+  assert.match(servico, /CANAL_AVISO_PREVIO = "radar-aviso-previo-v1"/);
+  assert.match(servico, /dados\["categoryId"\] = categoria/);
+  assert.match(servico, /dados\["channelId"\] = canal/);
+});
