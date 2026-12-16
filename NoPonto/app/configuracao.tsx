@@ -20,7 +20,7 @@ import {
   Radar,
   Sun,
   Volume2,
-  MessageSquareWarning,
+  MessageCirclePlus,
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
@@ -385,7 +385,7 @@ const Configuracao = () => {
             onPress={() => setReporteAberto(true)}
             style={{ padding: 16, gap: 14, borderRadius: 20, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
-              <View style={{ padding: 12, borderRadius: 14, backgroundColor: "#FFC10720" }}><MessageSquareWarning size={23} color={temaAtual === "escuro" ? "#FFC107" : "#916500"} /></View>
+              <View style={{ padding: 12, borderRadius: 14, backgroundColor: "#FFC10720" }}><MessageCirclePlus size={23} color={temaAtual === "escuro" ? "#FFC107" : "#916500"} /></View>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>Reportar problema</Text>
                 <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Algo não funcionou? Conte pra gente direto pelo app.</Text>
