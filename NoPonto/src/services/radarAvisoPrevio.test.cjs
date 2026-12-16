@@ -2,6 +2,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   ANTECEDENCIA_AVISO_PREVIO_MS,
+  CANAL_PUSH_AVISO_PREVIO,
+  CATEGORIA_PUSH_AVISO_PREVIO,
   chaveAvisoPrevio,
   selecionarAvisoPrevio,
   proximoInstanteAvisoPrevio,
@@ -9,6 +11,8 @@ const {
   solicitarAberturaRadarProgramado,
   assinarAberturaRadarProgramado,
   consumirPedidoAberturaRadarProgramado,
+  notificarOcorrenciaSilenciada,
+  assinarOcorrenciaSilenciada,
 } = require('./radarAvisoPrevio.ts');
 
 const inicio = Date.parse('2026-12-16T11:00:00.000Z');
@@ -77,4 +81,22 @@ test('pedido de abertura avisa ouvintes, vale para quem monta depois e expira', 
 
   solicitarAberturaRadarProgramado('p2', agora);
   assert.equal(consumirPedidoAberturaRadarProgramado(agora + 3 * 60_000), null);
+});
+
+test('ocorrencia silenciada avisa ouvintes ate cancelar a assinatura', () => {
+  const recebidos = [];
+  const cancelar = assinarOcorrenciaSilenciada(id => recebidos.push(id));
+  notificarOcorrenciaSilenciada('p1');
+  assert.deepEqual(recebidos, ['p1']);
+  cancelar();
+  notificarOcorrenciaSilenciada('p1');
+  assert.deepEqual(recebidos, ['p1']);
+});
+
+test('categoria do push nao tem hifen nem dois pontos e canal e o do backend', () => {
+  // Com '-' ou ':' o expo-notifications nao casa a categoria registrada e
+  // os botoes somem; canal precisa ser o mesmo channelId que o backend envia.
+  assert.equal(CATEGORIA_PUSH_AVISO_PREVIO, 'radar_aviso_previo');
+  assert.doesNotMatch(CATEGORIA_PUSH_AVISO_PREVIO, /[-:]/);
+  assert.equal(CANAL_PUSH_AVISO_PREVIO, 'radar-aviso-previo-v1');
 });
