@@ -129,19 +129,3 @@ export function consumirPedidoAberturaRadarProgramado(agora = Date.now()): Pedid
   if (!pedido || agora - pedido.solicitadoEm > VALIDADE_PEDIDO_ABERTURA_MS) return null;
   return pedido;
 }
-
-// Ocorrencia silenciada pelo toast ou pela acao do push: quem estiver com a
-// lista aberta recarrega para o proximo alerta ja mostrar a ocorrencia
-// seguinte, sem precisar fechar e reabrir a tela.
-const ouvintesSilencio = new Set<(programacaoId: string) => void>();
-
-export function notificarOcorrenciaSilenciada(programacaoId: string): void {
-  ouvintesSilencio.forEach(ouvinte => ouvinte(programacaoId));
-}
-
-export function assinarOcorrenciaSilenciada(
-  ouvinte: (programacaoId: string) => void,
-): () => void {
-  ouvintesSilencio.add(ouvinte);
-  return () => { ouvintesSilencio.delete(ouvinte); };
-}

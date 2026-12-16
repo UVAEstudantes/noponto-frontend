@@ -16,7 +16,6 @@ import {
   CATEGORIA_PUSH_AVISO_PREVIO,
   MODO_PUSH_AVISO_PREVIO,
   interpretarPushAvisoPrevio,
-  notificarOcorrenciaSilenciada,
   solicitarAberturaRadarProgramado,
 } from './radarAvisoPrevio';
 import {
@@ -327,15 +326,10 @@ function tratarRespostaNotificacao(
   if (avisoPrevio) {
     if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
       // Silenciar pula so esta ocorrencia; a recorrencia continua ativa.
-      // So dispensa a notificacao se o servidor confirmou o pulo.
       void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc)
-        .then(resultado => {
-          if (!resultado.pulada) return;
-          notificarOcorrenciaSilenciada(avisoPrevio.programacaoId);
-          return Notifications.dismissNotificationAsync(
-            response.notification.request.identifier
-          );
-        })
+        .then(() => Notifications.dismissNotificationAsync(
+          response.notification.request.identifier
+        ))
         .catch(() => {});
     } else {
       // Toque na notificacao ou na acao Abrir leva a tela do Radar Programado.
