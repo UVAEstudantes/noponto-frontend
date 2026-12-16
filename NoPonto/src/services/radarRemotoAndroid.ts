@@ -245,7 +245,10 @@ export const radarRemotoAndroid = criarRadarRemoto({
 diagnosticarRadar('modulo.android', 'carregado');
 
 configurarRecebimentoRemoto(data =>
-  data.mode === 'aviso' || data.mode === 'atualizacao'
+  data.mode === 'aviso' ||
+  data.mode === 'atualizacao' ||
+  data.mode === 'reporte-resposta' ||
+  data.mode === 'reporte-novo'
     ? true
     : radarRemotoAndroid.autorizarNotificacao(data)
 );
@@ -271,9 +274,11 @@ function tratarRespostaNotificacao(
   if (dados.mode === 'radar-enrollment') {
     void radarRemotoAndroid.confirmar(dados);
   }
-  // Toque em push de aviso abre o link, quando houver.
+  // Toque em push de aviso ou resposta de reporte abre o link, quando houver.
   if (
-    (dados.mode === 'aviso' || dados.mode === 'atualizacao') &&
+    (dados.mode === 'aviso' ||
+      dados.mode === 'atualizacao' ||
+      dados.mode === 'reporte-resposta') &&
     typeof dados.url === 'string' &&
     dados.url
   ) {

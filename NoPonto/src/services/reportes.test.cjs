@@ -30,13 +30,13 @@ test('aceita os tres tipos', () => {
     assert.equal(validarReporte({ tipo, titulo: 'Titulo', texto: 'Descricao' }).valido, true);
 });
 
-test('payload apara espacos, sem contato e omite contexto vazio', () => {
+test('payload apara espacos, sem contato e omite contexto e instalacao vazios', () => {
   assert.deepEqual(
     montarPayloadReporte({ tipo: 'problema', titulo: '  Linha some  ', texto: '  detalhe  ', versaoApp: '1.6.0-beta', plataforma: 'android' }),
     { tipo: 'problema', titulo: 'Linha some', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android' },
   );
   assert.deepEqual(
-    montarPayloadReporte({ tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa' }),
-    { tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa' },
+    montarPayloadReporte({ tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' }),
+    { tipo: 'sugestao', titulo: 'Ideia', texto: 'detalhe', versaoApp: '1.6.0-beta', plataforma: 'android', contexto: 'mapa', instalacaoId: '11111111-2222-4333-8444-555555555555' },
   );
 });

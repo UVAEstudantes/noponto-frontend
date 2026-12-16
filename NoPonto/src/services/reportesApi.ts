@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
+import { obterInstalacaoId } from './instalacaoId';
 import { montarPayloadReporte, type TipoReporte } from './reportes';
 
 export type ResultadoReporte =
@@ -15,6 +16,9 @@ export async function enviarReporte(entrada: {
   contexto?: string;
 }): Promise<ResultadoReporte> {
   try {
+    // ID de instalacao permite responder direto a quem reportou; se
+    // falhar, o reporte segue sem ele.
+    const instalacaoId = await obterInstalacaoId().catch(() => undefined);
     const payload = montarPayloadReporte({
       tipo: entrada.tipo,
       titulo: entrada.titulo,
@@ -22,6 +26,7 @@ export async function enviarReporte(entrada: {
       versaoApp: versaoAtualApp(),
       plataforma: Platform.OS,
       contexto: entrada.contexto,
+      instalacaoId,
     });
     const resposta = await api.post<{ id?: string }>('/reportes', payload);
     if (!resposta.ok)

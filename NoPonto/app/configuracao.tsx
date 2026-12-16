@@ -25,6 +25,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
+import { InstalacaoIdConfiguracao } from "@/src/components/InstalacaoIdConfiguracao";
 import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 
 const Configuracao = () => {
@@ -465,6 +466,7 @@ const Configuracao = () => {
           />
         </View>
 
+      <InstalacaoIdConfiguracao />
       <GatewayFooter />
       <FormularioReporte visivel={reporteAberto} aoFechar={() => setReporteAberto(false)} />
       </ScrollView>
