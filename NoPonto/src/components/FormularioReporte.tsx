@@ -1,13 +1,15 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { CheckCircle2, X } from 'lucide-react-native';
+import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
 import { enviarReporte } from '../services/reportesApi';
 
 type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
 
-// Formulario de reporte: tipo, titulo e descricao, sem dado pessoal.
+const ICONES_TIPO = { problema: Bug, sugestao: Lightbulb, outro: MessageCircle } as const;
+
+// Formulário de reporte: tipo, título e descrição, sem dado pessoal.
 export function FormularioReporte({
   visivel,
   aoFechar,
@@ -33,6 +35,8 @@ export function FormularioReporte({
     setErro('');
     aoFechar();
   };
+
+  const podeEnviar = validarReporte({ tipo, titulo, texto }).valido && estado !== 'enviando';
 
   const enviar = async () => {
     const validacao = validarReporte({ tipo, titulo, texto });
@@ -63,7 +67,7 @@ export function FormularioReporte({
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Fechar formulario"
+              accessibilityLabel="Fechar formulário"
               hitSlop={8}
               onPress={fechar}
               style={[styles.fechar, { backgroundColor: cores.fundoSecundario }]}
@@ -89,11 +93,13 @@ export function FormularioReporte({
           ) : (
             <>
               <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-                Conte pra gente. A versao do app vai junto automaticamente, sem dado pessoal.
+                Conte pra gente. A versão do app vai junto automaticamente, sem dado pessoal.
               </Text>
+              <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Tipo</Text>
               <View style={styles.tipos}>
                 {TIPOS_REPORTE.map(opcao => {
                   const selecionado = tipo === opcao.valor;
+                  const Icone = ICONES_TIPO[opcao.valor];
                   return (
                     <Pressable
                       key={opcao.valor}
@@ -110,6 +116,11 @@ export function FormularioReporte({
                         },
                       ]}
                     >
+                      <Icone
+                        size={15}
+                        color={selecionado ? cores.textoSobrePrimario : cores.textoSecundario}
+                        strokeWidth={2}
+                      />
                       <Text
                         style={[
                           styles.textoChip,
@@ -122,11 +133,12 @@ export function FormularioReporte({
                   );
                 })}
               </View>
+              <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Título</Text>
               <TextInput
-                accessibilityLabel="Titulo do reporte"
+                accessibilityLabel="Título do reporte"
                 value={titulo}
                 onChangeText={setTitulo}
-                placeholder="Titulo curto"
+                placeholder="Resumo em poucas palavras"
                 placeholderTextColor={cores.textoSecundario}
                 maxLength={LIMITE_TITULO_REPORTE}
                 editable={estado !== 'enviando'}
@@ -135,11 +147,17 @@ export function FormularioReporte({
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
                 ]}
               />
+              <View style={styles.linhaRotulo}>
+                <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Descrição</Text>
+                <Text style={[styles.contador, { color: cores.textoSecundario }]}>
+                  {texto.length}/{LIMITE_TEXTO_REPORTE}
+                </Text>
+              </View>
               <TextInput
-                accessibilityLabel="Descricao do problema"
+                accessibilityLabel="Descrição do reporte"
                 value={texto}
                 onChangeText={setTexto}
-                placeholder="Descreva com detalhes: o que aconteceu, onde e quando"
+                placeholder="O que aconteceu, onde e quando? Quanto mais detalhe, melhor."
                 placeholderTextColor={cores.textoSecundario}
                 multiline
                 maxLength={LIMITE_TEXTO_REPORTE}
@@ -157,11 +175,12 @@ export function FormularioReporte({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Enviar reporte"
-                disabled={estado === 'enviando'}
+                disabled={!podeEnviar}
+                accessibilityState={{ disabled: !podeEnviar }}
                 onPress={() => void enviar()}
                 style={[
                   styles.botaoEnviar,
-                  { backgroundColor: cores.fundoPrimario, opacity: estado === 'enviando' ? 0.6 : 1 },
+                  { backgroundColor: cores.fundoPrimario, opacity: podeEnviar ? 1 : 0.45 },
                 ]}
               >
                 {estado === 'enviando' ? (
@@ -188,27 +207,34 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     borderWidth: 1,
-    padding: 20,
-    gap: 12,
+    padding: 22,
+    paddingBottom: 28,
+    gap: 10,
   },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titulo: { fontSize: 18, fontWeight: '700' },
   fechar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   descricao: { fontSize: 14, lineHeight: 19 },
   campoTexto: {
-    minHeight: 110,
+    minHeight: 120,
     borderWidth: 1,
     borderRadius: 14,
     padding: 12,
     fontSize: 15,
     textAlignVertical: 'top',
   },
-  tipos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  rotulo: { fontSize: 13, fontWeight: '700', marginTop: 6 },
+  linhaRotulo: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  contador: { fontSize: 11 },
+  tipos: { flexDirection: 'row', gap: 8 },
   chip: {
-    minHeight: 38,
+    flex: 1,
+    minHeight: 40,
     borderWidth: 1,
     borderRadius: 999,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
   },

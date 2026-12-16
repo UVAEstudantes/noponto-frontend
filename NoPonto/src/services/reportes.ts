@@ -7,8 +7,8 @@ export const LIMITE_TEXTO_REPORTE = 1000;
 export type TipoReporte = 'problema' | 'sugestao' | 'outro';
 
 export const TIPOS_REPORTE: { valor: TipoReporte; rotulo: string }[] = [
-  { valor: 'problema', rotulo: 'Problema no app' },
-  { valor: 'sugestao', rotulo: 'Sugestao de melhoria' },
+  { valor: 'problema', rotulo: 'Problema' },
+  { valor: 'sugestao', rotulo: 'Sugestão' },
   { valor: 'outro', rotulo: 'Outro' },
 ];
 
@@ -33,13 +33,13 @@ export function validarReporte(entrada: {
   if (!TIPOS_REPORTE.some(tipo => tipo.valor === entrada.tipo))
     return { valido: false, erro: 'Escolha o tipo do reporte.' };
   const titulo = entrada.titulo.trim();
-  if (!titulo) return { valido: false, erro: 'De um titulo ao reporte.' };
+  if (!titulo) return { valido: false, erro: 'Dê um título ao reporte.' };
   if (titulo.length > LIMITE_TITULO_REPORTE)
-    return { valido: false, erro: `O titulo pode ter no maximo ${LIMITE_TITULO_REPORTE} caracteres.` };
+    return { valido: false, erro: `O título pode ter no máximo ${LIMITE_TITULO_REPORTE} caracteres.` };
   const texto = entrada.texto.trim();
   if (!texto) return { valido: false, erro: 'Descreva com mais detalhes antes de enviar.' };
   if (texto.length > LIMITE_TEXTO_REPORTE)
-    return { valido: false, erro: `A descricao pode ter no maximo ${LIMITE_TEXTO_REPORTE} caracteres.` };
+    return { valido: false, erro: `A descrição pode ter no máximo ${LIMITE_TEXTO_REPORTE} caracteres.` };
   return { valido: true };
 }
 
