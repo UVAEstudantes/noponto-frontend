@@ -290,11 +290,25 @@ Notifications.addNotificationReceivedListener(
   }
 );
 
+// A abertura pelo toque pode entregar a mesma resposta pelo listener e pela
+// ultima resposta. A guarda curta evita executar a acao duas vezes.
+let ultimaRespostaTratada = '';
+let ultimaRespostaTratadaEm = 0;
+
 function tratarRespostaNotificacao(
   response: Notifications.NotificationResponse | null
 ) {
   const dados = response?.notification.request.content.data;
-  if (!dados) return;
+  if (!response || !dados) return;
+  const chaveResposta = [
+    response.notification.request.identifier,
+    response.notification.date,
+    response.actionIdentifier,
+  ].join('|');
+  const agora = Date.now();
+  if (chaveResposta === ultimaRespostaTratada && agora - ultimaRespostaTratadaEm < 5000) return;
+  ultimaRespostaTratada = chaveResposta;
+  ultimaRespostaTratadaEm = agora;
   if (dados.mode === 'radar-enrollment') {
     void radarRemotoAndroid.confirmar(dados);
   }
@@ -328,9 +342,17 @@ Notifications.addNotificationResponseReceivedListener(
   tratarRespostaNotificacao
 );
 
-// Toque que abriu o app fechado nao passa pelo listener; vem na ultima resposta.
+// Toque que abriu o app fechado nao passa pelo listener; vem na ultima
+// resposta. Limpar depois de tratar impede reprocessar a cada abertura.
 void Notifications.getLastNotificationResponseAsync()
-  .then(tratarRespostaNotificacao)
+  .then(async response => {
+    if (!response) return;
+    try {
+      tratarRespostaNotificacao(response);
+    } finally {
+      await Notifications.clearLastNotificationResponseAsync();
+    }
+  })
   .catch(() => {});
 
 // Expo Android also emits this event when getDevicePushTokenAsync reads an
