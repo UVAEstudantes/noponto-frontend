@@ -86,7 +86,7 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   // Atribuicao visivel e bussola presentes, sem zoom. Sem customAttribution:
   // a fonte do estilo CARTO ja credita OSM e CARTO, repetir duplicava o texto.
   assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', 'top-left'], ['compass', 'top-right']]);
-  assert.equal(controls[0][2].compact, false);
+  assert.equal(controls[0][2].compact, true);
   assert.equal('customAttribution' in controls[0][2], false);
   return {c, handlers, canvas, styles, element};
 }

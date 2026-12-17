@@ -32,7 +32,12 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 64px);right:12px}
     .maplibregl-ctrl-attrib{max-width:calc(100vw - 96px);font-size:10px;line-height:1.3;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.82);color:#1e293b;box-shadow:0 1px 4px rgba(0,0,0,.14);backdrop-filter:blur(4px)}
     .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
+    /* Compacta recolhida: so o icone, pequeno e translucido no canto. */
+    .maplibregl-ctrl-attrib.maplibregl-compact{min-height:22px;padding:0;background:rgba(255,255,255,.55);box-shadow:none}
+    .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{width:22px;height:22px;opacity:.65}
     #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.78);color:#e2e8f0}
+    #map.dark-mode .maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(15,23,42,.45)}
+    #map.dark-mode .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{filter:invert(1)}
     .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
     .maplibregl-ctrl-group button{width:40px;height:40px}
     #map.dark-mode .maplibregl-ctrl-group{background:#1b1f24}

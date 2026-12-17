@@ -1159,6 +1159,7 @@ function restaurarCamadas(){
   setLineOpacity(isDark);
   if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
   if(Object.keys(railRuns).length)updateRailVehicles(Date.now());
+  recolherAtribuicao();
 }
 
 function setLinesData(features){
@@ -1327,6 +1328,14 @@ function showPoi(payload){
   }
 
   refreshIcons();
+}
+
+// Atribuicao compacta nasce recolhida: o MapLibre pode abrir expandida e
+// so recolher no primeiro movimento do mapa.
+function recolherAtribuicao(){
+  if(!document.querySelector)return;
+  var atrib=document.querySelector('.maplibregl-ctrl-attrib');
+  if(atrib&&atrib.classList)atrib.classList.remove('maplibregl-compact-show');
 }
 
 function aplicarEstiloBase(){
@@ -1544,8 +1553,11 @@ window.onload=function(){
     ensureCamadasExtras();
     // Sem customAttribution: a fonte dos estilos CARTO (claro e escuro) ja
     // credita OpenStreetMap e CARTO; repetir aqui duplicava o texto.
+    // Compacta: so o icone no canto, texto abre ao tocar (licenca respeitada
+    // sem letras soltas sobre o mapa).
     if(map.addControl&&maplibregl.AttributionControl){
-      map.addControl(new maplibregl.AttributionControl({compact:false}),'top-left');
+      map.addControl(new maplibregl.AttributionControl({compact:true}),'top-left');
+      recolherAtribuicao();
     }
     if(map.addControl&&maplibregl.NavigationControl){
       map.addControl(new maplibregl.NavigationControl({showZoom:false,showCompass:true,visualizePitch:false}),'top-right');
