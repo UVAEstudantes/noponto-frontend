@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, LayoutAnimation, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, Volume2, MapPin, Plus, Minus, RefreshCw, BellRing, Check, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, Volume2, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
@@ -195,7 +195,7 @@ export default function RadarProgramado({
   }
   // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
   const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
-    if (alternandoRef.current.has(p.id)) return;
+    if (alternandoRef.current.has(p.id)) return false;
     alternandoRef.current.add(p.id);
     definirAlternandoIds(new Set(alternandoRef.current));
     falhar('');
@@ -215,11 +215,13 @@ export default function RadarProgramado({
         }
       }
       await atualizar();
+      return true;
     } catch (e) {
       listar(old => old.map(item => item.id === p.id ? p : item));
       falhar(mensagemProgramacao(e));
       if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
       if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
+      return false;
     } finally {
       alternandoRef.current.delete(p.id);
       definirAlternandoIds(new Set(alternandoRef.current));
@@ -237,7 +239,7 @@ export default function RadarProgramado({
   const duplicarCard = useCallback((p: RadarProgramacao) => {
     abrirRascunho({ ...p, id: '', nome: `${p.nome.slice(0, 72)} (cópia)`, revisao: 0, estado: 'ativa' });
   }, []);
-  const excluirCard = useCallback((p: RadarProgramacao) => confirmar(p), []);
+  const excluirCard = useCallback((p: RadarProgramacao) => { abrirMenu(null); confirmar(p); }, []);
   function selecionarContexto(linhaId: string, sentidoId: string) {
     if (!draft) return;
     const old = draft.configuracao;
@@ -511,6 +513,20 @@ export default function RadarProgramado({
             </View>
             <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
+            {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Desativar programação" accessibilityState={{disabled:busy || draft.estado !== 'ativa'}} disabled={busy || draft.estado !== 'ativa'} onPress={() => void (async () => {
+                const original = lista.find(p => p.id === draft.id) ?? draft;
+                if (await alternarEstado(original, false)) editar(null);
+              })()} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy || draft.estado !== 'ativa' ? .45 : 1}}>
+                <Power size={20} color={cores.textoSecundario} />
+                <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Programação desativada'}</Text>
+              </Pressable>
+              <View style={{height:1,backgroundColor:cores.bordaSuave,marginHorizontal:12}} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Excluir programação" accessibilityState={{disabled:busy}} disabled={busy} onPress={() => confirmar(lista.find(p => p.id === draft.id) ?? draft)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
+                <Trash2 size={20} color={cores.perigo} />
+                <Text style={{...txt,fontWeight:'700',color:cores.perigo}}>Excluir programação</Text>
+              </Pressable>
+            </View>}
           </>}
           <View style={{paddingHorizontal:4,gap:6}}>
             <View style={{flexDirection:'row',alignItems:'center',gap:6}}><BellRing size={15} color={push === 'pronto' ? destaque : cores.textoSecundario}/><Text accessibilityLiveRegion="polite" style={muted}>{push === 'pronto' ? 'Notificações prontas' : push === 'pendente' ? 'Aguardando confirmação neste aparelho' : 'Prepare as notificações para seu Radar'}</Text></View>
@@ -525,7 +541,7 @@ export default function RadarProgramado({
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4}}}><Text style={{color:cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast}</Text></View>}
       </SafeAreaView>
-      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={busy} onCancelar={() => confirmar(null)} onConfirmar={async () => {if (!excluir) return;await executar(async () => {await api.requisitarProgramacoes('DELETE',`/${excluir.id}?revisaoEsperada=${excluir.revisao}`);confirmar(null);await atualizar();});}}/>
+      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={busy} onCancelar={() => confirmar(null)} onConfirmar={async () => {if (!excluir) return;await executar(async () => {await api.requisitarProgramacoes('DELETE',`/${excluir.id}?revisaoEsperada=${excluir.revisao}`);confirmar(null);editar(null);abrirMenu(null);await atualizar();});}}/>
     </Modal>
   </>;
 }

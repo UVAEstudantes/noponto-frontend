@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import { Pressable, Switch, Text, View } from 'react-native';
-import { Copy, MapPin, MoreHorizontal, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
 import type { RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
@@ -86,38 +86,48 @@ function CardProgramacao({
       onPress={executar}
       android_ripple={{ color: 'rgba(128,128,128,.15)' }}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 42,
-        paddingHorizontal: 10, borderRadius: 11, opacity: ocupado ? 0.45 : 1,
+        flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54,
+        paddingHorizontal: 18, borderRadius: 0, opacity: ocupado ? 0.45 : 1,
       }}
     >
-      <Icone size={16} color={destrutiva ? cores.perigo : cores.textoSecundario} />
-      <Text style={{ color: destrutiva ? cores.perigo : cores.textoPrimario, fontSize: 13, fontWeight: '600' }}>
+      <Icone size={21} color={destrutiva ? cores.perigo : cores.textoSecundario} />
+      <Text style={{ color: destrutiva ? cores.perigo : cores.textoPrimario, fontSize: 16, fontWeight: '600' }}>
         {rotulo}
       </Text>
     </Pressable>
   );
 
   return (
-    <View style={{
-      backgroundColor: cores.fundoPainel,
-      borderRadius: 18,
-      borderWidth: 1,
-      borderColor: cores.bordaSuave,
-      overflow: 'hidden',
-      opacity: ativa ? 1 : 0.78,
-    }}>
-      <View style={{ paddingHorizontal: 15, paddingTop: 13, paddingBottom: 12, gap: 8 }}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Editar programação ${p.nome}`}
+      disabled={ocupado}
+      onPress={() => onEditar(p)}
+      android_ripple={{ color: 'rgba(128,128,128,.12)' }}
+      style={{
+        backgroundColor: cores.fundoPainel,
+        borderRadius: 24,
+        borderWidth: 1,
+        borderColor: cores.bordaSuave,
+        opacity: ativa ? 1 : 0.82,
+        zIndex: menuAberto ? 20 : 1,
+        elevation: menuAberto ? 12 : 0,
+      }}
+    >
+      <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14, gap: 10 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: '800' }}>
+          <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 18, fontWeight: '800' }}>
             {p.nome}
           </Text>
           <View style={{
-            borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3,
+            flexDirection: 'row', alignItems: 'center', gap: 5,
+            borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
             backgroundColor: ativa ? (temaAtual === 'escuro' ? '#1E2B1A' : '#E4F2DF') : cores.fundoSecundario,
           }}>
+            {ativa && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E' }} />}
             <Text style={{
               color: ativa ? (temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E') : cores.textoSecundario,
-              fontSize: 11, fontWeight: '700',
+              fontSize: 12, fontWeight: '700',
             }}>
               {ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
@@ -129,7 +139,7 @@ function CardProgramacao({
             disabled={ocupado || alternando || !alternavel}
             onValueChange={valor => onAlternar(p, valor)}
             trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
-            thumbColor={ativa ? '#302600' : cores.textoSecundario}
+            thumbColor={cores.fundoPainel}
           />
           <Pressable
             accessibilityRole="button"
@@ -137,14 +147,14 @@ function CardProgramacao({
             accessibilityState={{ expanded: menuAberto }}
             onPress={() => onMenu(p.id)}
             android_ripple={{ color: 'rgba(128,128,128,.15)' }}
-            style={{ width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}
           >
-            <MoreHorizontal size={20} color={cores.textoSecundario} />
+            <MoreVertical size={22} color={cores.textoSecundario} />
           </Pressable>
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 7 }}>
-          <Text style={{ color: cores.textoPrimario, fontSize: 27, fontWeight: '800', letterSpacing: -0.8 }}>
+          <Text style={{ color: cores.textoPrimario, fontSize: 34, fontWeight: '800', letterSpacing: -0.8 }}>
             {p.horaLocal.slice(0, 5)}
           </Text>
           <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>
@@ -157,22 +167,6 @@ function CardProgramacao({
           <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 13 }}>
             {paradaNome}
           </Text>
-          {p.dataLocal
-            ? <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>
-                {p.dataLocal.split('-').reverse().join('/')}
-              </Text>
-            : <View style={{ flexDirection: 'row', gap: 5 }}>
-                {DIAS_SEMANA.map((dia, i) => (
-                  <Text key={dia} style={{
-                    fontSize: 11,
-                    fontWeight: p.dias.includes(i) ? '800' : '500',
-                    color: p.dias.includes(i) ? cores.textoPrimario : cores.textoSecundario,
-                    opacity: p.dias.includes(i) ? 1 : 0.55,
-                  }}>
-                    {dia[0]}
-                  </Text>
-                ))}
-              </View>}
         </View>
 
         {!!linhas.length && (
@@ -196,26 +190,89 @@ function CardProgramacao({
         )}
       </View>
 
-      <View style={{ paddingHorizontal: 15, paddingBottom: 11, alignItems: 'flex-end' }}>
-        <Text style={{
+      <View style={{
+        marginHorizontal: 18,
+        paddingTop: 12,
+        paddingBottom: 14,
+        borderTopWidth: 1,
+        borderColor: cores.bordaSuave,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+      }}>
+        {p.dataLocal ? (
+          <Text style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: '700' }}>
+            {p.dataLocal.split('-').reverse().join('/')}
+          </Text>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            {DIAS_SEMANA.map((dia, i) => {
+              const selecionado = p.dias.includes(i);
+              return (
+                <View
+                  key={dia}
+                  accessibilityLabel={`${dia}${selecionado ? ', selecionado' : ''}`}
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: 15,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: selecionado ? cores.fundoSecundario : 'transparent',
+                  }}
+                >
+                  <Text style={{
+                    fontSize: 13,
+                    fontWeight: selecionado ? '800' : '500',
+                    color: selecionado ? cores.textoPrimario : cores.textoSecundario,
+                    opacity: selecionado ? 1 : 0.65,
+                  }}>
+                    {dia[0]}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+        )}
+        <Text numberOfLines={1} style={{
+          flex: 1,
           color: ativa ? destaque : cores.textoSecundario,
-          fontSize: 12, fontWeight: '700', textAlign: 'right',
+          fontSize: 13,
+          fontWeight: '800',
+          textAlign: 'right',
         }}>
           {proxima}
         </Text>
       </View>
 
       {menuAberto && (
-        <View style={{
-          paddingHorizontal: 6, paddingVertical: 4, flexDirection: 'row', flexWrap: 'wrap',
-          borderTopWidth: 1, borderColor: cores.bordaSuave,
-        }}>
+        <View
+          accessibilityLabel={`Opções de ${p.nome}`}
+          style={{
+            position: 'absolute',
+            top: 64,
+            right: 14,
+            width: 224,
+            borderRadius: 22,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+            backgroundColor: cores.fundoPainel,
+            overflow: 'hidden',
+            zIndex: 30,
+            elevation: 16,
+            shadowColor: cores.sombra,
+            shadowOpacity: temaAtual === 'escuro' ? 0.45 : 0.18,
+            shadowRadius: 18,
+            shadowOffset: { width: 0, height: 8 },
+          }}
+        >
           {acao('Editar', Pencil, () => onEditar(p))}
           {acao('Duplicar', Copy, () => onDuplicar(p))}
+          <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
           {acao('Excluir', Trash2, () => onExcluir(p), true)}
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
 
