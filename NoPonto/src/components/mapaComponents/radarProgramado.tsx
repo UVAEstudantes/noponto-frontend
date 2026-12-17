@@ -12,6 +12,7 @@ import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
+import { useMovimentoReduzido } from '../demo/InterfaceDemo';
 import TutorialTarget from '../tutorial/TutorialTarget';
 import TutorialOverlay from '../tutorial/TutorialOverlay';
 import { useTutorial } from '../tutorial/TutorialProvider';
@@ -39,6 +40,7 @@ export default function RadarProgramado({
   atenderAbertura?: boolean;
 }) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>([]);
@@ -291,10 +293,22 @@ export default function RadarProgramado({
       definirAlternandoIds(new Set(alternandoRef.current));
     }
   }, []);
+  // Transicao de layout firme e curta: easeOut de 180ms sem spring nem
+  // overshoot, para a lista assentar de uma vez em vez de subir e descer
+  // molenga. Com movimento reduzido, a troca e instantanea.
+  const animarLayout = useCallback(() => {
+    if (movimentoReduzido) return;
+    LayoutAnimation?.configureNext({
+      duration: 180,
+      create: { type: 'easeOut', property: 'opacity' },
+      update: { type: 'easeOut' },
+      delete: { type: 'easeOut', property: 'opacity' },
+    });
+  }, [movimentoReduzido]);
   const alternarMenuCard = useCallback((id: string) => {
-    LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    animarLayout();
     abrirMenu(atual => atual === id ? null : id);
-  }, []);
+  }, [animarLayout]);
   // Editar entra na hora com o que o card ja sabe (nome, horario, dias,
   // parada, linhas, estado); a rede so atualiza o rascunho em segundo
   // plano se o usuario ainda nao mexeu em nada, para nao sobrescrever
@@ -523,7 +537,7 @@ export default function RadarProgramado({
   const bloco = (estilo: object) => <Skeleton style={estilo} />;
   const tint = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
   const end = (time: string) => `${String((Number(time.slice(0,2)) + 1) % 24).padStart(2, '0')}:${time.slice(3,5)}`;
-  const transition = () => LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  const transition = animarLayout;
   const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = busy) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:44, minHeight:44, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
   const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} onPress={action}
@@ -557,7 +571,7 @@ export default function RadarProgramado({
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
     </Pressable></TutorialTarget>}
-    <Modal visible={aberto} animationType={tutorialProgramado ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
+    <Modal visible={aberto} animationType={tutorialProgramado || movimentoReduzido ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>
           {iconButton('Voltar do Radar Programado',ArrowLeft,back)}
@@ -565,7 +579,7 @@ export default function RadarProgramado({
           {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}</View>}
         </View>
         {tutorialProgramado && <View style={{paddingHorizontal:14}}><TutorialOverlay host="scheduled" docked /></View>}
-        <ScrollView ref={rolagem} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
+        <ScrollView ref={rolagem} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
           {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo,gap:8}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text>{!!rascunhoErro && <Pressable accessibilityRole="button" accessibilityLabel="Reabrir programação para corrigir" onPress={() => { const r = rascunhoErro; guardarRascunhoErro(null); falhar(''); abrirRascunho(r); }} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:destaque,fontSize:14,fontWeight:'800'}}>Reabrir para corrigir</Text></Pressable>}</View>}
           {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledList'} reveal clipRef={rolagem} style={{gap:16,borderRadius:22}}>
             {!!lista.length && (() => {
