@@ -487,6 +487,36 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
   );
 }
 
+// Skeleton dos pontos de interesse no formato da lista final: a tela da
+// linha entra na hora e so esta secao, que depende da rede, espera.
+function PoisSkeleton() {
+  const { cores } = useTema();
+  return (
+    <View accessibilityLabel="Carregando pontos de interesse" style={{ marginBottom: 16 }}>
+      <View style={{ marginHorizontal: 20, marginBottom: 10, marginTop: 4 }}>
+        <View style={{ width: 150, height: 17, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+      </View>
+      <View style={{
+        marginHorizontal: 20, borderRadius: 16, overflow: "hidden",
+        backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda,
+      }}>
+        {[0, 1, 2].map((linha) => (
+          <View key={linha} style={{
+            flexDirection: "row", alignItems: "center", padding: 14,
+            borderBottomWidth: linha === 2 ? 0 : 1, borderBottomColor: cores.bordaSuave,
+          }}>
+            <View style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12, backgroundColor: cores.fundoSecundario }} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <View style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+              <View style={{ width: "34%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 // ─── Tela principal ───────────────────────────────────────────────────────────
 
 const Linhas = () => {
@@ -1441,13 +1471,7 @@ const Linhas = () => {
                   />
 
                   {carregandoPois ? (
-                    <View style={{ alignItems: "center", padding: 16 }}>
-                      <Text
-                        style={{ color: cores.textoSecundario, fontSize: 13 }}
-                      >
-                        Carregando pontos de interesse…
-                      </Text>
-                    </View>
+                    <PoisSkeleton />
                   ) : (
                     <PoisLista
                       pois={pois}
