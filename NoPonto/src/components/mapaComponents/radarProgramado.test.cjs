@@ -57,6 +57,7 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
+  '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
   '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
   '../tutorial/tutorialSteps':{chapter7ModalHost:()=>null,chapter7AutoOpenHost:()=>null},
