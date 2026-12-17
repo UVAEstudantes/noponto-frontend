@@ -536,6 +536,12 @@ const Home = () => {
   const atualizarCorLinha = useCallback((id: string, cor: string) => atualizarConfiguracao(id, (linha) => ({ ...linha, cor })), [atualizarConfiguracao]);
   const favoritasNoMapa = useMemo(() => favoritasVisiveis(favoritasConfiguradas, escolhaFavoritas),
     [favoritasConfiguradas, escolhaFavoritas]);
+  // Referencias estaveis: Set/array novos a cada render anulavam o memo
+  // do painel de linhas e da busca, que re-renderizavam a cada fix de GPS.
+  const favoritasVisiveisIds = useMemo(
+    () => new Set(favoritasNoMapa.map((linha) => linha.linhaId)),
+    [favoritasNoMapa]);
+  const modaisBusca = useMemo(() => [{ id: "todos", nome: "Todos" }, ...modais], [modais]);
   const escolherVisibilidadeFavorita = useCallback((id: string) => {
     const ids = favoritasNoMapa.map((linha) => linha.linhaId);
     if (ids.includes(id)) setEscolhaFavoritas(ids.filter((item) => item !== id));
@@ -1057,7 +1063,7 @@ const Home = () => {
       <BuscaMapa value={busca} onChangeText={(value) => { setBusca(value); tutorial.interact(); }} onClose={fecharBusca}
         onConfirm={confirmarBusca}
         active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={() => { setBuscaAberta(true); tutorial.interact(); }}
-        modais={[{ id: "todos", nome: "Todos" }, ...modais]} modalSelecionadoId={searchCategory}
+        modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
       {buscaAberta && (
@@ -1132,7 +1138,7 @@ const Home = () => {
       <LinhasContainer
         visualizacaoFavoritos={viewMode === "favoritos"}
         favoritasConfiguradas={favoritasConfiguradas}
-        favoritasVisiveisIds={new Set(favoritasNoMapa.map((linha) => linha.linhaId))}
+        favoritasVisiveisIds={favoritasVisiveisIds}
         aoEscolherVisibilidadeFavorita={escolherVisibilidadeFavorita}
         aoAdicionarFavorita={adicionarFavoritaSelecionadas}
         todasLinhasSelecionadas={linhasSelecionadas}

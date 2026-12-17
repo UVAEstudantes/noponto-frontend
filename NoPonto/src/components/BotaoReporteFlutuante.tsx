@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable } from 'react-native';
+import PressablePadrao from './ui/PressablePadrao';
 import { Flag } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { FormularioReporte } from './FormularioReporte';
@@ -24,7 +24,7 @@ export function BotaoReporteFlutuante() {
   return (
     <>
       <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportIntro' || tutorial.step === 'reportHow' || tutorial.step === 'reportFields'} style={{ borderRadius: 999 }}>
-      <Pressable
+      <PressablePadrao
         accessibilityRole="button"
         accessibilityLabel="Reportar problema ou sugerir melhoria"
         hitSlop={8}
@@ -46,7 +46,7 @@ export function BotaoReporteFlutuante() {
         }}
       >
         <Flag size={22} color={cores.iconePrimario} strokeWidth={2} />
-      </Pressable>
+      </PressablePadrao>
       </TutorialTarget>
       <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" cartaoTutorial={<TutorialOverlay host="report" docked />} />
     </>

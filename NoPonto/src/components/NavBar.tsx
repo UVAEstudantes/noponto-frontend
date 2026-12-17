@@ -104,6 +104,12 @@ export function NavBarIndicator({
 export default function NavBar() {
   const pathname = usePathname();
   const [mapFeedback, setMapFeedback] = useState(0);
+  // Selecao otimista: o indicador responde no toque, sem esperar a rota
+  // trocar e a tela destino renderizar.
+  const [rotaOtimista, setRotaOtimista] = useState<TabRoute | null>(null);
+  useEffect(() => {
+    if (rotaOtimista && routeMatches(rotaOtimista, pathname)) setRotaOtimista(null);
+  }, [rotaOtimista, pathname]);
   const [tecladoPesquisaVisivel, setTecladoPesquisaVisivel] = useState(false);
   const { cores } = useTema();
   const { width } = useWindowDimensions();
@@ -164,7 +170,7 @@ export default function NavBar() {
       </Svg>
       <View style={{ flexDirection: "row", height: ALTURA_NAVBAR }}>
         {tabs.map((tab) => {
-          const active = routeMatches(tab.href, pathname);
+          const active = rotaOtimista ? tab.href === rotaOtimista : routeMatches(tab.href, pathname);
           const central = tab.href === "/";
           return (
             <TutorialTarget
@@ -176,9 +182,10 @@ export default function NavBar() {
               style={{ width: width / 5 }}
             >
               <Pressable
+                onPressIn={() => { if (!routeMatches(tab.href, pathname)) setRotaOtimista(tab.href); }}
                 onPress={() => {
                   if (central) setMapFeedback((value) => value + 1);
-                  if (!active) router.navigate(tab.href);
+                  if (!routeMatches(tab.href, pathname)) router.navigate(tab.href);
                 }}
                 accessibilityRole="tab"
                 accessibilityLabel={`Ir para ${tab.label}`}
@@ -241,7 +248,9 @@ export default function NavBar() {
       </View>
       <NavBarIndicator
         width={width}
-        activeIndex={tabs.findIndex((tab) => routeMatches(tab.href, pathname))}
+        activeIndex={rotaOtimista
+          ? tabs.findIndex((tab) => tab.href === rotaOtimista)
+          : tabs.findIndex((tab) => routeMatches(tab.href, pathname))}
       />
     </Animated.View>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useTema } from "@/src/hooks/useTema";
-import { Pressable, View, Text, Animated } from "react-native";
+import { View, Text, Animated } from "react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 
 interface Props {
   modal: string | null;
@@ -57,7 +58,7 @@ export default function SelectTransporte(props: Props) {
       toValue: toPosition,
       bounciness: 5,
       speed: 12,
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start();
   }
 
@@ -73,7 +74,8 @@ export default function SelectTransporte(props: Props) {
         style={{
           position: "absolute",
           top: 7,
-          left: animLeft,
+          left: 0,
+          transform: [{ translateX: animLeft }],
           width: sliderWidth,
           height: "100%",
           backgroundColor: cores.fundoPrimario,
@@ -82,7 +84,7 @@ export default function SelectTransporte(props: Props) {
       />
 
       {TIPO_MODAIS.map((item, index) => (
-        <Pressable
+        <PressablePadrao semRipple semEscala
           key={item}
           onPress={() => clickModal(item, index)}
           className={"px-6 py-3 rounded-xl"}
@@ -98,7 +100,7 @@ export default function SelectTransporte(props: Props) {
           >
             {item === "Onibus" ? "Ônibus" : item === "Metro" ? "Metrô" : item}
           </Text>
-        </Pressable>
+        </PressablePadrao>
       ))}
     </View>
   );

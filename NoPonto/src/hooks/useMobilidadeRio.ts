@@ -135,7 +135,12 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       const novos = construirLinhasDisponiveis(listaVeiculos);
       const codigosNovos = new Set(novos.map((l) => l.nome));
       const semEssas = prev.filter((l) => !codigosNovos.has(l.nome));
-      return [...semEssas, ...novos];
+      const mescladas = [...semEssas, ...novos];
+      // Mesmo conjunto de linhas: mantem a referencia e evita re-render
+      // da tela inteira a cada snapshot do SignalR.
+      const idsPrev = new Set(prev.map((l) => l.id));
+      return mescladas.length === prev.length
+        && mescladas.every((l) => idsPrev.has(l.id)) ? prev : mescladas;
     });
 
     setErro(null);
