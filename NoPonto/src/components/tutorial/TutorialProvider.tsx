@@ -345,7 +345,11 @@ function useController() {
     if (step !== "search" || !foreground || example) return;
     return scheduleExample(() => setExample(true));
   }, [step, foreground, activity, example]);
-  const interact = useCallback(() => setActivity((v) => v + 1), []);
+  // Fora do passo de busca, interagir nao muda nada: sem isso cada tecla
+  // da busca re-renderizava todos os consumidores do tutorial.
+  const interact = useCallback(() => {
+    if (step === "search") setActivity((v) => v + 1);
+  }, [step]);
   const finishChapter = useCallback(
     (id: number) => {
       save({

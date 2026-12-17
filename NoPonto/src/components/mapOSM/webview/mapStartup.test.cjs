@@ -108,6 +108,34 @@ test('dark theme starts on CARTO Dark Matter without CSS filter', () => {
   assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
 });
 
+test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por camada', () => {
+  const {c, styles} = assertStartup(build());
+  // Minimalista troca o claro para Positron; escuro segue Dark Matter.
+  c.setPersonalizacaoMapa({estiloMapa: 'minimalista', rotulosMapa: true, pontosInteresseMapa: true});
+  c.setDark(false);
+  assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json');
+  c.setDark(true);
+  assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
+  // Rotulos desligados escondem grupo labels e POIs; camada do app fica.
+  const visibilidades = {};
+  c.map.getStyle = () => ({layers: [
+    {id: 'road_label', type: 'symbol', metadata: {'carto:group': 'labels'}},
+    {id: 'poi_park', type: 'symbol', 'source-layer': 'pois', metadata: {'carto:group': 'labels'}},
+    {id: 'lines-solid', type: 'line'},
+  ]});
+  c.map.setLayoutProperty = (id, prop, valor) => { visibilidades[id] = valor; };
+  c.setPersonalizacaoMapa({estiloMapa: 'padrao', rotulosMapa: false, pontosInteresseMapa: true});
+  c.aplicarPersonalizacaoMapa();
+  assert.equal(visibilidades.road_label, 'none');
+  assert.equal(visibilidades.poi_park, 'none');
+  assert.equal('lines-solid' in visibilidades, false);
+  // So POIs desligados: rotulo de rua volta, POI continua escondido.
+  c.setPersonalizacaoMapa({estiloMapa: 'padrao', rotulosMapa: true, pontosInteresseMapa: false});
+  c.aplicarPersonalizacaoMapa();
+  assert.equal(visibilidades.road_label, 'visible');
+  assert.equal(visibilidades.poi_park, 'none');
+});
+
 test('pause stops internal loops and resume restarts them', () => {
   const {c} = assertStartup(build());
   let drStarts = 0, railStarts = 0;

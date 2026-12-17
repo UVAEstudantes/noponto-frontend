@@ -15,6 +15,7 @@ export function buildMapWebViewScript(params: {
   lngInicial: number;
   escuroInicial?: boolean;
   urlEstiloClaro?: string;
+  urlEstiloClaroMinimalista?: string;
   urlEstiloEscuro?: string;
 }) {
   const { latInicial, lngInicial } = params;
@@ -22,6 +23,9 @@ export function buildMapWebViewScript(params: {
   const urlEstiloClaro =
     params.urlEstiloClaro ??
     "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+  const urlEstiloClaroMinimalista =
+    params.urlEstiloClaroMinimalista ??
+    "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json";
   const urlEstiloEscuro =
     params.urlEstiloEscuro ??
     "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
@@ -33,7 +37,10 @@ var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
 var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null;
 // Tema escuro usa o estilo Dark Matter real do CARTO (setStyle), sem filtro
 // CSS em tela cheia. O claro mantem o Voyager.
-var urlEstiloClaro='${urlEstiloClaro}',urlEstiloEscuro='${urlEstiloEscuro}';
+var urlEstiloClaro='${urlEstiloClaro}',urlEstiloClaroMinimalista='${urlEstiloClaroMinimalista}',urlEstiloEscuro='${urlEstiloEscuro}';
+// Personalizacao do mapa: estilo minimalista so muda o claro (no escuro o
+// CARTO so tem Dark Matter); rotulos e pontos de interesse valem nos dois.
+var estiloMapa='padrao',rotulosMapa=true,pontosInteresseMapa=true;
 var isDark=${escuroInicial ? "true" : "false"};
 var baseStyleAtual=isDark?urlEstiloEscuro:urlEstiloClaro;
 // Ultimos dados das camadas proprias: setStyle apaga sources/layers do app,
@@ -1159,6 +1166,7 @@ function restaurarCamadas(){
   setLineOpacity(isDark);
   if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
   if(Object.keys(railRuns).length)updateRailVehicles(Date.now());
+  aplicarPersonalizacaoMapa();
   recolherAtribuicao();
 }
 
@@ -1330,20 +1338,56 @@ function showPoi(payload){
   refreshIcons();
 }
 
-// Atribuicao compacta nasce recolhida: o MapLibre pode abrir expandida e
-// so recolher no primeiro movimento do mapa.
+// Atribuicao compacta nasce recolhida nos dois temas. O MapLibre reabre
+// expandida quando a atribuicao da fonte chega (sourcedata), depois do
+// recolhimento no load - era o que acontecia no tema claro. Quem manda no
+// texto visivel e a classe propria atrib-aberta, alternada so pelo toque
+// no icone; o CSS esconde o texto sem ela, aconteca o que acontecer com
+// a classe do MapLibre. Trocar de estilo recolhe de novo.
 function recolherAtribuicao(){
   if(!document.querySelector)return;
   var atrib=document.querySelector('.maplibregl-ctrl-attrib');
-  if(atrib&&atrib.classList)atrib.classList.remove('maplibregl-compact-show');
+  if(!atrib||!atrib.classList)return;
+  atrib.classList.remove('maplibregl-compact-show');
+  atrib.classList.remove('atrib-aberta');
+  var botao=atrib.querySelector?atrib.querySelector('.maplibregl-ctrl-attrib-button'):null;
+  if(botao&&botao.addEventListener&&!botao.dataset.atribPreparada){
+    botao.dataset.atribPreparada='1';
+    botao.addEventListener('click',function(){
+      atrib.classList.toggle('atrib-aberta');
+      atrib.classList.remove('maplibregl-compact-show');
+    });
+  }
 }
 
 function aplicarEstiloBase(){
   if(!map||!mapReady||!map.setStyle)return;
-  var url=isDark?urlEstiloEscuro:urlEstiloClaro;
+  var url=isDark?urlEstiloEscuro:(estiloMapa==='minimalista'?urlEstiloClaroMinimalista:urlEstiloClaro);
   if(url===baseStyleAtual)return;
   baseStyleAtual=url;
   map.setStyle(url,{diff:false});
+}
+
+// Camadas do estilo base: rotulos tem grupo proprio no CARTO e pontos de
+// interesse sao as camadas poi_*. Camadas do app nao sao tocadas.
+function aplicarPersonalizacaoMapa(){
+  if(!map||!mapReady||!map.getStyle||!map.setLayoutProperty)return;
+  var estilo=map.getStyle();
+  if(!estilo||!Array.isArray(estilo.layers))return;
+  estilo.layers.forEach(function(camada){
+    if(camada.type!=='symbol')return;
+    var grupo=camada.metadata&&camada.metadata['carto:group'];
+    var ehPoi=camada['source-layer']==='pois'||camada.id.indexOf('poi_')===0;
+    if(grupo!=='labels'&&!ehPoi)return;
+    var visivel=rotulosMapa&&(!ehPoi||pontosInteresseMapa);
+    try{map.setLayoutProperty(camada.id,'visibility',visivel?'visible':'none')}catch(e){}
+  });
+}
+function setPersonalizacaoMapa(data){
+  if(!data)return;
+  estiloMapa=data.estiloMapa==='minimalista'?'minimalista':'padrao';
+  rotulosMapa=data.rotulosMapa!==false;
+  pontosInteresseMapa=data.pontosInteresseMapa!==false;
 }
 
 // Bussola so aparece com o mapa girado; tocar nela volta o norte para cima.
@@ -1743,7 +1787,9 @@ window.updateMap=function(data){
   if(!lastMovementReport)lastMovementReport=Date.now();
   if(structuralUpdate)lastMapData=data;
 
+  setPersonalizacaoMapa(data);
   setDark(Boolean(data.darkMode));
+  aplicarPersonalizacaoMapa();
   setTraffic(Boolean(data.showTraffic));
   setLineOpacity(Boolean(data.darkMode));
 

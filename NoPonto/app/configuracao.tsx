@@ -13,6 +13,7 @@ import {
   ChevronUp,
   ArrowRight,
   Hand,
+  Map as MapIcon,
   Monitor,
   Moon,
   Palette,
@@ -24,7 +25,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
-import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
+import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, carregarPreferenciasMapa, salvarPreferenciasMapa, type ModoTecladoPesquisa } from "@/src/services/storage";
+import { PREFERENCIAS_MAPA_PADRAO, type PreferenciasMapa } from "@/src/constants/estilosMapa";
 
 const Configuracao = () => {
   const tutorial = useTutorial();
@@ -33,6 +35,13 @@ const Configuracao = () => {
   const [reporteAberto, setReporteAberto] = useState(false);
   const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
   useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
+  const [preferenciasMapa, setPreferenciasMapa] = useState<PreferenciasMapa>(PREFERENCIAS_MAPA_PADRAO);
+  useEffect(() => { carregarPreferenciasMapa().then(setPreferenciasMapa); }, []);
+  const atualizarMapa = (mudanca: Partial<PreferenciasMapa>) => {
+    const proximas = { ...preferenciasMapa, ...mudanca };
+    setPreferenciasMapa(proximas);
+    void salvarPreferenciasMapa(proximas).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
+  };
   const escolherTeclado = (modo: ModoTecladoPesquisa) => {
     setModoTeclado(modo);
     void salvarModoTecladoPesquisa(modo).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
@@ -264,6 +273,29 @@ const Configuracao = () => {
               );
             })}
           </View>
+        </View>
+
+        <View className="mt-4 rounded-2xl p-4" style={{ backgroundColor: cores.fundoCard, borderColor: cores.borda, borderWidth: 1 }}>
+          <View className="flex-row items-center">
+            <View className="h-11 w-11 items-center justify-center rounded-full" style={{ backgroundColor: cores.fundoSecundario }}><MapIcon size={20} color={cores.iconeSecundario} /></View>
+            <View className="ml-3 flex-1"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Mapa</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>Estilo e camadas do mapa, aplicados na hora.</Text></View>
+          </View>
+          <View className="mt-4 flex-row gap-2">
+            {([{ id: "padrao", titulo: "Padrão" }, { id: "minimalista", titulo: "Minimalista" }] as const).map((item) => {
+              const selecionado = preferenciasMapa.estilo === item.id;
+              return <PressablePadrao key={item.id} accessibilityRole="radio" accessibilityState={{ selected: selecionado }} onPress={() => atualizarMapa({ estilo: item.id })} className="h-12 flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoPainel, borderColor: selecionado ? cores.fundoPrimario : cores.borda, borderWidth: 1 }}><Text className="text-sm font-semibold" style={{ color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario }}>{item.titulo}</Text></PressablePadrao>;
+            })}
+          </View>
+          <Text className="mt-3 text-sm" style={{ color: cores.textoSecundario }}>{preferenciasMapa.estilo === "minimalista" ? "Claro mais limpo, com menos cor. No tema escuro o mapa continua o mesmo." : "Claro colorido, como hoje. No tema escuro o mapa continua o mesmo."}</Text>
+          {([
+            { chave: "rotulos", titulo: "Nomes de ruas e bairros", descricao: "Rótulos do mapa nos dois temas." },
+            { chave: "pontosInteresse", titulo: "Pontos de interesse", descricao: "Lugares como parques, escolas e hospitais." },
+          ] as const).map((item) => (
+            <View key={item.chave} className="mt-4 flex-row items-center">
+              <View className="flex-1 pr-3"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>{item.titulo}</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>{item.descricao}</Text></View>
+              <Switch value={preferenciasMapa[item.chave]} onValueChange={(valor) => atualizarMapa({ [item.chave]: valor })} accessibilityLabel={item.titulo} />
+            </View>
+          ))}
         </View>
 
         <View style={{ marginTop: 24, gap: 8 }}>

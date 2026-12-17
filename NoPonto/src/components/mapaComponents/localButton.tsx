@@ -1,7 +1,7 @@
 import { LocateFixed } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useRef } from "react";
-import { Pressable } from "react-native";
+import PressablePadrao from "../ui/PressablePadrao";
 
 export default function LocalButton({
   location,
@@ -43,7 +43,7 @@ export default function LocalButton({
       );
   }
   return (
-    <Pressable
+    <PressablePadrao
       onPress={locationUser}
       accessibilityRole="button"
       accessibilityLabel="Centralizar mapa na sua localização"
@@ -62,6 +62,6 @@ export default function LocalButton({
       }}
     >
       <LocateFixed color={cores.textoInverso} size={24} />
-    </Pressable>
+    </PressablePadrao>
   );
 }

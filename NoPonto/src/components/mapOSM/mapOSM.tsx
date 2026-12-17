@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AppState, View } from "react-native";
+import { AppState, DeviceEventEmitter, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { WebView } from "react-native-webview";
 import { MapaOSMProps, MapaOSMRef } from "./types";
@@ -20,6 +20,8 @@ import { adaptarRailParaMapa } from "@/src/services/veiculosMapa";
 import { useIndicadores } from "@/src/context/ProvedorIndicadores";
 import { estilosEfetivos } from "@/src/constants/indicadores";
 import { roadPresenceWebViewProbe, traceRoadNativePayload, traceRoadWebViewResult } from '@/src/services/roadPresenceDiagnostics';
+import { PREFERENCIAS_MAPA_PADRAO, normalizarPreferenciasMapa, type PreferenciasMapa } from "@/src/constants/estilosMapa";
+import { carregarPreferenciasMapa } from "@/src/services/storage";
 
 const EMPTY_RAIL:NonNullable<MapaOSMProps['railVehicles']>=[];
 const EMPTY_PHYSICAL:NonNullable<MapaOSMProps['physicalVehicles']>=[];
@@ -54,6 +56,15 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     ref,
   ) => {
     const focused = useIsFocused();
+    // Personalizacao do mapa (configuracoes): aplica na hora via updateMap.
+    const [preferenciasMapa, setPreferenciasMapa] = useState<PreferenciasMapa>(PREFERENCIAS_MAPA_PADRAO);
+    useEffect(() => {
+      let ativo = true;
+      carregarPreferenciasMapa().then((prefs) => { if (ativo) setPreferenciasMapa(prefs); }).catch(() => {});
+      const sub = DeviceEventEmitter.addListener("noponto:preferencias-mapa",
+        (prefs: unknown) => setPreferenciasMapa(normalizarPreferenciasMapa(prefs)));
+      return () => { ativo = false; sub.remove(); };
+    }, []);
     const [foreground, setForeground] = useState(AppState.currentState === 'active');
     useEffect(() => { const sub = AppState.addEventListener('change', state => setForeground(state === 'active')); return () => sub.remove(); }, []);
     const unified = useUnifiedLocation((focused && foreground ? legacyLines : []).filter(l => l.modal === 'onibus').map(l => l.nome));
@@ -199,6 +210,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         })),
         darkMode,
         showTraffic,
+        estiloMapa: preferenciasMapa.estilo,
+        rotulosMapa: preferenciasMapa.rotulos,
+        pontosInteresseMapa: preferenciasMapa.pontosInteresse,
         railVehicles: [],
         movementDiagnostics: false,
         unifiedCodes: unified.snapshots.filter(s => s.enabled).map(s => s.lineCode),
@@ -219,6 +233,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       structureSignature,
       darkMode,
       showTraffic,
+      preferenciasMapa,
     ]);
 
     const lastRealtimeMessage=useRef('');

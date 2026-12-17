@@ -3,7 +3,7 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { PreferenciaLateralidade } from "@/src/services/storage";
 import React, { useEffect } from "react";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
-import { Pressable } from "react-native";
+import PressablePadrao from "../ui/PressablePadrao";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LocalButton from "./localButton";
 import { BotaoReporteFlutuante } from "../BotaoReporteFlutuante";
@@ -41,14 +41,14 @@ export default function MapControls({ lateralidade, modalAtivo, location, mapRef
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
       <BotaoReporteFlutuante />
       <LocalButton location={location} mapRef={mapRef} onRequestLocation={onRequestLocation} />
-      <Pressable onPress={onOpenLines} accessibilityRole="button"
+      <PressablePadrao onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}
         style={{ width: 48, height: 48, borderRadius: 999,
           alignItems: "center", justifyContent: "center",
           backgroundColor: cores.fundoPainel, borderWidth: 1, borderColor: cores.borda,
           shadowColor: cores.sombra, shadowOpacity: 0.15, shadowRadius: 6, elevation: 4 }}>
         <IconeLinhas color={cores.iconePrimario} size={22} />
-      </Pressable>
+      </PressablePadrao>
     </Animated.View>
   );
 }

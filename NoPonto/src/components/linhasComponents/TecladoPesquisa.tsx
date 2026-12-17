@@ -107,9 +107,10 @@ interface Props {
   value: string;
   onChange: (texto: string) => void;
   onFechar: () => void;
+  onConfirmar?: () => void;
 }
 
-export default function TecladoPesquisa({ visivel, modalId, value, onChange, onFechar }: Props) {
+export default function TecladoPesquisa({ visivel, modalId, value, onChange, onFechar, onConfirmar }: Props) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
   const [layoutGeral, setLayoutGeral] = useState(false);
@@ -267,7 +268,7 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Fechar teclado"
+          accessibilityLabel="Fechar busca e recolher teclado"
           onPress={onFechar}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           style={{
@@ -314,7 +315,7 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
             {linhaInferior.map((key) => {
               if (key === "Buscar") {
                 return <Tecla key={key} a11y="Confirmar pesquisa" grow={1.5} destacada
-                  icone={<Search size={20} color={cores.textoSobrePrimario} />} onPress={onFechar} />;
+                  icone={<Search size={20} color={cores.textoSobrePrimario} />} onPress={onConfirmar ?? onFechar} />;
               }
               const alternaLayout = key === "?123" || key === "ABC";
               return (

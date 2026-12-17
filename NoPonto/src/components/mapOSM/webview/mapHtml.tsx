@@ -1,5 +1,6 @@
 import {
   URL_ESTILO_MAPA_CLARO,
+  URL_ESTILO_MAPA_CLARO_MINIMALISTA,
   URL_ESTILO_MAPA_ESCURO,
 } from "@/src/constants/estilosMapa";
 import { MAP_WEBVIEW_STYLES } from "./mapStyles";
@@ -21,6 +22,7 @@ export function buildMapHtml(params: {
   const script = buildMapWebViewScript({
     ...params,
     urlEstiloClaro: URL_ESTILO_MAPA_CLARO,
+    urlEstiloClaroMinimalista: URL_ESTILO_MAPA_CLARO_MINIMALISTA,
     urlEstiloEscuro: URL_ESTILO_MAPA_ESCURO,
   });
 

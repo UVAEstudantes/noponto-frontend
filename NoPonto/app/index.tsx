@@ -286,6 +286,8 @@ const Home = () => {
   const fecharBusca = useCallback(() => {
     setBusca("");
     setOpcoesBusca([]);
+    setCarregandoBusca(false);
+    setErroBusca(false);
     setBuscaAberta(false);
     Keyboard.dismiss();
   }, []);
@@ -338,7 +340,7 @@ const Home = () => {
   }, [buscaAberta, busca, location]);
 
   useEffect(() => {
-    const atrasoBusca = buscaImediataRef.current ? 0 : 600;
+    const atrasoBusca = buscaImediataRef.current ? 0 : 300;
     buscaImediataRef.current = false;
     if (!busca.trim()) {
       setOpcoesBusca([]);
@@ -346,6 +348,11 @@ const Home = () => {
       setErroBusca(false);
       return;
     }
+    // Buscando desde a tecla, nao so quando a rede sai: sem isso o aviso
+    // de "nenhum resultado" aparecia durante o atraso e a linha chegava
+    // 1-2s depois (ex.: tocar em SN/SV no teclado virtual).
+    setCarregandoBusca(true);
+    setErroBusca(false);
     // Termo repetido: lista do cache na hora, rede confirma por tras.
     const chaveCache = chaveCacheBusca(searchCategory, busca);
     const emCache = cacheBuscaCompartilhado.get(chaveCache);
@@ -531,6 +538,12 @@ const Home = () => {
   const atualizarCorLinha = useCallback((id: string, cor: string) => atualizarConfiguracao(id, (linha) => ({ ...linha, cor })), [atualizarConfiguracao]);
   const favoritasNoMapa = useMemo(() => favoritasVisiveis(favoritasConfiguradas, escolhaFavoritas),
     [favoritasConfiguradas, escolhaFavoritas]);
+  // Referencias estaveis: Set/array novos a cada render anulavam o memo
+  // do painel de linhas e da busca, que re-renderizavam a cada fix de GPS.
+  const favoritasVisiveisIds = useMemo(
+    () => new Set(favoritasNoMapa.map((linha) => linha.linhaId)),
+    [favoritasNoMapa]);
+  const modaisBusca = useMemo(() => [{ id: "todos", nome: "Todos" }, ...modais], [modais]);
   const escolherVisibilidadeFavorita = useCallback((id: string) => {
     const ids = favoritasNoMapa.map((linha) => linha.linhaId);
     if (ids.includes(id)) setEscolhaFavoritas(ids.filter((item) => item !== id));
@@ -1052,7 +1065,7 @@ const Home = () => {
       <BuscaMapa value={busca} onChangeText={(value) => { setBusca(value); tutorial.interact(); }} onClose={fecharBusca}
         onConfirm={confirmarBusca}
         active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={() => { setBuscaAberta(true); tutorial.interact(); }}
-        modais={[{ id: "todos", nome: "Todos" }, ...modais]} modalSelecionadoId={searchCategory}
+        modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
       {buscaAberta && (
@@ -1080,6 +1093,7 @@ const Home = () => {
                 mapRef.current?.focarVeiculo({
                   latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
                 });
+                selecionandoBuscaRef.current = false;
               }}
               resultados={contextoBusca.resultados}
               carregando={carregandoBusca} termo={busca} erro={erroBusca}
@@ -1127,7 +1141,7 @@ const Home = () => {
       <LinhasContainer
         visualizacaoFavoritos={viewMode === "favoritos"}
         favoritasConfiguradas={favoritasConfiguradas}
-        favoritasVisiveisIds={new Set(favoritasNoMapa.map((linha) => linha.linhaId))}
+        favoritasVisiveisIds={favoritasVisiveisIds}
         aoEscolherVisibilidadeFavorita={escolherVisibilidadeFavorita}
         aoAdicionarFavorita={adicionarFavoritaSelecionadas}
         todasLinhasSelecionadas={linhasSelecionadas}
