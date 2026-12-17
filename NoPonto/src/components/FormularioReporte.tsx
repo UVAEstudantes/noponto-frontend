@@ -8,10 +8,15 @@ import { ErroLimiteReporte, guardarReportePendente, textoAguardarReporte } from 
 import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Confirmacao from './Confirmacao';
 import { useTutorial } from './tutorial/TutorialProvider';
 import { chapter7ModalHost } from './tutorial/tutorialSteps';
 
 type Estado = 'editando' | 'sucesso' | 'erro';
+
+const CHAVE_RASCUNHO = '@rascunhoReporte';
+interface RascunhoReporte { tipo: TipoReporte; titulo: string; texto: string }
 
 const ICONES_TIPO = { problema: Bug, sugestao: Lightbulb, outro: MessageCircle } as const;
 
@@ -68,7 +73,21 @@ export function FormularioReporte({
   const [estado, setEstado] = useState<Estado>('editando');
   const [jaGuardado, setJaGuardado] = useState(false);
   useEffect(() => {
-    if (visivel) { setTipo(tipoInicial); setTitulo(tituloInicial); }
+    if (!visivel) return;
+    setTipo(tipoInicial); setTitulo(tituloInicial); setTexto('');
+    // Prefill do tutorial manda; sem ele, o rascunho guardado volta.
+    if (tituloInicial) return;
+    let ativo = true;
+    void AsyncStorage.getItem(CHAVE_RASCUNHO).then((raw) => {
+      if (!ativo || !raw) return;
+      try {
+        const rascunho = JSON.parse(raw) as RascunhoReporte;
+        if (TIPOS_REPORTE.some((opcao) => opcao.valor === rascunho.tipo)) setTipo(rascunho.tipo);
+        if (typeof rascunho.titulo === 'string') setTitulo(rascunho.titulo);
+        if (typeof rascunho.texto === 'string') setTexto(rascunho.texto);
+      } catch { /* rascunho ilegivel e ignorado */ }
+    }).catch(() => {});
+    return () => { ativo = false; };
   }, [visivel, tipoInicial, tituloInicial]);
   const [erro, setErro] = useState('');
   // Tutorial capitulo 7: com o formulario aberto nos passos de reporte, o
@@ -99,17 +118,39 @@ export function FormularioReporte({
     // formulario em qualquer troca de passo, nao so na virada do host.
   }, [tutorialReporte, tutorial.step, tutorial.setChapter7Host]);
 
+  const [confirmandoDescarte, setConfirmandoDescarte] = useState(false);
+  const temTexto = titulo.trim().length > 0 || texto.trim().length > 0;
   const fechar = () => {
-    setTipo(tipoInicial);
-    setTitulo(tituloInicial);
-    setTexto('');
+    // Fechar nao descarta: o rascunho fica guardado e volta ao reabrir.
+    // Depois do envio com sucesso nao ha rascunho para guardar.
+    if (estado === 'sucesso' || !temTexto) {
+      void AsyncStorage.removeItem(CHAVE_RASCUNHO).catch(() => {});
+    } else {
+      const rascunho: RascunhoReporte = { tipo, titulo, texto };
+      void AsyncStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(rascunho)).catch(() => {});
+    }
     setEstado('editando');
     setJaGuardado(false);
     setErro('');
     aoFechar();
   };
+  const descartar = () => {
+    void AsyncStorage.removeItem(CHAVE_RASCUNHO).catch(() => {});
+    setTitulo(tituloInicial);
+    setTexto('');
+    setErro('');
+    setConfirmandoDescarte(false);
+    aoFechar();
+  };
 
   const podeEnviar = validarReporte({ tipo, titulo, texto }).valido;
+  const faltando = [
+    ...(titulo.trim() ? [] : ['um título']),
+    ...(texto.trim() ? [] : ['a descrição']),
+  ];
+  const textoFaltando = faltando.length
+    ? `Para enviar, falta ${faltando.join(' e ')}.`
+    : '';
   // Trava so contra toque duplo enquanto guarda no aparelho; sem load
   // na tela, porque a rede nao faz parte da confirmacao.
   const guardando = useRef(false);
@@ -276,9 +317,15 @@ export function FormularioReporte({
                   {erro}
                 </Text>
               )}
+              {!!textoFaltando && (
+                <Text accessibilityLiveRegion="polite" style={[styles.faltando, { color: cores.textoSecundario }]}>
+                  {textoFaltando}
+                </Text>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Enviar reporte"
+                accessibilityHint={textoFaltando || undefined}
                 disabled={!podeEnviar}
                 accessibilityState={{ disabled: !podeEnviar }}
                 onPress={() => void enviar()}
@@ -289,6 +336,16 @@ export function FormularioReporte({
               >
                 <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </Pressable>
+              {temTexto && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Descartar rascunho do reporte"
+                  onPress={() => setConfirmandoDescarte(true)}
+                  style={styles.botaoDescartar}
+                >
+                  <Text style={[styles.textoDescartar, { color: cores.perigo }]}>Descartar rascunho</Text>
+                </Pressable>
+              )}
               </TutorialTarget>
             </>
           )}
@@ -296,6 +353,16 @@ export function FormularioReporte({
         </View>
       </View>
       </KeyboardAvoidingView>
+      <Confirmacao
+        visivel={confirmandoDescarte}
+        titulo="Descartar rascunho?"
+        descricao="O título e a descrição escritos serão apagados. Fechar sem descartar guarda o rascunho para continuar depois."
+        variante="destrutiva"
+        confirmarTexto="Descartar"
+        cancelarTexto="Continuar editando"
+        onCancelar={() => setConfirmandoDescarte(false)}
+        onConfirmar={descartar}
+      />
     </Modal>
   );
 }
@@ -331,7 +398,7 @@ const styles = StyleSheet.create({
   },
   rotulo: { fontSize: 13, fontWeight: '700', marginTop: 6 },
   linhaRotulo: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
-  contador: { fontSize: 11 },
+  contador: { fontSize: 12 },
   tipos: { flexDirection: 'row', gap: 8 },
   chip: {
     flex: 1,
@@ -361,6 +428,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   textoBotao: { fontSize: 15, fontWeight: '700' },
+  faltando: { fontSize: 12, lineHeight: 16 },
+  botaoDescartar: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  textoDescartar: { fontSize: 13, fontWeight: '700' },
   sucesso: { alignItems: 'center', gap: 14, paddingVertical: 12 },
   mensagemSucesso: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
 });
