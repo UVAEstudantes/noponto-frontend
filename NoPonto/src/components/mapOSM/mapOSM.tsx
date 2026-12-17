@@ -28,8 +28,9 @@ import { roadPresenceWebViewProbe, traceRoadNativePayload, traceRoadWebViewResul
 // IDs de estilo/filtros serializados para consumo dentro do script da WebView.
 const estilosJS = estilosMapaDisponiveis.map((e) => `"${e.id}"`).join(", ");
 
+// So o ajuste leve do tema claro; o escuro e o estilo Dark Matter do CARTO.
 const filtrosMapaJS = estilosMapaDisponiveis
-  .map((e) => `"${e.id}":{light:"${e.filtroLight}",dark:"${e.filtroDark}"}`)
+  .map((e) => `"${e.id}":{light:"${e.filtroLight}"}`)
   .join(",");
 const EMPTY_RAIL:NonNullable<MapaOSMProps['railVehicles']>=[];
 const EMPTY_PHYSICAL:NonNullable<MapaOSMProps['physicalVehicles']>=[];
@@ -131,6 +132,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       latitude: location?.coords?.latitude ?? -22.9068,
       longitude: location?.coords?.longitude ?? -43.1729,
     });
+    // Tema da montagem: o mapa ja nasce no estilo certo, sem flash claro.
+    // Troca de tema depois entra por updateMap (setStyle na WebView).
+    const escuroInicialRef = useRef(darkMode);
     const latInicial = coordInicialRef.current.latitude;
     const lngInicial = coordInicialRef.current.longitude;
 
@@ -283,6 +287,28 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       injectWebViewCommand(webViewRef, `if(window.centerOnUser) window.centerOnUser();`);
     }, [mapReady, mapGeneration, location]);
 
+    const locationRef = useRef(location);
+    locationRef.current = location;
+    const mapaAtivo = focused && foreground;
+    useEffect(() => {
+      if (!mapReady) return;
+      injectWebViewCommand(webViewRef,
+        `if(window.setMapAtivo) window.setMapAtivo(${mapaAtivo});`);
+      // Ao voltar, reenvia o fix atual: o indicador retoma sem extrapolar
+      // a velocidade de antes da pausa.
+      const atual = locationRef.current;
+      if (mapaAtivo && atual?.coords) {
+        injectWebViewCommand(webViewRef,
+          `if(window.updateUser) window.updateUser(${JSON.stringify({
+            userLocation: [atual.coords.latitude, atual.coords.longitude],
+            timestamp: atual.timestamp,
+            speed: atual.coords.speed ?? null,
+            heading: atual.coords.heading ?? null,
+            accuracy: atual.coords.accuracy ?? null,
+          })});`);
+      }
+    }, [mapReady, mapGeneration, mapaAtivo]);
+
     const latestTutorialMeasurement = useRef<object | null>(null);
     const activeTutorialRequest = useRef(tutorialRequest);
     activeTutorialRequest.current = tutorialRequest;
@@ -301,6 +327,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           estilosJS,
           filtrosMapaJS,
           estiloMapaPadrao: ESTILO_MAPA_PADRAO,
+          escuroInicial: escuroInicialRef.current,
         }),
       [latInicial, lngInicial],
     );
@@ -323,6 +350,12 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         }}
         onMessage={(event) => {
           const raw = event.nativeEvent.data;
+          if (raw === "map_retry") {
+            // CDN/estilo falhou: recarrega a WebView do zero.
+            setMapReady(false);
+            webViewRef.current?.reload();
+            return;
+          }
           if (raw === "map_ready") {
             setMapGeneration((geracao) => geracao + 1);
             setMapReady(true);

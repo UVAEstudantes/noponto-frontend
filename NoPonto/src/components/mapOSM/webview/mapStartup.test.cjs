@@ -5,7 +5,7 @@ const Module = require('node:module');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-function build(production = false, opaqueBody = '[native code]') {
+function build(production = false, opaqueBody = '[native code]', extra = {}) {
   const filename = __dirname + '/mapScript.ts';
   const location = require('./userLocation.ts');
   // Native/bytecode runtimes need not retain the executable source of functions.
@@ -28,29 +28,38 @@ function build(production = false, opaqueBody = '[native code]') {
     }).code
     : ts.transpileModule(fs.readFileSync(filename, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
   m._compile(code, filename);
-  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, estilosJS: '', filtrosMapaJS: '', estiloMapaPadrao: 'fixture'});
+  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, estilosJS: '', filtrosMapaJS: '', estiloMapaPadrao: 'fixture', ...extra});
 }
 
-function assertStartup(script) {
+function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json') {
   assert.doesNotThrow(() => new vm.Script(script));
   let options;
-  const handlers = {}, messages = [];
+  const handlers = {}, messages = [], controls = [], styles = [];
+  const canvas = {style: {}};
   const map = {
     on: (event, ...args) => {handlers[event] = args.at(-1);},
-    getCanvas: () => ({style: {}}), getSource: () => true, getLayer: () => true,
+    getCanvas: () => canvas, getSource: () => true, getLayer: () => true,
     setPaintProperty() {}, setLayoutProperty() {},
+    addControl: (control, position) => controls.push([control.kind, position]),
+    getBearing: () => 0,
+    setStyle: url => styles.push(url),
   };
   class Marker {
     setLngLat(value) {this.value = value; return this;}
     addTo() {return this;}
     getLngLat() {return {lng: this.value[0], lat: this.value[1]};}
+    getElement() {return this.element ??= {style: {}};}
   }
-  const element = {style: {}, classList: {add() {}, remove() {}}};
+  const element = {style: {}, hidden: true, classList: {add() {}, remove() {}}};
   const c = {
     window: {ReactNativeWebView: {postMessage: value => messages.push(value)}},
-    document: {createElement: () => ({}), getElementById: () => element, body: {style: {}}},
-    maplibregl: {Map: class {constructor(value) {options = value; return map;}}, Marker},
-    setInterval() {}, requestAnimationFrame() {}, console,
+    document: {createElement: () => ({}), getElementById: () => element,
+      querySelector: () => null, body: {style: {}, classList: {add() {}, remove() {}}}},
+    maplibregl: {Map: class {constructor(value) {options = value; return map;}}, Marker,
+      AttributionControl: class {constructor() {this.kind = 'attribution';}},
+      NavigationControl: class {constructor() {this.kind = 'compass';}}},
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, console,
   };
   vm.createContext(c);
   vm.runInContext(script, c);
@@ -60,8 +69,13 @@ function assertStartup(script) {
   c.window.updateUser({userLocation: [-22, -43], timestamp: Date.now(), accuracy: 5});
   c.window.onload();
   assert.equal(options.container, 'map');
-  assert.equal(options.style, 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json');
+  assert.equal(options.style, expectedStyle);
+  // Limites razoaveis para a regiao metropolitana do Rio.
+  assert.equal(options.minZoom, 10);
+  assert.equal(options.maxZoom, 19);
+  assert.deepEqual(JSON.parse(JSON.stringify(options.maxBounds)), [[-44.2, -23.5], [-42.5, -22.2]]);
   assert.equal(typeof handlers.load, 'function');
+  assert.equal(typeof handlers['style.load'], 'function');
   // External layers/animation loops are separate from MapLibre's load lifecycle.
   c.ensureLayers = () => {};
   c.startDR = () => {};
@@ -69,8 +83,55 @@ function assertStartup(script) {
   handlers.load();
   assert.equal(c.mapReady, true);
   assert.deepEqual(messages, ['map_ready']);
+  // Atribuicao visivel e bussola presentes, sem zoom.
+  assert.deepEqual(controls, [['attribution', 'top-left'], ['compass', 'top-right']]);
+  return {c, handlers, canvas, styles, element};
 }
 
 test('complete WebView script starts MapLibre without native function source', () => assertStartup(build()));
 test('bytecode function representation cannot interrupt map startup', () => assertStartup(build(false, '[bytecode]')));
 test('production Babel output preserves WebView initialization and GPS filter', () => assertStartup(build(true)));
+
+test('dark theme starts on CARTO Dark Matter without CSS filter', () => {
+  const {c, canvas, styles} = assertStartup(
+    build(false, '[native code]', {escuroInicial: true}),
+    'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
+  assert.equal(canvas.style.filter, 'none');
+  // Voltar ao claro troca o estilo base; o escuro nao usa filtro.
+  c.setDark(false);
+  assert.deepEqual(styles, ['https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json']);
+  c.setDark(true);
+  assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
+  assert.equal(canvas.style.filter, 'none');
+});
+
+test('pause stops internal loops and resume restarts them', () => {
+  const {c} = assertStartup(build());
+  let drStarts = 0, railStarts = 0;
+  c.startDR = () => {drStarts++;};
+  c.startRailAnimation = () => {railStarts++;};
+  c.updateTimeAgo = () => {};
+  c.updateStopMarkers = () => {};
+  c.window.setMapAtivo(false);
+  assert.equal(c.mapaAtivo, false);
+  c.window.setMapAtivo(true);
+  assert.equal(c.mapaAtivo, true);
+  assert.equal(drStarts, 1);
+  assert.equal(railStarts, 1);
+});
+
+test('CDN failure shows visible error instead of blank map', () => {
+  const script = build();
+  const element = {hidden: true, style: {}, classList: {add() {}, remove() {}}};
+  const c = {
+    window: {__mapaCdnFalhou: true, ReactNativeWebView: {postMessage() {}}},
+    document: {createElement: () => ({}), getElementById: () => element,
+      querySelector: () => null, body: {style: {}, classList: {add() {}, remove() {}}}},
+    setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, console,
+  };
+  vm.createContext(c);
+  vm.runInContext(script, c);
+  c.window.onload();
+  assert.equal(element.hidden, false);
+});

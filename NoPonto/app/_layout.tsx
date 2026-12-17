@@ -103,11 +103,16 @@ const ConteudoLayout = () => {
                 sceneStyle: { backgroundColor: cores.fundoApp },
               }}
             >
+              {/* Mapa e Linhas nao congelam: a arvore congelada nao processa
+                  o blur e quebraria a pausa dos loops do mapa e o gating de
+                  foco da localizacao unificada. Neles quem pausa e o
+                  setMapAtivo do MapaOSM. As demais abas congelam fora de
+                  foco, com o estado preservado. */}
               <Tabs.Screen name="index" />
-              <Tabs.Screen name="perfil" />
-              <Tabs.Screen name="favoritos" />
+              <Tabs.Screen name="perfil" options={{ freezeOnBlur: true }} />
+              <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true }} />
               <Tabs.Screen name="linhas" />
-              <Tabs.Screen name="configuracao" />
+              <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true }} />
             </Tabs>
 
             <NavBar />

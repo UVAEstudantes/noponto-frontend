@@ -16,9 +16,19 @@ export function buildMapWebViewScript(params: {
   estilosJS: string;
   filtrosMapaJS: string;
   estiloMapaPadrao: string;
+  escuroInicial?: boolean;
+  urlEstiloClaro?: string;
+  urlEstiloEscuro?: string;
 }) {
   const { latInicial, lngInicial, estilosJS, filtrosMapaJS, estiloMapaPadrao } =
     params;
+  const escuroInicial = params.escuroInicial === true;
+  const urlEstiloClaro =
+    params.urlEstiloClaro ??
+    "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
+  const urlEstiloEscuro =
+    params.urlEstiloEscuro ??
+    "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
   return `
 var map,userMarker;
 var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
@@ -28,7 +38,15 @@ var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceM
 var estilos=[${estilosJS}];
 var filtrosMapa={${filtrosMapaJS}};
 var currentStyleId='${estiloMapaPadrao}';
-var isDark=false;
+// Tema escuro usa o estilo Dark Matter real do CARTO (setStyle), sem filtro
+// CSS em tela cheia. O claro mantem o Voyager e o ajuste leve da variante.
+var urlEstiloClaro='${urlEstiloClaro}',urlEstiloEscuro='${urlEstiloEscuro}';
+var isDark=${escuroInicial ? "true" : "false"};
+var baseStyleAtual=isDark?urlEstiloEscuro:urlEstiloClaro;
+// Ultimos dados das camadas proprias: setStyle apaga sources/layers do app,
+// entao guardamos para restaurar no style.load. Markers sao DOM e sobrevivem.
+var lastLineFeatures=[],lastPoiLine=null,trafficVisivel=false,lastAccuracy=null;
+var mapaAtivo=true,timeAgoInterval=null;
 var vehicleMarkers={},vehicleHeadings={},vehiclePopups={},animFrames={},drState={},vehicleIndexByOrder={};
 var gpsPolicy=${JSON.stringify(GPS_POLICY)};
 var gpsFreshnessLevels=${JSON.stringify(GPS_FRESHNESS_LEVELS)};
@@ -339,7 +357,7 @@ function escapeHtml(value){return String(value).replace(/[&<>"']/g,function(c){r
 function railElapsed(value){var seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value))/1000));if(seconds<5)return'agora';if(seconds<60)return'há '+seconds+'s';var minutes=Math.floor(seconds/60),rest=seconds%60;return'há '+minutes+'min'+(rest?' '+rest+'s':'')}
 
 function startRailAnimation(){
-  if(railAnimation||!Object.keys(railRuns).length)return;
+  if(!mapaAtivo||railAnimation||!Object.keys(railRuns).length)return;
   function frame(ts){
     if(ts-railLastFrame>=75){updateRailVehicles(Date.now());railLastFrame=ts}
     railAnimation=requestAnimationFrame(frame);
@@ -601,7 +619,7 @@ function roadProjectionMetres(speed,age,duration,cap){
   return travelled<=free?travelled:free+taper*(1-Math.exp(-(travelled-free)/Math.max(1,taper)));
 }
 function startDR(){
-  if(drInterval)return;
+  if(!mapaAtivo||drInterval)return;
   var lastTick=Date.now();
   drInterval=setInterval(function(){
     var tickStarted=performance.now();
@@ -739,6 +757,8 @@ function stopAnim(key){if(animFrames[key]){cancelAnimationFrame(animFrames[key])
 
 function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   stopAnim(key);
+  // Fora de foco nao anima: posiciona direto e o proximo update reconcilia.
+  if(!mapaAtivo){marker.setLngLat([dest.lng,dest.lat]);return}
   if(drState[key]){drState[key].animationPosition=routeFrom!=null?routeFrom:null;drState[key].forwardDurationMs=ms;}
   var start=marker.getLngLat();
   var dx=start.lng-dest.lng,dy=start.lat-dest.lat;
@@ -1121,17 +1141,43 @@ function ensureLayers(){
   }
 }
 
+function ensureCamadasExtras(){
+  ensureLayers();
+  if(!map)return;
+  if(!map.getSource('rail-vehicles'))map.addSource('rail-vehicles',{type:'geojson',data:emptyGeo()});
+  if(!map.getLayer('rail-vehicles-layer'))map.addLayer({id:'rail-vehicles-layer',type:'circle',source:'rail-vehicles',paint:{
+    'circle-radius':16,'circle-opacity':0
+  }});
+  if(!map.getSource('user-accuracy'))map.addSource('user-accuracy',{type:'geojson',data:emptyGeo()});
+  if(!map.getLayer('user-accuracy-layer'))map.addLayer({id:'user-accuracy-layer',type:'fill',source:'user-accuracy',paint:{'fill-color':'#2196F3','fill-opacity':0.12}});
+}
+
+// Depois do setStyle (troca claro/escuro), recria sources/layers do app e
+// reaplica os ultimos dados. Nao mexe em markers nem no indicador do usuario.
+function restaurarCamadas(){
+  if(!map||!mapReady)return;
+  ensureCamadasExtras();
+  setLinesData(lastLineFeatures);
+  if(lastPoiLine)setPoiLine(lastPoiLine.coords,lastPoiLine.color);
+  setTraffic(trafficVisivel);
+  setLineOpacity(isDark);
+  if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
+  if(Object.keys(railRuns).length)updateRailVehicles(Date.now());
+}
+
 function setLinesData(features){
+  lastLineFeatures=features||[];
   var src=map&&map.getSource(linesSourceId);
   if(src&&src.setData){
-    src.setData({type:'FeatureCollection',features:features});
+    src.setData({type:'FeatureCollection',features:lastLineFeatures});
   }
 }
 
 function setPoiLine(coords,color){
+  lastPoiLine=coords&&coords.length>=2?{coords:coords,color:color}:null;
   var src=map&&map.getSource(poiLineSourceId);
   if(!src||!src.setData)return;
-  if(!coords||coords.length<2){
+  if(!lastPoiLine){
     src.setData(emptyGeo());
     return;
   }
@@ -1293,9 +1339,28 @@ function normEstilo(id){
 
 function applyMapFilter(){
   if(!map)return;
-  var conf=filtrosMapa[currentStyleId]||{light:'none',dark:'none'};
-  var filtro=isDark?conf.dark:conf.light;
-  map.getCanvas().style.filter=filtro||'none';
+  var conf=filtrosMapa[currentStyleId]||{light:'none'};
+  // Escuro: sem filtro, o Dark Matter ja e o visual final.
+  map.getCanvas().style.filter=isDark?'none':(conf.light||'none');
+}
+
+function aplicarEstiloBase(){
+  if(!map||!mapReady||!map.setStyle)return;
+  var url=isDark?urlEstiloEscuro:urlEstiloClaro;
+  if(url===baseStyleAtual)return;
+  baseStyleAtual=url;
+  map.setStyle(url,{diff:false});
+}
+
+// Bussola so aparece com o mapa girado; tocar nela volta o norte para cima.
+function atualizarBussola(){
+  if(!map||!map.getBearing||!document.querySelector)return;
+  var botao=document.querySelector('.maplibregl-ctrl-compass');
+  if(!botao)return;
+  var grupo=botao.closest?botao.closest('.maplibregl-ctrl-group'):botao;
+  var girado=Math.abs(map.getBearing())>0.5;
+  grupo.style.opacity=girado?'1':'0';
+  grupo.style.pointerEvents=girado?'auto':'none';
 }
 
 function setMapStyle(id){
@@ -1306,14 +1371,16 @@ function setMapStyle(id){
 function setDark(dark){
   var el=document.getElementById('map');if(!el)return;
   isDark=!!dark;
-  if(isDark){el.classList.add('dark-mode');el.classList.remove('light-mode');document.body.style.background='#1a1a1a'}
-  else{el.classList.remove('dark-mode');el.classList.add('light-mode');document.body.style.background='#f0f0f0'}
+  if(isDark){el.classList.add('dark-mode');el.classList.remove('light-mode');document.body.style.background='#1a1a1a';document.body.classList.add('mapa-escuro')}
+  else{el.classList.remove('dark-mode');el.classList.add('light-mode');document.body.style.background='#f0f0f0';document.body.classList.remove('mapa-escuro')}
   applyMapFilter();
+  aplicarEstiloBase();
 }
 
 function setTraffic(show){
+  trafficVisivel=!!show;
   if(!map||!map.getLayer(trafficLayerId))return;
-  map.setLayoutProperty(trafficLayerId,'visibility',show?'visible':'none');
+  map.setLayoutProperty(trafficLayerId,'visibility',trafficVisivel?'visible':'none');
 }
 
 function setLineOpacity(dark){
@@ -1326,6 +1393,7 @@ function setLineOpacity(dark){
 }
 
 function desenharPrecisaoUsuario(lat,lng,accuracy){
+  lastAccuracy={lat:lat,lng:lng,accuracy:accuracy};
   if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
   var features=[];
   if(accuracy>12){
@@ -1385,7 +1453,7 @@ function updateUser(data){
   }
   userMarker.getElement().style.visibility='visible';
   desenharPrecisaoUsuario(pos.lat,pos.lng,pos.accuracy);
-  if(userAnimationFrame===null){userLastFrame=0;userAnimationFrame=requestAnimationFrame(userFrame);}
+  if((typeof mapaAtivo==='undefined'||mapaAtivo)&&userAnimationFrame===null){userLastFrame=0;userAnimationFrame=requestAnimationFrame(userFrame);}
   userHeading=normHeading(pos.heading);
   aplicarRumoUsuario();
 }
@@ -1442,23 +1510,51 @@ function boundsFromCoords(coords){
   return[[minLng,minLat],[maxLng,maxLat]];
 }
 
+function mostrarErroMapa(){
+  var el=document.getElementById('mapa-erro');
+  if(el)el.hidden=false;
+}
+function esconderErroMapa(){
+  var el=document.getElementById('mapa-erro');
+  if(el)el.hidden=true;
+}
+
 window.onload=function(){
+  // CDN fora do ar: erro visivel com retry em vez de tela em branco.
+  if(window.__mapaCdnFalhou||typeof maplibregl==='undefined'||!maplibregl.Map){
+    mostrarErroMapa();
+    return;
+  }
+  // Estilo/tiles travados tambem viram erro com retry, sem travar o app.
+  var vigia=setTimeout(function(){if(!mapReady)mostrarErroMapa()},15000);
   map=new maplibregl.Map({
     container:'map',
-    style:'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json',
+    style:baseStyleAtual,
     center:[${lngInicial},${latInicial}],
     zoom:15,
+    // Limites da regiao metropolitana do Rio: sem pan/zoom para o vazio.
+    minZoom:10,
+    maxZoom:19,
+    maxBounds:[[-44.2,-23.5],[-42.5,-22.2]],
+    maxPitch:0,
     attributionControl:false
   });
+  map.on('style.load',restaurarCamadas);
 
   map.on('load',function(){
+    clearTimeout(vigia);
+    esconderErroMapa();
     mapReady=true;
-    map.getCanvas().style.transition='filter .25s ease';
-    ensureLayers();
-    if(!map.getSource('rail-vehicles'))map.addSource('rail-vehicles',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-    if(!map.getLayer('rail-vehicles-layer'))map.addLayer({id:'rail-vehicles-layer',type:'circle',source:'rail-vehicles',paint:{
-      'circle-radius':16,'circle-opacity':0
-    }});
+    ensureCamadasExtras();
+    if(map.addControl&&maplibregl.AttributionControl){
+      map.addControl(new maplibregl.AttributionControl({compact:false,
+        customAttribution:'\u00a9 <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors \u00a9 <a href="https://carto.com/about-carto/" target="_blank">CARTO</a>'}),
+        'top-left');
+    }
+    if(map.addControl&&maplibregl.NavigationControl){
+      map.addControl(new maplibregl.NavigationControl({showZoom:false,showCompass:true,visualizePitch:false}),'top-right');
+    }
+    atualizarBussola();
     map.on('click','rail-vehicles-layer',function(e){
       var feature=e.features&&e.features[0];if(!feature)return;
       var key=feature.properties&&feature.properties.railRunId;
@@ -1467,22 +1563,22 @@ window.onload=function(){
     });
     map.on('mouseenter','rail-vehicles-layer',function(){map.getCanvas().style.cursor='pointer'});
     map.on('mouseleave','rail-vehicles-layer',function(){map.getCanvas().style.cursor=''});
-    if(!map.getSource('user-accuracy'))map.addSource('user-accuracy',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-    if(!map.getLayer('user-accuracy-layer'))map.addLayer({id:'user-accuracy-layer',type:'fill',source:'user-accuracy',paint:{'fill-color':'#2196F3','fill-opacity':0.12}});
     userMarker=new maplibregl.Marker({element:userIcon(),anchor:'center'}).setLngLat([${lngInicial},${latInicial}]).addTo(map);
     userMarker.getElement().style.visibility='hidden';
     setMapStyle('${estiloMapaPadrao}');
-    setDark(false);
+    setDark(isDark);
 
     map.on('dragstart',function(){autoFollow=false});
     map.on('movestart',function(e){if(e.originalEvent||!internalMove)autoFollow=false});
     map.on('moveend',function(){internalMove=false;updateStopMarkers()});
     map.on('zoomend',function(){internalMove=false;updateStopMarkers()});
-    map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario()});
+    map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola()});
 
-    startDR();
-    startRailAnimation();
-    setInterval(updateTimeAgo,1000);
+    if(mapaAtivo){
+      startDR();
+      startRailAnimation();
+      timeAgoInterval=setInterval(updateTimeAgo,1000);
+    }
 
     if(window.pendingData)window.updateMap(window.pendingData);
     window.mostrarConexaoPoi=showPoi;
@@ -1491,6 +1587,32 @@ window.onload=function(){
       window.ReactNativeWebView.postMessage('map_ready');
     }
   });
+};
+
+window.setMapAtivo=function(ativo){
+  var proximo=!!ativo;
+  if(proximo===mapaAtivo)return;
+  mapaAtivo=proximo;
+  if(!mapaAtivo){
+    if(drInterval){clearInterval(drInterval);drInterval=null}
+    if(timeAgoInterval){clearInterval(timeAgoInterval);timeAgoInterval=null}
+    if(railAnimation){cancelAnimationFrame(railAnimation);railAnimation=null}
+    if(userAnimationFrame!==null){cancelAnimationFrame(userAnimationFrame);userAnimationFrame=null}
+    Object.keys(animFrames).forEach(stopAnim);
+    return;
+  }
+  if(!mapReady)return;
+  startDR();
+  startRailAnimation();
+  if(!timeAgoInterval)timeAgoInterval=setInterval(updateTimeAgo,1000);
+  updateTimeAgo();
+  updateStopMarkers();
+  // Retoma o indicador do usuario sem extrapolar a velocidade antiga: o host
+  // reenvia o fix atual ao voltar o foco e o filtro decide snap ou suavizar.
+  if(userTarget&&userRender&&userAnimationFrame===null){
+    userLastFrame=0;
+    userAnimationFrame=requestAnimationFrame(userFrame);
+  }
 };
 
 window.centerOnUser=function(){
