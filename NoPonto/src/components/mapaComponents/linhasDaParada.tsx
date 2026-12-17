@@ -2,7 +2,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { buscarModais } from "@/src/services/mobilidadeRio";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Route, X } from "lucide-react-native";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
@@ -61,7 +61,15 @@ export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; n
           </View><Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={() => setAbertaId(null)} style={{ width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}><X size={21} color={cores.textoPrimario}/></Pressable></View>
           <ScrollView nestedScrollEnabled style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 36 }}>
             {erro ? <Pressable onPress={() => setTentativa(v => v + 1)} style={{ paddingVertical: 20 }}><Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível consultar. Toque para tentar novamente.</Text></Pressable>
-              : linhas === null ? <View style={{ padding: 24, gap: 12 }}><ActivityIndicator color={cores.iconePrimario}/><Text style={{ color: cores.textoSecundario, textAlign: "center" }}>Buscando linhas…</Text></View>
+              : linhas === null ? <View accessibilityLabel="Carregando linhas da parada" style={{ paddingVertical: 6 }}>
+                {[0,1,2].map(i => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
+                  <View style={{ width: 46, height: 28, borderRadius: 10, backgroundColor: cores.fundoSecundario }}/>
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <View style={{ width: i === 1 ? "55%" : "72%", height: 14, borderRadius: 6, backgroundColor: cores.fundoSecundario }}/>
+                    <View style={{ width: "42%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }}/>
+                  </View>
+                </View>)}
+              </View>
               : linhas.length === 0 ? <Text style={{ color: cores.textoSecundario, paddingVertical: 24 }}>Nenhuma linha encontrada nesta parada.</Text>
               : grupos.map(l => <View key={l.linhaId} style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
                 <View style={{ minWidth: 46, backgroundColor: cores.fundoApp, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 }}><Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{l.codigo}</Text></View>
