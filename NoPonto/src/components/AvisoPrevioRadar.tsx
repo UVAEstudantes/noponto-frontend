@@ -32,7 +32,8 @@ const CHAVE_AVISADAS = '@noponto/radar-aviso-previo-avisadas';
 const RECHEQUE_MAXIMO_MS = 5 * 60_000;
 
 export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
+  const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
   const insets = useSafeAreaInsets();
   const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
   const [erroAcao, definirErroAcao] = useState('');
@@ -260,11 +261,11 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
             elevation: 22,
             paddingTop: insets.top + 12,
             paddingHorizontal: 16,
-            alignItems: 'center',
           },
         ]}
       >
         <Animated.View
+          key={chaveVisivel ?? 'toast'}
           style={[
             styles.card,
             {
@@ -286,15 +287,12 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
           accessibilityLabel={texto ? `Abrir Radar Programado: ${texto.titulo}` : undefined}
           disabled={!aviso}
           onPress={abrir}
-          style={({ pressed }) => [
-            styles.conteudo,
-            { opacity: pressed && aviso ? 0.85 : 1 },
-          ]}
+          style={styles.conteudo}
         >
           <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
             {feedback
-              ? <Check size={23} color="#906800" strokeWidth={2} />
-              : <BellRing size={23} color="#906800" strokeWidth={2} />}
+              ? <Check size={23} color={destaque} strokeWidth={2} />
+              : <BellRing size={23} color={destaque} strokeWidth={2} />}
           </View>
           <View style={styles.textos}>
             {feedback ? (
@@ -319,7 +317,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
                     hitSlop={4}
                     style={({ pressed }) => ({ opacity: pressed || antecipando || silenciando ? 0.6 : 1 })}
                   >
-                    <Text style={styles.link}>{antecipando ? 'Antecipando…' : ROTULO_ANTECIPAR_AVISO_PREVIO}</Text>
+                    <Text style={[styles.link, { color: destaque }]}>{antecipando ? 'Antecipando…' : ROTULO_ANTECIPAR_AVISO_PREVIO}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -329,12 +327,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
                     hitSlop={4}
                     style={({ pressed }) => ({ opacity: pressed || silenciando || antecipando ? 0.6 : 1 })}
                   >
-                    <Text style={styles.link}>{silenciando ? 'Silenciando…' : ROTULO_SILENCIAR_AVISO_PREVIO}</Text>
+                    <Text style={[styles.link, { color: destaque }]}>{silenciando ? 'Silenciando…' : ROTULO_SILENCIAR_AVISO_PREVIO}</Text>
                   </Pressable>
                 </View>
               </>
             )}
           </View>
+        </Pressable>
           {!!aviso && (
             <Pressable
               accessibilityRole="button"
@@ -349,7 +348,6 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
               <X size={18} color={cores.textoSecundario} strokeWidth={2} />
             </Pressable>
           )}
-        </Pressable>
         </Animated.View>
       </View>
     </Portal>
@@ -360,6 +358,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 560,
+    alignSelf: 'center',
     borderRadius: 18,
     borderWidth: 1,
     shadowColor: '#000',
@@ -367,18 +366,22 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.13,
     shadowRadius: 12,
     elevation: 7,
-  },
-  conteudo: {
     padding: 14,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
+  conteudo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
   icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  textos: { flex: 1, gap: 4 },
+  textos: { flex: 1, flexShrink: 1, minWidth: 120, gap: 4 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   descricao: { fontSize: 12, lineHeight: 17 },
   acoes: { flexDirection: 'row', gap: 18, marginTop: 4 },
-  link: { fontSize: 13, fontWeight: '700', color: '#906800' },
+  link: { fontSize: 13, fontWeight: '700' },
   fechar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });
