@@ -211,3 +211,19 @@ test('desativar no fim da edicao pausa e volta para a lista',async()=>{
  const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
  assert.equal(sent.body.ativa,false);assert.equal(m.find('Salvar programação'),undefined);
 });
+
+test('menu de card pausado e opaco nos dois temas',async()=>{
+ for(const theme of ['claro','escuro']){
+  const m=montar(theme,[{...saved,estado:'pausada'}]);await m.open();
+  // A raiz do card nao pode ter opacity: ela comporia o menu junto e o
+  // conteudo atras vazaria. O esmaecimento fica so no conteudo.
+  assert.equal(m.find('Editar programação Trabalho').props.style.opacity,undefined);
+  m.tap('Ações de Trabalho');
+  const menu=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Opções de Trabalho');
+  assert.ok(menu);
+  assert.equal(menu.props.style.backgroundColor,temas[theme].cores.fundoPainel);
+  assert.equal(menu.props.style.borderColor,temas[theme].cores.borda);
+  assert.equal(menu.props.style.opacity,undefined);
+  assert.ok(menu.props.style.elevation>0);
+ }
+});

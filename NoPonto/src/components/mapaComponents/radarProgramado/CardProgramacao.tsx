@@ -109,12 +109,14 @@ function CardProgramacao({
         borderRadius: 24,
         borderWidth: 1,
         borderColor: cores.bordaSuave,
-        opacity: ativa ? 1 : 0.82,
+        // Sem opacity na raiz: ela compoe a subarvore inteira e deixaria
+        // o menu flutuante translucido. O esmaecimento de card nao ativo
+        // fica so no conteudo, abaixo.
         zIndex: menuAberto ? 20 : 1,
         elevation: menuAberto ? 12 : 0,
       }}
     >
-      <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14, gap: 10 }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14, gap: 10, opacity: ativa ? 1 : 0.82 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 18, fontWeight: '800' }}>
             {p.nome}
@@ -191,6 +193,7 @@ function CardProgramacao({
       </View>
 
       <View style={{
+        opacity: ativa ? 1 : 0.82,
         marginHorizontal: 18,
         paddingTop: 12,
         paddingBottom: 14,
@@ -255,7 +258,10 @@ function CardProgramacao({
             width: 224,
             borderRadius: 22,
             borderWidth: 1,
-            borderColor: cores.bordaSuave,
+            // Fundo opaco do tema e borda mais forte que a do card: o
+            // menu flutua sobre o conteudo e nao pode vazar o que esta
+            // atras, em tema claro nem escuro.
+            borderColor: cores.borda,
             backgroundColor: cores.fundoPainel,
             overflow: 'hidden',
             zIndex: 30,
