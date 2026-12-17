@@ -702,7 +702,7 @@ const ParadaSheet = ({
                   <RefreshCw size={13} color={cores.textoPrimario} />
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: "700",
                       color: cores.textoPrimario,
                     }}
@@ -722,7 +722,7 @@ const ParadaSheet = ({
                 <Text style={{ color: cores.textoPrimario }}>{v.rotulo}</Text>
               </Pressable>)}
             </View>}
-            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
+            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
               {refreshBusy ? 'Atualizando trens…' : refreshMessage}</Text>}
             {!contextoIndisponivel && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
@@ -730,7 +730,7 @@ const ParadaSheet = ({
                 <Text
                   accessibilityLiveRegion="polite"
                   style={{
-                    fontSize: 11,
+                    fontSize: 12,
                     color: semConexao || erroChegadas ? cores.perigo : cores.textoSecundario,
                   }}
                 >
@@ -811,7 +811,7 @@ const ParadaSheet = ({
                     title:c.codigo,titleColor:textoPrimario,subtitle:c.destino??undefined,
                     metadata:<><Text
                           style={{
-                            fontSize: 10,
+                            fontSize: 12,
                             color: cores.textoSecundario,
                             marginTop: 2,
                           }}
@@ -823,7 +823,7 @@ const ParadaSheet = ({
                         <View
                           style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
                         >
-                          <Text style={{ fontSize: 10, fontWeight: "700", paddingHorizontal: 6,
+                          <Text style={{ fontSize: 12, fontWeight: "700", paddingHorizontal: 6,
                             paddingVertical: 2, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
                             {c.qualidade}
@@ -831,7 +831,7 @@ const ParadaSheet = ({
                           {statusLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.perigo,
                                 fontWeight: "700",
                               }}
@@ -842,7 +842,7 @@ const ParadaSheet = ({
                           {confiancaLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.textoSecundario,
                               }}
                             >
@@ -853,8 +853,8 @@ const ParadaSheet = ({
                     trailing:<View style={{ alignItems: "flex-end",maxWidth:110,marginLeft:8,flexShrink:0 }}>
                         <Text
                           style={{
-                            fontSize: 13,
-                            fontWeight: "700",
+                            fontSize: 17,
+                            fontWeight: "800",
                             color: textoPrimario,
                           }}
                         >
@@ -863,7 +863,7 @@ const ParadaSheet = ({
                         {etaLabel && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -874,7 +874,7 @@ const ParadaSheet = ({
                         {c.distanciaMetros != null && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -885,7 +885,7 @@ const ParadaSheet = ({
                         {!c.referenciaDisponivel && (
                           <Text
                             style={{
-                              fontSize: 10,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -908,17 +908,17 @@ const ParadaSheet = ({
                             ].map((metric) => <View key={metric.label} style={{ flex: 1, alignItems: "center",
                               paddingVertical: 8, borderRadius: 10, backgroundColor: cores.fundoCard }}>
                               <metric.Icon size={15} color={cores.textoSecundario} />
-                              <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: "700", marginTop: 4,
+                              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", marginTop: 4,
                                 color: cores.textoPrimario }}>{metric.value}</Text>
-                              <Text style={{ fontSize: 8, color: cores.textoSecundario }}>{metric.label}</Text>
+                              <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{metric.label}</Text>
                             </View>)}
                           </View>
                           {onFocarVeiculo && c.referenciaDisponivel && <Pressable
-                            onPress={() => onFocarVeiculo(c)} style={{ marginTop: 8, minHeight: 40,
+                            onPress={() => onFocarVeiculo(c)} style={{ marginTop: 8, minHeight: 48,
                               borderRadius: 10, flexDirection: "row", gap: 7, alignItems: "center",
                               justifyContent: "center", backgroundColor: fundoStatus }}>
                             <Map size={16} color={corStatus} />
-                            <Text style={{ color: corStatus, fontSize: 11, fontWeight: "700" }}>Mostrar no mapa</Text>
+                            <Text style={{ color: corStatus, fontSize: 12, fontWeight: "700" }}>Mostrar no mapa</Text>
                           </Pressable>}
                         </View>
                       )

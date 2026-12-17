@@ -196,7 +196,7 @@ export default function Chegada({
                       >
                         <Text
                           style={{
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: "700",
                             color: cores.textoSecundario,
                           }}
@@ -209,7 +209,7 @@ export default function Chegada({
                   <Text
                     style={{
                       marginTop: 2,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: cores.textoSecundario,
                     }}
                   >
@@ -254,13 +254,13 @@ export default function Chegada({
               minHeight: 32,
             }}
           >
-            <Text className="font-semibold" style={{ color: headerAccent }}>
+            <Text style={{ color: headerAccent, fontSize: 19, fontWeight: "800" }}>
               {chegadaLabel(chegada)}
             </Text>
             {podeFocar && <Map size={14} color={headerAccent} />}
           </PressablePadrao>
         ) : (
-          <Text className="font-semibold" style={{ color: headerAccent }}>
+          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700" }}>
             {carregando ? "Consultando…" : "Sem previsão"}
           </Text>
         )}
@@ -287,7 +287,7 @@ export default function Chegada({
         >
           Próxima Viagem
         </Text>
-        <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
+        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
           {proximaLabel ?? "Sem informação"}
         </Text>
         {podeFocarProxima && (
@@ -304,7 +304,7 @@ export default function Chegada({
         >
           Intervalo
         </Text>
-        <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
+        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
           {intervalo ?? "Sem informação"}
         </Text>
       </View>
@@ -314,7 +314,7 @@ export default function Chegada({
           style={{
             paddingHorizontal: 16,
             paddingBottom: 12,
-            fontSize: 11,
+            fontSize: 12,
             color: cores.textoSecundario,
           }}
         >

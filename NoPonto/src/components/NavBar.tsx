@@ -204,7 +204,7 @@ export default function NavBar() {
                       color: active
                         ? cores.textoPrimario
                         : cores.textoSecundario,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: active ? "800" : "500",
                     }}
                   >

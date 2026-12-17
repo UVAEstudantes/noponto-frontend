@@ -73,7 +73,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
               <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
               <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
                 backgroundColor: fundoIcone }}>
-                <Text style={{ color: corIcone, fontSize: 10, fontWeight: "700" }}>
+                <Text style={{ color: corIcone, fontSize: 12, fontWeight: "700" }}>
                   {rotuloTipoBusca(categoria)}
                 </Text>
               </View>
