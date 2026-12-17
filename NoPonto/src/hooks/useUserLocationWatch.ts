@@ -11,7 +11,7 @@ export function watchUserLocation(onLocation: (location: Location.LocationObject
     const current = generation;
     try {
       if (!(await Location.getForegroundPermissionsAsync()).granted || current !== generation) return;
-      const next = await Location.watchPositionAsync({accuracy: Location.Accuracy.Highest, timeInterval: 2000, distanceInterval: 5},
+      const next = await Location.watchPositionAsync({accuracy: Location.Accuracy.Highest, timeInterval: 1000, distanceInterval: 0},
         value => { if (current === generation) onLocation(value); });
       if (current !== generation) next.remove();
       else subscription = next;
