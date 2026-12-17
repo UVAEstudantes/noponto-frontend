@@ -25,6 +25,7 @@ import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada"
 import { resumoConsultaParada, textoEtaOperacional } from "@/src/services/apresentacaoRadar";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
+import { hapticEncaixe } from "../../utils/haptics";
 
 export interface LinhaParadaInfo {
   linhaId: string;
@@ -334,6 +335,8 @@ const ParadaSheet = ({
         easing: Easing.out(Easing.cubic),
       });
       if (nextExpanded !== expandido) {
+        // Snap so quando a folha muda de estado; voltar ao mesmo, nada.
+        runOnJS(hapticEncaixe)();
         runOnJS(onToggleExpandir)();
       }
     });

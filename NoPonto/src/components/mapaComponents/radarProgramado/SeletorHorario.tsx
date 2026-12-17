@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Text, View } from 'react-native';
 import { useTema } from '../../../hooks/useTema';
 import { formatarHora, indiceRoleta, partesHora } from './seletores';
+import { hapticTick } from '../../../utils/haptics';
 
 type Props = {
   visivel: boolean;
@@ -85,6 +86,8 @@ function ColunaRoleta({ rotulo, valores, inicial, selecionado, destaque, corText
       const valor = valores[indiceRoleta(deslocamento, ALTURA_ITEM, valores.length)];
       if (valor !== valorAtual.current) {
         valorAtual.current = valor;
+        // Tick so ao trocar o numero central, nunca a cada evento de scroll.
+        hapticTick();
         onEscolher(valor);
       }
       return valor;
@@ -114,6 +117,7 @@ function ColunaRoleta({ rotulo, valores, inicial, selecionado, destaque, corText
 
   const tocar = useCallback(
     (valor: number) => {
+      if (valor !== valorAtual.current) hapticTick();
       valorAtual.current = valor;
       onEscolher(valor);
       referencia.current?.scrollTo({ y: valor * ALTURA_ITEM, animated: true });

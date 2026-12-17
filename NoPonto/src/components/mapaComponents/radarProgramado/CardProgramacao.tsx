@@ -4,6 +4,7 @@ import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } fro
 import { useTema } from '../../../hooks/useTema';
 import type { RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
+import { hapticConfirmacao } from '../../../utils/haptics';
 
 export interface LinhaCardProgramacao {
   id: string;
@@ -139,7 +140,7 @@ function CardProgramacao({
             accessibilityState={{ checked: ativa, disabled: ocupado || alternando || !alternavel }}
             value={ativa}
             disabled={ocupado || alternando || !alternavel}
-            onValueChange={valor => onAlternar(p, valor)}
+            onValueChange={valor => { hapticConfirmacao(); onAlternar(p, valor); }}
             trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
             thumbColor={cores.fundoPainel}
           />

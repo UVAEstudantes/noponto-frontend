@@ -3,6 +3,7 @@ import { Pressable } from "react-native";
 import { Star } from "lucide-react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
 import { useTema } from "@/src/hooks/useTema";
+import { hapticConfirmacao } from "@/src/utils/haptics";
 
 export default function BotaoFavorito({ favorita, disabled = false, nome, onPress }: {
   favorita: boolean; disabled?: boolean; nome: string; onPress: () => void;
@@ -17,7 +18,7 @@ export default function BotaoFavorito({ favorita, disabled = false, nome, onPres
     }
   }, [favorita, escala]);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: escala.value }] }));
-  return <Pressable onPress={(event) => { event.stopPropagation(); onPress(); }} onPressIn={(event) => event.stopPropagation()} onPressOut={(event) => event.stopPropagation()}
+  return <Pressable onPress={(event) => { event.stopPropagation(); hapticConfirmacao(); onPress(); }} onPressIn={(event) => event.stopPropagation()} onPressOut={(event) => event.stopPropagation()}
     onLongPress={(event) => event.stopPropagation()} disabled={disabled} accessibilityRole="button"
     accessibilityLabel={`${favorita ? "Desfavoritar" : "Favoritar"} ${nome}`}
     accessibilityState={{ selected: favorita, disabled }}

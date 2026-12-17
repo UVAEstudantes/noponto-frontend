@@ -44,6 +44,7 @@ function ui(h) {
     "@/src/hooks/useTema": { useTema: () => ({ cores: temas.claro.cores, temaAtual: "claro" }) },
     "@/src/constants/modaisMapa": { identidadeModalMapa: () => ({ Icon: "Bus", cor: "#123456" }) },
     "expo-blur": { BlurView: "BlurView" },
+    "../../utils/haptics": { hapticEncaixe() {} },
   };
   mocks["../gpsFreshnessIndicator"]=h.carregar("../components/gpsFreshnessIndicator.tsx",mocks);
   mocks["./radarVehicleCardView"]=h.carregar("../components/mapaComponents/radarVehicleCardView.tsx",mocks);
@@ -144,6 +145,7 @@ function railSheet(overrides = {}) {
     "./terminalPresenceSection": { renderTerminalPresenceSection: () => null },
     "./radarVehicleCardView": { renderRadarVehicleCard: p => ({ type: "Card", props: { children: [p.badge, p.title, p.subtitle, p.metadata, p.trailing] } }) },
     "./radarAvisosPorVoz": { __esModule: true, default: "Voice" }, "expo-blur": { BlurView: "BlurView" },
+    "../../utils/haptics": { hapticEncaixe() {} },
     ...overrides,
   };
   const Component = h.carregar("../components/mapaComponents/paradaSheet.tsx", mocks).default;
