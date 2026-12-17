@@ -1522,10 +1522,10 @@ window.onload=function(){
     esconderErroMapa();
     mapReady=true;
     ensureCamadasExtras();
+    // Sem customAttribution: a fonte dos estilos CARTO (claro e escuro) ja
+    // credita OpenStreetMap e CARTO; repetir aqui duplicava o texto.
     if(map.addControl&&maplibregl.AttributionControl){
-      map.addControl(new maplibregl.AttributionControl({compact:false,
-        customAttribution:'\u00a9 <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors \u00a9 <a href="https://carto.com/about-carto/" target="_blank">CARTO</a>'}),
-        'top-left');
+      map.addControl(new maplibregl.AttributionControl({compact:false}),'top-left');
     }
     if(map.addControl&&maplibregl.NavigationControl){
       map.addControl(new maplibregl.NavigationControl({showZoom:false,showCompass:true,visualizePitch:false}),'top-right');
