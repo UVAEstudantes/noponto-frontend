@@ -20,6 +20,10 @@ export interface ReportePayload {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  // UUID gerado uma vez por reporte ao enfileirar e repetido igual em
+  // todo retry: o backend deduplica por ele (200 duplicado, sem novo
+  // disparo no Discord) em vez de criar outro reporte.
+  chaveIdempotencia?: string;
   modeloAparelho?: string;
   versaoSistema?: string;
   tipoRede?: string;
@@ -64,6 +68,7 @@ export function montarPayloadReporte(entrada: {
   plataforma: string;
   contexto?: string;
   instalacaoId?: string;
+  chaveIdempotencia?: string;
   modeloAparelho?: string;
   versaoSistema?: string;
   tipoRede?: string;
@@ -86,6 +91,9 @@ export function montarPayloadReporte(entrada: {
     plataforma: entrada.plataforma,
     ...(contexto ? { contexto } : {}),
     ...(entrada.instalacaoId ? { instalacaoId: entrada.instalacaoId } : {}),
+    // Quem chama valida o formato (fila): chave invalida no payload
+    // viraria 400 definitivo no backend e travaria o reporte na fila.
+    ...(entrada.chaveIdempotencia?.trim() ? { chaveIdempotencia: entrada.chaveIdempotencia.trim() } : {}),
     ...(entrada.modeloAparelho?.trim() ? { modeloAparelho: entrada.modeloAparelho.trim() } : {}),
     ...(entrada.versaoSistema?.trim() ? { versaoSistema: entrada.versaoSistema.trim() } : {}),
     ...(entrada.tipoRede?.trim() ? { tipoRede: entrada.tipoRede.trim() } : {}),

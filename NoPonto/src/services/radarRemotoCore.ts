@@ -1,5 +1,5 @@
 import { diagnosticarRadar } from './radarRemotoDiagnostico';
-import { notificarProgramacoesAlteradas } from './radarAvisoPrevio';
+import { interpretarRespostaAntecipar, notificarProgramacoesAlteradas, type ResultadoAntecipar } from './radarAvisoPrevio';
 export interface ContextoRemoto { linhaId: string; sentidoId: string; padraoOperacionalId: string; padraoVersaoId: string }
 export interface ConfiguracaoRemota {
   paradaId: string; contextos: ContextoRemoto[]; linhasSelecionadas: string[];
@@ -212,6 +212,25 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         `/radar/programacoes/${encodeURIComponent(programacaoId)}/pular-ocorrencia`,
         { ocorrenciaUtc },
       );
+    },
+    // Antecipa somente a ocorrencia identificada: o radar comeca agora e
+    // dura 1 hora mais o extra ate o fim normal; a recorrencia nao muda.
+    // O backend responde 200 com status explicito: so ativada e
+    // ja_ativada sao sucesso (ver interpretarRespostaAntecipar, que
+    // tambem tolera o formato antigo sem status).
+    async anteciparOcorrenciaProgramacao(
+      programacaoId: string,
+      ocorrenciaUtc?: string | null,
+    ): Promise<ResultadoAntecipar> {
+      if (!ocorrenciaUtc) return interpretarRespostaAntecipar(null);
+      if (!await credential()) throw new ErroRadarRemoto(401);
+      const resultado = interpretarRespostaAntecipar(await authenticated(
+        'POST',
+        `/radar/programacoes/${encodeURIComponent(programacaoId)}/antecipar-ocorrencia`,
+        { ocorrenciaUtc },
+      ));
+      if (resultado.antecipada) notificarProgramacoesAlteradas();
+      return resultado;
     },
     get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },

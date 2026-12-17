@@ -299,7 +299,7 @@ export function tutorialPresentation(
     journeyDone: {title: "Pronto para seguir viagem!", description: "Agora você já conhece os principais recursos do NoPonto. Falta só um capítulo curto: Radar Programado, como falar com a gente e o que vem aí.", progress: 6},
     scheduledIntro: {title: "Radar Programado", description: "E se o Radar ligasse sozinho no seu horário de sempre? Você programa uma vez e o NoPonto acompanha a parada por 1 hora, nos dias e no horário que você escolher.", progress: 0},
     scheduledList: {title: "Suas programações, num lugar só", description: "Aqui ficam as programações que você criar, com horário, parada, linhas e o próximo alerta. O interruptor de cada uma pausa ou reativa sem apagar nada.", progress: 1},
-    scheduledHow: {title: "Programe e esqueça", description: "Para criar, abra uma parada no mapa e toque em Nova programação: escolha as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de silenciar só daquela vez. Criar agora é opcional.", progress: 2},
+    scheduledHow: {title: "Programe e esqueça", description: "Para criar, abra uma parada no mapa e toque em Nova programação: escolha as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de antecipar o início ou silenciar só daquela vez. Criar agora é opcional.", progress: 2},
     reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 3},
     reportHow: {title: "Problema, sugestão ou outro assunto", description: "Este é o formulário de verdade, aberto do mesmo jeito que pelo botão de bandeira. Primeiro escolha o tipo: problema, sugestão de melhoria ou outro assunto.", progress: 4},
     reportFields: {title: "Título, descrição e enviar", description: "Dê um título curto e descreva o que aconteceu. Nenhum dado pessoal é pedido e a versão do app vai junto automaticamente. Também dá para abrir pelo menu Mais, em Reportar problema. Enviar é opcional.", progress: 5},
@@ -485,6 +485,14 @@ export function chapter7ModalHost(step: Step): Exclude<Chapter7Host, "root"> | n
 // Passos que abrem o modal automaticamente, sem depender de um botao no card.
 export function chapter7AutoOpenStep(step: Step): boolean {
   return step === "scheduledList" || step === "scheduledHow" || step === "reportHow" || step === "reportFields";
+}
+// Qual modal o passo abre sozinho. Quem hospeda um modal so abre no passo
+// do proprio assunto: usar chapter7AutoOpenStep sozinho fazia os passos de
+// reporte (reportHow/reportFields) reabrirem o Radar Programado, e como o
+// host ja nao era "scheduled" o efeito de fechar nao rodava de novo, entao
+// ele ficava aberto por cima de Rotinas e Perfil.
+export function chapter7AutoOpenHost(step: Step): Exclude<Chapter7Host, "root"> | null {
+  return chapter7AutoOpenStep(step) ? chapter7ModalHost(step) : null;
 }
 // Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {

@@ -23,18 +23,63 @@ export interface EntradaReporteFila {
 export interface ItemFilaReporte {
   id: string;
   entrada: EntradaReporteFila;
+  // UUID de idempotencia deste reporte: gerado uma vez ao enfileirar,
+  // persistido com o item e repetido igual em todo retry. Item antigo,
+  // de antes da chave, ganha uma gerada e persistida antes do primeiro
+  // envio nesta versao (ver processarFilaReportes).
+  chaveIdempotencia?: string;
   tentativas: number;
   criadoEm: number;
   proximaTentativaEm: number;
   // Servidor recusou de vez (ex.: validacao): nao adianta retentar
   // sozinho; fica guardado ate o usuario tentar de novo ou descartar.
   falhaDefinitiva?: boolean;
+  // Servidor pediu pausa (429): fica guardado, retenta depois do prazo
+  // dele e o aviso explica a espera em vez de parecer falha comum.
+  aguardandoLimite?: boolean;
   ultimoErro?: string;
 }
 
 export type ResultadoEnvioFila =
   | { ok: true }
-  | { ok: false; erro?: string; definitivo?: boolean };
+  | {
+      ok: false;
+      erro?: string;
+      definitivo?: boolean;
+      // Limite de taxa do servidor (429): nao e recusa definitiva e nao
+      // adianta retentar ja nem disparar o resto da fila em rajada.
+      limiteTaxa?: boolean;
+      aguardarMs?: number;
+    };
+
+// Pausa apos um 429 sem prazo informado, e teto para prazo exagerado.
+const ATRASO_LIMITE_PADRAO_MS = 5 * 60_000;
+const ATRASO_LIMITE_MINIMO_MS = 60_000;
+const ATRASO_LIMITE_MAXIMO_MS = 60 * 60_000;
+
+export function atrasoLimiteTaxa(aguardarMs: number | undefined, tentativas: number): number {
+  const pedido = Number.isFinite(aguardarMs) && (aguardarMs as number) > 0
+    ? (aguardarMs as number)
+    : ATRASO_LIMITE_PADRAO_MS;
+  return Math.min(
+    ATRASO_LIMITE_MAXIMO_MS,
+    Math.max(ATRASO_LIMITE_MINIMO_MS, pedido, atrasoProximaTentativa(tentativas)),
+  );
+}
+
+// Mesmo formato do UUID de instalacao (instalacao.ts), sem importar o
+// modulo para este arquivo seguir puro e testavel isolado. Chave fora
+// do formato nao vai no payload: o backend responderia 400 definitivo
+// e o reporte ficaria travado na fila; sem chave ele cai no dedupe por
+// conteudo, e a fila gera uma valida antes de enviar.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_ZERO = '00000000-0000-0000-0000-000000000000';
+
+export function ehChaveIdempotenciaValida(valor: unknown): valor is string {
+  return typeof valor === 'string'
+    && UUID.test(valor)
+    && valor.toLowerCase() !== UUID_ZERO;
+}
 
 type Storage = {
   getItem: (key: string) => Promise<string | null>;
@@ -77,10 +122,12 @@ export async function enfileirarReporte(
   entrada: EntradaReporteFila,
   agora: number,
   id: string,
+  chaveIdempotencia?: string,
 ): Promise<ItemFilaReporte> {
   const item: ItemFilaReporte = {
     id,
     entrada,
+    ...(ehChaveIdempotenciaValida(chaveIdempotencia) ? { chaveIdempotencia } : {}),
     tentativas: 0,
     criadoEm: agora,
     proximaTentativaEm: agora,
@@ -100,7 +147,7 @@ export async function descartarReportePendente(storage: Storage, id: string) {
 export async function reativarReportePendente(storage: Storage, id: string, agora: number) {
   const fila = await lerFilaReportes(storage);
   await gravarFilaReportes(storage, fila.map(item => item.id === id
-    ? { ...item, tentativas: 0, falhaDefinitiva: false, proximaTentativaEm: agora }
+    ? { ...item, tentativas: 0, falhaDefinitiva: false, aguardandoLimite: false, proximaTentativaEm: agora }
     : item));
 }
 
@@ -109,26 +156,64 @@ export interface ResumoProcessamentoFila {
   restantes: ItemFilaReporte[];
 }
 
-// Tenta enviar os itens vencidos, um a um. Sucesso remove; falha
-// temporaria agenda a proxima tentativa com atraso crescente; falha
-// definitiva marca e mantem guardado. Itens em espera ou definitivos
-// nao sao tentados.
+// Tenta enviar os itens vencidos, um a um. Sucesso remove (inclui o
+// 200 duplicado do backend: o reporte ja foi recebido, so a resposta
+// anterior se perdeu); falha temporaria agenda a proxima tentativa com
+// atraso crescente; falha definitiva marca e mantem guardado. Itens em
+// espera ou definitivos nao sao tentados.
 export async function processarFilaReportes(
   storage: Storage,
-  enviar: (entrada: EntradaReporteFila) => Promise<ResultadoEnvioFila>,
+  enviar: (
+    entrada: EntradaReporteFila,
+    chaveIdempotencia?: string,
+  ) => Promise<ResultadoEnvioFila>,
   agora: number,
+  gerarChaveIdempotencia?: () => string,
 ): Promise<ResumoProcessamentoFila> {
-  const fila = await lerFilaReportes(storage);
+  let fila = await lerFilaReportes(storage);
+  // Item antigo sem chave (ou com chave corrompida): gera e persiste
+  // ANTES de qualquer envio, para um crash com a resposta perdida nao
+  // gerar chave diferente no retry e duplicar o reporte. Se persistir
+  // falhar, envia sem a chave nova mesmo assim: o backend deduplica
+  // por conteudo e o reporte nao fica preso por causa da chave.
+  if (gerarChaveIdempotencia
+    && fila.some(item => !ehChaveIdempotenciaValida(item.chaveIdempotencia))) {
+    const comChave = fila.map(item => {
+      if (ehChaveIdempotenciaValida(item.chaveIdempotencia)) return item;
+      const gerada = gerarChaveIdempotencia();
+      return ehChaveIdempotenciaValida(gerada)
+        ? { ...item, chaveIdempotencia: gerada }
+        : item;
+    });
+    try {
+      await gravarFilaReportes(storage, comChave);
+      fila = comChave;
+    } catch {
+      // Segue com a fila como estava; chave invalida nao vai no envio.
+    }
+  }
   const restantes: ItemFilaReporte[] = [];
   let enviados = 0;
+  // Um 429 pausa a fila inteira ate o prazo do servidor: disparar os
+  // proximos so piora o limite e pode duplicar envio quando ele abrir.
+  let pausaAte = 0;
   for (const item of fila) {
     if (item.falhaDefinitiva || item.proximaTentativaEm > agora) {
       restantes.push(item);
       continue;
     }
+    if (pausaAte > agora) {
+      restantes.push({ ...item, proximaTentativaEm: Math.max(item.proximaTentativaEm, pausaAte) });
+      continue;
+    }
     let resultado: ResultadoEnvioFila;
     try {
-      resultado = await enviar(item.entrada);
+      resultado = await enviar(
+        item.entrada,
+        ehChaveIdempotenciaValida(item.chaveIdempotencia)
+          ? item.chaveIdempotencia
+          : undefined,
+      );
     } catch {
       resultado = { ok: false };
     }
@@ -137,10 +222,24 @@ export async function processarFilaReportes(
       continue;
     }
     const tentativas = item.tentativas + 1;
+    if (resultado.limiteTaxa) {
+      const proximaTentativaEm = agora + atrasoLimiteTaxa(resultado.aguardarMs, tentativas);
+      pausaAte = proximaTentativaEm;
+      restantes.push({
+        ...item,
+        tentativas,
+        falhaDefinitiva: false,
+        aguardandoLimite: true,
+        ultimoErro: resultado.erro,
+        proximaTentativaEm,
+      });
+      continue;
+    }
     restantes.push({
       ...item,
       tentativas,
       falhaDefinitiva: !!resultado.definitivo,
+      aguardandoLimite: false,
       ultimoErro: resultado.erro,
       proximaTentativaEm: agora + atrasoProximaTentativa(tentativas),
     });

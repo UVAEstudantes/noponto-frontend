@@ -4,7 +4,7 @@ import { useTutorial } from "../tutorial/TutorialProvider";
 import * as Speech from "expo-speech";
 import { Check, ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { AppState, Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useTema } from "@/src/hooks/useTema";
 import {
   carregarPreferenciasVozRadar,
@@ -14,6 +14,7 @@ import {
   definirVozSilenciadaRadar,
   formatarCodigoLinhaParaFala,
   normalizarPreferenciasVozRadar,
+  preferenciasVozRadarEmMemoria,
   precisaConfirmarBluetoothRadar,
   PREFERENCIAS_VOZ_RADAR_PADRAO,
   resolverVozRadar,
@@ -61,8 +62,15 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
   const previousConfirmation = useRef(false);
   const tutorialWasActive = useRef(false);
   const { cores } = useTema();
-  const [preferencias, setPreferencias] = useState<PreferenciasVozRadar>(PREFERENCIAS_VOZ_RADAR_PADRAO);
-  const [preferenciasCarregadas, setPreferenciasCarregadas] = useState(false);
+  // Com preferencias ja conhecidas nesta sessao, o painel entra na hora
+  // com os controles ativos; sem elas, espera a leitura local uma vez.
+  const [preferencias, setPreferencias] = useState<PreferenciasVozRadar>(
+    () => preferenciasVozRadarEmMemoria() ?? PREFERENCIAS_VOZ_RADAR_PADRAO,
+  );
+  const [preferenciasCarregadas, setPreferenciasCarregadas] = useState(
+    () => preferenciasVozRadarEmMemoria() !== null,
+  );
+  const interagiuRef = useRef(false);
   const [expandida, setExpandida] = useState(false);
   const [vozes, setVozes] = useState<Speech.Voice[]>([]);
   const [vozesCarregadas, setVozesCarregadas] = useState(false);
@@ -114,7 +122,9 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
       .then((saved) => {
         if (!montado.current) return;
         const normalized = normalizarPreferenciasVozRadar(saved);
-        setPreferencias(normalized);
+        // Quem ja mexeu num controle com o valor em memoria nao tem a
+        // escolha revertida pela leitura que terminou depois.
+        if (!interagiuRef.current) setPreferencias(normalized);
         setPreferenciasCarregadas(true);
         if (tutorial.chapter !== 5) filaSalvamento.current = filaSalvamento.current
           .catch(() => {})
@@ -128,7 +138,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
       })
       .catch(() => {
         if (!montado.current) return;
-        setPreferencias({ ...PREFERENCIAS_VOZ_RADAR_PADRAO });
+        if (!interagiuRef.current) setPreferencias({ ...PREFERENCIAS_VOZ_RADAR_PADRAO });
         setPreferenciasCarregadas(true);
         setEstadoSalvamento("Não foi possível ler as preferências salvas.");
       });
@@ -184,6 +194,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
   }, [expandida, preferenciasCarregadas, preferencias.headphonesOnly]);
 
   const salvar = (patch: Partial<PreferenciasVozRadar>) => {
+    interagiuRef.current = true;
     const next = normalizarPreferenciasVozRadar({ ...preferencias, ...patch });
     setPreferencias(next);
     setEstadoSalvamento("Salvando…");
@@ -383,8 +394,6 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
               </Pressable>
             </View>
           ) : null}
-
-          {!preferenciasCarregadas ? <ActivityIndicator color={cores.iconePrimario} /> : null}
 
           <TutorialTarget kind="radar" enabled={tutorial.step === "voiceChoice"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceChoice"} reveal clipRef={tutorialScrollRef} style={{ gap: 7 }}>
             <View style={{ flexDirection: "row", alignItems: "center" }}>

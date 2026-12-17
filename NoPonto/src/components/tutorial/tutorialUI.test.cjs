@@ -1066,7 +1066,7 @@ test('chapter seven card lives inside the scheduled modal while it hosts the gui
   assert.match(tela, /<TutorialOverlay host="scheduled" docked \/>/);
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledList'\}/);
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledHow'\}/);
-  assert.match(tela, /chapter7AutoOpenStep\(passoTutorial\)/);
+  assert.match(tela, /chapter7AutoOpenHost\(passoTutorial\) !== 'scheduled'/);
 });
 
 test('chapter seven report steps guide from inside the real form', () => {
@@ -1081,7 +1081,7 @@ test('chapter seven report steps guide from inside the real form', () => {
   // Bandeira abre o formulario ao entrar no passo e o formulario hospeda
   // o card, destacando tipos e depois titulo/descricao/enviar.
   const botao = fs.readFileSync(path.resolve(__dirname, '../BotaoReporteFlutuante.tsx'), 'utf8');
-  assert.match(botao, /chapter7AutoOpenStep\(passoTutorial\)/);
+  assert.match(botao, /chapter7AutoOpenHost\(passoTutorial\) === 'report'/);
   assert.match(botao, /cartaoTutorial=\{<TutorialOverlay host="report" docked \/>\}/);
   const form = fs.readFileSync(path.resolve(__dirname, '../FormularioReporte.tsx'), 'utf8');
   assert.match(form, /setChapter7Host\('report'\)/);

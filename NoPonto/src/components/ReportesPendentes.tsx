@@ -63,7 +63,7 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
 
   const item = pendentes.find(
     pendente => !dispensados.has(pendente.id)
-      && (pendente.falhaDefinitiva || pendente.tentativas >= 3),
+      && (pendente.falhaDefinitiva || pendente.aguardandoLimite || pendente.tentativas >= 3),
   );
   if (!item) return null;
 
@@ -89,13 +89,17 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
               <Text style={[styles.titulo, { color: cores.textoPrimario }]}>
                 {item.falhaDefinitiva
                   ? 'Não conseguimos enviar seu reporte'
-                  : 'Seu reporte ainda não foi enviado'}
+                  : item.aguardandoLimite
+                    ? 'Envio do reporte em pausa'
+                    : 'Seu reporte ainda não foi enviado'}
               </Text>
               <Text numberOfLines={2} style={[styles.descricao, { color: cores.textoSecundario }]}>
                 “{item.entrada.titulo}” continua guardado neste aparelho.
                 {item.falhaDefinitiva
                   ? ' Você pode tentar de novo ou descartar.'
-                  : ' Vamos continuar tentando automaticamente.'}
+                  : item.aguardandoLimite
+                    ? ' O servidor pediu uma pausa porque foram vários envios em pouco tempo. Tentamos de novo automaticamente.'
+                    : ' Vamos continuar tentando automaticamente.'}
               </Text>
             </View>
             <Pressable
@@ -117,7 +121,7 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
             >
               <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Tentar de novo</Text>
             </Pressable>
-            {!!item.falhaDefinitiva && (
+            {!!(item.falhaDefinitiva || item.aguardandoLimite) && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Descartar o reporte guardado"

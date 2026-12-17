@@ -14,11 +14,11 @@ import CardProgramacao from './radarProgramado/CardProgramacao';
 import TutorialTarget from '../tutorial/TutorialTarget';
 import TutorialOverlay from '../tutorial/TutorialOverlay';
 import { useTutorial } from '../tutorial/TutorialProvider';
-import { chapter7AutoOpenStep, chapter7ModalHost } from '../tutorial/tutorialSteps';
+import { chapter7AutoOpenHost, chapter7ModalHost } from '../tutorial/tutorialSteps';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
-import { assinarAberturaRadarProgramado, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
+import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
@@ -108,9 +108,11 @@ export default function RadarProgramado({
     });
   }, [atenderAbertura]);
   // Tutorial capitulo 7: entrar no passo abre a tela real (instancia
-  // global, a mesma do toast/push) e o card guia de dentro do modal.
+  // global, a mesma do toast/push) e o card guia de dentro do modal. So
+  // nos passos do proprio Radar Programado: os de reporte abrem o
+  // formulario, nao esta tela.
   useEffect(() => {
-    if (!atenderAbertura || !chapter7AutoOpenStep(passoTutorial) || aberto) return;
+    if (!atenderAbertura || chapter7AutoOpenHost(passoTutorial) !== 'scheduled' || aberto) return;
     hospedandoTutorial.current = true;
     editar(null); abrir(true); carregarLista(true);
     // aberto fora das dependencias: fechar na mao nao reabre sozinho.
@@ -123,7 +125,10 @@ export default function RadarProgramado({
     hospedandoTutorial.current = false;
     abrir(false);
     tutorial.setChapter7Host('root');
-  }, [tutorialProgramado, tutorial.setChapter7Host]);
+    // passoTutorial nas dependencias: qualquer troca de passo fora do
+    // assunto fecha o modal do tutorial, mesmo se ele tiver sido aberto
+    // ja fora dele.
+  }, [tutorialProgramado, passoTutorial, tutorial.setChapter7Host]);
   // Fechamento manual no meio do passo: card volta para a raiz com o
   // botao de reabrir, sem prender a pessoa dentro do modal.
   useEffect(() => {
@@ -205,7 +210,8 @@ export default function RadarProgramado({
     // Silenciou pelo toast/push com a lista aberta: recarrega para o
     // proximo alerta ja mostrar a ocorrencia seguinte.
     const subSilencio = assinarOcorrenciaSilenciada(() => void sincronizar(false));
-    return () => { alive = false; sub.remove(); subSilencio(); };
+    const subAntecipacao = assinarOcorrenciaAntecipada(() => void sincronizar(false));
+    return () => { alive = false; sub.remove(); subSilencio(); subAntecipacao(); };
   }, [aberto]);
   function mostrarToast(mensagem: string) {
     if (toastTimer.current) clearTimeout(toastTimer.current);

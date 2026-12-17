@@ -80,7 +80,7 @@ test("voice tutorial hydrates preferences without automatically saving or playin
     salvarPreferenciasVozRadar: () => saved++, setEstadoSalvamento() {}, PREFERENCIAS_VOZ_RADAR_PADRAO: {},
     Speech: {getAvailableVoicesAsync: async () => [], speak: () => spoken++, stop: () => { throw Error("unowned audio stop"); }},
     setVozes() {}, setErro() {}, setVozesCarregadas() {}, AppState: {addEventListener: () => ({remove: () => removed++})},
-    falaAtual: {current: 0}, previewOwned: {current: false},
+    falaAtual: {current: 0}, previewOwned: {current: false}, interagiuRef: {current: false},
   };
   const cleanup = effect("radarAvisosPorVoz.tsx", "montado.current = true", c)();
   for (let i = 0; i < 8; i++) await Promise.resolve();

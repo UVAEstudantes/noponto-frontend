@@ -63,3 +63,13 @@ test('payload inclui bateria e omite invalidos', () => {
   const semBateria = montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', bateriaPercentual: NaN });
   assert.equal('bateriaPercentual' in semBateria, false);
 });
+
+test('payload inclui chave de idempotencia e omite vazia', () => {
+  const chave = '11111111-2222-4333-8444-555555555555';
+  assert.deepEqual(
+    montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', chaveIdempotencia: chave }),
+    { tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', chaveIdempotencia: chave },
+  );
+  const semChave = montarPayloadReporte({ tipo: 'problema', titulo: 'T', texto: 'd', versaoApp: '1', plataforma: 'android', chaveIdempotencia: '  ' });
+  assert.equal('chaveIdempotencia' in semChave, false);
+});

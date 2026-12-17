@@ -3,7 +3,7 @@ import { Banknote, CreditCard, Wallet, Landmark, Smartphone, QrCode } from "luci
 import { resolverTarifa, type TarifaResolvida } from "@/src/services/tarifas";
 import { apresentarPagamento, type IconePagamento } from "@/src/utils/apresentacaoPagamento";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 interface Props {
   linhaId: string;
@@ -62,8 +62,7 @@ export default function Tarifas(props: Props) {
   }, [props.linhaId, tentativa]);
   // Também bloqueia o valor anterior no render anterior à execução do effect.
   const estado = consulta.linhaId === props.linhaId ? consulta.estado : "carregando";
-  const textoValor = estado === "carregando" ? "Consultando…"
-    : estado === "erro" ? "Tarifa indisponível"
+  const textoValor = estado === "erro" ? "Tarifa indisponível"
     : consulta.dados?.tarifa.valor == null ? "Sem valor registrado"
     : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(consulta.dados!.tarifa.valor!);
 
@@ -90,12 +89,17 @@ export default function Tarifas(props: Props) {
         >
           Tarifa
         </Text>
-        {estado === "carregando" && <ActivityIndicator size="small" color={cores.iconeSecundario}
-          style={{ marginRight: 8 }} />}
-        <Text accessibilityLiveRegion="polite" className="font-semibold"
-          style={{ color: cores.textoPrimario, flexShrink: 1, textAlign: "right" }}>
-          {textoValor}
-        </Text>
+        {estado === "carregando" ? (
+          // Skeleton no lugar do valor: o card entra na hora e so o que
+          // depende da rede espera, sem spinner nem texto de consulta.
+          <View accessibilityLabel="Consultando tarifa"
+            style={{ width: 76, height: 18, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+        ) : (
+          <Text accessibilityLiveRegion="polite" className="font-semibold"
+            style={{ color: cores.textoPrimario, flexShrink: 1, textAlign: "right" }}>
+            {textoValor}
+          </Text>
+        )}
       </View>
 
       {estado === "erro" && (
@@ -112,7 +116,10 @@ export default function Tarifas(props: Props) {
 
       {/* Formas de pagamento */}
       <View className="p-4 flex-row flex-wrap">
-        {estado === "carregando" && <Text style={{ color: cores.textoSecundario }}>Consultando métodos de pagamento…</Text>}
+        {estado === "carregando" && [92, 118, 76].map((largura) => (
+          <View key={largura} accessibilityLabel="Consultando métodos de pagamento"
+            style={{ width: largura, height: 26, borderRadius: 999, marginRight: 8, marginBottom: 8, backgroundColor: cores.fundoSecundario }} />
+        ))}
         {estado === "erro" && <Text style={{ color: cores.textoSecundario }}>Métodos de pagamento indisponíveis</Text>}
         {estado === "sucesso" && pagamentos.length === 0 &&
           <Text style={{ color: cores.textoSecundario }}>Métodos de pagamento não informados</Text>}

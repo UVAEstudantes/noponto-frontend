@@ -261,3 +261,30 @@ test("passos do Radar Programado abrem o modal e guiam de dentro dele", () => {
   assert.equal(chapter7AutoOpenStep("reportHow"), true);
   assert.equal(chapter7AutoOpenStep("reportFields"), true);
 });
+
+test("cada passo do capitulo 7 abre so o modal do proprio assunto", () => {
+  const { chapter7AutoOpenHost, CHAPTER7_STEPS } = m.exports;
+  // Regressao: reportHow/reportFields reabriam o Radar Programado porque a
+  // abertura automatica nao conferia o host, e ele seguia aberto em
+  // Rotinas e Perfil.
+  const esperado = {
+    scheduledIntro: null,
+    scheduledList: "scheduled",
+    scheduledHow: "scheduled",
+    reportIntro: null,
+    reportHow: "report",
+    reportFields: "report",
+    routinesIntro: null,
+    routinesFeedback: null,
+    profileIntro: null,
+    profileFeedback: null,
+    chapter7Done: null,
+  };
+  for (const passo of CHAPTER7_STEPS)
+    assert.equal(chapter7AutoOpenHost(passo), esperado[passo], passo);
+  // Quem hospeda cada modal usa o host, nao so "passo de abertura".
+  const radar = fs.readFileSync(path.join(__dirname, "../mapaComponents/radarProgramado.tsx"), "utf8");
+  assert.match(radar, /chapter7AutoOpenHost\(passoTutorial\) !== 'scheduled'/);
+  const bandeira = fs.readFileSync(path.join(__dirname, "../BotaoReporteFlutuante.tsx"), "utf8");
+  assert.match(bandeira, /chapter7AutoOpenHost\(passoTutorial\) === 'report'/);
+});

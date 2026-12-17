@@ -20,13 +20,13 @@ test('silenciar fora de primeiro plano e montado pelo nativo, com fallback Expo'
 
 test('receiver chama o pulo assinado e so dispensa com confirmacao', () => {
   const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
-  assert.match(receiver, /\/pular-ocorrencia-assinado/);
+  assert.match(receiver, /"pular-ocorrencia-assinado"/);
   assert.match(receiver, /put\("ocorrenciaUtc", ocorrenciaUtc\)/);
   assert.match(receiver, /put\("token", token\)/);
   // Confirmado dispensa; falha mantem a notificacao com texto de falha e
   // registra pendente para o JS tentar com a credencial ao abrir.
-  assert.match(receiver, /ResultadoSilenciar\.CONFIRMADO -> \{[\s\S]*?cancelar\(context, rotulo\)/);
-  assert.match(receiver, /ResultadoSilenciar\.FALHA -> \{[\s\S]*?registrarPendente/);
+  assert.match(receiver, /ResultadoAcao\.CONFIRMADO -> \{[\s\S]*?cancelar\(context, rotulo\)/);
+  assert.match(receiver, /ResultadoAcao\.FALHA,[\s\S]*?ResultadoAcao\.RECUSADO -> \{[\s\S]*?registrarPendente/);
   assert.match(receiver, /Não foi possível silenciar/);
   // 404 de backend antigo sem a rota nao finge sucesso.
   assert.match(receiver, /status == 404 && texto\.contains\("programacao_inexistente"\)/);
@@ -89,4 +89,67 @@ test('JS sincroniza origens e tenta o pendente com a credencial ao abrir', () =>
   assert.match(nativo, /AsyncFunction\("sincronizarOrigensRadar"\)/);
   assert.match(nativo, /AsyncFunction\("obterSilenciarPendente"\)/);
   assert.match(nativo, /AsyncFunction\("limparSilenciarPendente"\)/);
+});
+
+
+test('antecipar nativo segue o padrao do silenciar, com token proprio', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // Rota assinada propria, corpo igual ao do pulo assinado.
+  assert.match(receiver, /"antecipar-ocorrencia-assinado"/);
+  assert.match(receiver, /anteciparToken/);
+  // Botao com rotulo igual ao da categoria Expo e do toast, broadcast
+  // proprio distinguido por acao e data do PendingIntent.
+  assert.match(receiver, /addAction\(R\.drawable\.radar_aviso_antecipar, "Antecipar"/);
+  assert.match(receiver, /ACTION_ANTECIPAR/);
+  assert.match(receiver, /aviso-previo\/\$\{acao\.chavePendente\}/);
+  // Falha mantem a notificacao com texto proprio e pendente com a acao,
+  // para o JS tentar a antecipacao autenticada ao abrir.
+  assert.match(receiver, /Não foi possível antecipar/);
+  assert.match(receiver, /"falha ao antecipar"/);
+  assert.match(receiver, /\.put\("acao", acao\.chavePendente\)/);
+  // Sem token de antecipar no payload, so o Silenciar aparece; sem
+  // nenhum token, cai no caminho Expo.
+  assert.match(receiver, /if \(tokenSilenciar == null && tokenAntecipar == null\) return false/);
+  assert.match(receiver, /if \(tokenAntecipar != null\)/);
+  assert.match(ler(`${modulo}/res/drawable/radar_aviso_antecipar.xml`), /<vector/);
+  // Categoria Expo e toast usam o mesmo rotulo e identificador.
+  const categoria = ler('./avisoPrevioCanalCategoria.ts');
+  assert.match(categoria, /ACAO_ANTECIPAR_AVISO_PREVIO/);
+  assert.match(categoria, /ROTULO_ANTECIPAR_AVISO_PREVIO/);
+  const aviso = ler('./radarAvisoPrevio.ts');
+  assert.match(aviso, /ACAO_ANTECIPAR_AVISO_PREVIO = 'antecipar'/);
+  assert.match(aviso, /ROTULO_ANTECIPAR_AVISO_PREVIO = 'Antecipar'/);
+  const toast = ler('../components/AvisoPrevioRadar.tsx');
+  assert.match(toast, /ROTULO_ANTECIPAR_AVISO_PREVIO/);
+  assert.match(toast, /anteciparOcorrenciaProgramacao/);
+  // Rede de seguranca do JS distingue a acao pendente.
+  const android = ler('./radarRemotoAndroid.ts');
+  assert.match(android, /pendente\.acao === 'antecipar'/);
+  assert.match(android, /anteciparOcorrenciaProgramacao\(programacaoId, ocorrenciaUtc\)/);
+});
+
+test('antecipar nativo so confirma com status de sucesso do backend', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // 200 do antecipar assinado passa pela leitura do status; o 200 do
+  // silenciar segue confirmando direto.
+  assert.match(receiver, /status == 200 && acao == AcaoAvisoPrevio\.ANTECIPAR/);
+  assert.match(receiver, /"ativada", "ja_ativada" -> ResultadoAcao\.CONFIRMADO/);
+  assert.match(receiver, /"sessao_ja_ativa" -> ResultadoAcao\.SESSAO_JA_ATIVA/);
+  for (const status of ['pulada', 'cedo_demais', 'expirada',
+    'ocorrencia_invalida', 'credencial_invalida']) {
+    assert.match(receiver, new RegExp(`"${status}"`));
+  }
+  // sessao_ja_ativa nao dispensa como sucesso nem finge falha de
+  // conexao: texto proprio, botoes mantidos e pendente para o JS.
+  assert.match(receiver, /ResultadoAcao\.SESSAO_JA_ATIVA -> \{[\s\S]*?registrarPendente/);
+  assert.match(receiver, /radar já ativo/);
+  assert.match(receiver, /Já tem um radar ativo agora/);
+  // Toast diferencia o mesmo caso da falha generica.
+  const toast = ler('../components/AvisoPrevioRadar.tsx');
+  assert.match(toast, /resultado\.status === 'sessao_ja_ativa'/);
+  assert.match(toast, /Já tem um radar ativo agora/);
+  // Core usa a interpretacao explicita, sem inferir sucesso por sessaoId.
+  const core = ler('./radarRemotoCore.ts');
+  assert.match(core, /interpretarRespostaAntecipar/);
+  assert.doesNotMatch(core, /typeof resultado\?\.sessaoId/);
 });

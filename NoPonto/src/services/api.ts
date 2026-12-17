@@ -11,6 +11,30 @@ interface ApiResponse<T = any> {
   data?: T;
   error?: string;
   status: number;
+  // Codigo estavel do corpo de erro, quando o backend manda um.
+  codigo?: string;
+  // Prazo de espera pedido pelo servidor (Retry-After ou corpo), em ms.
+  retryAfterMs?: number;
+}
+
+// Retry-After vem em segundos ou data HTTP; o corpo pode trazer
+// retryAfterSeconds/retryAfterMs. Qualquer formato invalido vira
+// undefined e quem chama usa o atraso padrao dele.
+function retryAfterMs(response: Response, errorData: any): number | undefined {
+  const cabecalho = response.headers.get("retry-after");
+  if (cabecalho) {
+    const segundos = Number(cabecalho);
+    if (Number.isFinite(segundos) && segundos >= 0) return segundos * 1000;
+    const data = Date.parse(cabecalho);
+    if (Number.isFinite(data)) return Math.max(0, data - Date.now());
+  }
+  if (errorData && typeof errorData === "object") {
+    if (Number.isFinite(errorData.retryAfterMs) && errorData.retryAfterMs >= 0)
+      return errorData.retryAfterMs;
+    if (Number.isFinite(errorData.retryAfterSeconds) && errorData.retryAfterSeconds >= 0)
+      return errorData.retryAfterSeconds * 1000;
+  }
+  return undefined;
 }
 
 async function handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
@@ -24,8 +48,13 @@ async function handleResponse<T>(response: Response): Promise<ApiResponse<T>> {
       error:
         typeof errorData === "string"
           ? errorData
-          : errorData.message || "Erro na requisição",
+          : errorData?.message || "Erro na requisição",
       status: response.status,
+      codigo:
+        errorData && typeof errorData === "object"
+          ? errorData.code || errorData.codigo || undefined
+          : undefined,
+      retryAfterMs: retryAfterMs(response, errorData),
     };
   }
 
