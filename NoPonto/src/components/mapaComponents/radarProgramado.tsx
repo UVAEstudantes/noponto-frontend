@@ -11,6 +11,8 @@ import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
+import TutorialTarget from '../tutorial/TutorialTarget';
+import { useTutorial } from '../tutorial/TutorialProvider';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
@@ -34,6 +36,7 @@ export default function RadarProgramado({
   atenderAbertura?: boolean;
 }) {
   const { cores, temaAtual } = useTema();
+  const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>([]);
   const [draft, editar] = useState<RadarProgramacao | null>(null);
@@ -398,10 +401,10 @@ export default function RadarProgramado({
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
-    {mostrarEntrada && <Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
+    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro' || tutorial.step === 'scheduledHow'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
-    </Pressable>}
+    </Pressable></TutorialTarget>}
     <Modal visible={aberto} animationType="slide" onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>

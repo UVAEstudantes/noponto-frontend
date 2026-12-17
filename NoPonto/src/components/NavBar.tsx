@@ -146,8 +146,10 @@ export default function NavBar() {
           return (
             <TutorialTarget
               key={tab.href}
-              kind="line"
-              enabled={tab.href === "/linhas" && tutorial.step === "lineTab"}
+              kind={tab.href === "/linhas" ? "line" : "chapter7"}
+              enabled={(tab.href === "/linhas" && tutorial.step === "lineTab") ||
+                (tab.href === "/favoritos" && ["routinesIntro", "routinesFeedback"].includes(tutorial.pendingStep ?? tutorial.step ?? "")) ||
+                (tab.href === "/perfil" && ["profileIntro", "profileFeedback"].includes(tutorial.pendingStep ?? tutorial.step ?? ""))}
               style={{ width: width / 5 }}
             >
               <Pressable

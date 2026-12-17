@@ -345,8 +345,10 @@ export default function TutorialOverlay({
           </View>}
           {t.step === "journeyDone" && secondary("Rever tutoriais", t.openTutorials)}
           {t.step === "scheduledIntro" && secondary("Agora não", t.end)}
-          {t.step === "scheduledHow" && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
+          {(t.step === "scheduledIntro" || t.step === "scheduledHow") && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
           {t.step === "reportHow" && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
+          {(t.pendingStep === "routinesIntro" || t.pendingStep === "routinesFeedback") && t.pathname !== "/favoritos" && secondary("Abrir Rotinas", t.openRoutines)}
+          {(t.pendingStep === "profileIntro" || t.pendingStep === "profileFeedback") && t.pathname !== "/perfil" && secondary("Abrir Perfil", t.openProfile)}
           {t.step === "routinesFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Rotinas: o que pode melhorar", contexto: "tutorial-rotinas"}))}
           {t.step === "profileFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Perfil: o que pode melhorar", contexto: "tutorial-perfil"}))}
           {t.step === "chapter7Done" && secondary("Rever tutoriais", t.openTutorials)}

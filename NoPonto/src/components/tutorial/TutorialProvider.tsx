@@ -45,6 +45,7 @@ function useController() {
   );
 
   const [replayRequested, setReplayRequested] = useState<Step>(null);
+  const [pendingStep, setPendingStep] = useState<Step>(null);
   const [ready, setReady] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const initialLocationTask = useRef<Promise<Location.LocationObject | null> | null>(null);
@@ -296,6 +297,7 @@ function useController() {
     save({ dismissed: true });
     setStep(null);
     setReplayRequested(null);
+    setPendingStep(null);
     setTarget(null);
     setResultsTarget(null);
     setVehicleTarget(null);
@@ -310,13 +312,23 @@ function useController() {
   }, [save]);
   useEffect(() => {
     if (
-      step &&
+      step && !pendingStep &&
       pathname !== "/" &&
       !(step === "lineTab" && pathname === "/linhas") &&
       tutorialStepRoute(step) !== pathname
     )
       end();
-  }, [pathname, step, end]);
+  }, [pathname, step, pendingStep, end]);
+  // Passo pendente so entra quando a rota dele chega; sem isso a guarda
+  // acima encerraria o tutorial durante a troca de aba.
+  useEffect(() => {
+    if (!pendingStep) return;
+    const route = pendingStep === "lineTab" ? "/linhas" : tutorialStepRoute(pendingStep) ?? "/";
+    if (pathname === route) {
+      setStep(pendingStep);
+      setPendingStep(null);
+    }
+  }, [pendingStep, pathname]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (value) =>
       setForeground(value === "active"),
@@ -377,16 +389,12 @@ function useController() {
         if (["5A", "5B", "5C"].every(id => sections.includes(id))) finishChapter(5);
       }
 
-      if (step === "lineTab" && pathname === "/linhas") {
-        setReplayRequested(next);
-        router.navigate("/");
+      const route = next === "lineTab" ? "/linhas" : tutorialStepRoute(next) ?? "/";
+      if (next && route !== pathname) {
+        setPendingStep(next);
+        router.navigate(route);
         return;
       }
-      // Passos de Rotinas e Perfil acontecem na tela de cada assunto;
-      // os demais voltam para o mapa.
-      const route = tutorialStepRoute(next);
-      if (route && pathname !== route) router.navigate(route);
-      else if (!route && pathname !== "/" && next !== "lineTab") router.navigate("/");
       setStep(next);
     },
     [step, resumeVehicles, finishChapter, pathname, save],
@@ -437,6 +445,7 @@ function useController() {
       if (step === "chapter7Done") save({presentationFinished: true, ...([1,2,3,4,5,6,7].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})});
       if (pathname !== "/") router.navigate("/");
       setFilterTarget(null);
+      setPendingStep(null);
       setStep(null);
       setVehicleInfo(null);
       setTarget(null);
@@ -463,6 +472,10 @@ function useController() {
     setLineTarget,
     inLines: pathname === "/linhas",
     openLines: () => router.navigate("/linhas"),
+    pathname,
+    pendingStep,
+    openRoutines: () => router.navigate("/favoritos"),
+    openProfile: () => router.navigate("/perfil"),
     setStopTarget,
     stopSelected,
     stopClosed,

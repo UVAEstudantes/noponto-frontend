@@ -17,6 +17,8 @@ import {
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
   carregarPerfil,
   coresAvatar,
@@ -82,12 +84,15 @@ export default function PerfilTela() {
       setSalvando(false);
     }
   };
+  const tutorial = useTutorial();
+  const scrollRef = useRef<ScrollView>(null);
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ padding: 18, paddingBottom: 130, gap: 18 }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
@@ -137,7 +142,7 @@ export default function PerfilTela() {
         <Text style={secundario}>
           Sem conta ou login. Apenas nome e cor do avatar são salvos localmente.
         </Text>
-        <View style={card}>
+        <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileIntro"} style={card}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <Star color="#B48200" size={22} />
             <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
@@ -184,11 +189,11 @@ export default function PerfilTela() {
               ? ` · ver todas (${favoritos.linhas.length})`
               : ""}
           </BotaoDemo>
-        </View>
+        </TutorialTarget>
         <ResumoMobilidade />
         <EstatisticasPerfil />
         <ConquistasPerfil />
-        <View style={[card, { borderColor: "#B48200" }]}>
+        <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileFeedback"} reveal clipRef={scrollRef} style={[card, { borderColor: "#B48200" }]}>
           <Sparkles color="#B48200" size={26} />
           <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
             Sua retrospectiva
@@ -203,7 +208,7 @@ export default function PerfilTela() {
           <BotaoDemo onPress={() => setInfo("retrospectiva")}>
             Conhecer a prévia
           </BotaoDemo>
-        </View>
+        </TutorialTarget>
         <View style={card}>
           <Users color={cores.textoPrimario} size={24} />
           <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>

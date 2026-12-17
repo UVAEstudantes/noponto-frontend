@@ -418,13 +418,14 @@ test("radar component hides and folds presentation without invoking tracking con
   assert.deepEqual(acknowledged, [4]);
 });
 
-function providerHarness(initial, location = {}) {
+function providerHarness(initial, location = {}, options = {}) {
   const React = require("react"),
     slots = [];
   let cursor = 0,
     dirty = true,
     value,
     route = "/",
+    queuedRoute = null,
     pending = [];
   let stored = JSON.stringify(initial);
   const writes = [];
@@ -492,7 +493,8 @@ function providerHarness(initial, location = {}) {
     "expo-router": {
       router: {
         navigate: (path) => {
-          route = path;
+          if (options.delayedRoute) queuedRoute = path;
+          else route = path;
           dirty = true;
         },
       },
@@ -556,6 +558,12 @@ function providerHarness(initial, location = {}) {
       route = path;
       dirty = true;
     },
+    arrive: () => {
+      if (queuedRoute) route = queuedRoute;
+      queuedRoute = null;
+      dirty = true;
+    },
+    get route() { return route; },
   };
 }
 test("provider replay keeps completed history and connects real vehicle selection through chapters", async () => {
@@ -1148,6 +1156,32 @@ test("all seven completed chapters finalize the journey while skipped steps rema
     assert.deepEqual(Array.from(h.value.progress.skippedSteps), ["vehicle"]);
     assert.deepEqual(Array.from(h.value.progress.chapters), [1,2,3,4,5,6,7]);
   } finally {h.unmount();}
+});
+
+test("chapter seven waits for each tab before showing its step", async () => {
+  const h = providerHarness({seen: true, chapters: [1,2,3,4,5,6]}, {}, {delayedRoute: true});
+  try {
+    await h.flush(); h.value.replay(7); h.arrive(); await h.flush();
+    for (let i = 0; i < 3; i++) { h.value.advance("next"); await h.flush(); }
+    assert.equal(h.value.step, "reportHow"); assert.equal(h.route, "/");
+    h.value.advance("next"); await h.flush();
+    assert.equal(h.value.step, "reportHow"); assert.equal(h.value.pendingStep, "routinesIntro");
+    h.arrive(); await h.flush();
+    assert.equal(h.value.step, "routinesIntro"); assert.equal(h.route, "/favoritos");
+    h.value.advance("next"); await h.flush(); assert.equal(h.value.step, "routinesFeedback");
+    h.value.advance("next"); await h.flush();
+    assert.equal(h.value.step, "routinesFeedback"); assert.equal(h.value.pendingStep, "profileIntro");
+    h.arrive(); await h.flush();
+    assert.equal(h.value.step, "profileIntro"); assert.equal(h.route, "/perfil");
+    h.value.advance("back"); await h.flush();
+    assert.equal(h.value.pendingStep, "routinesFeedback"); h.arrive(); await h.flush();
+    assert.equal(h.value.step, "routinesFeedback"); assert.equal(h.route, "/favoritos");
+    h.value.advance("next"); await h.flush(); h.arrive(); await h.flush();
+    h.value.advance("next"); await h.flush(); assert.equal(h.value.step, "profileFeedback");
+    h.value.advance("next"); await h.flush();
+    assert.equal(h.value.pendingStep, "chapter7Done"); h.arrive(); await h.flush();
+    assert.equal(h.value.step, "chapter7Done"); assert.equal(h.route, "/");
+  } finally { h.unmount(); }
 });
 
 test("chapter six missing results never blocks progression and late filter geometry cannot restore ended overlay", async () => {

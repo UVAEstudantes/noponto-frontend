@@ -19,6 +19,10 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     '@/src/components/demo/InterfaceDemo': { BotaoDemo:'BotaoDemo',CampoDemo:'CampoDemo',PainelDemo:'PainelDemo',useVisualDemo:()=>visual },
     './FormularioRotina': {diasRotina:['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'],FormularioRotina:'FormularioRotina',SeletorHorario:'SeletorHorario'},
     './PercursoRotina': {EsquemaPercurso:'EsquemaPercurso',ExplicacaoRotinas:'ExplicacaoRotinas',PreviaPercurso:'PreviaPercurso'},
+    '../../components/tutorial/TutorialTarget': {__esModule:true,default:'TutorialTarget'},
+    '../../components/tutorial/TutorialProvider': {useTutorial:()=>({step:null,pendingStep:null,chapter:0})},
+    '@/src/components/tutorial/TutorialTarget': {__esModule:true,default:'TutorialTarget'},
+    '@/src/components/tutorial/TutorialProvider': {useTutorial:()=>({step:null,pendingStep:null,chapter:0})},
     './ConteudoPerfil': {AvatarIniciais:'AvatarIniciais',ResumoMobilidade:'ResumoMobilidade',EstatisticasPerfil:'EstatisticasPerfil',ConquistasPerfil:'ConquistasPerfil',FavoritaPerfil:'FavoritaPerfil'},
     ...overrides,
   };

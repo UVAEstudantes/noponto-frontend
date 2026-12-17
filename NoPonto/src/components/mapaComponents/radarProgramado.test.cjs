@@ -53,6 +53,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
+  '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
+  '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
   './radarProgramado/SeletorData':seletorData,
