@@ -33,6 +33,11 @@ function criarHarness() {
       const [value, setValue] = react.useState(initial);
       return [value, (action) => setValue((state) => reducer(state, action))];
     },
+    useSyncExternalStore(subscribe, getSnapshot) {
+      const [value, setValue] = react.useState(getSnapshot);
+      react.useEffect(() => subscribe(() => setValue(getSnapshot())), [subscribe]);
+      return value;
+    },
     useEffect(fn, deps) {
       const i = indice++;
       if (!slots[i] || !igual(slots[i].deps, deps)) {

@@ -1,4 +1,5 @@
-import { Pressable, ScrollView, Text, ViewStyle } from "react-native";
+import { ScrollView, Text, ViewStyle } from "react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useTema } from "@/src/hooks/useTema";
 
@@ -47,7 +48,7 @@ export default function ResultadoBusca<T extends ItemResultadoBusca>(
         showsVerticalScrollIndicator={true}
       >
         {props.data.map((item) => (
-          <Pressable
+          <PressablePadrao semEscala
             key={item.id}
             onPressIn={props.onSelectionStart}
             onPress={() => props.listaSelecionada(item)}
@@ -69,7 +70,7 @@ export default function ResultadoBusca<T extends ItemResultadoBusca>(
             <Text className="text-sm" style={{ color: cores.textoSecundario }}>
               {item.sentido}
             </Text>
-          </Pressable>
+          </PressablePadrao>
         ))}
       </ScrollView>
     </Animated.View>

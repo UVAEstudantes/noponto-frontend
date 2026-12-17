@@ -27,6 +27,23 @@ export const MAP_WEBVIEW_STYLES = `
     html,body{height:100%;width:100%;margin:0;padding:0;background:#f0f0f0}
     #map{height:100%;width:100%;position:absolute;top:0;left:0}
     .maplibregl-canvas{outline:none}
+    /* Atribuicao e bussola abaixo da barra de busca (64px + safe area). */
+    .maplibregl-ctrl-top-left{top:calc(env(safe-area-inset-top,0px) + 64px);left:12px}
+    .maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 64px);right:12px}
+    .maplibregl-ctrl-attrib{font-size:10px;line-height:1.3;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.62);color:#334155;box-shadow:none}
+    .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
+    #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.55);color:#cbd5e1}
+    .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
+    .maplibregl-ctrl-group button{width:40px;height:40px}
+    #map.dark-mode .maplibregl-ctrl-group{background:#1b1f24}
+    #map.dark-mode .maplibregl-ctrl-compass .maplibregl-ctrl-icon{filter:invert(1)}
+    #mapa-erro{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;background:#f0f0f0;color:#0f172a;font-family:system-ui,sans-serif}
+    #mapa-erro[hidden]{display:none}
+    .mapa-erro-titulo{margin:0;font-size:16px;font-weight:700}
+    .mapa-erro-texto{margin:0;font-size:13px;color:#64748b}
+    .mapa-erro-botao{margin-top:10px;min-height:48px;padding:0 22px;border:0;border-radius:999px;background:#07883f;color:#fff;font-size:14px;font-weight:700;cursor:pointer}
+    body.mapa-escuro #mapa-erro{background:#1a1a1a;color:#f1f5f9}
+    body.mapa-escuro .mapa-erro-texto{color:#cbd5e1}
     .maplibregl-marker{cursor:pointer}
     .maplibregl-popup-content{--popup-surface:#fff;--popup-fg:#0f172a;--popup-muted:#64748b;--popup-border:#e5e7eb;font-size:12px;line-height:1.4;min-width:250px;max-width:min(330px,calc(100vw - 32px));margin:0;padding:15px;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.22);background:var(--popup-surface);color:var(--popup-fg)}
     .maplibregl-popup-close-button{display:none}

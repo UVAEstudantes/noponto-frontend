@@ -109,18 +109,34 @@ export default function NavBar() {
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   const tutorial = useTutorial();
+  const movimentoReduzido = useMovimentoReduzido();
+  // Com o teclado de pesquisa aberto a barra desce animada em vez de
+  // sumir de repente; sem toque e fora da arvore de acessibilidade.
+  const deslocamento = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener("noponto:teclado-pesquisa-visivel", setTecladoPesquisaVisivel);
     return () => subscription.remove();
   }, []);
+  useEffect(() => {
+    const animacao = Animated.timing(deslocamento, {
+      toValue: tecladoPesquisaVisivel ? 1 : 0,
+      duration: movimentoReduzido ? 0 : 220,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animacao.start();
+    return () => animacao.stop();
+  }, [tecladoPesquisaVisivel, movimentoReduzido, deslocamento]);
   const cx = width / 2;
   const height = ALTURA_NAVBAR + bottom;
   const extra = 14;
   // Raio de 32dp: círculo de 25dp + folga real de 7dp, sem máscara.
   const d = `M 0 ${extra} L ${cx - 49} ${extra} C ${cx - 39} ${extra}, ${cx - 32} 17, ${cx - 32} 33 A 32 32 0 0 0 ${cx + 32} 33 C ${cx + 32} 17, ${cx + 39} ${extra}, ${cx + 49} ${extra} L ${width} ${extra} L ${width} ${height + extra} L 0 ${height + extra} Z`;
-  if (tecladoPesquisaVisivel) return null;
   return (
-    <View
+    <Animated.View
+      pointerEvents={tecladoPesquisaVisivel ? "none" : "auto"}
+      accessibilityElementsHidden={tecladoPesquisaVisivel}
+      importantForAccessibility={tecladoPesquisaVisivel ? "no-hide-descendants" : "auto"}
       style={{
         position: "absolute",
         bottom: 0,
@@ -129,6 +145,13 @@ export default function NavBar() {
         height,
         zIndex: 100,
         elevation: 10,
+        opacity: deslocamento.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
+        transform: [{
+          translateY: deslocamento.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, height + extra],
+          }),
+        }],
       }}
     >
       <Svg
@@ -204,7 +227,7 @@ export default function NavBar() {
                       color: active
                         ? cores.textoPrimario
                         : cores.textoSecundario,
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: active ? "800" : "500",
                     }}
                   >
@@ -220,6 +243,6 @@ export default function NavBar() {
         width={width}
         activeIndex={tabs.findIndex((tab) => routeMatches(tab.href, pathname))}
       />
-    </View>
+    </Animated.View>
   );
 }

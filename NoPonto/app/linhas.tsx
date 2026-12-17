@@ -1,4 +1,5 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
@@ -33,7 +34,10 @@ import {
   buscarPoisPorItinerario,
   buscarPoisPorParada,
 } from "@/src/services/mobilidadeRio";
-import { registrarSelecaoBusca } from "@/src/services/searchHistory";
+import { carregarHistoricoBusca, registrarSelecaoBusca,
+  type SearchHistoryItem } from "@/src/services/searchHistory";
+import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca }
+  from "@/src/services/searchContext";
 import {
   carregarModalSelecionado,
   carregarModoTecladoPesquisa, // [TECLADO]
@@ -494,7 +498,7 @@ function PoisSkeleton() {
   return (
     <View accessibilityLabel="Carregando pontos de interesse" style={{ marginBottom: 16 }}>
       <View style={{ marginHorizontal: 20, marginBottom: 10, marginTop: 4 }}>
-        <View style={{ width: 150, height: 17, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+        <Skeleton style={{ width: 150, height: 17, borderRadius: 6}} />
       </View>
       <View style={{
         marginHorizontal: 20, borderRadius: 16, overflow: "hidden",
@@ -505,10 +509,10 @@ function PoisSkeleton() {
             flexDirection: "row", alignItems: "center", padding: 14,
             borderBottomWidth: linha === 2 ? 0 : 1, borderBottomColor: cores.bordaSuave,
           }}>
-            <View style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12, backgroundColor: cores.fundoSecundario }} />
+            <Skeleton style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12}} />
             <View style={{ flex: 1, gap: 6 }}>
-              <View style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
-              <View style={{ width: "34%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+              <Skeleton style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5}} />
+              <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
             </View>
           </View>
         ))}
@@ -598,6 +602,9 @@ const Linhas = () => {
   const [opcoesBusca, setOpcoesBusca] = useState<OpcaoBusca[]>([]);
   const [sugestoesBusca, setSugestoesBusca] = useState<string[]>([]);
   const [carregandoBusca, setCarregandoBusca] = useState(false);
+  const [erroBusca, setErroBusca] = useState(false);
+  const [buscaFocada, setBuscaFocada] = useState(false);
+  const [historicoBusca, setHistoricoBusca] = useState<SearchHistoryItem[]>([]);
   const [linhaSelecionada, setLinhaSelecionada] = useState<OpcaoBusca | null>(
     null,
   );
@@ -612,6 +619,17 @@ const Linhas = () => {
     return () => { active = false; };
   }, [categoriaBusca]);
 
+  useEffect(() => {
+    if (buscaFocada) carregarHistoricoBusca().then(setHistoricoBusca);
+  }, [buscaFocada]);
+  const contextoBusca = React.useMemo(() => montarContextoBusca({
+    historico: historicoBusca, favoritos: favoritos.linhas,
+    categoria: categoriaBusca, query: busca, resultados: opcoesBusca,
+  }), [historicoBusca, favoritos.linhas, categoriaBusca, busca, opcoesBusca]);
+  const mostrarContextoBusca = !linhaSelecionada && (buscaFocada || busca.trim().length > 0)
+    && (contextoBusca.recentes.length > 0 || contextoBusca.favoritos.length > 0
+      || contextoBusca.resultados.length > 0 || carregandoBusca || busca.trim().length > 0);
+
   const itinerario = linhaSelecionada
     ? (itinerariosPorId[linhaSelecionada.linha.id] ?? null)
     : null;
@@ -620,12 +638,17 @@ const Linhas = () => {
     if (!busca.trim() || linhaSelecionada) {
       setOpcoesBusca([]);
       setCarregandoBusca(false);
+      setErroBusca(false);
       return;
     }
+    // Termo repetido: lista do cache na hora, rede confirma por tras.
+    const chaveCache = chaveCacheBusca(categoriaBusca, busca);
+    const emCache = cacheBuscaCompartilhado.get(chaveCache);
+    if (emCache) setOpcoesBusca(emCache);
     let active = true;
     const controller = new AbortController();
     const id = setTimeout(async () => {
-      if (active) setCarregandoBusca(true);
+      if (active) { setCarregandoBusca(true); setErroBusca(false); }
       try {
         const opcoes = await buscarOpcoesPorNome(
             busca,
@@ -634,15 +657,19 @@ const Linhas = () => {
             normalizarModal(modal) ?? undefined,
             controller.signal,
           );
-        if (active) setOpcoesBusca(opcoes);
+        if (active) {
+          cacheBuscaCompartilhado.set(chaveCache, opcoes);
+          setOpcoesBusca(opcoes);
+        }
       } catch {
-        if (active) setOpcoesBusca([]);
+        // Erro de rede nao limpa o que ja esta na tela.
+        if (active && !controller.signal.aborted) setErroBusca(true);
       } finally { if (active) setCarregandoBusca(false); }
     }, 400);
     return () => { active = false; controller.abort(); clearTimeout(id); };
   }, [busca, linhaSelecionada, modal]);
 
-  const buscaAtiva = busca !== "" && opcoesBusca.length > 0;
+  const buscaAtiva = mostrarContextoBusca;
 
   // [TECLADO] mesma lógica que antes ficava inline no onChangeText do InputBusca
   const alterarBusca = (t: string) => {
@@ -785,6 +812,7 @@ const Linhas = () => {
       setPadraoVersaoSelecionado(null);
       setPois([]);
       setPoiSelecionado(null);
+      setBuscaFocada(false);
       setTecladoAberto(false); // [TECLADO]
       Keyboard.dismiss();
 
@@ -1362,20 +1390,29 @@ const Linhas = () => {
                   className="w-full"
                   value={busca}
                   showSoftInputOnFocus={modoTeclado === "sistema"} // [TECLADO]
-                  onFocus={abrirTeclado} // [TECLADO]
-                  onPressIn={abrirTeclado} // [TECLADO]
+                  onFocus={() => { setBuscaFocada(true); abrirTeclado(); }} // [TECLADO]
+                  onBlur={() => setBuscaFocada(false)}
+                  onPressIn={() => { setBuscaFocada(true); abrirTeclado(); }} // [TECLADO]
                   onSubmitEditing={fecharTeclado} // [TECLADO]
+                  onClear={() => { alterarBusca(""); setOpcoesBusca([]); setBuscaFocada(true); }}
+                  placeholderAtivo={isFocused && !linhaSelecionada}
                   onChangeText={alterarBusca} // [TECLADO]
                 />
 
-                {!linhaSelecionada && (opcoesBusca.length > 0 || carregandoBusca) && (
-                  <SearchSections embedded recentes={[]} resultados={opcoesBusca}
-                    carregando={carregandoBusca}
+                {mostrarContextoBusca && (
+                  <SearchSections embedded recentes={contextoBusca.recentes}
+                    favoritosItens={contextoBusca.favoritos}
+                    resultados={contextoBusca.resultados}
+                    carregando={carregandoBusca} termo={busca} erro={erroBusca}
+                    onLimpar={() => { alterarBusca(""); setOpcoesBusca([]); }}
                     favoritos={{ ids: new Set(favoritos.linhas.map((item) => item.linhaId)),
-                      disabled: favoritos.status !== "pronto", onToggle: ({ linha }) => favoritos.alternar({
-                        linhaId: linha.id, codigo: linha.codigo, nome: linha.nome, modalId: linha.modalId,
-                        modal: categoriaLinhaV2({ modal: linha.modal ?? "", tipoRota: linha.tipoRota ?? "" }),
-                      }) }}
+                      disabled: favoritos.status !== "pronto", onToggle: ({ linha }) =>
+                        favoritos.linhas.some((item) => item.linhaId === linha.id)
+                          ? favoritos.removerComDesfazer(linha.id)
+                          : favoritos.alternar({
+                            linhaId: linha.id, codigo: linha.codigo, nome: linha.nome, modalId: linha.modalId,
+                            modal: categoriaLinhaV2({ modal: linha.modal ?? "", tipoRota: linha.tipoRota ?? "" }),
+                          }) }}
                     onSelect={selecionarLinha}
                     maxHeight={260} />
                 )}

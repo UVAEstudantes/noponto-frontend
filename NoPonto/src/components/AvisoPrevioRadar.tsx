@@ -6,13 +6,16 @@ import { BellRing, Check, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
+  CHAVE_APRESENTADAS_AVISO_PREVIO,
   ROTULO_ANTECIPAR_AVISO_PREVIO,
   ROTULO_SILENCIAR_AVISO_PREVIO,
   assinarOcorrenciaAntecipada,
   assinarOcorrenciaSilenciada,
   assinarProgramacoesAlteradas,
+  interpretarApresentadas,
   notificarOcorrenciaAntecipada,
   notificarOcorrenciaSilenciada,
   proximoInstanteAvisoPrevio,
@@ -33,6 +36,7 @@ const RECHEQUE_MAXIMO_MS = 5 * 60_000;
 
 export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
   const insets = useSafeAreaInsets();
   const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
@@ -42,6 +46,10 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const [feedback, definirFeedback] = useState('');
   const [agora, definirAgora] = useState(() => Date.now());
   const jaAvisadas = useRef<Set<string>>(new Set());
+  // Ack de apresentacao: notificacao ja postada ou toast ja mostrado
+  // nao apresenta de novo ao reabrir o app dentro da janela.
+  const apresentadas = useRef<Set<string>>(new Set());
+  const avisoVisivel = useRef<AvisoPrevio | null>(null);
   const avisadasCarregadas = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avaliarRef = useRef<() => Promise<void>>(async () => {});
@@ -64,9 +72,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
       if (avisadasCarregadas.current) return;
       avisadasCarregadas.current = true;
       try {
-        const salvo = await AsyncStorage.getItem(CHAVE_AVISADAS);
+        const [salvo, salvoApresentadas] = await Promise.all([
+          AsyncStorage.getItem(CHAVE_AVISADAS),
+          AsyncStorage.getItem(CHAVE_APRESENTADAS_AVISO_PREVIO),
+        ]);
         const chaves = salvo ? JSON.parse(salvo) as string[] : [];
         const agora = Date.now();
+        apresentadas.current = interpretarApresentadas(salvoApresentadas, agora);
         // Descarta ocorrencias que ja comecaram para a lista nao crescer.
         jaAvisadas.current = new Set(chaves.filter(chave => {
           const inicio = Date.parse(chave.split('|')[1] ?? '');
@@ -85,19 +97,36 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
       const vigente = () => ativo && avaliacao === avaliacaoAtual.current;
       try {
         await carregarAvisadas();
+        // Ack do nativo entra a cada avaliacao: a notificacao pode ter
+        // sido postada com o app em segundo plano e o retorno para
+        // primeiro plano e justamente quando o toast duplicaria.
+        try {
+          const { requireNativeModule } = await import('expo-modules-core');
+          const nativo = requireNativeModule<{
+            obterAvisosApresentados?: () => Promise<string>;
+          }>('RadarNativeNotification');
+          const doNativo = interpretarApresentadas(
+            await nativo.obterAvisosApresentados?.(), Date.now());
+          doNativo.forEach(chave => apresentadas.current.add(chave));
+        } catch { /* build sem o modulo: vale o ack local */ }
+        if (!vigente()) return;
         const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
         const lista = await radarRemotoAndroid.listarProgramacoesExistentes<RadarProgramacao[]>();
         if (!vigente()) return;
         if (!lista) { agendar(RECHEQUE_MAXIMO_MS); return; }
         const agora = Date.now();
-        const atual = selecionarAvisoPrevio(lista, agora, jaAvisadas.current);
+        // Dispensadas e apresentadas bloqueiam nova apresentacao, menos
+        // a do toast que ja esta na tela: ele fica ate o inicio.
+        const bloqueadas = new Set([...jaAvisadas.current, ...apresentadas.current]);
+        if (avisoVisivel.current) bloqueadas.delete(avisoVisivel.current.chave);
+        const atual = selecionarAvisoPrevio(lista, agora, bloqueadas);
         definirAviso(anterior => (anterior?.chave === atual?.chave ? anterior : atual));
         if (atual) {
           // Mantem o toast ate o inicio e reavalia para o proximo aviso.
           agendar(Math.max(1000, Date.parse(atual.inicioUtc) - agora));
           return;
         }
-        const proximo = proximoInstanteAvisoPrevio(lista, agora, jaAvisadas.current);
+        const proximo = proximoInstanteAvisoPrevio(lista, agora, bloqueadas);
         const atraso = proximo === null
           ? RECHEQUE_MAXIMO_MS
           : Math.min(Math.max(proximo - agora, 1000), RECHEQUE_MAXIMO_MS);
@@ -129,6 +158,18 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     };
   }, [ready]);
 
+  useEffect(() => { avisoVisivel.current = aviso; }, [aviso]);
+
+  // Toast na tela e apresentacao: ack imediato para reabrir o app nao
+  // mostrar o mesmo aviso outra vez.
+  useEffect(() => {
+    if (!aviso || apresentadas.current.has(aviso.chave)) return;
+    apresentadas.current.add(aviso.chave);
+    void AsyncStorage.setItem(
+      CHAVE_APRESENTADAS_AVISO_PREVIO, JSON.stringify([...apresentadas.current]),
+    ).catch(() => {});
+  }, [aviso?.chave]);
+
   // Atualiza a contagem enquanto o toast fica visivel.
   useEffect(() => {
     if (!aviso) return;
@@ -145,13 +186,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     progresso.setValue(0);
     const animacao = Animated.timing(progresso, {
       toValue: 1,
-      duration: 300,
+      duration: movimentoReduzido ? 0 : 300,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     animacao.start();
     return () => animacao.stop();
-  }, [chaveVisivel, progresso]);
+  }, [chaveVisivel, progresso, movimentoReduzido]);
 
   const marcarAvisada = (chave: string) => {
     jaAvisadas.current.add(chave);

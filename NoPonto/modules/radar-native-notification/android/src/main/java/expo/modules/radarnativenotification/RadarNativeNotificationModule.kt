@@ -181,6 +181,19 @@ class RadarNativeNotificationModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("RadarNativeNotification")
 
+    Events("aberturaAvisoPrevio")
+
+    // Toque na notificacao do aviso com o app ja aberto chega como novo
+    // intent da activity: guarda a abertura pendente e avisa o JS, que
+    // consome e abre a lista. Com o processo morto quem entrega e a
+    // leitura dos extras do intent em consumirAberturaAvisoPrevio.
+    OnNewIntent { intent ->
+      val context = appContext.reactContext
+      if (context != null && RadarAvisoPrevioNativo.registrarAberturaDoIntent(context, intent)) {
+        sendEvent("aberturaAvisoPrevio")
+      }
+    }
+
     AsyncFunction("selectScheduleTime") { hour: Int, minute: Int, promise: expo.modules.kotlin.Promise ->
       val activity = appContext.currentActivity ?: error("Activity indisponível")
       activity.runOnUiThread {
@@ -305,6 +318,20 @@ class RadarNativeNotificationModule : Module() {
     AsyncFunction("limparSilenciarPendente") { programacaoId: String, ocorrenciaUtc: String ->
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarAvisoPrevioNativo.limparPendente(context, programacaoId, ocorrenciaUtc)
+    }
+    // Toque na notificacao nativa do aviso previo: consome a abertura
+    // pendente (JSON) uma unica vez. Na abertura com o processo morto os
+    // extras ainda estao no intent da activity e sao registrados aqui.
+    AsyncFunction("consumirAberturaAvisoPrevio") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.registrarAberturaDoIntent(context, appContext.currentActivity?.intent)
+      RadarAvisoPrevioNativo.consumirAberturaPendente(context)
+    }
+    // Ack de apresentacao das notificacoes ja postadas, para o toast
+    // nao duplicar o aviso ao abrir o app dentro da janela.
+    AsyncFunction("obterAvisosApresentados") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.apresentadosJson(context)
     }
   }
 

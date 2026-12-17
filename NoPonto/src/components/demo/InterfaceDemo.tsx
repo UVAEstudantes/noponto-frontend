@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   TextInput,
@@ -17,6 +16,7 @@ import {
 } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 
 export function useMovimentoReduzido() {
   const [reduzido, setReduzido] = useState(true);
@@ -76,7 +76,7 @@ export function BotaoDemo({
 }) {
   const { cores } = useVisualDemo();
   return (
-    <Pressable
+    <PressablePadrao
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -105,7 +105,7 @@ export function BotaoDemo({
       >
         {children}
       </Text>
-    </Pressable>
+    </PressablePadrao>
   );
 }
 
@@ -238,7 +238,7 @@ export function PainelDemo({
               >
                 {titulo}
               </Text>
-              <Pressable
+              <PressablePadrao
                 accessibilityRole="button"
                 accessibilityLabel="Fechar painel"
                 onPress={onFechar}
@@ -251,7 +251,7 @@ export function PainelDemo({
                 }}
               >
                 <X size={21} color={cores.textoPrimario} />
-              </Pressable>
+              </PressablePadrao>
             </View>
             <ScrollView
               keyboardShouldPersistTaps="handled"

@@ -10,7 +10,9 @@ import {
   Map,
   MapPin,
 } from "lucide-react-native";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -60,6 +62,7 @@ export default function Chegada({
   onFocarChegada,
 }: Props) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const headerAccent =
     temaAtual === "escuro" ? cores.textoDestaque : cores.iconePrimario;
   const podeFocar = Boolean(
@@ -84,7 +87,7 @@ export default function Chegada({
       const avancar = evento.translationX > 50 && podeProxima && onProximaParada;
       const voltar = evento.translationX < -50 && podeAnterior && onParadaAnterior;
       arraste.value = withTiming(0, {
-        duration: 120,
+        duration: movimentoReduzido ? 0 : 120,
         easing: Easing.out(Easing.quad),
       });
       if (avancar) runOnJS(onProximaParada!)();
@@ -102,14 +105,14 @@ export default function Chegada({
     const acao = anterior ? onProximaParada : onParadaAnterior;
     const Icone = anterior ? ChevronLeft : ChevronRight;
     return (
-      <Pressable
+      <PressablePadrao
         accessibilityRole="button"
         accessibilityLabel={
           anterior ? "Próxima parada" : "Parada anterior"
         }
         disabled={!ativo}
         onPress={acao}
-        hitSlop={8}
+        hitSlop={{ top: 2, bottom: 2, left: 8, right: 8 }}
         style={{
           width: 32,
           height: 44,
@@ -119,7 +122,7 @@ export default function Chegada({
         }}
       >
         <Icone size={20} color={cores.iconeSecundario} />
-      </Pressable>
+      </PressablePadrao>
     );
   };
 
@@ -151,7 +154,8 @@ export default function Chegada({
           {seta("anterior")}
           <GestureDetector gesture={gestureParada}>
             <Animated.View style={[{ flex: 1 }, estiloArraste]}>
-              <Pressable
+              <PressablePadrao
+                semEscala
                 accessibilityRole="button"
                 accessibilityLabel={
                   parada
@@ -194,7 +198,7 @@ export default function Chegada({
                       >
                         <Text
                           style={{
-                            fontSize: 10,
+                            fontSize: 12,
                             fontWeight: "700",
                             color: cores.textoSecundario,
                           }}
@@ -207,7 +211,7 @@ export default function Chegada({
                   <Text
                     style={{
                       marginTop: 2,
-                      fontSize: 11,
+                      fontSize: 12,
                       color: cores.textoSecundario,
                     }}
                   >
@@ -216,7 +220,7 @@ export default function Chegada({
                       : "Aproxime-se de uma parada desta linha e sentido"}
                   </Text>
                 </Animated.View>
-              </Pressable>
+              </PressablePadrao>
             </Animated.View>
           </GestureDetector>
           {seta("proxima")}
@@ -236,7 +240,7 @@ export default function Chegada({
           Chegada Estimada
         </Text>
         {chegada ? (
-          <Pressable
+          <PressablePadrao
             onPress={() => onFocarChegada?.(chegada)}
             disabled={!podeFocar}
             accessibilityRole={podeFocar ? "button" : undefined}
@@ -249,23 +253,24 @@ export default function Chegada({
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
-              minHeight: 32,
+              minHeight: 48,
             }}
           >
-            <Text className="font-semibold" style={{ color: headerAccent }}>
+            <Text style={{ color: headerAccent, fontSize: 19, fontWeight: "800" }}>
               {chegadaLabel(chegada)}
             </Text>
             {podeFocar && <Map size={14} color={headerAccent} />}
-          </Pressable>
+          </PressablePadrao>
         ) : (
-          <Text className="font-semibold" style={{ color: headerAccent }}>
+          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700" }}>
             {carregando ? "Consultando…" : "Sem previsão"}
           </Text>
         )}
       </View>
 
       {/* próxima viagem */}
-      <Pressable
+      <PressablePadrao
+        semEscala
         accessibilityRole={podeFocarProxima ? "button" : undefined}
         accessibilityLabel={
           podeFocarProxima
@@ -284,13 +289,13 @@ export default function Chegada({
         >
           Próxima Viagem
         </Text>
-        <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
+        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
           {proximaLabel ?? "Sem informação"}
         </Text>
         {podeFocarProxima && (
           <Map size={14} color={cores.iconeSecundario} style={{ marginLeft: 6 }} />
         )}
-      </Pressable>
+      </PressablePadrao>
 
       {/* intervalo */}
       <View className="p-4 flex-row items-center">
@@ -301,7 +306,7 @@ export default function Chegada({
         >
           Intervalo
         </Text>
-        <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
+        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
           {intervalo ?? "Sem informação"}
         </Text>
       </View>
@@ -311,7 +316,7 @@ export default function Chegada({
           style={{
             paddingHorizontal: 16,
             paddingBottom: 12,
-            fontSize: 11,
+            fontSize: 12,
             color: cores.textoSecundario,
           }}
         >

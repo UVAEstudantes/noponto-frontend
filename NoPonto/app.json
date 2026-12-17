@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Ponto",
     "slug": "NoPonto",
-    "version": "1.7.3-beta",
+    "version": "1.7.4-beta",
     "orientation": "portrait",
     "icon": "./assets/noponto_launcher_legacy.png",
     "scheme": "noponto",
@@ -32,9 +32,9 @@
         {
           "image": "./assets/images/splash-transparent.png",
           "imageWidth": 1,
-          "backgroundColor": "#000000",
+          "backgroundColor": "#F2F4F7",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#111315"
           }
         }
       ],

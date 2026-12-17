@@ -3,6 +3,7 @@ import { AvisosApp } from '../src/components/AvisosApp';
 import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
+import { ToastAcaoHost } from '../src/components/ui/ToastAcao';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -74,15 +75,15 @@ const ConteudoLayout = () => {
   }, []);
   useEffect(() => {
     if (!opening || Platform.OS !== "android") return;
-    NavigationBar.setStyle("dark");
+    NavigationBar.setStyle(temaAtual === "escuro" ? "dark" : "light");
     return () => NavigationBar.setStyle("auto");
-  }, [opening]);
+  }, [opening, temaAtual]);
 
   useEffect(() => { tutorial.setReady(!opening && !carregandoTema); }, [opening, carregandoTema, tutorial.setReady]);
 
   return (
     <View
-      style={{ flex: 1, backgroundColor: opening ? "#000000" : cores.fundoApp }}
+      style={{ flex: 1, backgroundColor: cores.fundoApp }}
       onLayout={() => {
         if (!opening) void SplashScreen.hideAsync().catch(() => {});
       }}
@@ -103,11 +104,16 @@ const ConteudoLayout = () => {
                 sceneStyle: { backgroundColor: cores.fundoApp },
               }}
             >
+              {/* Mapa e Linhas nao congelam: a arvore congelada nao processa
+                  o blur e quebraria a pausa dos loops do mapa e o gating de
+                  foco da localizacao unificada. Neles quem pausa e o
+                  setMapAtivo do MapaOSM. As demais abas congelam fora de
+                  foco, com o estado preservado. */}
               <Tabs.Screen name="index" />
-              <Tabs.Screen name="perfil" />
-              <Tabs.Screen name="favoritos" />
+              <Tabs.Screen name="perfil" options={{ freezeOnBlur: true }} />
+              <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true }} />
               <Tabs.Screen name="linhas" />
-              <Tabs.Screen name="configuracao" />
+              <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true }} />
             </Tabs>
 
             <NavBar />
@@ -120,6 +126,7 @@ const ConteudoLayout = () => {
       <AvisoPrevioRadar ready={!opening && !carregandoTema} />
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
+      <ToastAcaoHost />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />

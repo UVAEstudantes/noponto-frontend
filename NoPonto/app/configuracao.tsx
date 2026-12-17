@@ -4,7 +4,9 @@ import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { estilosMapaDisponiveis } from "@/src/constants/estilosMapa";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { ScrollView, Switch, Text, View } from "react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
   BookOpen,
   Bell,
@@ -36,7 +38,7 @@ const Configuracao = () => {
   useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
   const escolherTeclado = (modo: ModoTecladoPesquisa) => {
     setModoTeclado(modo);
-    void salvarModoTecladoPesquisa(modo).catch(() => Alert.alert("Não foi possível salvar", "Tente novamente."));
+    void salvarModoTecladoPesquisa(modo).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
   };
   const {
     temaAtual,
@@ -111,7 +113,7 @@ const Configuracao = () => {
           <View className="mt-4 flex-row gap-2">
             {([{ id: "noponto", titulo: "NoPonto" }, { id: "sistema", titulo: "Do sistema" }] as const).map((item) => {
               const selecionado = modoTeclado === item.id;
-              return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: selecionado }} onPress={() => escolherTeclado(item.id)} className="h-12 flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoPainel, borderColor: selecionado ? cores.fundoPrimario : cores.borda, borderWidth: 1 }}><Text className="text-sm font-semibold" style={{ color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario }}>{item.titulo}</Text></Pressable>;
+              return <PressablePadrao key={item.id} accessibilityRole="radio" accessibilityState={{ selected: selecionado }} onPress={() => escolherTeclado(item.id)} className="h-12 flex-1 items-center justify-center rounded-xl" style={{ backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoPainel, borderColor: selecionado ? cores.fundoPrimario : cores.borda, borderWidth: 1 }}><Text className="text-sm font-semibold" style={{ color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario }}>{item.titulo}</Text></PressablePadrao>;
             })}
           </View>
           <Text className="mt-3 text-sm" style={{ color: cores.textoSecundario }}>{modoTeclado === "noponto" ? "Teclas integradas à busca, sem abrir o teclado do aparelho." : "Usa o teclado instalado no aparelho, como Gboard ou SwiftKey."}</Text>
@@ -156,7 +158,7 @@ const Configuracao = () => {
               const fundoSelecionado = cores.fundoPrimario;
 
               return (
-                <Pressable
+                <PressablePadrao
                   key={opcao.id}
                   className="h-14 flex-1 items-center justify-center rounded-xl"
                   style={{
@@ -183,7 +185,7 @@ const Configuracao = () => {
                   >
                     {opcao.titulo}
                   </Text>
-                </Pressable>
+                </PressablePadrao>
               );
             })}
           </View>
@@ -232,7 +234,7 @@ const Configuracao = () => {
             {(["canhoto", "destro"] as const).map((opcao, index) => {
               const selecionado = preferenciaLateralidade === opcao;
               return (
-                <Pressable
+                <PressablePadrao
                   key={opcao}
                   className="h-12 flex-1 items-center justify-center rounded-xl"
                   style={{
@@ -260,7 +262,7 @@ const Configuracao = () => {
                   >
                     {opcao === "destro" ? "Destro" : "Canhoto"}
                   </Text>
-                </Pressable>
+                </PressablePadrao>
               );
             })}
           </View>
@@ -303,7 +305,7 @@ const Configuracao = () => {
               const selecionado = estiloMapaAtual === estilo.id;
 
               return (
-                <Pressable
+                <PressablePadrao
                   key={estilo.id}
                   className="rounded-xl p-3 flex-row items-center"
                   style={{
@@ -348,7 +350,7 @@ const Configuracao = () => {
                   >
                     {selecionado ? <Check size={14} color="#1E1E1E" /> : null}
                   </View>
-                </Pressable>
+                </PressablePadrao>
               );
             })}
           </View>
@@ -363,7 +365,7 @@ const Configuracao = () => {
         <View style={{ marginTop: 24, gap: 8 }}>
           <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 21, fontWeight: "700" }}>Ajuda e tutoriais</Text>
           <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Aprenda a aproveitar o NoPonto.</Text>
-          <Pressable accessibilityRole="button"
+          <PressablePadrao accessibilityRole="button"
             accessibilityLabel="Primeiros passos, etapas do tutorial"
             accessibilityState={{ expanded: tutorialAberto }}
             onPress={() => setTutorialAberto(!tutorialAberto)}
@@ -377,11 +379,11 @@ const Configuracao = () => {
               </View>
               {tutorialAberto ? <ChevronUp size={18} color={cores.iconeSecundario} /> : <ChevronDown size={18} color={cores.iconeSecundario} />}
             </View>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => tutorial.replay()} style={{ minHeight: 46, padding: 12, gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFC107" }}>
+          </PressablePadrao>
+          <PressablePadrao accessibilityRole="button" onPress={() => tutorial.replay()} style={{ minHeight: 46, padding: 12, gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFC107" }}>
               <Text style={{ color: "#222222", fontSize: 15, fontWeight: "700" }}>Assistir tutorial completo</Text><ArrowRight size={17} color="#222222" />
-            </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Reportar problema"
+            </PressablePadrao>
+          <PressablePadrao accessibilityRole="button" accessibilityLabel="Reportar problema"
             onPress={() => setReporteAberto(true)}
             style={{ padding: 16, gap: 14, borderRadius: 20, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
@@ -392,26 +394,26 @@ const Configuracao = () => {
               </View>
               <ArrowRight size={18} color={cores.iconeSecundario} />
             </View>
-          </Pressable>
+          </PressablePadrao>
         </View>
         {tutorialAberto && <View style={{ gap: 8, marginTop: 12 }}>
-          {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado, feedback, Rotinas e Perfil' }] as const).map(chapter => <Pressable key={chapter.id} accessibilityRole="button"
+          {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado, feedback, Rotinas e Perfil' }] as const).map(chapter => <PressablePadrao key={chapter.id} accessibilityRole="button"
             onPress={() => tutorial.replay(chapter.id)} style={{ minHeight: 54, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ color: cores.textoPrimario, fontSize: 14, flex: 1 }}>{chapter.title}</Text>
 
             <ArrowRight size={16} color={cores.textoSecundario} />
-          </Pressable>)}
+          </PressablePadrao>)}
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
             {([
               { id: '5A', title: 'Radar', Icon: Radar },
               { id: '5B', title: 'Notificações', Icon: Bell },
               { id: '5C', title: 'Voz', Icon: Volume2 },
-            ] as const).map(({ id, title, Icon }) => <Pressable key={id}
+            ] as const).map(({ id, title, Icon }) => <PressablePadrao key={id}
               accessibilityRole="button" accessibilityLabel={`Tutorial: ${title}`}
               onPress={() => tutorial.replay(5, id)}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
               <Icon size={18} color={cores.iconeSecundario} />
-            </Pressable>)}
+            </PressablePadrao>)}
           </View>
         </View>}
         <IndicadoresConfiguracao />
@@ -456,10 +458,7 @@ const Configuracao = () => {
             onValueChange={(ativada) => {
               void definirAnimacaoAbertura(ativada).catch((error) => {
                 console.warn("Erro ao salvar animação de abertura:", error);
-                Alert.alert(
-                  "Não foi possível salvar",
-                  "Tente alterar a opção novamente.",
-                );
+                mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente alterar a opção novamente." });
               });
             }}
           />

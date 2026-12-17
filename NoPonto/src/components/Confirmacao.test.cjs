@@ -14,6 +14,7 @@ function dialog(props) {
     'react-native-safe-area-context': {SafeAreaView:'SafeAreaView'},
     'lucide-react-native': {Check:'Check', Trash2:'Trash2', AlertTriangle:'AlertTriangle'},
     '@/src/hooks/useTema': {useTema:()=>({cores:{},temaAtual:'claro'})},
+    '@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},
   };
   m.require = id => mocks[id];
   m._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,filename);

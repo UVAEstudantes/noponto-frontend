@@ -72,6 +72,7 @@ function render(file, tutorial, props, {height = 800, width = 400, keyboardTop =
     "@/src/services/reportes": {},
     "./TutorialSpotlight": { __esModule: true, default: "TutorialSpotlight" },
     "@/src/constants/estilosMapa": { estilosMapaDisponiveis: [] },
+    "@/src/components/ui/PressablePadrao": { __esModule: true, default: "Pressable" },
     "@/src/components/indicadoresConfiguracao": {
       __esModule: true,
       default: "IndicadoresConfiguracao",

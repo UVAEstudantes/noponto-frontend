@@ -20,6 +20,9 @@ export interface PortaRadarRemoto {
   request<T>(method: string, route: string, credential?: string, body?: unknown): Promise<T>;
   read(key: string): Promise<string | null>; write(key: string, value: string): Promise<void>; remove(key: string): Promise<void>;
   token(ask: boolean): Promise<string>; id(): string; now(): number; projectId: string; nativeV1?: boolean;
+  // SHA-256 hex do token, igual ao fingerprint que o backend guarda:
+  // compara sem expor o token e detecta enrollment divergente.
+  fingerprint?(token: string): Promise<string>;
   clearNotifications(current?: SessaoRemota | null): Promise<void>;
   stopLocalSession?(sessionId: string | null): Promise<void>;
 }
@@ -101,7 +104,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     emit({ sessao: session, modo: active ? 'ativo' : session?.estado === 'expirada' || session?.estado === 'ativa' ? 'expirado' : 'inativo' });
   }
   async function enroll(ask: boolean, preserveSession = false) {
-    const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean; nativeV1?: boolean }>('GET', '/radar/instalacao/push');
+    const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean; nativeV1?: boolean; tokenFingerprint?: string }>('GET', '/radar/instalacao/push');
     const token = await port.token(ask);
     // Token igual nao basta: enrollment criado por build sem a capability
     // nativa (ex.: dev client no mesmo pacote .dev) mantem o push legado
@@ -110,7 +113,28 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     // anterior e preservado ate o deploy do campo.
     const capabilityDivergente = typeof status.nativeV1 === 'boolean'
       && status.nativeV1 !== !!port.nativeV1;
-    if (!capabilityDivergente && status.registered && status.possessionConfirmed && await port.read(TOKEN) === token) return true;
+    // Reconciliacao na abertura: o marcador local nao e fonte de
+    // verdade. Backend com outro token registrado (token rotacionado,
+    // enrollment de outro build, registro restaurado) diverge mesmo
+    // com o marcador local igual ao token atual, e o enrollment e
+    // refeito. Backend ja com este token confirmado cura o marcador
+    // local sem novo challenge, em vez de ficar em push_pendente.
+    // Backend antigo nao manda tokenFingerprint: vale o criterio de
+    // sempre ate o deploy do campo.
+    let tokenDivergente = false;
+    if (status.registered && status.tokenFingerprint && port.fingerprint) {
+      const atual = await port.fingerprint(token).catch(() => '');
+      if (atual && atual.toUpperCase() !== status.tokenFingerprint.toUpperCase()) {
+        tokenDivergente = true;
+        diagnosticarRadar('push.enrollment', 'token_divergente');
+      } else if (atual && status.possessionConfirmed && !capabilityDivergente) {
+        if (await port.read(TOKEN) !== token) await port.write(TOKEN, token);
+        const pendente = JSON.parse(await port.read(PENDING) ?? 'null') as Pendente | null;
+        if (pendente?.token === token) await port.remove(PENDING);
+        return true;
+      }
+    }
+    if (!capabilityDivergente && !tokenDivergente && status.registered && status.possessionConfirmed && await port.read(TOKEN) === token) return true;
     const old = JSON.parse(await port.read(PENDING) ?? 'null') as Pendente | null;
     if (old?.token === token && old.expires > port.now()
       && (old.nativeV1 === undefined || old.nativeV1 === !!port.nativeV1)) { if (!preserveSession) emit({ modo: 'pendente' }); return false; }

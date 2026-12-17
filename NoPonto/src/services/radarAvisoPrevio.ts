@@ -61,6 +61,45 @@ export function chaveAvisoPrevio(programacaoId: string, inicioUtc: string): stri
   return `${programacaoId}|${inicioUtc}`;
 }
 
+// Ack de apresentacao: ocorrencia ja apresentada (notificacao postada
+// com o app fechado ou toast mostrado) nao apresenta de novo ao abrir o
+// app dentro da janela. O nativo guarda o ack das notificacoes que ele
+// posta e o JS guarda o do toast nesta chave; ao avaliar, os dois se
+// juntam. Ocorrencia que ja comecou sai da lista.
+export const CHAVE_APRESENTADAS_AVISO_PREVIO = '@noponto/radar-aviso-previo-apresentadas';
+
+export function interpretarApresentadas(
+  bruto: string | readonly unknown[] | null | undefined,
+  agora: number,
+): Set<string> {
+  let itens: readonly unknown[] = [];
+  if (typeof bruto === 'string') {
+    try {
+      const parsed = JSON.parse(bruto) as unknown;
+      if (Array.isArray(parsed)) itens = parsed;
+    } catch { /* ack ilegivel nao bloqueia o aviso */ }
+  } else if (Array.isArray(bruto)) {
+    itens = bruto;
+  }
+  const chaves = new Set<string>();
+  for (const item of itens) {
+    let chave: string | null = null;
+    if (typeof item === 'string') {
+      chave = item;
+    } else if (item && typeof item === 'object') {
+      const { programacaoId, ocorrenciaUtc } = item as Record<string, unknown>;
+      if (typeof programacaoId === 'string' && programacaoId
+        && typeof ocorrenciaUtc === 'string' && ocorrenciaUtc) {
+        chave = chaveAvisoPrevio(programacaoId, ocorrenciaUtc);
+      }
+    }
+    if (!chave) continue;
+    const inicio = Date.parse(chave.split('|')[1] ?? '');
+    if (Number.isFinite(inicio) && inicio > agora) chaves.add(chave);
+  }
+  return chaves;
+}
+
 function inicioValido(p: RadarProgramacao): number | null {
   if (p.estado !== 'ativa' || !p.proximaExecucaoUtc) return null;
   const inicio = Date.parse(p.proximaExecucaoUtc);
@@ -195,6 +234,30 @@ export function interpretarRespostaAntecipar(resultado: unknown): ResultadoAntec
     inicioUtc: instanteOuNull(dados.inicioUtc),
     fimUtc: instanteOuNull(dados.fimUtc),
   };
+}
+
+// Abertura pedida pelo toque na notificacao nativa do aviso previo: o
+// modulo Android guarda programacao e ocorrencia (extras do launch
+// intent) e o JS consome uma unica vez, inclusive com o app morto. JSON
+// invalido ou ocorrencia ilegivel nao abre nada.
+export function interpretarAberturaAvisoPrevio(
+  bruto: string | Record<string, unknown> | null | undefined,
+): { programacaoId: string; ocorrenciaUtc: string | null } | null {
+  let dados: Record<string, unknown> | null = null;
+  if (typeof bruto === 'string') {
+    if (!bruto.trim()) return null;
+    try { dados = JSON.parse(bruto) as Record<string, unknown>; } catch { return null; }
+  } else if (bruto && typeof bruto === 'object') {
+    dados = bruto;
+  }
+  if (!dados) return null;
+  const programacaoId = dados.programacaoId;
+  if (typeof programacaoId !== 'string' || !programacaoId) return null;
+  const ocorrenciaUtc = typeof dados.ocorrenciaUtc === 'string'
+    && Number.isFinite(Date.parse(dados.ocorrenciaUtc))
+    ? dados.ocorrenciaUtc
+    : null;
+  return { programacaoId, ocorrenciaUtc };
 }
 
 // Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do

@@ -1,4 +1,5 @@
 import LinhasDaParada from "./linhasDaParada";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import TutorialTarget from "../tutorial/TutorialTarget";
 import {passengerRadar} from '@/src/services/radarPassenger';
@@ -9,22 +10,31 @@ import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/termin
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
 import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Map, MapPin, RefreshCw, X } from "lucide-react-native";
-import React, { useEffect, useState } from "react";
-import { Dimensions, Pressable, ScrollView, Text, View } from "react-native";
+  Map, MapPin, RefreshCw, WifiOff, X } from "lucide-react-native";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
+  cancelAnimation,
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
+import {
+  alturaComRubberBand,
+  alturaDoDestino,
+  decidirDestinoFolha,
+} from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { resumoConsultaParada, textoEtaOperacional } from "@/src/services/apresentacaoRadar";
+import { textoEtaOperacional, textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
+import { hapticEncaixe } from "../../utils/haptics";
 
 export interface LinhaParadaInfo {
   linhaId: string;
@@ -160,6 +170,38 @@ function misturar(hex: string, fundo: string, alpha: number) {
   );
 }
 
+// Skeleton da primeira carga no formato do card de chegada: a folha
+// abre na hora e so a lista, que depende da rede, espera. Com dado ja
+// conhecido ele nunca aparece; refresh mantem os cards na tela.
+function ChegadasSkeleton({ cores }: { cores: ReturnType<typeof useTema>["cores"] }) {
+  return (
+    <View accessibilityLabel="Carregando próximos veículos" style={{ gap: 8 }}>
+      {[0, 1, 2].map((linha) => (
+        <View
+          key={linha}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: cores.fundoCard,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+          }}
+        >
+          <Skeleton style={{ width: 38, height: 38, borderRadius: 19}} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Skeleton style={{ width: linha === 1 ? "42%" : "58%", height: 13, borderRadius: 5}} />
+            <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
+          </View>
+          <Skeleton style={{ width: 44, height: 13, borderRadius: 5}} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const ParadaSheet = ({
   reduzirMovimento = false,
   agora,
@@ -208,7 +250,7 @@ const ParadaSheet = ({
   const [refreshMessage, setRefreshMessage] = useState('');
   useEffect(() => { setRefreshMessage(''); }, [parada?.paradaId]);
   const atualizar = async () => {
-    if (!ferroviaria) { onAtualizar?.(); return; }
+    if (!ferroviaria) { await onAtualizar?.(); return; }
     if (!parada || !sentido || refreshLock.current) {
       diagnosticarRefreshTrem('skipped', { paradaId: parada?.paradaId ?? null, sentidoId: sentido ?? null,
         reason: refreshLock.current ? 'already_pending' : 'missing_context' });
@@ -239,6 +281,20 @@ const ParadaSheet = ({
       diagnosticarRefreshTrem('displayed', { paradaId: parada.paradaId, sentidoId: sentido, message, source: 'ui-fallback' });
     } finally { refreshLock.current = false; setRefreshBusy(false); }
   };
+  // Pull-to-refresh da lista: o spinner nativo fica ate a consulta
+  // terminar, sem desmontar a lista nem mexer em scroll, selecao de
+  // sentido ou card expandido; o dado novo entra no lugar do antigo.
+  const [puxandoRefresh, setPuxandoRefresh] = useState(false);
+  const atualizarPuxando = async () => {
+    if (puxandoRefresh) return;
+    setPuxandoRefresh(true);
+    try { await atualizar(); } finally { setPuxandoRefresh(false); }
+  };
+  // Mesmo estado de rede do restante do app: offline nao e inferido de
+  // um erro qualquer de consulta.
+  const semConexao = useSyncExternalStore(
+    gateway.subscribe, gateway.snapshot, gateway.snapshot,
+  ).status === "offline";
   const passengerRows=passengerRadar(terminalVehicles,ferroviaria ? chegadas.filter(c => c.sentidoId === sentido) : chegadas,parada?.paradaId,physicalNow);
   const [physicalExpandedKey,setPhysicalExpandedKey]=useState<string|null>(null);
   const [physicalInfoKey,setPhysicalInfoKey]=useState<string|null>(null);
@@ -246,107 +302,148 @@ const ParadaSheet = ({
   useEffect(()=>{setVisibleResults(20);setPhysicalExpandedKey(null);setPhysicalInfoKey(null);},[parada?.paradaId]);
   const [chegadaExpandidaId, setChegadaExpandidaId] = React.useState<string | null>(null);
   const [conteudoMontado, setConteudoMontado] = React.useState(visivel);
+  // Detalhes so montam na primeira expansao ou arrasto: abrir recolhida
+  // nao paga o custo da lista, e depois de montados o arrasto revela o
+  // conteudo de forma progressiva em vez de ele surgir no snap.
+  const [detalhesMontados, setDetalhesMontados] = React.useState(expandido);
+  useEffect(() => { if (expandido) setDetalhesMontados(true); }, [expandido]);
   const insets = useSafeAreaInsets();
   const screenH = Dimensions.get("window").height;
   const bottomInset = Math.max(insets.bottom, 8);
   const navSpacer = bottomInset + 88;
+  // Alturas estaveis da folha: recolhida e o peek sobre o mapa (mapa
+  // continua interativo), expandida mostra detalhes e chegadas.
   const COLLAPSED_H = Math.min(screenH * 0.32, 260);
   const EXPANDED_H = Math.min(screenH * 0.74, 620);
-  const MIN_H = COLLAPSED_H;
-  const MAX_H = EXPANDED_H;
+  const alturasFolha = { recolhida: COLLAPSED_H, expandida: EXPANDED_H };
+  // A folha tem altura fixa e se move por transform: animar height
+  // forcava reflow da lista a cada frame do arrasto. A folga no fundo
+  // cobre o rubber-band acima da expandida sem abrir vao embaixo.
+  const FOLGA_FUNDO = 56;
+  const ALTURA_TOTAL = EXPANDED_H + FOLGA_FUNDO;
 
-  const translateY = useSharedValue(screenH);
-  const height = useSharedValue(COLLAPSED_H);
-  const startH = useSharedValue(COLLAPSED_H);
-  const overlayOpacity = useSharedValue(0);
-  const detailsOpacity = useSharedValue(0);
+  // Altura visivel atual (0 = fechada). Unica fonte da posicao: overlay
+  // e detalhes derivam dela, sem animacoes paralelas para sincronizar.
+  const altura = useSharedValue(0);
+  const alturaInicialGesto = useSharedValue(0);
+  // Destino da animacao em curso. Quando o gesto decide o snap, ele ja
+  // anima com a velocidade do dedo; o efeito abaixo ve o mesmo alvo e
+  // nao reinicia a animacao sem velocidade.
+  const alvoAtual = useSharedValue(0);
 
   useEffect(() => {
-    if (visivel) {
-      setConteudoMontado(true);
-      height.value = withTiming(expandido ? EXPANDED_H : COLLAPSED_H, {
-        duration: reduzirMovimento ? 0 : 240,
-        easing: Easing.out(Easing.cubic),
-      });
-      translateY.value = withTiming(0, {
-        duration: reduzirMovimento ? 0 : 200,
-        easing: Easing.out(Easing.cubic),
-      }, finished => { if (finished && tutorialActive) runOnJS(invalidateTutorialTargets)(); });
-      overlayOpacity.value = withTiming(expandido ? 1 : 0.5, {
-        duration: reduzirMovimento ? 0 : 180,
-      });
-      detailsOpacity.value = withTiming(expandido ? 1 : 0, { duration: reduzirMovimento ? 0 : 180 });
-    } else {
-      translateY.value = withTiming(screenH, {
-        duration: reduzirMovimento ? 0 : 200,
-        easing: Easing.out(Easing.cubic),
-      }, (finished) => {
-        if (finished) runOnJS(setConteudoMontado)(false);
-      });
-      overlayOpacity.value = withTiming(0, { duration: reduzirMovimento ? 0 : 160 });
-      detailsOpacity.value = withTiming(0, { duration: reduzirMovimento ? 0 : 120 });
+    const alvo = !visivel ? 0 : expandido ? EXPANDED_H : COLLAPSED_H;
+    if (visivel) setConteudoMontado(true);
+    if (alvoAtual.value === alvo) {
+      if (!visivel && altura.value === 0) setConteudoMontado(false);
+      return;
     }
+    alvoAtual.value = alvo;
+    if (reduzirMovimento) {
+      altura.value = alvo;
+      if (!visivel) setConteudoMontado(false);
+      else if (tutorialActive) invalidateTutorialTargets();
+      return;
+    }
+    altura.value = withSpring(alvo, {
+      damping: 32,
+      stiffness: 320,
+      overshootClamping: alvo === 0,
+    }, (finished) => {
+      if (!finished) return;
+      if (!visivel) runOnJS(setConteudoMontado)(false);
+      else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+    });
   }, [
     visivel,
     reduzirMovimento,
     tutorialActive,
     invalidateTutorialTargets,
     expandido,
-    screenH,
     COLLAPSED_H,
     EXPANDED_H,
-    height,
-    translateY,
-    overlayOpacity,
-    detailsOpacity,
+    altura,
+    alvoAtual,
   ]);
 
+  // Overlay so existe visualmente entre recolhida e expandida; recolhida
+  // ele some e nao recebe toque, entao o mapa volta a pan/zoom.
   const overlayStyle = useAnimatedStyle(() => ({
-    opacity: overlayOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, EXPANDED_H],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const sheetStyle = useAnimatedStyle(() => ({
-    height: height.value,
-    transform: [{ translateY: translateY.value }],
+    transform: [{ translateY: ALTURA_TOTAL - altura.value }],
   }));
 
   const detailsStyle = useAnimatedStyle(() => ({
-    opacity: detailsOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, COLLAPSED_H + 90],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const panGesture = Gesture.Pan()
     .activeOffsetY([-10, 10])
     .onStart(() => {
-      startH.value = height.value;
+      cancelAnimation(altura);
+      alturaInicialGesto.value = altura.value;
+      runOnJS(setDetalhesMontados)(true);
     })
     .onUpdate((e) => {
-      const nextH = startH.value - e.translationY;
-      if (nextH >= MIN_H && nextH <= MAX_H) {
-        height.value = nextH;
-      }
+      altura.value = alturaComRubberBand(
+        alturaInicialGesto.value - e.translationY,
+        alturasFolha,
+      );
     })
-    .onEnd(() => {
-      const mid = (MIN_H + MAX_H) / 2;
-      const nextExpanded = height.value >= mid;
-      const target = nextExpanded ? MAX_H : MIN_H;
-      height.value = withTiming(target, {
-        duration: reduzirMovimento ? 0 : 220,
-        easing: Easing.out(Easing.cubic),
-      });
-      if (nextExpanded !== expandido) {
-        runOnJS(onToggleExpandir)();
+    .onEnd((e) => {
+      const destino = decidirDestinoFolha(altura.value, e.velocityY, alturasFolha);
+      const alvo = alturaDoDestino(destino, alturasFolha);
+      alvoAtual.value = alvo;
+      // Haptic so quando a folha muda de estado; voltar ao mesmo, nada.
+      if (destino !== (expandido ? "expandida" : "recolhida")) {
+        runOnJS(hapticEncaixe)();
       }
+      if (reduzirMovimento) {
+        altura.value = alvo;
+      } else {
+        // Spring herdando a velocidade do dedo: flick continua o gesto
+        // em vez de recomecar do repouso, como no painel de Linhas.
+        altura.value = withSpring(alvo, {
+          damping: 32,
+          stiffness: 320,
+          velocity: -e.velocityY,
+          overshootClamping: destino === "fechada",
+        }, (finished) => {
+          if (!finished) return;
+          if (destino === "fechada") runOnJS(setConteudoMontado)(false);
+          else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+        });
+      }
+      if (destino === "fechada") runOnJS(onFechar)();
+      else if ((destino === "expandida") !== expandido) runOnJS(onToggleExpandir)();
     });
 
   const hasLinhas = linhas.length > 0;
   const hasChegadas = passengerRows.length > 0;
-  const atualizadoLabel = resumoConsultaParada(statusConsulta, atualizadoEm ?? null);
+  const atualizadoLabel = textoFrescorConsulta(
+    statusConsulta, atualizadoEm ?? null, physicalNow, semConexao,
+  );
 
   if (!visivel && !conteudoMontado) return null;
   return (
     <>
       <Animated.View
-        pointerEvents={visivel ? "auto" : "none"}
+        // Recolhida, o overlay nao recebe toque: o mapa fica vivo atras
+        // do peek. Expandida, ele bloqueia e o toque fora fecha.
+        pointerEvents={visivel && expandido ? "auto" : "none"}
         style={[
           {
             position: "absolute",
@@ -380,7 +477,8 @@ const ParadaSheet = ({
             shadowRadius: 10,
             elevation: 12,
             overflow: "hidden",
-            paddingBottom: bottomInset,
+            height: ALTURA_TOTAL,
+            paddingBottom: bottomInset + FOLGA_FUNDO,
           },
           sheetStyle,
         ]}
@@ -553,8 +651,13 @@ const ParadaSheet = ({
           </View>
         </GestureDetector>
 
-        {expandido && (
+        {detalhesMontados && (
           <Animated.View
+            // Montado mas recolhido: invisivel e fora do toque e da
+            // acessibilidade ate a folha expandir de fato.
+            pointerEvents={visivel && expandido ? "auto" : "none"}
+            importantForAccessibility={expandido ? "auto" : "no-hide-descendants"}
+            accessibilityElementsHidden={!expandido}
             style={[
               {
                 flex: 1,
@@ -600,7 +703,7 @@ const ParadaSheet = ({
                   <RefreshCw size={13} color={cores.textoPrimario} />
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: "700",
                       color: cores.textoPrimario,
                     }}
@@ -620,39 +723,22 @@ const ParadaSheet = ({
                 <Text style={{ color: cores.textoPrimario }}>{v.rotulo}</Text>
               </Pressable>)}
             </View>}
-            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
+            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
               {refreshBusy ? 'Atualizando trens…' : refreshMessage}</Text>}
-            {!contextoIndisponivel && (carregandoChegadas ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel}
-              </Text>
-            ) : erroChegadas ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.perigo,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel} {atualizadoEm != null ? "Exibindo dados da consulta anterior." : "Tente novamente."}
-              </Text>
-            ) : atualizadoLabel ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel}
-              </Text>
-            ) : null)}
+            {!contextoIndisponivel && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
+                {semConexao && <WifiOff size={12} color={cores.perigo} />}
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    fontSize: 12,
+                    color: semConexao || erroChegadas ? cores.perigo : cores.textoSecundario,
+                  }}
+                >
+                  {atualizadoLabel}
+                </Text>
+              </View>
+            )}
 
             {nativeProbeEnabled && onStartNativeProbe && (
               <Pressable
@@ -674,6 +760,17 @@ const ParadaSheet = ({
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: navSpacer }}
+              // O pan da folha vive no cabecalho; aqui o gesto e o scroll
+              // nativo, entao puxar no topo atualiza sem mover a folha.
+              refreshControl={onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === "trem") ? (
+                <RefreshControl
+                  refreshing={puxandoRefresh || refreshBusy}
+                  onRefresh={atualizarPuxando}
+                  tintColor={cores.iconePrimario}
+                  colors={[cores.iconePrimario]}
+                  progressBackgroundColor={cores.fundoCard}
+                />
+              ) : undefined}
             >
               {contextoIndisponivel ? null : hasChegadas ? (
                   passengerRows.slice(0,visibleResults).map((row)=>{
@@ -715,7 +812,7 @@ const ParadaSheet = ({
                     title:c.codigo,titleColor:textoPrimario,subtitle:c.destino??undefined,
                     metadata:<><Text
                           style={{
-                            fontSize: 10,
+                            fontSize: 12,
                             color: cores.textoSecundario,
                             marginTop: 2,
                           }}
@@ -727,7 +824,7 @@ const ParadaSheet = ({
                         <View
                           style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
                         >
-                          <Text style={{ fontSize: 10, fontWeight: "700", paddingHorizontal: 6,
+                          <Text style={{ fontSize: 12, fontWeight: "700", paddingHorizontal: 6,
                             paddingVertical: 2, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
                             {c.qualidade}
@@ -735,7 +832,7 @@ const ParadaSheet = ({
                           {statusLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.perigo,
                                 fontWeight: "700",
                               }}
@@ -746,7 +843,7 @@ const ParadaSheet = ({
                           {confiancaLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.textoSecundario,
                               }}
                             >
@@ -757,8 +854,8 @@ const ParadaSheet = ({
                     trailing:<View style={{ alignItems: "flex-end",maxWidth:110,marginLeft:8,flexShrink:0 }}>
                         <Text
                           style={{
-                            fontSize: 13,
-                            fontWeight: "700",
+                            fontSize: 17,
+                            fontWeight: "800",
                             color: textoPrimario,
                           }}
                         >
@@ -767,7 +864,7 @@ const ParadaSheet = ({
                         {etaLabel && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -778,7 +875,7 @@ const ParadaSheet = ({
                         {c.distanciaMetros != null && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -789,7 +886,7 @@ const ParadaSheet = ({
                         {!c.referenciaDisponivel && (
                           <Text
                             style={{
-                              fontSize: 10,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -812,17 +909,17 @@ const ParadaSheet = ({
                             ].map((metric) => <View key={metric.label} style={{ flex: 1, alignItems: "center",
                               paddingVertical: 8, borderRadius: 10, backgroundColor: cores.fundoCard }}>
                               <metric.Icon size={15} color={cores.textoSecundario} />
-                              <Text numberOfLines={1} style={{ fontSize: 10, fontWeight: "700", marginTop: 4,
+                              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", marginTop: 4,
                                 color: cores.textoPrimario }}>{metric.value}</Text>
-                              <Text style={{ fontSize: 8, color: cores.textoSecundario }}>{metric.label}</Text>
+                              <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{metric.label}</Text>
                             </View>)}
                           </View>
                           {onFocarVeiculo && c.referenciaDisponivel && <Pressable
-                            onPress={() => onFocarVeiculo(c)} style={{ marginTop: 8, minHeight: 40,
+                            onPress={() => onFocarVeiculo(c)} style={{ marginTop: 8, minHeight: 48,
                               borderRadius: 10, flexDirection: "row", gap: 7, alignItems: "center",
                               justifyContent: "center", backgroundColor: fundoStatus }}>
                             <Map size={16} color={corStatus} />
-                            <Text style={{ color: corStatus, fontSize: 11, fontWeight: "700" }}>Mostrar no mapa</Text>
+                            <Text style={{ color: corStatus, fontSize: 12, fontWeight: "700" }}>Mostrar no mapa</Text>
                           </Pressable>}
                         </View>
                       )
@@ -838,6 +935,8 @@ const ParadaSheet = ({
                 >
                   Nenhum próximo veículo previsto nesta seleção.
                 </Text>
+              ) : statusConsulta === "carregando" ? (
+                <ChegadasSkeleton cores={cores} />
               ) : null}
                   {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais ônibus</Text></Pressable>}
             </ScrollView>

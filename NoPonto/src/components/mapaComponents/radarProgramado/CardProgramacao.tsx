@@ -1,9 +1,11 @@
 import React, { memo } from 'react';
-import { Pressable, Switch, Text, View } from 'react-native';
+import { Switch, Text, View } from 'react-native';
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
 import type { RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
+import { hapticConfirmacao } from '../../../utils/haptics';
 
 export interface LinhaCardProgramacao {
   id: string;
@@ -79,7 +81,7 @@ function CardProgramacao({
   const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
 
   const acao = (rotulo: string, Icone: LucideIcon, executar: () => void, destrutiva = false) => (
-    <Pressable
+    <PressablePadrao
       accessibilityRole="button"
       accessibilityLabel={rotulo}
       disabled={ocupado}
@@ -94,11 +96,11 @@ function CardProgramacao({
       <Text style={{ color: destrutiva ? cores.perigo : cores.textoPrimario, fontSize: 16, fontWeight: '600' }}>
         {rotulo}
       </Text>
-    </Pressable>
+    </PressablePadrao>
   );
 
   return (
-    <Pressable
+    <PressablePadrao
       accessibilityRole="button"
       accessibilityLabel={`Editar programação ${p.nome}`}
       disabled={ocupado}
@@ -139,11 +141,11 @@ function CardProgramacao({
             accessibilityState={{ checked: ativa, disabled: ocupado || alternando || !alternavel }}
             value={ativa}
             disabled={ocupado || alternando || !alternavel}
-            onValueChange={valor => onAlternar(p, valor)}
+            onValueChange={valor => { hapticConfirmacao(); onAlternar(p, valor); }}
             trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
             thumbColor={cores.fundoPainel}
           />
-          <Pressable
+          <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel={`Ações de ${p.nome}`}
             accessibilityState={{ expanded: menuAberto }}
@@ -152,7 +154,7 @@ function CardProgramacao({
             style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}
           >
             <MoreVertical size={22} color={cores.textoSecundario} />
-          </Pressable>
+          </PressablePadrao>
         </View>
 
         <View style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 7 }}>
@@ -278,7 +280,7 @@ function CardProgramacao({
           {acao('Excluir', Trash2, () => onExcluir(p), true)}
         </View>
       )}
-    </Pressable>
+    </PressablePadrao>
   );
 }
 

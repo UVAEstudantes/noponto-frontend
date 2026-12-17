@@ -51,7 +51,7 @@ test('aviso previo usa o visual do Radar ativo sem alterar os layouts dele', () 
   assert.match(receiver, /addAction\(R\.drawable\.radar_aviso_silenciar, "Silenciar dessa vez"/);
   assert.match(receiver, /setContentTitle\(titulo\)/);
   assert.match(receiver, /setContentText\(mensagem\)/);
-  assert.match(receiver, /setContentIntent\(intentAbrirApp\(context, rotulo\)\)/);
+  assert.match(receiver, /setContentIntent\(intentAbrirApp\(context, rotulo, programacaoId, ocorrenciaUtc\)\)/);
   // Nome e horario vem do payload que o backend ja envia, com fallback
   // para o titulo; a contagem sai da mensagem e a falha troca o
   // destaque mantendo nome e horario nos extras do PendingIntent.
@@ -152,4 +152,48 @@ test('antecipar nativo so confirma com status de sucesso do backend', () => {
   const core = ler('./radarRemotoCore.ts');
   assert.match(core, /interpretarRespostaAntecipar/);
   assert.doesNotMatch(core, /typeof resultado\?\.sessaoId/);
+});
+
+test('toque na notificacao nativa abre a lista pelo deep-link consumido no JS', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // Extras identificam o toque como aviso previo, com programacao e
+  // ocorrencia; sem data URI para nao cair em rota do expo-router.
+  assert.match(receiver, /putExtra\(EXTRA_ABRIR_MODO, MODO_AVISO_PREVIO\)/);
+  assert.match(receiver, /putExtra\(EXTRA_ABRIR_PROGRAMACAO_ID, programacaoId\)/);
+  assert.match(receiver, /putExtra\(EXTRA_ABRIR_OCORRENCIA_UTC, ocorrenciaUtc\)/);
+  assert.doesNotMatch(receiver, /setData\(Uri\.parse\("noponto:\/\/radar-programado/);
+  // Abertura pendente de consumo unico, com validade curta.
+  assert.match(receiver, /fun consumirAberturaPendente/);
+  assert.match(receiver, /remove\(KEY_ABERTURA_PENDENTE\)/);
+  assert.match(receiver, /5 \* 60_000L/);
+  const moduloKt = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  // App aberto: OnNewIntent guarda e avisa. Processo morto: a funcao de
+  // consumo le os extras do intent da activity.
+  assert.match(moduloKt, /OnNewIntent \{ intent ->/);
+  assert.match(moduloKt, /sendEvent\("aberturaAvisoPrevio"\)/);
+  assert.match(moduloKt, /registrarAberturaDoIntent\(context, appContext\.currentActivity\?\.intent\)/);
+  // JS consome e pede a tela pelo mesmo caminho do toast/push.
+  const android = ler('./radarRemotoAndroid.ts');
+  assert.match(android, /consumirAberturaAvisoPrevio/);
+  assert.match(android, /solicitarAberturaRadarProgramado\(abertura\.programacaoId\)/);
+  assert.match(android, /addListener\?\.\('aberturaAvisoPrevio'/);
+});
+
+test('ack de apresentacao evita toast duplicado do que ja foi postado', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // Postou a notificacao nativa, registrou o ack da ocorrencia.
+  assert.match(receiver, /notify\(rotulo, idNotificacao\(rotulo\), notificacao\)\s*\n\s*\/\/ Ack de apresentacao/);
+  assert.match(receiver, /registrarApresentado\(context, programacaoId, ocorrenciaUtc\)/);
+  assert.match(receiver, /fun apresentadosJson/);
+  const servico = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarFirebaseMessagingService.kt`);
+  // Fallback Expo em segundo plano tambem registra; em primeiro plano
+  // quem apresenta e o toast.
+  assert.match(servico, /if \(!RadarAppForeground\.emPrimeiroPlano\(\)\) \{\s*\n\s*RadarAvisoPrevioNativo\.registrarApresentado\(/);
+  const moduloKt = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  assert.match(moduloKt, /AsyncFunction\("obterAvisosApresentados"\)/);
+  // Toast le o ack do nativo a cada avaliacao e junta com o local.
+  const toast = ler('../components/AvisoPrevioRadar.tsx');
+  assert.match(toast, /obterAvisosApresentados/);
+  assert.match(toast, /interpretarApresentadas\(salvoApresentadas, agora\)/);
+  assert.match(toast, /new Set\(\[\.\.\.jaAvisadas\.current, \.\.\.apresentadas\.current\]\)/);
 });

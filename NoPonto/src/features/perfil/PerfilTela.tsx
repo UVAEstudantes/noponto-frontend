@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import Skeleton from "@/src/components/ui/Skeleton";
 import {
-  Pressable,
   ScrollView,
   Text,
   View,
@@ -16,6 +16,7 @@ import {
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
@@ -156,10 +157,10 @@ export default function PerfilTela() {
             <View accessibilityLabel="Carregando linhas favoritas" style={{ gap: 10, paddingVertical: 6 }}>
               {[0, 1].map((i) => (
                 <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <View style={{ width: 46, height: 28, borderRadius: 10, backgroundColor: cores.fundoSecundario }} />
+                  <Skeleton style={{ width: 46, height: 28, borderRadius: 10}} />
                   <View style={{ flex: 1, gap: 6 }}>
-                    <View style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
-                    <View style={{ width: "40%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+                    <Skeleton style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6}} />
+                    <Skeleton style={{ width: "40%", height: 11, borderRadius: 5}} />
                   </View>
                 </View>
               ))}
@@ -273,7 +274,7 @@ export default function PerfilTela() {
           <Text style={[texto, { fontWeight: "700" }]}>Cor do avatar</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {coresAvatar.map((cor, i) => (
-              <Pressable
+              <PressablePadrao
                 key={cor}
                 accessibilityRole="radio"
                 accessibilityLabel={`Cor do avatar ${i + 1}`}
@@ -294,7 +295,7 @@ export default function PerfilTela() {
                 <Text style={{ color: "#FFFFFF", fontSize: 20 }}>
                   {draft.cor === cor ? "✓" : ""}
                 </Text>
-              </Pressable>
+              </PressablePadrao>
             ))}
           </View>
           {!!erro && (

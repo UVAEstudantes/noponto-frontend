@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AlertTriangle, Check, Trash2, type LucideIcon } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -38,12 +39,12 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
           <Text style={{ color: cores.textoSecundario, fontSize: 15, lineHeight: 23 }}>{descricao}</Text>
           {erro && <Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível concluir. Tente novamente.</Text>}
           <View style={{ gap: 10, flexDirection: ladoALado ? "row-reverse" : "column" }}>
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirmar} android_ripple={{ color: "rgba(0,0,0,.15)" }}
+            <PressablePadrao accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirmar} android_ripple={{ color: "rgba(0,0,0,.15)" }}
               style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, borderRadius: 13, padding: 14, alignItems: "center", justifyContent: "center", backgroundColor: variante === "destrutiva" ? "#B42332" : "#FFC107", opacity: busy ? .65 : 1 }}>
               {busy ? <ActivityIndicator color={variante === "destrutiva" ? "#FFFFFF" : "#302600"}/> : <Text style={{ color: variante === "destrutiva" ? "#FFFFFF" : "#302600", fontWeight: "800", textAlign: "center" }}>{confirmarTexto}</Text>}
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={cancelar} android_ripple={{ color: "rgba(128,128,128,.15)" }}
-              style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, padding: 14, alignItems: "center", justifyContent: "center", borderRadius: 13, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoSecundario }}><Text style={{ color: cores.textoPrimario, fontWeight: "600", textAlign: "center" }}>{cancelarTexto}</Text></Pressable>
+            </PressablePadrao>
+            <PressablePadrao accessibilityRole="button" disabled={busy} onPress={cancelar} android_ripple={{ color: "rgba(128,128,128,.15)" }}
+              style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, padding: 14, alignItems: "center", justifyContent: "center", borderRadius: 13, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoSecundario }}><Text style={{ color: cores.textoPrimario, fontWeight: "600", textAlign: "center" }}>{cancelarTexto}</Text></PressablePadrao>
           </View>
         </View>
       </ScrollView>

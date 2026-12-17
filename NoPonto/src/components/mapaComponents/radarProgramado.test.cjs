@@ -25,6 +25,8 @@ function montar(theme='claro',list=[],custom={}) {
  const seletorHorario=h.carregar('../components/mapaComponents/radarProgramado/SeletorHorario.tsx',{
   'react-native':Object.fromEntries(['Modal','View','Text','Pressable','ScrollView'].map(n=>[n,n])),
   '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  '../../../utils/haptics':{hapticTick(){},hapticConfirmacao(){}},
+  '@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},
   './seletores':seletores,
  });
  const seletorData=h.carregar('../components/mapaComponents/radarProgramado/SeletorData.tsx',{
@@ -38,6 +40,8 @@ function montar(theme='claro',list=[],custom={}) {
   'react-native':Object.fromEntries(['View','Text','Pressable','Switch'].map(n=>[n,n])),
   'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreVertical','Pencil','Star','Trash2'].map(n=>[n,n])),
   '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  '../../../utils/haptics':{hapticTick(){},hapticConfirmacao(){}},
+  '@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},
   './repeticao':repeticao,
  });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{

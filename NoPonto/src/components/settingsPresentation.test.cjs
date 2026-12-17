@@ -60,7 +60,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
     react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
     '@/src/constants/estilosMapa':{estilosMapaDisponiveis:[]},'@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro'})},
-    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
+    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea'},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
   });
   const render=()=>h.render(()=>Settings());
   const toggle=tree=>nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Primeiros passos, etapas do tutorial');

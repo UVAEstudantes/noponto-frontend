@@ -30,6 +30,8 @@ export interface TemaAplicacao {
   cores: CoresTema;
 }
 
+// Tema claro: texto/icone usam ambar escuro legivel; o amarelo da
+// marca fica nos fundos (fundoPrimario) e no tema escuro.
 export const temas: Record<NomeTema, TemaAplicacao> = {
   claro: {
     nome: "claro",
@@ -44,18 +46,18 @@ export const temas: Record<NomeTema, TemaAplicacao> = {
       fundoPrimario: "#FFC107",
       fundoPrimarioSuave: "rgba(255, 193, 7, 0.6)",
       textoPrimario: "#1E1E1E",
-      textoSecundario: "#8E8E93",
+      textoSecundario: "#5F6368",
       textoInverso: "#F2F4F7",
-      textoDestaque: "#FFC107",
+      textoDestaque: "#7A5200",
       textoSobrePrimario: "#1E1E1E",
-      iconePrimario: "#FFC107",
-      iconeSecundario: "#8E8E93",
+      iconePrimario: "#8A5F00",
+      iconeSecundario: "#5F6368",
       borda: "#DEDEDE",
       bordaSuave: "#E4E4E4",
       sombra: "#000000",
       overlay: "rgba(0, 0, 0, 0.18)",
-      perigo: "#EF4444",
-      sucesso: "#038B0F",
+      perigo: "#C81E1E",
+      sucesso: "#027A0D",
     },
   },
   escuro: {

@@ -98,6 +98,18 @@ export function criarColecaoFavoritos(storage: StorageFavoritos) {
     publicar({ linhas: snapshot.linhas.filter((linha) => linha.linhaId !== linhaId) });
     void persistir();
   };
+  // Desfazer remocao: volta a mesma linha, com a data original, na
+  // posicao em que estava. Se ja voltou por outro caminho, nao duplica.
+  const restaurar = (linha: LinhaFavorita, indice: number) => {
+    if (snapshot.status !== "pronto"
+      || snapshot.linhas.some((item) => item.linhaId === linha.linhaId)) return;
+    lerFavoritos(JSON.stringify([linha]));
+    revisao++;
+    const linhas = [...snapshot.linhas];
+    linhas.splice(Math.max(0, Math.min(indice, linhas.length)), 0, linha);
+    publicar({ linhas });
+    void persistir();
+  };
   const alternar = (identidade: IdentidadeFavorita) => {
     if (snapshot.status !== "pronto") return;
     if (snapshot.linhas.some((linha) => linha.linhaId === identidade.linhaId)) {
@@ -113,7 +125,7 @@ export function criarColecaoFavoritos(storage: StorageFavoritos) {
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    hidratar, alternar, remover,
+    hidratar, alternar, remover, restaurar,
     tentarNovamente: () => snapshot.status === "erro" ? hidratar() : persistir(),
   };
 }

@@ -5,6 +5,7 @@ import SplashVideoOverlay from "./SplashVideoOverlay";
 import StartupLogo from "./StartupLogo";
 import { startupLog } from "./startupDiagnostics";
 import { useStartupTransition } from "./useStartupTransition";
+import { useTema } from "../../hooks/useTema";
 
 type Props = { animated: boolean; appReady: boolean; onComplete: () => void };
 
@@ -15,11 +16,12 @@ function hideNative() {
 }
 
 function StaticOverlay({ appReady, onComplete }: Omit<Props, "animated">) {
+  const { cores } = useTema();
   const opacity = useStartupTransition(true, appReady, onComplete);
   useEffect(() => startupLog("overlay.mounted", { mode: "static" }), []);
   return (
     <Animated.View
-      style={[styles.overlay, { opacity }]}
+      style={[styles.overlay, { opacity, backgroundColor: cores.fundoApp }]}
       accessibilityViewIsModal
       onLayout={hideNative}
     >
@@ -43,9 +45,10 @@ export default function StartupOverlay(props: Props) {
 }
 
 export function StartupPendingOverlay() {
+  const { cores } = useTema();
   return (
     <View
-      style={styles.overlay}
+      style={[styles.overlay, { backgroundColor: cores.fundoApp }]}
       accessibilityViewIsModal
       onLayout={hideNative}
     >
@@ -57,7 +60,6 @@ export function StartupPendingOverlay() {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#000000",
     zIndex: 1000,
     alignItems: "center",
     justifyContent: "center",

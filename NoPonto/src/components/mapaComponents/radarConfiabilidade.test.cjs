@@ -29,7 +29,9 @@ function ui(h) {
     "../demo/InterfaceDemo":{useMovimentoReduzido:()=>false},
     "../Confirmacao":{__esModule:true,default:"Confirmacao"},
     "./radarAvisosPorVoz":{__esModule:true,default:"Voice"},
+    "./radarProgramado":{__esModule:true,default:"RadarProgramado"},
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Modal: "Modal",
+      RefreshControl: "RefreshControl",
       Platform: { OS: "android" }, StyleSheet: { absoluteFillObject: {} },
       Dimensions: { get: () => ({ height: 800, width: 400 }) },
       useWindowDimensions: () => ({ height: 800, width: 400 }) },
@@ -39,11 +41,23 @@ function ui(h) {
     "react-native-reanimated": { __esModule: true, default: { View: "Animated.View" },
       Easing: { out: (value) => value, cubic: "cubic" }, runOnJS: (fn) => fn,
       useSharedValue: (value) => h.react.useRef({ value }).current,
-      useAnimatedStyle: (fn) => fn(), withTiming: (value) => value },
+      useAnimatedStyle: (fn) => fn(), withTiming: (value) => value,
+      withSpring: (value) => value, cancelAnimation() {},
+      Extrapolation: { CLAMP: "clamp" },
+      interpolate: (value, input, output) => {
+        if (value <= input[0]) return output[0];
+        if (value >= input.at(-1)) return output.at(-1);
+        const i = input.findIndex((point) => value <= point);
+        const t = (value - input[i - 1]) / (input[i] - input[i - 1]);
+        return output[i - 1] + t * (output[i] - output[i - 1]);
+      } },
+    "react-native-svg": { __esModule: true, default: "Svg", Rect: "Rect", Circle: "Circle", Path: "Path" },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     "@/src/hooks/useTema": { useTema: () => ({ cores: temas.claro.cores, temaAtual: "claro" }) },
     "@/src/constants/modaisMapa": { identidadeModalMapa: () => ({ Icon: "Bus", cor: "#123456" }) },
     "expo-blur": { BlurView: "BlurView" },
+    "../../utils/haptics": { hapticEncaixe() {} },
+    "@/src/services/gateway": { gateway: { subscribe: () => () => {}, snapshot: () => ({ status: "online" }) } },
   };
   mocks["../gpsFreshnessIndicator"]=h.carregar("../components/gpsFreshnessIndicator.tsx",mocks);
   mocks["./radarVehicleCardView"]=h.carregar("../components/mapaComponents/radarVehicleCardView.tsx",mocks);
@@ -105,6 +119,16 @@ test('stop sheet closes on first touch during updates and hidden overlays releas
  const overlays=nodes(h.output).filter(n=>n.type==='Animated.View'&&n.props.pointerEvents);assert.ok(overlays.length>=2);assert.ok(overlays.every(n=>n.props.pointerEvents==='none'));}
  h.unmount();
 });
+test('stop sheet collapsed leaves map touchable and expanded overlay blocks it',()=>{
+ const {h,render}=sheet();
+ const overlay=()=>nodes(h.output).find(n=>n.type==='Animated.View'
+  &&JSON.stringify(n.props.style).includes(temas.claro.cores.overlay));
+ render({expandido:false});
+ assert.equal(overlay().props.pointerEvents,'none');
+ render({expandido:true});
+ assert.equal(overlay().props.pointerEvents,'auto');
+ h.unmount();
+});
 const chegada = { id: "evento", linhaId: "linha", codigo: "084", cor: "#123456",
   eventType: "ARRIVAL", nextVehiclesMode: "Arrivals", referenciaDisponivel: true,
   qualidade: "Ao vivo", etaSeg: 120, horarioPrevistoLocal: "12:02", destino: "Destino", distanciaMetros: null };
@@ -129,21 +153,26 @@ function railSheet(overrides = {}) {
     "../Confirmacao":{__esModule:true,default:"Confirmacao"},
     "./radarAvisosPorVoz":{__esModule:true,default:"Voice"},
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView",
+      RefreshControl: "RefreshControl",
       Dimensions: { get: () => ({ height: 800, width: 400 }) } },
     "lucide-react-native": Object.fromEntries(["Bell", "BusFront", "ChevronDown", "ChevronRight", "ChevronUp", "Clock3",
-      "Map", "MapPin", "RefreshCw", "X"].map(id => [id, id])),
+      "Map", "MapPin", "RefreshCw", "WifiOff", "X"].map(id => [id, id])),
     "react-native-gesture-handler": { GestureDetector: "GestureDetector", Gesture: { Pan: () => pan } },
     "react-native-reanimated": { __esModule: true, default: { View: "Animated.View" }, Easing: { out: x => x, cubic: "cubic" },
-      runOnJS: fn => fn, useSharedValue: value => h.react.useRef({ value }).current, useAnimatedStyle: fn => fn(), withTiming: x => x },
+      runOnJS: fn => fn, useSharedValue: value => h.react.useRef({ value }).current, useAnimatedStyle: fn => fn(), withTiming: x => x,
+      withSpring: x => x, cancelAnimation() {}, Extrapolation: { CLAMP: "clamp" },
+      interpolate: (value, input, output) => value <= input[0] ? output[0] : output.at(-1) },
     "react-native-safe-area-context": { useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) },
     "@/src/hooks/useTema": { useTema: () => ({ cores: temas.claro.cores, temaAtual: "claro" }) },
     "@/src/services/radarPassenger": { passengerRadar: (_vehicles, arrivals) => arrivals.map(arrival => ({ kind: "arrival", arrival })) },
     "@/src/services/terminalTracking": { terminalRadarVehicles: () => [] },
-    "@/src/services/apresentacaoRadar": { resumoConsultaParada: () => "", textoEtaOperacional: () => "" },
+    "@/src/services/apresentacaoRadar": { resumoConsultaParada: () => "", textoEtaOperacional: () => "", textoFrescorConsulta: () => "" },
+    "@/src/services/gateway": { gateway: { subscribe: () => () => {}, snapshot: () => ({ status: "online" }) } },
     "@/src/constants/modaisMapa": { identidadeModalMapa: modal => ({ Icon: modal === "metro" ? "MetroIcon" : "SurfaceTrainIcon" }) },
     "./terminalPresenceSection": { renderTerminalPresenceSection: () => null },
     "./radarVehicleCardView": { renderRadarVehicleCard: p => ({ type: "Card", props: { children: [p.badge, p.title, p.subtitle, p.metadata, p.trailing] } }) },
     "./radarAvisosPorVoz": { __esModule: true, default: "Voice" }, "expo-blur": { BlurView: "BlurView" },
+    "../../utils/haptics": { hapticEncaixe() {} },
     ...overrides,
   };
   const Component = h.carregar("../components/mapaComponents/paradaSheet.tsx", mocks).default;
@@ -194,6 +223,20 @@ test("sheet não mostra vazio na primeira carga e confirma vazio somente após s
   h.unmount();
 });
 
+test("sheet mostra skeleton na primeira carga, pull-to-refresh e frescor relativo", () => {
+  const { h, render } = sheet();
+  render();
+  assert.ok(nodes(h.output).some((n) => n.type?.name === "ChegadasSkeleton"));
+  const lista = nodes(h.output).find((n) => n.type === "ScrollView" && n.props.refreshControl);
+  assert.ok(lista);
+  assert.equal(lista.props.refreshControl.type, "RefreshControl");
+  assert.equal(typeof lista.props.refreshControl.props.onRefresh, "function");
+  render({ statusConsulta: "sucesso", carregandoChegadas: false, atualizadoEm: h.now - 25_000, agora: h.now });
+  assert.match(texto(h.output), /Atualizado há 25 s/);
+  assert.equal(nodes(h.output).some((n) => n.type?.name === "ChegadasSkeleton"), false);
+  h.unmount();
+});
+
 test("sheet permite retry no erro e mantém cards durante atualização e falha", () => {
   const { h, render } = sheet();
   let retries = 0;
@@ -208,7 +251,7 @@ test("sheet permite retry no erro e mantém cards durante atualização e falha"
   assert.match(texto(h.output), /Atualizando/);
   render({ statusConsulta: "erro", carregandoChegadas: false, erroChegadas: "offline" });
   assert.match(texto(h.output), /084/);
-  assert.match(texto(h.output), /Exibindo dados da consulta anterior/);
+  assert.match(texto(h.output), /exibindo dados de/);
   assert.equal(texto(h.output).includes(vazio), false);
   h.unmount();
 });
@@ -397,7 +440,7 @@ test('collapsed radar stops rendering offscreen cards after its exit animation a
  nodes(h.output).find(n=>n.type==='Pressable'&&n.props.accessibilityLabel?.startsWith('Abrir painel')).props.onPress();render();assert.match(texto(h.output),/Chega em 3 min/);h.unmount();
 });
 test('hidden stop sheet releases its card tree after closing without losing expansion state',()=>{
- const h=criarHarness(),mocks=ui(h),finishes=[];mocks['react-native-reanimated']={...mocks['react-native-reanimated'],withTiming:(v,c,finish)=>{if(finish)finishes.push(finish);return v}};
+ const h=criarHarness(),mocks=ui(h),finishes=[];mocks['react-native-reanimated']={...mocks['react-native-reanimated'],withSpring:(v,c,finish)=>{if(finish)finishes.push(finish);return v}};
  const Component=h.carregar('../components/mapaComponents/paradaSheet.tsx',mocks).default;let visible=true;const props={parada:{paradaId:'A',nome:'Primeira'},linhas:[],chegadas:[chegada],statusConsulta:'sucesso',carregandoChegadas:false,expandido:true,onToggleExpandir(){},onFechar(){},onAtualizar(){}};
  const render=()=>h.render(()=>Component({...props,visivel:visible}));render();assert.match(texto(h.output),/Próximos ônibus/);
  visible=false;render();assert.match(texto(h.output),/Próximos ônibus/);if(finishes.length)finishes.at(-1)(true);render();assert.equal(nodes(h.output).filter(n=>n.type==='Text').length,0);

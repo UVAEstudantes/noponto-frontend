@@ -14,10 +14,12 @@ function fixture() {
   let programacoes: { estado: string }[] = [];
   let credencialPerdida = false, tokenErro: string | null = null;
   let nativeV1 = false, statusNativeV1: boolean | undefined, pendingNativeV1 = false;
+  let tokenFingerprintServidor: string | undefined;
   const pedidosToken: boolean[] = [];
   const stoppedLocally: (string | null)[] = [];
   const port: PortaRadarRemoto = {
     projectId: 'project', get nativeV1() { return nativeV1; },
+    fingerprint: async (t: string) => `FP:${t}`,
     id: () => `enrollment-${++serial}`, now: () => now,
     read: async k => secure.get(k) ?? null, write: async (k, v) => { secure.set(k, v); }, remove: async k => { secure.delete(k); },
     token: async (ask: boolean) => { pedidosToken.push(ask); if (tokenErro) throw new ErroRadarRemoto(0, tokenErro); return token; },
@@ -34,11 +36,12 @@ function fixture() {
       if (credencialPerdida) throw new ErroRadarRemoto(401);
       if (error) throw new ErroRadarRemoto(error);
       if (route === '/radar/instalacao') return { credencialExpiraEm: new Date(now + 180 * 86400000).toISOString() } as T;
-      if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed, nativeV1: statusNativeV1 } as T;
+      if (route === '/radar/instalacao/push') return { registered: confirmed, possessionConfirmed: confirmed, nativeV1: statusNativeV1, tokenFingerprint: tokenFingerprintServidor } as T;
       if (route.endsWith('/confirmar')) { confirmed = true; statusNativeV1 = pendingNativeV1; return {} as T; }
       if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1'));
         pendingNativeV1 = ((body as any)?.capabilities ?? []).includes('native-v1'); return {} as T; }
       if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
+      if (route.endsWith('/pular-ocorrencia')) return { pulada: true } as T;
       if (route.startsWith('/radar/programacoes')) {
         const ativa = (body as any)?.ativa === true;
         return { estado: ativa ? 'ativa' : 'pausada' } as T;
@@ -74,6 +77,7 @@ function fixture() {
     set tokenErro(v: string | null) { tokenErro = v; },
     set nativeV1(v: boolean) { nativeV1 = v; },
     set statusNativeV1(v: boolean | undefined) { statusNativeV1 = v; },
+    set tokenFingerprintServidor(v: string | undefined) { tokenFingerprintServidor = v; },
     pedidosToken,
     advance(ms: number) { now += ms; }, restarted: () => criarRadarRemoto(port), stoppedLocally,
   };
@@ -362,4 +366,49 @@ test('mutacao de programacao avisa o toast para reavaliar na hora, leitura nao',
   } finally {
     cancelar();
   }
+});
+
+test('pular sem ocorrencia nao chama o backend e com ocorrencia manda o instante', async () => {
+  const f = fixture();
+  // Sem ocorrenciaUtc o backend responde 400 e, antes, pulava a proxima:
+  // o app nem chama, para repetir o pulo nunca pular a seguinte.
+  assert.deepEqual(await f.client.pularOcorrenciaProgramacao('p1', null), { pulada: false });
+  assert.deepEqual(await f.client.pularOcorrenciaProgramacao('p1'), { pulada: false });
+  assert.equal(f.calls.filter(c => c.route.endsWith('/pular-ocorrencia')).length, 0);
+  await f.client.requisitarProgramacoes('GET');
+  const ocorrencia = '2026-11-06T12:30:00.000Z';
+  assert.deepEqual(
+    await f.client.pularOcorrenciaProgramacao('p1', ocorrencia), { pulada: true });
+  const chamada = f.calls.find(c => c.route.endsWith('/pular-ocorrencia'));
+  assert.deepEqual(chamada?.body, { ocorrenciaUtc: ocorrencia });
+});
+
+test('enrollment divergente do backend e reconciliado na abertura', async () => {
+  const f = fixture();
+  assert.equal(await f.client.garantirPush(), false);
+  await f.client.confirmar(f.proof());
+  const confirmacoes = () => f.calls.filter(c => c.route.endsWith('/confirmacoes')).length;
+  // Backend guarda outro token (rotacao ou outro build), mas o marcador
+  // local continua igual ao token atual: sem comparar o fingerprint, o
+  // app confiava no marcador e o push ia para o token errado.
+  f.tokenFingerprintServidor = 'FP:ExpoPushToken[outro]';
+  const antes = confirmacoes();
+  assert.equal(await f.restarted().garantirPush(), false);
+  assert.equal(confirmacoes(), antes + 1);
+});
+
+test('backend com o token confirmado cura o marcador local sem novo challenge', async () => {
+  const f = fixture();
+  assert.equal(await f.client.garantirPush(), false);
+  await f.client.confirmar(f.proof());
+  // Marcador local perdido (limpeza de dados parcial) com o backend ja
+  // confirmado neste token: nao fica em push_pendente nem pede prova.
+  f.secure.delete('radar.token.v1');
+  f.tokenFingerprintServidor = 'FP:ExpoPushToken[synthetic]';
+  const confirmacoes = f.calls.filter(c => c.route.endsWith('/confirmacoes')).length;
+  const reaberto = f.restarted();
+  assert.equal(await reaberto.garantirPush(), true);
+  assert.equal(reaberto.pushConfirmado, true);
+  assert.equal(f.calls.filter(c => c.route.endsWith('/confirmacoes')).length, confirmacoes);
+  assert.equal(f.secure.get('radar.token.v1'), 'ExpoPushToken[synthetic]');
 });
