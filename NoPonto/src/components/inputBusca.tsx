@@ -1,7 +1,7 @@
 import { useTema } from "@/src/hooks/useTema";
-import { LucideIcon } from "lucide-react-native";
+import { LucideIcon, X } from "lucide-react-native";
 import React from "react";
-import { TextInput, View } from "react-native";
+import { Pressable, TextInput, View } from "react-native";
 import { useAnimatedPlaceholder } from "@/src/hooks/useAnimatedPlaceholder";
 
 interface Props {
@@ -17,6 +17,9 @@ interface Props {
   showSoftInputOnFocus?: boolean;
   onFocus?: () => void;
   onBlur?: () => void;
+  onClear?: () => void;
+  // Placeholder animado so com a tela/busca em foco.
+  placeholderAtivo?: boolean;
   onPressIn?: () => void;
   onSubmitEditing?: () => void;
 }
@@ -25,7 +28,8 @@ export default function InputBusca(props: Props) {
   const { cores } = useTema();
   const integrated = props.embedded === true;
   const animatedPlaceholder = useAnimatedPlaceholder(props.placeholderSuggestions ?? [],
-    Boolean(props.placeholderSuggestions?.length) && !props.value);
+    props.placeholderAtivo !== false
+      && Boolean(props.placeholderSuggestions?.length) && !props.value);
 
   return (
     <View className={integrated ? undefined : `w-full ${props.className ?? ""}`}
@@ -71,6 +75,16 @@ export default function InputBusca(props: Props) {
           color={cores.iconeSecundario}
           style={{ position: "absolute", left: 10, top: 10 }}
         />
+      )}
+
+      {props.onClear && Boolean(props.value) && (
+        <Pressable onPress={props.onClear} accessibilityRole="button"
+          accessibilityLabel="Limpar busca"
+          android_ripple={{ color: cores.fundoPrimarioSuave, borderless: true }}
+          style={{ position: "absolute", right: 0, top: 0, width: 48, height: 48,
+            alignItems: "center", justifyContent: "center" }}>
+          <X size={18} color={cores.iconeSecundario} />
+        </Pressable>
       )}
     </View>
   );

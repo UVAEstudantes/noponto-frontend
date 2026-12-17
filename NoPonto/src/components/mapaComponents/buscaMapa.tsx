@@ -328,7 +328,9 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const [movimentoReduzido, setMovimentoReduzido] = useState(false);
   const deslocamentoPainel = useRef(new Animated.Value(0)).current;
   const acoesRef = useRef<AcoesTeclado>({} as AcoesTeclado);
-  const animatedPlaceholder = useAnimatedPlaceholder(placeholderSuggestions, value.length === 0);
+  const [temTexto, setTemTexto] = useState(value.length > 0);
+  const animatedPlaceholder = useAnimatedPlaceholder(placeholderSuggestions,
+    active && value.length === 0);
   const selecionado = identidadeModalMapa(modalSelecionadoId);
   const IconSelecionado = selecionado.Icon;
   const nomeSelecionado = modais.find((modal) => modal.id === modalSelecionadoId)?.nome ?? "Ônibus";
@@ -369,6 +371,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const publicarTexto = useCallback((texto: string, imediato = false) => {
     textoRef.current = texto;
     textoStore.set(texto);
+    setTemTexto(texto.length > 0);
     if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current);
     if (imediato) {
       timerPublicacaoRef.current = null;
@@ -565,7 +568,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     }, 350);
   };
   const limpar = () => {
-    substituirTexto("");
+    substituirTexto("", true);
     resetarShift();
   };
   const dispararBusca = (texto = textoRef.current) => {
@@ -717,9 +720,13 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           onFocus={() => { setMenuAberto(false); onFocus(); setTecladoAberto(modoTeclado === "noponto"); resetarShift(); }}
           onChangeText={(text) => { selecaoRef.current = { start: text.length, end: text.length }; publicarTexto(text); }}
           selecaoRef={selecaoRef} onSubmitEditing={confirmarPesquisa} />
-        {active && <Pressable onPress={() => { setMenuAberto(false); encerrarBusca(); }} accessibilityRole="button"
-          accessibilityLabel="Fechar busca" hitSlop={4}>
-          <X size={16} color={cores.iconeSecundario} />
+        {active && <Pressable
+          onPress={() => { setMenuAberto(false); if (temTexto) limpar(); else encerrarBusca(); }}
+          accessibilityRole="button"
+          accessibilityLabel={temTexto ? "Limpar busca" : "Fechar busca"}
+          android_ripple={{ color: cores.fundoPrimarioSuave, borderless: true }}
+          style={{ width: 48, height: 44, marginRight: -6, alignItems: "center", justifyContent: "center" }}>
+          <X size={18} color={cores.iconeSecundario} />
         </Pressable>}
         <TutorialTarget kind="filter" enabled={transportSearchStep(tutorial.step) && !menuAberto}>
         <Pressable onPress={() => setMenuAberto((aberto) => !aberto)}

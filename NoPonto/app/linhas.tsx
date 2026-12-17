@@ -1393,6 +1393,8 @@ const Linhas = () => {
                   onBlur={() => setBuscaFocada(false)}
                   onPressIn={() => { setBuscaFocada(true); abrirTeclado(); }} // [TECLADO]
                   onSubmitEditing={fecharTeclado} // [TECLADO]
+                  onClear={() => { alterarBusca(""); setOpcoesBusca([]); setBuscaFocada(true); }}
+                  placeholderAtivo={isFocused && !linhaSelecionada}
                   onChangeText={alterarBusca} // [TECLADO]
                 />
 
