@@ -15,10 +15,36 @@ import {
   type EntradaReporteFila,
   type ItemFilaReporte,
 } from './reportesFila';
+import {
+  ErroLimiteReporte,
+  avaliarLimiteReporte,
+  gravarHistoricoReportes,
+  lerHistoricoReportes,
+  registrarEnvioReporte,
+} from './reportesLimite';
+
+export { ErroLimiteReporte } from './reportesLimite';
+export { textoAguardarReporte } from './reportesLimite';
 
 export type ResultadoReporte =
   | { ok: true; id?: string }
-  | { ok: false; erro: string; definitivo?: boolean };
+  | {
+      ok: false;
+      erro: string;
+      definitivo?: boolean;
+      limiteTaxa?: boolean;
+      aguardarMs?: number;
+    };
+
+// Codigos com que o backend pode sinalizar limite de taxa alem do 429.
+const CODIGOS_LIMITE_TAXA = new Set([
+  'rate_limit',
+  'rate_limited',
+  'limite_taxa',
+  'limite_de_taxa',
+  'too_many_requests',
+  'reportes_limite',
+]);
 
 export type { EntradaReporteFila, ItemFilaReporte };
 
@@ -76,10 +102,21 @@ export async function enviarReporte(entrada: {
     });
     const resposta = await api.post<{ id?: string }>('/reportes', payload);
     if (!resposta.ok) {
+      // Limite de taxa: a fila pausa pelo prazo do servidor (Retry-After
+      // ou corpo) em vez de retentar agressivamente; o reporte continua
+      // guardado e o aviso explica a espera.
+      if (resposta.status === 429 || CODIGOS_LIMITE_TAXA.has(resposta.codigo ?? '')) {
+        return {
+          ok: false,
+          erro: 'Muitos reportes em pouco tempo. Seu reporte continua guardado e tentamos de novo automaticamente.',
+          limiteTaxa: true,
+          aguardarMs: resposta.retryAfterMs,
+        };
+      }
       // Recusa do servidor que nao muda retentando igual (validacao,
-      // por exemplo). Timeout e limite de taxa seguem temporarios.
+      // por exemplo). Timeout segue temporario.
       const definitivo = resposta.status >= 400 && resposta.status < 500
-        && resposta.status !== 408 && resposta.status !== 429;
+        && resposta.status !== 408;
       return { ok: false, erro: 'Nao foi possivel enviar agora. Tente de novo em instantes.', definitivo };
     }
     return { ok: true, id: resposta.data?.id };
@@ -107,13 +144,46 @@ export function lerReportesPendentes(): Promise<ItemFilaReporte[]> {
   return lerFilaReportes(AsyncStorage);
 }
 
+// Serializa guardar: duas submissoes ao mesmo tempo nao furam o limite
+// nem enfileiram duplicado por lerem o mesmo estado.
+let guardandoReporte: Promise<unknown> = Promise.resolve();
+
+function mesmoReporte(a: EntradaReporteFila, b: EntradaReporteFila): boolean {
+  return a.tipo === b.tipo
+    && a.titulo.trim() === b.titulo.trim()
+    && a.texto.trim() === b.texto.trim();
+}
+
 // Guarda o reporte no aparelho. So depois disso o formulario agradece:
-// se nem guardar der, o erro volta para a tela e nada se perde.
-export async function guardarReportePendente(entrada: EntradaReporteFila): Promise<void> {
-  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-  await enfileirarReporte(AsyncStorage, entrada, Date.now(), id);
-  avisarObservadoresFila();
-  void processarReportesPendentes();
+// se nem guardar der, o erro volta para a tela e nada se perde. Reporte
+// identico ja na fila nao duplica disparo; limite do cliente barra com
+// ErroLimiteReporte e o formulario mantem o texto para tentar depois.
+export function guardarReportePendente(
+  entrada: EntradaReporteFila,
+): Promise<{ duplicado: boolean }> {
+  const guardar = async (): Promise<{ duplicado: boolean }> => {
+    const fila = await lerFilaReportes(AsyncStorage);
+    if (fila.some(item => mesmoReporte(item.entrada, entrada)))
+      return { duplicado: true };
+    const agora = Date.now();
+    const historico = await lerHistoricoReportes(AsyncStorage);
+    const limite = avaliarLimiteReporte(historico, agora);
+    if (!limite.permitido) throw new ErroLimiteReporte(limite.aguardarMs);
+    const id = `${agora}-${Math.random().toString(36).slice(2, 10)}`;
+    await enfileirarReporte(AsyncStorage, entrada, agora, id);
+    // Historico e protecao, nao o reporte: falhar ao gravar nao perde
+    // o que ja entrou na fila.
+    await gravarHistoricoReportes(
+      AsyncStorage,
+      registrarEnvioReporte(historico, agora),
+    ).catch(() => {});
+    avisarObservadoresFila();
+    void processarReportesPendentes();
+    return { duplicado: false };
+  };
+  const resultado = guardandoReporte.catch(() => {}).then(guardar);
+  guardandoReporte = resultado;
+  return resultado;
 }
 
 export function processarReportesPendentes(): Promise<void> {

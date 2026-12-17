@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
-import { guardarReportePendente } from '../services/reportesApi';
+import { ErroLimiteReporte, guardarReportePendente, textoAguardarReporte } from '../services/reportesApi';
 import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
@@ -66,6 +66,7 @@ export function FormularioReporte({
   const [titulo, setTitulo] = useState(tituloInicial);
   const [texto, setTexto] = useState('');
   const [estado, setEstado] = useState<Estado>('editando');
+  const [jaGuardado, setJaGuardado] = useState(false);
   useEffect(() => {
     if (visivel) { setTipo(tipoInicial); setTitulo(tituloInicial); }
   }, [visivel, tipoInicial, tituloInicial]);
@@ -103,6 +104,7 @@ export function FormularioReporte({
     setTitulo(tituloInicial);
     setTexto('');
     setEstado('editando');
+    setJaGuardado(false);
     setErro('');
     aoFechar();
   };
@@ -126,11 +128,16 @@ export function FormularioReporte({
     guardando.current = true;
     setErro('');
     try {
-      await guardarReportePendente({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
+      const { duplicado } = await guardarReportePendente({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
+      setJaGuardado(duplicado);
       setEstado('sucesso');
-    } catch {
+    } catch (e) {
       setEstado('erro');
-      setErro('Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
+      // Limite do cliente: o texto continua no formulario para enviar
+      // depois da espera, sem perder o que foi escrito.
+      setErro(e instanceof ErroLimiteReporte
+        ? `Você enviou vários reportes em pouco tempo. Aguarde ${textoAguardarReporte(e.aguardarMs)} e tente de novo — seu texto continua aqui.`
+        : 'Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
     } finally {
       guardando.current = false;
     }
@@ -176,7 +183,9 @@ export function FormularioReporte({
                 {MENSAGEM_SUCESSO[tipo]}
               </Text>
               <Text style={[styles.descricao, { color: cores.textoSecundario, textAlign: 'center' }]}>
-                Seu reporte já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.
+                {jaGuardado
+                  ? 'Esse reporte já estava guardado neste aparelho e segue para envio automático, sem duplicar.'
+                  : 'Seu reporte já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.'}
               </Text>
               <Pressable
                 accessibilityRole="button"

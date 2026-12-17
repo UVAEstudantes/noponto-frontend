@@ -14,6 +14,7 @@ mod._compile(
 );
 const {
   CHAVE_FILA_REPORTES,
+  atrasoLimiteTaxa,
   atrasoProximaTentativa,
   descartarReportePendente,
   enfileirarReporte,
@@ -95,4 +96,47 @@ test('excecao no envio conta como falha temporaria e fila corrompida le vazia', 
   assert.deepEqual(await lerFilaReportes(storage), []);
   storage.dados.set(CHAVE_FILA_REPORTES, JSON.stringify([{ id: 'x' }, null]));
   assert.deepEqual(await lerFilaReportes(storage), []);
+});
+
+
+test('429 pausa a fila inteira pelo prazo do servidor, sem perder reporte', async () => {
+  const storage = armazenamento();
+  await enfileirarReporte(storage, entrada, 0, 'a');
+  await enfileirarReporte(storage, { ...entrada, titulo: 'Outro' }, 0, 'b');
+  const enviados = [];
+  const resumo = await processarFilaReportes(storage, async e => {
+    enviados.push(e.titulo);
+    return { ok: false, limiteTaxa: true, aguardarMs: 180_000, erro: 'pausa' };
+  }, 0);
+  // So o primeiro disparou; o segundo espera a mesma pausa, sem rajada.
+  assert.deepEqual(enviados, ['Linha some']);
+  assert.equal(resumo.enviados, 0);
+  const fila = await lerFilaReportes(storage);
+  assert.equal(fila.length, 2);
+  assert.equal(fila[0].aguardandoLimite, true);
+  assert.equal(fila[0].falhaDefinitiva, false);
+  assert.equal(fila[0].proximaTentativaEm, 180_000);
+  assert.equal(fila[1].proximaTentativaEm, 180_000);
+  // Antes do prazo nada retenta; no prazo, envia os dois.
+  await processarFilaReportes(storage, async () => ({ ok: true }), 179_999);
+  assert.equal((await lerFilaReportes(storage)).length, 2);
+  const depois = await processarFilaReportes(storage, async () => ({ ok: true }), 180_000);
+  assert.equal(depois.enviados, 2);
+  assert.deepEqual(await lerFilaReportes(storage), []);
+});
+
+test('429 sem prazo usa pausa padrao, com piso e teto, e reativar limpa a marca', async () => {
+  assert.equal(atrasoLimiteTaxa(undefined, 1), 5 * 60_000);
+  assert.equal(atrasoLimiteTaxa(1_000, 1), 60_000);
+  assert.equal(atrasoLimiteTaxa(999 * 60_000, 1), 60 * 60_000);
+  const storage = armazenamento();
+  await enfileirarReporte(storage, entrada, 0, 'a');
+  await processarFilaReportes(storage, async () => ({ ok: false, limiteTaxa: true }), 0);
+  let [item] = await lerFilaReportes(storage);
+  assert.equal(item.aguardandoLimite, true);
+  assert.equal(item.proximaTentativaEm, 5 * 60_000);
+  await reativarReportePendente(storage, 'a', 10_000);
+  [item] = await lerFilaReportes(storage);
+  assert.equal(item.aguardandoLimite, false);
+  assert.equal(item.proximaTentativaEm, 10_000);
 });

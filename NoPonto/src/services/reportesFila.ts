@@ -29,12 +29,38 @@ export interface ItemFilaReporte {
   // Servidor recusou de vez (ex.: validacao): nao adianta retentar
   // sozinho; fica guardado ate o usuario tentar de novo ou descartar.
   falhaDefinitiva?: boolean;
+  // Servidor pediu pausa (429): fica guardado, retenta depois do prazo
+  // dele e o aviso explica a espera em vez de parecer falha comum.
+  aguardandoLimite?: boolean;
   ultimoErro?: string;
 }
 
 export type ResultadoEnvioFila =
   | { ok: true }
-  | { ok: false; erro?: string; definitivo?: boolean };
+  | {
+      ok: false;
+      erro?: string;
+      definitivo?: boolean;
+      // Limite de taxa do servidor (429): nao e recusa definitiva e nao
+      // adianta retentar ja nem disparar o resto da fila em rajada.
+      limiteTaxa?: boolean;
+      aguardarMs?: number;
+    };
+
+// Pausa apos um 429 sem prazo informado, e teto para prazo exagerado.
+const ATRASO_LIMITE_PADRAO_MS = 5 * 60_000;
+const ATRASO_LIMITE_MINIMO_MS = 60_000;
+const ATRASO_LIMITE_MAXIMO_MS = 60 * 60_000;
+
+export function atrasoLimiteTaxa(aguardarMs: number | undefined, tentativas: number): number {
+  const pedido = Number.isFinite(aguardarMs) && (aguardarMs as number) > 0
+    ? (aguardarMs as number)
+    : ATRASO_LIMITE_PADRAO_MS;
+  return Math.min(
+    ATRASO_LIMITE_MAXIMO_MS,
+    Math.max(ATRASO_LIMITE_MINIMO_MS, pedido, atrasoProximaTentativa(tentativas)),
+  );
+}
 
 type Storage = {
   getItem: (key: string) => Promise<string | null>;
@@ -100,7 +126,7 @@ export async function descartarReportePendente(storage: Storage, id: string) {
 export async function reativarReportePendente(storage: Storage, id: string, agora: number) {
   const fila = await lerFilaReportes(storage);
   await gravarFilaReportes(storage, fila.map(item => item.id === id
-    ? { ...item, tentativas: 0, falhaDefinitiva: false, proximaTentativaEm: agora }
+    ? { ...item, tentativas: 0, falhaDefinitiva: false, aguardandoLimite: false, proximaTentativaEm: agora }
     : item));
 }
 
@@ -121,9 +147,16 @@ export async function processarFilaReportes(
   const fila = await lerFilaReportes(storage);
   const restantes: ItemFilaReporte[] = [];
   let enviados = 0;
+  // Um 429 pausa a fila inteira ate o prazo do servidor: disparar os
+  // proximos so piora o limite e pode duplicar envio quando ele abrir.
+  let pausaAte = 0;
   for (const item of fila) {
     if (item.falhaDefinitiva || item.proximaTentativaEm > agora) {
       restantes.push(item);
+      continue;
+    }
+    if (pausaAte > agora) {
+      restantes.push({ ...item, proximaTentativaEm: Math.max(item.proximaTentativaEm, pausaAte) });
       continue;
     }
     let resultado: ResultadoEnvioFila;
@@ -137,10 +170,24 @@ export async function processarFilaReportes(
       continue;
     }
     const tentativas = item.tentativas + 1;
+    if (resultado.limiteTaxa) {
+      const proximaTentativaEm = agora + atrasoLimiteTaxa(resultado.aguardarMs, tentativas);
+      pausaAte = proximaTentativaEm;
+      restantes.push({
+        ...item,
+        tentativas,
+        falhaDefinitiva: false,
+        aguardandoLimite: true,
+        ultimoErro: resultado.erro,
+        proximaTentativaEm,
+      });
+      continue;
+    }
     restantes.push({
       ...item,
       tentativas,
       falhaDefinitiva: !!resultado.definitivo,
+      aguardandoLimite: false,
       ultimoErro: resultado.erro,
       proximaTentativaEm: agora + atrasoProximaTentativa(tentativas),
     });
