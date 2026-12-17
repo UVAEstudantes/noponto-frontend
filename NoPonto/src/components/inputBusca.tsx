@@ -16,6 +16,7 @@ interface Props {
   // [TECLADO] suporte ao teclado virtual
   showSoftInputOnFocus?: boolean;
   onFocus?: () => void;
+  onBlur?: () => void;
   onPressIn?: () => void;
   onSubmitEditing?: () => void;
 }
@@ -60,6 +61,7 @@ export default function InputBusca(props: Props) {
         returnKeyType="search"
         showSoftInputOnFocus={props.showSoftInputOnFocus ?? true}
         onFocus={props.onFocus}
+        onBlur={props.onBlur}
         onPressIn={props.onPressIn}
         onSubmitEditing={props.onSubmitEditing}
       />

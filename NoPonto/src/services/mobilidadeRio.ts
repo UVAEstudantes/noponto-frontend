@@ -341,6 +341,24 @@ export async function buscarPoisPorParada(
 
 // ─── /paradas ─────────────────────────────────────────────────────────────
 
+// Paradas perto do usuario para o contexto da busca (GET /paradas/proximas).
+export async function buscarParadasProximas(
+  latitude: number,
+  longitude: number,
+  raioMetros = 800,
+  signal?: AbortSignal,
+): Promise<import("./searchContext").ParadaProxima[]> {
+  const response = await api.get<import("./searchContext").ParadaProxima[]>(
+    "/paradas/proximas",
+    { params: { lat: latitude, lng: longitude, raio: raioMetros }, signal },
+  );
+  if (!response.ok || !Array.isArray(response.data)) return [];
+  return response.data
+    .filter((parada) => parada?.paradaId && parada?.nome)
+    .sort((a, b) => a.distanciaMetros - b.distanciaMetros)
+    .slice(0, 5);
+}
+
 export async function buscarProximosVeiculosParada(
   paradaId: string,
 ): Promise<ProximoVeiculoParadaDto[]> {

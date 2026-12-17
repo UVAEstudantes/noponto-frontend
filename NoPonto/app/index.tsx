@@ -37,7 +37,7 @@ import {
 } from "@/src/hooks/useMobilidadeRio";
 import { useTema } from "@/src/hooks/useTema";
 import { useRailRealtime } from "@/src/hooks/useRailRealtime";
-import { buscarModais, buscarOpcoesPorNome, buscarSugestoesBusca } from "@/src/services/mobilidadeRio";
+import { buscarModais, buscarOpcoesPorNome, buscarParadasProximas, buscarSugestoesBusca } from "@/src/services/mobilidadeRio";
 import {
   localizarVeiculoDoEvento,
   type EventoParadaDto,
@@ -63,8 +63,10 @@ import {
 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosFerroviariosVisiveis } from "@/src/services/veiculosMapa";
 import { deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
-import { carregarHistoricoBusca, filtrarHistoricoBusca, historicoParaOpcao,
-  registrarSelecaoBusca, removerResultadosJaRecentes, type SearchHistoryItem } from "@/src/services/searchHistory";
+import { carregarHistoricoBusca, registrarSelecaoBusca,
+  type SearchHistoryItem } from "@/src/services/searchHistory";
+import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca,
+  type ParadaProxima } from "@/src/services/searchContext";
 import { gerarCorAleatoria } from "@/src/utils/cores";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { assinaturaEstruturalParadas } from "@/src/services/mapStructure";
@@ -273,6 +275,8 @@ const Home = () => {
   const [sugestoesBusca, setSugestoesBusca] = useState<string[]>([]);
   const [historicoBusca, setHistoricoBusca] = useState<SearchHistoryItem[]>([]);
   const [carregandoBusca, setCarregandoBusca] = useState(false);
+  const [erroBusca, setErroBusca] = useState(false);
+  const [paradasProximas, setParadasProximas] = useState<ParadaProxima[]>([]);
   const confirmarBusca = useCallback(() => {
     buscaImediataRef.current = true;
     setPedidoBuscaImediata((pedido) => pedido + 1);
@@ -306,11 +310,31 @@ const Home = () => {
     return () => { active = false; };
   }, [searchCategory]);
   useEffect(() => { carregarHistoricoBusca().then(setHistoricoBusca); }, [buscaAberta]);
-  const recentesItens = useMemo(() => filtrarHistoricoBusca(historicoBusca,
-    searchCategory, busca, 3), [historicoBusca, searchCategory, busca]);
-  const recentesBusca = useMemo(() => recentesItens.map(historicoParaOpcao), [recentesItens]);
-  const resultadosSemRecentes = useMemo(() => removerResultadosJaRecentes(opcoesBusca,
-    recentesItens), [opcoesBusca, recentesItens]);
+  // Contexto local sincrono: recentes e favoritos aparecem ao focar e a cada
+  // tecla, antes da rede responder; resultados nao repetem as secoes locais.
+  const contextoBusca = useMemo(() => montarContextoBusca({
+    historico: historicoBusca, favoritos: favoritos.linhas,
+    categoria: searchCategory, query: busca, resultados: opcoesBusca,
+  }), [historicoBusca, favoritos.linhas, searchCategory, busca, opcoesBusca]);
+  const mostrarParadasProximas = buscaAberta && !busca.trim() ? paradasProximas : [];
+  const totalContextoBusca = contextoBusca.recentes.length
+    + contextoBusca.favoritos.length + contextoBusca.resultados.length
+    + mostrarParadasProximas.length;
+
+  // Paradas perto do usuario so no contexto inicial (busca vazia e aberta).
+  const paradasProximasChaveRef = useRef("");
+  useEffect(() => {
+    if (!buscaAberta || busca.trim() || !location?.coords) return;
+    const { latitude, longitude } = location.coords;
+    const chave = `${latitude.toFixed(3)},${longitude.toFixed(3)}`;
+    if (paradasProximasChaveRef.current === chave) return;
+    paradasProximasChaveRef.current = chave;
+    const controller = new AbortController();
+    buscarParadasProximas(latitude, longitude, 800, controller.signal)
+      .then((paradas) => { if (!controller.signal.aborted) setParadasProximas(paradas); })
+      .catch(() => { paradasProximasChaveRef.current = ""; });
+    return () => controller.abort();
+  }, [buscaAberta, busca, location]);
 
   useEffect(() => {
     const atrasoBusca = buscaImediataRef.current ? 0 : 600;
@@ -318,12 +342,17 @@ const Home = () => {
     if (!busca.trim()) {
       setOpcoesBusca([]);
       setCarregandoBusca(false);
+      setErroBusca(false);
       return;
     }
+    // Termo repetido: lista do cache na hora, rede confirma por tras.
+    const chaveCache = chaveCacheBusca(searchCategory, busca);
+    const emCache = cacheBuscaCompartilhado.get(chaveCache);
+    if (emCache) setOpcoesBusca(emCache);
     let active = true;
     const controller = new AbortController();
     const id = setTimeout(async () => {
-      if (active) setCarregandoBusca(true);
+      if (active) { setCarregandoBusca(true); setErroBusca(false); }
       try {
         const opcoes = await buscarOpcoesPorNome(
           busca,
@@ -332,10 +361,13 @@ const Home = () => {
           searchCategory ?? undefined,
           controller.signal,
         );
-        if (active) setOpcoesBusca(opcoes);
+        if (active) {
+          cacheBuscaCompartilhado.set(chaveCache, opcoes);
+          setOpcoesBusca(opcoes);
+        }
       } catch (err) {
-        console.error("Erro ao buscar opções:", err);
-        if (active) setOpcoesBusca([]);
+        // Erro de rede nao limpa o que ja esta na tela.
+        if (active && !controller.signal.aborted) setErroBusca(true);
       } finally { if (active) setCarregandoBusca(false); }
     }, atrasoBusca);
     return () => { active = false; controller.abort(); clearTimeout(id); };
@@ -1024,17 +1056,32 @@ const Home = () => {
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
       {buscaAberta && (
-        <TutorialTarget kind="results" enabled={!menuModalBuscaAberto && (recentesBusca.length > 0 || resultadosSemRecentes.length > 0 || carregandoBusca)} pointerEvents={menuModalBuscaAberto ? "none" : "auto"}
+        <TutorialTarget kind="results" enabled={!menuModalBuscaAberto && (totalContextoBusca > 0 || carregandoBusca)} pointerEvents={menuModalBuscaAberto ? "none" : "auto"}
           style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12, zIndex: 20,
           opacity: menuModalBuscaAberto ? 0 : 1,
           borderRadius: 18, overflow: "hidden", backgroundColor: cores.fundoCard,
           borderWidth: 0, shadowColor: "#000", shadowOpacity: 0.14,
           shadowRadius: 12, elevation: 8 }}>
-          {(recentesBusca.length > 0 || resultadosSemRecentes.length > 0 || carregandoBusca) &&
+          {(totalContextoBusca > 0 || carregandoBusca || busca.trim().length > 0) &&
             <SearchSections embedded
               maxHeight={(tutorial.step === 'search' || transportSearchStep(tutorial.step)) ? Math.max(100, (alturaAreaMapa ?? 600) - insets.top - (tutorial.example ? 260 : 220)) : 400}
-              recentes={recentesBusca} resultados={resultadosSemRecentes}
-              carregando={carregandoBusca}
+              recentes={contextoBusca.recentes} favoritosItens={contextoBusca.favoritos}
+              paradasProximas={mostrarParadasProximas}
+              onSelectParada={(parada) => {
+                selecionandoBuscaRef.current = true;
+                fecharBusca();
+                onParadaMapaPress({
+                  paradaId: parada.paradaId, nome: parada.nome,
+                  latitude: parada.latitude, longitude: parada.longitude,
+                  ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
+                });
+                mapRef.current?.focarVeiculo({
+                  latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
+                });
+              }}
+              resultados={contextoBusca.resultados}
+              carregando={carregandoBusca} termo={busca} erro={erroBusca}
+              onLimpar={() => setBusca("")}
               onSelectionStart={() => { selecionandoBuscaRef.current = true; }}
               onSelect={selecionarOpcao} />}
         </TutorialTarget>
