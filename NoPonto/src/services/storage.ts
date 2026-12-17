@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeviceEventEmitter } from "react-native";
 import { NomeTema } from "@/src/constants/tema";
 import { normalizarPreferenciasRadar, type PreferenciasRadarEspera } from './preferenciasRadarEspera';
+import { normalizarPreferenciasMapa, type PreferenciasMapa } from "@/src/constants/estilosMapa";
 
 const CHAVE_RADAR_ESPERA = '@radarEsperaPreferencias';
 export async function carregarPreferenciasRadarEspera(): Promise<PreferenciasRadarEspera> {
@@ -19,6 +20,7 @@ export type PreferenciaLateralidade = "destro" | "canhoto";
 const CHAVE_TEMA = "@temaSelecionado";
 const CHAVE_PREFERENCIA_TEMA = "@preferenciaTema";
 const CHAVE_ESTILO_MAPA = "@estiloMapaSelecionado";
+const CHAVE_PREFERENCIAS_MAPA = "@preferenciasMapa";
 const CHAVE_MODAL_SELECIONADO = "@modalSelecionado";
 const CHAVE_LATERALIDADE = "@preferenciaLateralidade";
 const CHAVE_ANIMACAO_ABERTURA = "@animacaoAbertura";
@@ -30,6 +32,17 @@ export const carregarModoTecladoPesquisa = async (): Promise<ModoTecladoPesquisa
 };
 export const salvarModoTecladoPesquisa = (modo: ModoTecladoPesquisa): Promise<void> =>
   AsyncStorage.setItem(CHAVE_TECLADO_PESQUISA, modo).then(() => { DeviceEventEmitter.emit("noponto:modo-teclado-pesquisa", modo); });
+
+// Personalizacao do mapa: emite na hora para o mapa aplicar sem reiniciar.
+export const carregarPreferenciasMapa = async (): Promise<PreferenciasMapa> => {
+  try { return normalizarPreferenciasMapa(JSON.parse(await AsyncStorage.getItem(CHAVE_PREFERENCIAS_MAPA) ?? "null")); }
+  catch { return normalizarPreferenciasMapa(null); }
+};
+export const salvarPreferenciasMapa = (preferencias: PreferenciasMapa): Promise<void> => {
+  const normalizadas = normalizarPreferenciasMapa(preferencias);
+  DeviceEventEmitter.emit("noponto:preferencias-mapa", normalizadas);
+  return AsyncStorage.setItem(CHAVE_PREFERENCIAS_MAPA, JSON.stringify(normalizadas));
+};
 
 export const carregarAnimacaoAbertura = async (): Promise<boolean> => {
   try {
