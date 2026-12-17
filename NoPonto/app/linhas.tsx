@@ -641,6 +641,11 @@ const Linhas = () => {
       setErroBusca(false);
       return;
     }
+    // Buscando desde a tecla, nao so quando a rede sai: sem isso o aviso
+    // de "nenhum resultado" aparecia durante o atraso e a linha chegava
+    // 1-2s depois (ex.: tocar em SN/SV no teclado virtual).
+    setCarregandoBusca(true);
+    setErroBusca(false);
     // Termo repetido: lista do cache na hora, rede confirma por tras.
     const chaveCache = chaveCacheBusca(categoriaBusca, busca);
     const emCache = cacheBuscaCompartilhado.get(chaveCache);
@@ -665,7 +670,7 @@ const Linhas = () => {
         // Erro de rede nao limpa o que ja esta na tela.
         if (active && !controller.signal.aborted) setErroBusca(true);
       } finally { if (active) setCarregandoBusca(false); }
-    }, 400);
+    }, 300);
     return () => { active = false; controller.abort(); clearTimeout(id); };
   }, [busca, linhaSelecionada, modal]);
 

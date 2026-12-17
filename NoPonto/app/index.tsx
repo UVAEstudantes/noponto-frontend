@@ -338,7 +338,7 @@ const Home = () => {
   }, [buscaAberta, busca, location]);
 
   useEffect(() => {
-    const atrasoBusca = buscaImediataRef.current ? 0 : 600;
+    const atrasoBusca = buscaImediataRef.current ? 0 : 300;
     buscaImediataRef.current = false;
     if (!busca.trim()) {
       setOpcoesBusca([]);
@@ -346,6 +346,11 @@ const Home = () => {
       setErroBusca(false);
       return;
     }
+    // Buscando desde a tecla, nao so quando a rede sai: sem isso o aviso
+    // de "nenhum resultado" aparecia durante o atraso e a linha chegava
+    // 1-2s depois (ex.: tocar em SN/SV no teclado virtual).
+    setCarregandoBusca(true);
+    setErroBusca(false);
     // Termo repetido: lista do cache na hora, rede confirma por tras.
     const chaveCache = chaveCacheBusca(searchCategory, busca);
     const emCache = cacheBuscaCompartilhado.get(chaveCache);
