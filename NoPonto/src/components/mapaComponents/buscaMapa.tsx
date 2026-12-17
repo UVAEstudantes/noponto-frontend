@@ -423,6 +423,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     else {
       inputRef.current?.blur();
       setTecladoAberto(false);
+      setMenuAberto(false);
       setPainelVozAberto(false);
       vozEmAndamentoRef.current = false;
       setSolicitandoVoz(false);
@@ -499,11 +500,16 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   useEffect(() => {
     if (!active || modoTeclado !== "noponto" || !tecladoAberto) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      // Voltar encerra a busca inteira (teclado e lista), nao so o teclado:
+      // recolher so o painel deixava recentes/favoritos flutuando no mapa.
       setTecladoAberto(false);
+      setMenuAberto(false);
+      inputRef.current?.blur();
+      onClose();
       return true;
     });
     return () => subscription.remove();
-  }, [active, modoTeclado, tecladoAberto]);
+  }, [active, modoTeclado, tecladoAberto, onClose]);
 
   const inserir = (texto: string) => {
     const atual = textoRef.current;
