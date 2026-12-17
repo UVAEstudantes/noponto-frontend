@@ -31,6 +31,7 @@ function ui(h) {
     "./radarAvisosPorVoz":{__esModule:true,default:"Voice"},
     "./radarProgramado":{__esModule:true,default:"RadarProgramado"},
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView", Modal: "Modal",
+      RefreshControl: "RefreshControl",
       Platform: { OS: "android" }, StyleSheet: { absoluteFillObject: {} },
       Dimensions: { get: () => ({ height: 800, width: 400 }) },
       useWindowDimensions: () => ({ height: 800, width: 400 }) },
@@ -56,6 +57,7 @@ function ui(h) {
     "@/src/constants/modaisMapa": { identidadeModalMapa: () => ({ Icon: "Bus", cor: "#123456" }) },
     "expo-blur": { BlurView: "BlurView" },
     "../../utils/haptics": { hapticEncaixe() {} },
+    "@/src/services/gateway": { gateway: { subscribe: () => () => {}, snapshot: () => ({ status: "online" }) } },
   };
   mocks["../gpsFreshnessIndicator"]=h.carregar("../components/gpsFreshnessIndicator.tsx",mocks);
   mocks["./radarVehicleCardView"]=h.carregar("../components/mapaComponents/radarVehicleCardView.tsx",mocks);
@@ -151,9 +153,10 @@ function railSheet(overrides = {}) {
     "../Confirmacao":{__esModule:true,default:"Confirmacao"},
     "./radarAvisosPorVoz":{__esModule:true,default:"Voice"},
     "react-native": { View: "View", Text: "Text", Pressable: "Pressable", ScrollView: "ScrollView",
+      RefreshControl: "RefreshControl",
       Dimensions: { get: () => ({ height: 800, width: 400 }) } },
     "lucide-react-native": Object.fromEntries(["Bell", "BusFront", "ChevronDown", "ChevronRight", "ChevronUp", "Clock3",
-      "Map", "MapPin", "RefreshCw", "X"].map(id => [id, id])),
+      "Map", "MapPin", "RefreshCw", "WifiOff", "X"].map(id => [id, id])),
     "react-native-gesture-handler": { GestureDetector: "GestureDetector", Gesture: { Pan: () => pan } },
     "react-native-reanimated": { __esModule: true, default: { View: "Animated.View" }, Easing: { out: x => x, cubic: "cubic" },
       runOnJS: fn => fn, useSharedValue: value => h.react.useRef({ value }).current, useAnimatedStyle: fn => fn(), withTiming: x => x,
@@ -163,7 +166,8 @@ function railSheet(overrides = {}) {
     "@/src/hooks/useTema": { useTema: () => ({ cores: temas.claro.cores, temaAtual: "claro" }) },
     "@/src/services/radarPassenger": { passengerRadar: (_vehicles, arrivals) => arrivals.map(arrival => ({ kind: "arrival", arrival })) },
     "@/src/services/terminalTracking": { terminalRadarVehicles: () => [] },
-    "@/src/services/apresentacaoRadar": { resumoConsultaParada: () => "", textoEtaOperacional: () => "" },
+    "@/src/services/apresentacaoRadar": { resumoConsultaParada: () => "", textoEtaOperacional: () => "", textoFrescorConsulta: () => "" },
+    "@/src/services/gateway": { gateway: { subscribe: () => () => {}, snapshot: () => ({ status: "online" }) } },
     "@/src/constants/modaisMapa": { identidadeModalMapa: modal => ({ Icon: modal === "metro" ? "MetroIcon" : "SurfaceTrainIcon" }) },
     "./terminalPresenceSection": { renderTerminalPresenceSection: () => null },
     "./radarVehicleCardView": { renderRadarVehicleCard: p => ({ type: "Card", props: { children: [p.badge, p.title, p.subtitle, p.metadata, p.trailing] } }) },
@@ -219,6 +223,20 @@ test("sheet não mostra vazio na primeira carga e confirma vazio somente após s
   h.unmount();
 });
 
+test("sheet mostra skeleton na primeira carga, pull-to-refresh e frescor relativo", () => {
+  const { h, render } = sheet();
+  render();
+  assert.ok(nodes(h.output).some((n) => n.type?.name === "ChegadasSkeleton"));
+  const lista = nodes(h.output).find((n) => n.type === "ScrollView" && n.props.refreshControl);
+  assert.ok(lista);
+  assert.equal(lista.props.refreshControl.type, "RefreshControl");
+  assert.equal(typeof lista.props.refreshControl.props.onRefresh, "function");
+  render({ statusConsulta: "sucesso", carregandoChegadas: false, atualizadoEm: h.now - 25_000, agora: h.now });
+  assert.match(texto(h.output), /Atualizado há 25 s/);
+  assert.equal(nodes(h.output).some((n) => n.type?.name === "ChegadasSkeleton"), false);
+  h.unmount();
+});
+
 test("sheet permite retry no erro e mantém cards durante atualização e falha", () => {
   const { h, render } = sheet();
   let retries = 0;
@@ -233,7 +251,7 @@ test("sheet permite retry no erro e mantém cards durante atualização e falha"
   assert.match(texto(h.output), /Atualizando/);
   render({ statusConsulta: "erro", carregandoChegadas: false, erroChegadas: "offline" });
   assert.match(texto(h.output), /084/);
-  assert.match(texto(h.output), /Exibindo dados da consulta anterior/);
+  assert.match(texto(h.output), /exibindo dados de/);
   assert.equal(texto(h.output).includes(vazio), false);
   h.unmount();
 });

@@ -9,9 +9,9 @@ import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/termin
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
 import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Map, MapPin, RefreshCw, X } from "lucide-react-native";
-import React, { useEffect, useState } from "react";
-import { Dimensions, Pressable, ScrollView, Text, View } from "react-native";
+  Map, MapPin, RefreshCw, WifiOff, X } from "lucide-react-native";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -29,7 +29,8 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { resumoConsultaParada, textoEtaOperacional } from "@/src/services/apresentacaoRadar";
+import { textoEtaOperacional, textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
 import { hapticEncaixe } from "../../utils/haptics";
@@ -168,6 +169,38 @@ function misturar(hex: string, fundo: string, alpha: number) {
   );
 }
 
+// Skeleton da primeira carga no formato do card de chegada: a folha
+// abre na hora e so a lista, que depende da rede, espera. Com dado ja
+// conhecido ele nunca aparece; refresh mantem os cards na tela.
+function ChegadasSkeleton({ cores }: { cores: ReturnType<typeof useTema>["cores"] }) {
+  return (
+    <View accessibilityLabel="Carregando próximos veículos" style={{ gap: 8 }}>
+      {[0, 1, 2].map((linha) => (
+        <View
+          key={linha}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: cores.fundoCard,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+          }}
+        >
+          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: cores.fundoSecundario }} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <View style={{ width: linha === 1 ? "42%" : "58%", height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+            <View style={{ width: "34%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+          </View>
+          <View style={{ width: 44, height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const ParadaSheet = ({
   reduzirMovimento = false,
   agora,
@@ -216,7 +249,7 @@ const ParadaSheet = ({
   const [refreshMessage, setRefreshMessage] = useState('');
   useEffect(() => { setRefreshMessage(''); }, [parada?.paradaId]);
   const atualizar = async () => {
-    if (!ferroviaria) { onAtualizar?.(); return; }
+    if (!ferroviaria) { await onAtualizar?.(); return; }
     if (!parada || !sentido || refreshLock.current) {
       diagnosticarRefreshTrem('skipped', { paradaId: parada?.paradaId ?? null, sentidoId: sentido ?? null,
         reason: refreshLock.current ? 'already_pending' : 'missing_context' });
@@ -247,6 +280,20 @@ const ParadaSheet = ({
       diagnosticarRefreshTrem('displayed', { paradaId: parada.paradaId, sentidoId: sentido, message, source: 'ui-fallback' });
     } finally { refreshLock.current = false; setRefreshBusy(false); }
   };
+  // Pull-to-refresh da lista: o spinner nativo fica ate a consulta
+  // terminar, sem desmontar a lista nem mexer em scroll, selecao de
+  // sentido ou card expandido; o dado novo entra no lugar do antigo.
+  const [puxandoRefresh, setPuxandoRefresh] = useState(false);
+  const atualizarPuxando = async () => {
+    if (puxandoRefresh) return;
+    setPuxandoRefresh(true);
+    try { await atualizar(); } finally { setPuxandoRefresh(false); }
+  };
+  // Mesmo estado de rede do restante do app: offline nao e inferido de
+  // um erro qualquer de consulta.
+  const semConexao = useSyncExternalStore(
+    gateway.subscribe, gateway.snapshot, gateway.snapshot,
+  ).status === "offline";
   const passengerRows=passengerRadar(terminalVehicles,ferroviaria ? chegadas.filter(c => c.sentidoId === sentido) : chegadas,parada?.paradaId,physicalNow);
   const [physicalExpandedKey,setPhysicalExpandedKey]=useState<string|null>(null);
   const [physicalInfoKey,setPhysicalInfoKey]=useState<string|null>(null);
@@ -385,7 +432,9 @@ const ParadaSheet = ({
 
   const hasLinhas = linhas.length > 0;
   const hasChegadas = passengerRows.length > 0;
-  const atualizadoLabel = resumoConsultaParada(statusConsulta, atualizadoEm ?? null);
+  const atualizadoLabel = textoFrescorConsulta(
+    statusConsulta, atualizadoEm ?? null, physicalNow, semConexao,
+  );
 
   if (!visivel && !conteudoMontado) return null;
   return (
@@ -675,37 +724,20 @@ const ParadaSheet = ({
             </View>}
             {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
               {refreshBusy ? 'Atualizando trens…' : refreshMessage}</Text>}
-            {!contextoIndisponivel && (carregandoChegadas ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel}
-              </Text>
-            ) : erroChegadas ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.perigo,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel} {atualizadoEm != null ? "Exibindo dados da consulta anterior." : "Tente novamente."}
-              </Text>
-            ) : atualizadoLabel ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel}
-              </Text>
-            ) : null)}
+            {!contextoIndisponivel && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
+                {semConexao && <WifiOff size={12} color={cores.perigo} />}
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    fontSize: 11,
+                    color: semConexao || erroChegadas ? cores.perigo : cores.textoSecundario,
+                  }}
+                >
+                  {atualizadoLabel}
+                </Text>
+              </View>
+            )}
 
             {nativeProbeEnabled && onStartNativeProbe && (
               <Pressable
@@ -727,6 +759,17 @@ const ParadaSheet = ({
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: navSpacer }}
+              // O pan da folha vive no cabecalho; aqui o gesto e o scroll
+              // nativo, entao puxar no topo atualiza sem mover a folha.
+              refreshControl={onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === "trem") ? (
+                <RefreshControl
+                  refreshing={puxandoRefresh || refreshBusy}
+                  onRefresh={atualizarPuxando}
+                  tintColor={cores.iconePrimario}
+                  colors={[cores.iconePrimario]}
+                  progressBackgroundColor={cores.fundoCard}
+                />
+              ) : undefined}
             >
               {contextoIndisponivel ? null : hasChegadas ? (
                   passengerRows.slice(0,visibleResults).map((row)=>{
@@ -891,6 +934,8 @@ const ParadaSheet = ({
                 >
                   Nenhum próximo veículo previsto nesta seleção.
                 </Text>
+              ) : statusConsulta === "carregando" ? (
+                <ChegadasSkeleton cores={cores} />
               ) : null}
                   {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais ônibus</Text></Pressable>}
             </ScrollView>

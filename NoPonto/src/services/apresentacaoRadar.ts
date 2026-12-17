@@ -18,6 +18,45 @@ export function resumoConsultaParada(status: StatusConsultaParada, atualizadoEm:
   return ultimaConsulta;
 }
 
+// Frescor do dado da folha da parada em linguagem relativa: "agora",
+// "ha X s/min" e, quando o dado ja e velho ou a conexao caiu, o
+// horario absoluto do ultimo dado conhecido. Nunca promete dado novo
+// quando a consulta falhou ou esta offline.
+export function textoFrescorConsulta(
+  status: StatusConsultaParada,
+  atualizadoEm: number | null,
+  agora: number,
+  semConexao = false,
+) {
+  if (status === "indisponivel") return "Consulta indisponível neste contexto.";
+  const horario = atualizadoEm == null ? null : new Date(atualizadoEm)
+    .toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const idadeMs = atualizadoEm == null ? null : Math.max(0, agora - atualizadoEm);
+  const relativo = idadeMs == null ? null
+    : idadeMs < 10_000 ? "agora"
+    : idadeMs < 60_000 ? `há ${Math.floor(idadeMs / 1000)} s`
+    : idadeMs < 3_600_000 ? `há ${Math.floor(idadeMs / 60_000)} min`
+    : `às ${horario}`;
+  if (semConexao) {
+    return relativo == null
+      ? "Sem conexão. Nenhum dado recebido ainda."
+      : `Sem conexão · último dado ${relativo} (${horario}).`;
+  }
+  if (status === "carregando") return "Consultando próximos veículos…";
+  if (status === "atualizando") {
+    return relativo == null ? "Atualizando…" : `Atualizando… último dado ${relativo}.`;
+  }
+  if (status === "erro") {
+    return relativo == null
+      ? "Falha ao atualizar. Nenhuma consulta concluída."
+      : `Falha ao atualizar · exibindo dados de ${relativo === "agora" ? "agora há pouco" : relativo}.`;
+  }
+  if (status === "pausado") {
+    return relativo == null ? "Consulta pausada." : `Consulta pausada · último dado ${relativo}.`;
+  }
+  return relativo == null ? "Nenhuma consulta concluída." : `Atualizado ${relativo}.`;
+}
+
 export function chegadasDoRadar(eventos: readonly EventoParadaDto[], parada: ParadaRadar | null,
   linhas: readonly LinhaSelecionadaInfo[], recebidoEm: number, agora: number,
   road: readonly VeiculoMapaRodoviario[], rail: readonly RailVehicleForMap[]): ChegadaParadaInfo[] {

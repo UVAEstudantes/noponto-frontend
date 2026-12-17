@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chegadasDoRadar, resumoConsultaParada, textoEtaOperacional } from "./apresentacaoRadar";
+import { chegadasDoRadar, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta } from "./apresentacaoRadar";
 import type { EventoParadaDto } from "./eventosParada";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
@@ -90,4 +90,37 @@ test("resumo identifica consulta HTTP sem prometer evidência operacional recent
   assert.equal(resumoConsultaParada("sucesso", recebidoEm), `Última consulta às ${horario}.`);
   assert.equal(resumoConsultaParada("atualizando", recebidoEm), `Atualizando… Última consulta às ${horario}.`);
   assert.equal(resumoConsultaParada("erro", recebidoEm), `Falha ao atualizar. Última consulta às ${horario}.`);
+});
+
+test("frescor relativo mostra agora, segundos, minutos e horario quando velho", () => {
+  assert.equal(textoFrescorConsulta("sucesso", recebidoEm, recebidoEm + 3_000), "Atualizado agora.");
+  assert.equal(textoFrescorConsulta("sucesso", recebidoEm, recebidoEm + 25_000), "Atualizado há 25 s.");
+  assert.equal(textoFrescorConsulta("sucesso", recebidoEm, recebidoEm + 180_000), "Atualizado há 3 min.");
+  const horario = new Date(recebidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  assert.equal(textoFrescorConsulta("sucesso", recebidoEm, recebidoEm + 7_200_000), `Atualizado às ${horario}.`);
+  assert.equal(textoFrescorConsulta("sucesso", null, recebidoEm), "Nenhuma consulta concluída.");
+});
+
+test("frescor nao troca dado util por spinner nem esconde falha", () => {
+  assert.equal(textoFrescorConsulta("carregando", null, recebidoEm), "Consultando próximos veículos…");
+  assert.equal(textoFrescorConsulta("atualizando", recebidoEm, recebidoEm + 25_000),
+    "Atualizando… último dado há 25 s.");
+  assert.equal(textoFrescorConsulta("erro", recebidoEm, recebidoEm + 120_000),
+    "Falha ao atualizar · exibindo dados de há 2 min.");
+  assert.equal(textoFrescorConsulta("erro", null, recebidoEm),
+    "Falha ao atualizar. Nenhuma consulta concluída.");
+  assert.equal(textoFrescorConsulta("pausado", recebidoEm, recebidoEm + 60_000),
+    "Consulta pausada · último dado há 1 min.");
+});
+
+test("sem conexao mostra o ultimo horario conhecido", () => {
+  const horario = new Date(recebidoEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  assert.equal(textoFrescorConsulta("erro", recebidoEm, recebidoEm + 120_000, true),
+    `Sem conexão · último dado há 2 min (${horario}).`);
+  assert.equal(textoFrescorConsulta("sucesso", recebidoEm, recebidoEm + 5_000, true),
+    `Sem conexão · último dado agora (${horario}).`);
+  assert.equal(textoFrescorConsulta("carregando", null, recebidoEm, true),
+    "Sem conexão. Nenhum dado recebido ainda.");
+  assert.equal(textoFrescorConsulta("indisponivel", recebidoEm, recebidoEm, true),
+    "Consulta indisponível neste contexto.");
 });
