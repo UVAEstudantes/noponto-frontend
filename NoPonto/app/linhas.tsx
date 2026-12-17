@@ -1,4 +1,5 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
@@ -497,7 +498,7 @@ function PoisSkeleton() {
   return (
     <View accessibilityLabel="Carregando pontos de interesse" style={{ marginBottom: 16 }}>
       <View style={{ marginHorizontal: 20, marginBottom: 10, marginTop: 4 }}>
-        <View style={{ width: 150, height: 17, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+        <Skeleton style={{ width: 150, height: 17, borderRadius: 6}} />
       </View>
       <View style={{
         marginHorizontal: 20, borderRadius: 16, overflow: "hidden",
@@ -508,10 +509,10 @@ function PoisSkeleton() {
             flexDirection: "row", alignItems: "center", padding: 14,
             borderBottomWidth: linha === 2 ? 0 : 1, borderBottomColor: cores.bordaSuave,
           }}>
-            <View style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12, backgroundColor: cores.fundoSecundario }} />
+            <Skeleton style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12}} />
             <View style={{ flex: 1, gap: 6 }}>
-              <View style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
-              <View style={{ width: "34%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+              <Skeleton style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5}} />
+              <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
             </View>
           </View>
         ))}

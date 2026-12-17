@@ -1,4 +1,5 @@
 import { useTema } from "@/src/hooks/useTema";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { Banknote, CreditCard, Wallet, Landmark, Smartphone, QrCode } from "lucide-react-native";
 import { resolverTarifa, type TarifaResolvida } from "@/src/services/tarifas";
 import { apresentarPagamento, type IconePagamento } from "@/src/utils/apresentacaoPagamento";
@@ -92,8 +93,8 @@ export default function Tarifas(props: Props) {
         {estado === "carregando" ? (
           // Skeleton no lugar do valor: o card entra na hora e so o que
           // depende da rede espera, sem spinner nem texto de consulta.
-          <View accessibilityLabel="Consultando tarifa"
-            style={{ width: 76, height: 18, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+          <Skeleton accessibilityLabel="Consultando tarifa"
+            style={{ width: 76, height: 18, borderRadius: 6 }} />
         ) : (
           <Text accessibilityLiveRegion="polite" className="font-semibold"
             style={{ color: cores.textoPrimario, flexShrink: 1, textAlign: "right" }}>
@@ -117,8 +118,8 @@ export default function Tarifas(props: Props) {
       {/* Formas de pagamento */}
       <View className="p-4 flex-row flex-wrap">
         {estado === "carregando" && [92, 118, 76].map((largura) => (
-          <View key={largura} accessibilityLabel="Consultando métodos de pagamento"
-            style={{ width: largura, height: 26, borderRadius: 999, marginRight: 8, marginBottom: 8, backgroundColor: cores.fundoSecundario }} />
+          <Skeleton key={largura} accessibilityLabel="Consultando métodos de pagamento"
+            style={{ width: largura, height: 26, borderRadius: 999, marginRight: 8, marginBottom: 8 }} />
         ))}
         {estado === "erro" && <Text style={{ color: cores.textoSecundario }}>Métodos de pagamento indisponíveis</Text>}
         {estado === "sucesso" && pagamentos.length === 0 &&

@@ -1,4 +1,5 @@
 import LinhasDaParada from "./linhasDaParada";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import TutorialTarget from "../tutorial/TutorialTarget";
 import {passengerRadar} from '@/src/services/radarPassenger';
@@ -189,12 +190,12 @@ function ChegadasSkeleton({ cores }: { cores: ReturnType<typeof useTema>["cores"
             borderColor: cores.bordaSuave,
           }}
         >
-          <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: cores.fundoSecundario }} />
+          <Skeleton style={{ width: 38, height: 38, borderRadius: 19}} />
           <View style={{ flex: 1, gap: 6 }}>
-            <View style={{ width: linha === 1 ? "42%" : "58%", height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
-            <View style={{ width: "34%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+            <Skeleton style={{ width: linha === 1 ? "42%" : "58%", height: 13, borderRadius: 5}} />
+            <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
           </View>
-          <View style={{ width: 44, height: 13, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+          <Skeleton style={{ width: 44, height: 13, borderRadius: 5}} />
         </View>
       ))}
     </View>

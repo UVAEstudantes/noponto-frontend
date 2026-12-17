@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Skeleton from "@/src/components/ui/Skeleton";
 import { ActivityIndicator, AppState, LayoutAnimation, Modal, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, Volume2, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -519,7 +520,7 @@ export default function RadarProgramado({
   const txt = { color: cores.textoPrimario, fontSize: 15 };
   const muted = { color: cores.textoSecundario, fontSize: 13, lineHeight: 19 };
   const surface = { backgroundColor: cores.fundoPainel, borderRadius: 22, borderWidth: 1, borderColor: cores.bordaSuave };
-  const bloco = (estilo: object, cor = cores.fundoSecundario) => <View style={{ backgroundColor: cor, ...estilo }} />;
+  const bloco = (estilo: object) => <Skeleton style={estilo} />;
   const tint = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
   const end = (time: string) => `${String((Number(time.slice(0,2)) + 1) % 24).padStart(2, '0')}:${time.slice(3,5)}`;
   const transition = () => LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);

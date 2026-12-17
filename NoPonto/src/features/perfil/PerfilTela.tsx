@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import Skeleton from "@/src/components/ui/Skeleton";
 import {
   ScrollView,
   Text,
@@ -156,10 +157,10 @@ export default function PerfilTela() {
             <View accessibilityLabel="Carregando linhas favoritas" style={{ gap: 10, paddingVertical: 6 }}>
               {[0, 1].map((i) => (
                 <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <View style={{ width: 46, height: 28, borderRadius: 10, backgroundColor: cores.fundoSecundario }} />
+                  <Skeleton style={{ width: 46, height: 28, borderRadius: 10}} />
                   <View style={{ flex: 1, gap: 6 }}>
-                    <View style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
-                    <View style={{ width: "40%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+                    <Skeleton style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6}} />
+                    <Skeleton style={{ width: "40%", height: 11, borderRadius: 5}} />
                   </View>
                 </View>
               ))}

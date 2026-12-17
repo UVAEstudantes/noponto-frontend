@@ -1,4 +1,5 @@
 import type { OpcaoBusca } from "@/src/types/transporte";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { useTema } from "@/src/hooks/useTema";
 import { ChevronRight, Clock3, CornerUpLeft, MapPin, Search, SearchX, Star } from "lucide-react-native";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
@@ -163,10 +164,10 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
             <View key={linha} style={{ flexDirection: "row", alignItems: "center", gap: 11,
               paddingHorizontal: 14, paddingVertical: 10,
               borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
-              <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: cores.fundoSecundario }} />
+              <Skeleton style={{ width: 36, height: 36, borderRadius: 11}} />
               <View style={{ flex: 1, gap: 6 }}>
-                <View style={{ width: linha === 1 ? "52%" : "68%", height: 15, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
-                <View style={{ width: "42%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+                <Skeleton style={{ width: linha === 1 ? "52%" : "68%", height: 15, borderRadius: 5}} />
+                <Skeleton style={{ width: "42%", height: 11, borderRadius: 5}} />
               </View>
             </View>
           ))}
