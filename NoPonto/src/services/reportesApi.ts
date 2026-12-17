@@ -2,12 +2,13 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
-import { obterInstalacaoId } from './instalacaoId';
+import { gerarUuid, obterInstalacaoId } from './instalacaoId';
 import { montarPayloadReporte, type TipoReporte } from './reportes';
 import { coletarDiagnosticoReporte } from './diagnosticoApp';
 import { garantirEnrollmentsPush } from './pushEnrollment';
 import {
   descartarReportePendente,
+  ehChaveIdempotenciaValida,
   enfileirarReporte,
   lerFilaReportes,
   processarFilaReportes,
@@ -27,7 +28,10 @@ export { ErroLimiteReporte } from './reportesLimite';
 export { textoAguardarReporte } from './reportesLimite';
 
 export type ResultadoReporte =
-  | { ok: true; id?: string }
+  // duplicado: backend ja tinha recebido este reporte (mesma chave de
+  // idempotencia) e respondeu 200 sem novo disparo; e sucesso igual ao
+  // 201 e o item sai da fila.
+  | { ok: true; id?: string; duplicado?: boolean }
   | {
       ok: false;
       erro: string;
@@ -44,19 +48,26 @@ const CODIGOS_LIMITE_TAXA = new Set([
   'limite_de_taxa',
   'too_many_requests',
   'reportes_limite',
+  // Codigos atuais do backend: limite de reportes e a mesma chave de
+  // idempotencia ainda em processamento em outra tentativa.
+  'limite_reportes',
+  'reporte_em_processamento',
 ]);
 
 export type { EntradaReporteFila, ItemFilaReporte };
 
 // Envia o reporte com contexto automatico de versao e plataforma.
-export async function enviarReporte(entrada: {
-  tipo: TipoReporte;
-  titulo: string;
-  texto: string;
-  contexto?: string;
-  tema?: string;
-  ultimaFuncionalidade?: string;
-}): Promise<ResultadoReporte> {
+export async function enviarReporte(
+  entrada: {
+    tipo: TipoReporte;
+    titulo: string;
+    texto: string;
+    contexto?: string;
+    tema?: string;
+    ultimaFuncionalidade?: string;
+  },
+  chaveIdempotencia?: string,
+): Promise<ResultadoReporte> {
   try {
     // Ponto de uso com contexto: pede a permissao de notificacao se ainda
     // nao houver e registra o token antes de criar o reporte, para a
@@ -97,10 +108,15 @@ export async function enviarReporte(entrada: {
       plataforma: Platform.OS,
       contexto: entrada.contexto,
       instalacaoId,
+      // So chave valida vai no payload; invalida viraria 400 definitivo
+      // e sem chave o backend deduplica por conteudo.
+      chaveIdempotencia: ehChaveIdempotenciaValida(chaveIdempotencia)
+        ? chaveIdempotencia
+        : undefined,
       modeloAparelho,
       versaoSistema,
     });
-    const resposta = await api.post<{ id?: string }>('/reportes', payload);
+    const resposta = await api.post<{ id?: string; duplicado?: boolean }>('/reportes', payload);
     if (!resposta.ok) {
       // Limite de taxa: a fila pausa pelo prazo do servidor (Retry-After
       // ou corpo) em vez de retentar agressivamente; o reporte continua
@@ -119,7 +135,9 @@ export async function enviarReporte(entrada: {
         && resposta.status !== 408;
       return { ok: false, erro: 'Nao foi possivel enviar agora. Tente de novo em instantes.', definitivo };
     }
-    return { ok: true, id: resposta.data?.id };
+    // 201 novo e 200 duplicado sao sucesso: a fila remove o item nos
+    // dois casos e nao dispara o reporte de novo.
+    return { ok: true, id: resposta.data?.id, duplicado: resposta.data?.duplicado === true };
   } catch {
     return { ok: false, erro: 'Sem conexao com o servidor. Confira a internet e tente de novo.' };
   }
@@ -170,7 +188,9 @@ export function guardarReportePendente(
     const limite = avaliarLimiteReporte(historico, agora);
     if (!limite.permitido) throw new ErroLimiteReporte(limite.aguardarMs);
     const id = `${agora}-${Math.random().toString(36).slice(2, 10)}`;
-    await enfileirarReporte(AsyncStorage, entrada, agora, id);
+    // Chave de idempotencia nasce com o reporte e fica persistida no
+    // item: todo retry repete a mesma e o backend nao duplica.
+    await enfileirarReporte(AsyncStorage, entrada, agora, id, gerarUuid());
     // Historico e protecao, nao o reporte: falhar ao gravar nao perde
     // o que ja entrou na fila.
     await gravarHistoricoReportes(
@@ -188,7 +208,7 @@ export function guardarReportePendente(
 
 export function processarReportesPendentes(): Promise<void> {
   if (processandoFila) return processandoFila;
-  processandoFila = processarFilaReportes(AsyncStorage, enviarReporte, Date.now())
+  processandoFila = processarFilaReportes(AsyncStorage, enviarReporte, Date.now(), gerarUuid)
     .then(() => avisarObservadoresFila())
     .catch(() => { /* fila persistida segue para a proxima abertura */ })
     .finally(() => { processandoFila = null; });

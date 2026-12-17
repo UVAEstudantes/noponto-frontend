@@ -31,6 +31,13 @@ async function carregarInstalacaoId(): Promise<string> {
   return id;
 }
 
+// UUID novo do mesmo gerador do ID de instalacao, para chaves de uso
+// unico como a de idempotencia do reporte. Nao persiste nada: quem
+// chama guarda a chave onde ela precisa sobreviver ao retry.
+export function gerarUuid(): string {
+  return Crypto.randomUUID();
+}
+
 // ID estavel desta instalacao do app. Nao identifica a pessoa nem o
 // aparelho: desinstalar o app gera um ID novo na proxima instalacao.
 export function obterInstalacaoId(): Promise<string> {

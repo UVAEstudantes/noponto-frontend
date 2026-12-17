@@ -23,6 +23,11 @@ export interface EntradaReporteFila {
 export interface ItemFilaReporte {
   id: string;
   entrada: EntradaReporteFila;
+  // UUID de idempotencia deste reporte: gerado uma vez ao enfileirar,
+  // persistido com o item e repetido igual em todo retry. Item antigo,
+  // de antes da chave, ganha uma gerada e persistida antes do primeiro
+  // envio nesta versao (ver processarFilaReportes).
+  chaveIdempotencia?: string;
   tentativas: number;
   criadoEm: number;
   proximaTentativaEm: number;
@@ -60,6 +65,20 @@ export function atrasoLimiteTaxa(aguardarMs: number | undefined, tentativas: num
     ATRASO_LIMITE_MAXIMO_MS,
     Math.max(ATRASO_LIMITE_MINIMO_MS, pedido, atrasoProximaTentativa(tentativas)),
   );
+}
+
+// Mesmo formato do UUID de instalacao (instalacao.ts), sem importar o
+// modulo para este arquivo seguir puro e testavel isolado. Chave fora
+// do formato nao vai no payload: o backend responderia 400 definitivo
+// e o reporte ficaria travado na fila; sem chave ele cai no dedupe por
+// conteudo, e a fila gera uma valida antes de enviar.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_ZERO = '00000000-0000-0000-0000-000000000000';
+
+export function ehChaveIdempotenciaValida(valor: unknown): valor is string {
+  return typeof valor === 'string'
+    && UUID.test(valor)
+    && valor.toLowerCase() !== UUID_ZERO;
 }
 
 type Storage = {
@@ -103,10 +122,12 @@ export async function enfileirarReporte(
   entrada: EntradaReporteFila,
   agora: number,
   id: string,
+  chaveIdempotencia?: string,
 ): Promise<ItemFilaReporte> {
   const item: ItemFilaReporte = {
     id,
     entrada,
+    ...(ehChaveIdempotenciaValida(chaveIdempotencia) ? { chaveIdempotencia } : {}),
     tentativas: 0,
     criadoEm: agora,
     proximaTentativaEm: agora,
@@ -135,16 +156,42 @@ export interface ResumoProcessamentoFila {
   restantes: ItemFilaReporte[];
 }
 
-// Tenta enviar os itens vencidos, um a um. Sucesso remove; falha
-// temporaria agenda a proxima tentativa com atraso crescente; falha
-// definitiva marca e mantem guardado. Itens em espera ou definitivos
-// nao sao tentados.
+// Tenta enviar os itens vencidos, um a um. Sucesso remove (inclui o
+// 200 duplicado do backend: o reporte ja foi recebido, so a resposta
+// anterior se perdeu); falha temporaria agenda a proxima tentativa com
+// atraso crescente; falha definitiva marca e mantem guardado. Itens em
+// espera ou definitivos nao sao tentados.
 export async function processarFilaReportes(
   storage: Storage,
-  enviar: (entrada: EntradaReporteFila) => Promise<ResultadoEnvioFila>,
+  enviar: (
+    entrada: EntradaReporteFila,
+    chaveIdempotencia?: string,
+  ) => Promise<ResultadoEnvioFila>,
   agora: number,
+  gerarChaveIdempotencia?: () => string,
 ): Promise<ResumoProcessamentoFila> {
-  const fila = await lerFilaReportes(storage);
+  let fila = await lerFilaReportes(storage);
+  // Item antigo sem chave (ou com chave corrompida): gera e persiste
+  // ANTES de qualquer envio, para um crash com a resposta perdida nao
+  // gerar chave diferente no retry e duplicar o reporte. Se persistir
+  // falhar, envia sem a chave nova mesmo assim: o backend deduplica
+  // por conteudo e o reporte nao fica preso por causa da chave.
+  if (gerarChaveIdempotencia
+    && fila.some(item => !ehChaveIdempotenciaValida(item.chaveIdempotencia))) {
+    const comChave = fila.map(item => {
+      if (ehChaveIdempotenciaValida(item.chaveIdempotencia)) return item;
+      const gerada = gerarChaveIdempotencia();
+      return ehChaveIdempotenciaValida(gerada)
+        ? { ...item, chaveIdempotencia: gerada }
+        : item;
+    });
+    try {
+      await gravarFilaReportes(storage, comChave);
+      fila = comChave;
+    } catch {
+      // Segue com a fila como estava; chave invalida nao vai no envio.
+    }
+  }
   const restantes: ItemFilaReporte[] = [];
   let enviados = 0;
   // Um 429 pausa a fila inteira ate o prazo do servidor: disparar os
@@ -161,7 +208,12 @@ export async function processarFilaReportes(
     }
     let resultado: ResultadoEnvioFila;
     try {
-      resultado = await enviar(item.entrada);
+      resultado = await enviar(
+        item.entrada,
+        ehChaveIdempotenciaValida(item.chaveIdempotencia)
+          ? item.chaveIdempotencia
+          : undefined,
+      );
     } catch {
       resultado = { ok: false };
     }

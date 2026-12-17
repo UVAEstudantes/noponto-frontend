@@ -15,6 +15,7 @@ mod._compile(
 const {
   CHAVE_FILA_REPORTES,
   atrasoLimiteTaxa,
+  ehChaveIdempotenciaValida,
   atrasoProximaTentativa,
   descartarReportePendente,
   enfileirarReporte,
@@ -139,4 +140,92 @@ test('429 sem prazo usa pausa padrao, com piso e teto, e reativar limpa a marca'
   [item] = await lerFilaReportes(storage);
   assert.equal(item.aguardandoLimite, false);
   assert.equal(item.proximaTentativaEm, 10_000);
+});
+
+const CHAVE_A = '11111111-2222-4333-8444-555555555555';
+const CHAVE_B = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+
+test('chave de idempotencia persiste no item e repete igual em todo retry', async () => {
+  const storage = armazenamento();
+  await enfileirarReporte(storage, entrada, 0, 'a', CHAVE_A);
+  const [item] = await lerFilaReportes(storage);
+  assert.equal(item.chaveIdempotencia, CHAVE_A);
+  const chaves = [];
+  let falhas = 2;
+  const enviar = async (e, chave) => {
+    chaves.push(chave);
+    if (falhas-- > 0) return { ok: false, erro: 'sem rede' };
+    // 200 duplicado do backend chega aqui como ok e sai da fila.
+    return { ok: true };
+  };
+  await processarFilaReportes(storage, enviar, 0, () => CHAVE_B);
+  let [restante] = await lerFilaReportes(storage);
+  await processarFilaReportes(storage, enviar, restante.proximaTentativaEm, () => CHAVE_B);
+  [restante] = await lerFilaReportes(storage);
+  const resumo = await processarFilaReportes(storage, enviar, restante.proximaTentativaEm, () => CHAVE_B);
+  assert.deepEqual(chaves, [CHAVE_A, CHAVE_A, CHAVE_A]);
+  assert.equal(resumo.enviados, 1);
+  assert.deepEqual(await lerFilaReportes(storage), []);
+});
+
+test('item antigo sem chave ganha uma persistida antes do primeiro envio', async () => {
+  const storage = armazenamento();
+  await enfileirarReporte(storage, entrada, 0, 'a');
+  const vistas = [];
+  const enviar = async (e, chave) => {
+    // A chave ja esta gravada quando o envio comeca: crash com a
+    // resposta perdida nao gera chave diferente no retry.
+    const [gravado] = await lerFilaReportes(storage);
+    vistas.push([chave, gravado.chaveIdempotencia]);
+    return { ok: false, erro: 'resposta perdida' };
+  };
+  await processarFilaReportes(storage, enviar, 0, () => CHAVE_A);
+  const [item] = await lerFilaReportes(storage);
+  await processarFilaReportes(storage, enviar, item.proximaTentativaEm, () => CHAVE_B);
+  assert.deepEqual(vistas, [[CHAVE_A, CHAVE_A], [CHAVE_A, CHAVE_A]]);
+});
+
+test('chave corrompida e regenerada e chave invalida nunca vai no envio', async () => {
+  assert.equal(ehChaveIdempotenciaValida(CHAVE_A), true);
+  assert.equal(ehChaveIdempotenciaValida('nao-e-uuid'), false);
+  assert.equal(ehChaveIdempotenciaValida('00000000-0000-0000-0000-000000000000'), false);
+  assert.equal(ehChaveIdempotenciaValida(undefined), false);
+  const storage = armazenamento();
+  await enfileirarReporte(storage, entrada, 0, 'a', 'nao-e-uuid');
+  const [semChave] = await lerFilaReportes(storage);
+  assert.equal('chaveIdempotencia' in semChave, false);
+  storage.dados.set(CHAVE_FILA_REPORTES, JSON.stringify([{
+    id: 'a', entrada, chaveIdempotencia: 'quebrada', tentativas: 0,
+    criadoEm: 0, proximaTentativaEm: 0,
+  }]));
+  const chaves = [];
+  await processarFilaReportes(storage, async (e, chave) => {
+    chaves.push(chave);
+    return { ok: true };
+  }, 0, () => CHAVE_B);
+  assert.deepEqual(chaves, [CHAVE_B]);
+});
+
+test('falha ao persistir a chave nova nao prende o reporte: envia sem ela', async () => {
+  const dados = new Map();
+  let gravacoes = 0;
+  const storage = {
+    dados,
+    getItem: async chave => dados.get(chave) ?? null,
+    setItem: async (chave, valor) => {
+      gravacoes += 1;
+      // Falha so na gravacao que persistiria a chave antes do envio.
+      if (gravacoes === 2) throw new Error('disco cheio');
+      dados.set(chave, valor);
+    },
+  };
+  await enfileirarReporte(storage, entrada, 0, 'a');
+  const chaves = [];
+  const resumo = await processarFilaReportes(storage, async (e, chave) => {
+    chaves.push(chave);
+    return { ok: true };
+  }, 0, () => CHAVE_A);
+  assert.deepEqual(chaves, [undefined]);
+  assert.equal(resumo.enviados, 1);
+  assert.deepEqual(await lerFilaReportes(storage), []);
 });
