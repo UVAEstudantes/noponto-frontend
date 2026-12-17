@@ -16,6 +16,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import org.json.JSONArray
@@ -131,6 +133,12 @@ internal object RadarAvisoPrevioNativo {
       ?.takeIf { it.isNotEmpty() && it.length <= 200 } ?: return false
     val rotulo = data["rotulo"]?.trim()?.takeIf { it.isNotEmpty() }
       ?: "radar-aviso-${programacaoId.replace("-", "")}"
+    // Nome e horario ja viajam no payload; o titulo e o fallback para
+    // payload antigo sem esses campos. Nome padrao ("Radar 19:50") ou
+    // vazio vira "Radar Programado", sem repetir o horario do chip.
+    val hora = data["horaLocal"]?.trim()?.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) }
+      ?: Regex(" · (\\d{2}:\\d{2})$").find(titulo)?.groupValues?.get(1)
+    val nome = nomeExibicao(data["nome"], titulo, hora)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
       context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
         android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -138,7 +146,8 @@ internal object RadarAvisoPrevioNativo {
       return false
     }
     garantirCanal(context)
-    val notificacao = montar(context, titulo, mensagem, programacaoId, ocorrenciaUtc, token, rotulo, false)
+    val notificacao = montar(
+      context, titulo, mensagem, nome, hora, programacaoId, ocorrenciaUtc, token, rotulo, false)
     return try {
       NotificationManagerCompat.from(context).notify(rotulo, idNotificacao(rotulo), notificacao)
       Log.i(TAG, "aviso_previo_nativo=postado")
@@ -162,21 +171,82 @@ internal object RadarAvisoPrevioNativo {
     manager.createNotificationChannel(canal)
   }
 
-  private fun montar(context: Context, titulo: String, mensagem: String, programacaoId: String,
-    ocorrenciaUtc: String, token: String, rotulo: String, somenteAlertarUmaVez: Boolean) =
-    NotificationCompat.Builder(context, CANAL)
+  // Nome exibido no titulo da visao customizada. Sem nome no payload,
+  // deriva do titulo removendo o sufixo de horario.
+  private fun nomeExibicao(nomePayload: String?, titulo: String, hora: String?): String {
+    val bruto = nomePayload?.trim()?.take(64)?.takeIf { it.isNotEmpty() }
+      ?: titulo.removeSuffix(hora?.let { " · $it" } ?: "").trim()
+    return if (bruto.isEmpty() || bruto == "Radar $hora") "Radar Programado" else bruto
+  }
+
+  // Mesmo visual da notificacao rica do Radar ativo (DecoratedCustomView
+  // com chip amarelo e destaque em negrito), em layouts proprios do aviso
+  // para nao alterar os do Radar: o chip da linha vira o chip do horario
+  // e o destaque e a contagem. Titulo e texto de sempre seguem no
+  // builder como fallback (acessibilidade, relogio, OEM sem visao
+  // customizada) e a acao Silenciar continua sendo a do sistema, visivel
+  // recolhido e expandido, agora com icone. Na falha do Silenciar o
+  // destaque vira o aviso de falha e a mensagem inteira aparece abaixo.
+  private fun montar(context: Context, titulo: String, mensagem: String, nome: String,
+    hora: String?, programacaoId: String, ocorrenciaUtc: String, token: String, rotulo: String,
+    somenteAlertarUmaVez: Boolean): android.app.Notification {
+    val contagem = Regex("começa em (\\d{1,2}) min").find(mensagem)
+      ?.let { "começa em ${it.groupValues[1]} min" }
+    val destaque = contagem ?: if (somenteAlertarUmaVez) "falha ao silenciar" else null
+    return NotificationCompat.Builder(context, CANAL)
       .setSmallIcon(R.drawable.ic_stat_noponto)
+      .setColor(Color.rgb(255, 193, 7))
       .setContentTitle(titulo)
       .setContentText(mensagem)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(mensagem))
+      .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+      .setCustomContentView(visao(context, R.layout.radar_aviso_previo_collapsed,
+        R.id.aviso_collapsed_title, R.id.aviso_collapsed_row, R.id.aviso_collapsed_badge,
+        R.id.aviso_collapsed_countdown, R.id.aviso_collapsed_message,
+        nome, hora, destaque, contagem == null, mensagem))
+      .setCustomBigContentView(visaoExpandida(context, nome, hora, destaque, contagem == null, mensagem))
+      .setCustomHeadsUpContentView(visao(context, R.layout.radar_aviso_previo_heads_up,
+        R.id.aviso_heads_up_title, R.id.aviso_heads_up_row, R.id.aviso_heads_up_badge,
+        R.id.aviso_heads_up_countdown, R.id.aviso_heads_up_message,
+        nome, hora, destaque, contagem == null, mensagem))
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setAutoCancel(true)
       .setOnlyAlertOnce(somenteAlertarUmaVez)
       .setContentIntent(intentAbrirApp(context, rotulo))
-      .addAction(0, "Silenciar dessa vez",
-        intentSilenciar(context, programacaoId, ocorrenciaUtc, token, titulo, mensagem, rotulo))
+      .addAction(R.drawable.radar_aviso_silenciar, "Silenciar dessa vez",
+        intentSilenciar(context, programacaoId, ocorrenciaUtc, token, titulo, mensagem, nome, hora, rotulo))
       .build()
+  }
+
+  // Preenche titulo, chip do horario, destaque e mensagem de uma das
+  // visoes do aviso. Sem destaque (mensagem fora do padrao conhecido),
+  // a linha do chip some e a mensagem aparece, como no texto de antes.
+  private fun visao(context: Context, layout: Int, tituloId: Int, linhaId: Int, chipId: Int,
+    destaqueId: Int, mensagemId: Int, nome: String, hora: String?, destaque: String?,
+    mostrarMensagem: Boolean, mensagem: String): RemoteViews =
+    RemoteViews(context.packageName, layout).apply {
+      setTextViewText(tituloId, nome)
+      setViewVisibility(linhaId, if (destaque == null) View.GONE else View.VISIBLE)
+      setViewVisibility(chipId, if (hora == null) View.GONE else View.VISIBLE)
+      hora?.let { setTextViewText(chipId, it) }
+      destaque?.let { setTextViewText(destaqueId, it) }
+      setTextViewText(mensagemId, mensagem)
+      setViewVisibility(mensagemId, if (mostrarMensagem) View.VISIBLE else View.GONE)
+    }
+
+  private fun visaoExpandida(context: Context, nome: String, hora: String?, destaque: String?,
+    mostrarMensagem: Boolean, mensagem: String): RemoteViews =
+    visao(context, R.layout.radar_aviso_previo_expanded,
+      R.id.aviso_expanded_title, R.id.aviso_expanded_row, R.id.aviso_expanded_badge,
+      R.id.aviso_expanded_countdown, R.id.aviso_expanded_message,
+      nome, hora, destaque, mostrarMensagem, mensagem).apply {
+      // Contexto so quando o titulo e o nome da programacao; com o nome
+      // padrao o titulo ja diz Radar Programado.
+      val contexto = if (!mostrarMensagem && nome != "Radar Programado") "Radar Programado" else null
+      setTextViewText(R.id.aviso_expanded_context, contexto ?: "")
+      setViewVisibility(R.id.aviso_expanded_context,
+        if (contexto == null) View.GONE else View.VISIBLE)
+    }
 
   private fun intentAbrirApp(context: Context, rotulo: String): PendingIntent? {
     val abrir = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -187,7 +257,8 @@ internal object RadarAvisoPrevioNativo {
   }
 
   private fun intentSilenciar(context: Context, programacaoId: String, ocorrenciaUtc: String,
-    token: String, titulo: String, mensagem: String, rotulo: String): PendingIntent {
+    token: String, titulo: String, mensagem: String, nome: String, hora: String?,
+    rotulo: String): PendingIntent {
     val intent = Intent(context, RadarAvisoPrevioReceiver::class.java).apply {
       action = RadarAvisoPrevioReceiver.ACTION_SILENCIAR
       // Extras nao distinguem PendingIntent; a data distingue por
@@ -198,6 +269,9 @@ internal object RadarAvisoPrevioNativo {
       putExtra(RadarAvisoPrevioReceiver.EXTRA_TOKEN, token)
       putExtra(RadarAvisoPrevioReceiver.EXTRA_TITULO, titulo)
       putExtra(RadarAvisoPrevioReceiver.EXTRA_MENSAGEM, mensagem)
+      // Nome e horario para o repost de falha manter o mesmo visual.
+      putExtra(RadarAvisoPrevioReceiver.EXTRA_NOME, nome)
+      hora?.let { putExtra(RadarAvisoPrevioReceiver.EXTRA_HORA, it) }
       putExtra(RadarAvisoPrevioReceiver.EXTRA_ROTULO, rotulo)
     }
     return PendingIntent.getBroadcast(context, idNotificacao(rotulo), intent,
@@ -210,12 +284,12 @@ internal object RadarAvisoPrevioNativo {
 
   // Falha nao finge sucesso: a notificacao continua, com o texto de
   // falha e o mesmo botao para tentar de novo, sem realertar.
-  fun mostrarFalha(context: Context, titulo: String, programacaoId: String,
-    ocorrenciaUtc: String, token: String, rotulo: String) {
+  fun mostrarFalha(context: Context, titulo: String, nome: String, hora: String?,
+    programacaoId: String, ocorrenciaUtc: String, token: String, rotulo: String) {
     val mensagem = "Não foi possível silenciar. Confira a conexão e toque em Silenciar dessa vez de novo, ou abra o app."
     try {
       NotificationManagerCompat.from(context).notify(rotulo, idNotificacao(rotulo),
-        montar(context, titulo, mensagem, programacaoId, ocorrenciaUtc, token, rotulo, true))
+        montar(context, titulo, mensagem, nome, hora, programacaoId, ocorrenciaUtc, token, rotulo, true))
     } catch (error: Exception) {
       Log.e(TAG, "aviso_previo_falha_exception type=${error.javaClass.simpleName}")
     }
@@ -343,6 +417,10 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
     val token = intent.getStringExtra(EXTRA_TOKEN)
       ?.takeIf { it.isNotEmpty() && it.length <= 200 } ?: return
     val titulo = intent.getStringExtra(EXTRA_TITULO)?.take(120) ?: "Radar programado"
+    val nome = intent.getStringExtra(EXTRA_NOME)?.take(64)?.takeIf { it.isNotEmpty() }
+      ?: "Radar Programado"
+    val hora = intent.getStringExtra(EXTRA_HORA)
+      ?.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) }
     val rotulo = intent.getStringExtra(EXTRA_ROTULO)?.takeIf { it.isNotEmpty() }
       ?: "radar-aviso-${programacaoId.replace("-", "")}"
     // Rede fora da thread principal; goAsync mantem o processo vivo ate
@@ -359,7 +437,7 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
           RadarAvisoPrevioNativo.ResultadoSilenciar.FALHA -> {
             RadarAvisoPrevioNativo.registrarPendente(context, programacaoId, ocorrenciaUtc, rotulo)
             RadarAvisoPrevioNativo.mostrarFalha(
-              context, titulo, programacaoId, ocorrenciaUtc, token, rotulo)
+              context, titulo, nome, hora, programacaoId, ocorrenciaUtc, token, rotulo)
             Log.w(TAG, "aviso_previo_silenciar=falha_pendente")
           }
         }
@@ -382,6 +460,8 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
     const val EXTRA_TOKEN = "silenciar_token"
     const val EXTRA_TITULO = "titulo"
     const val EXTRA_MENSAGEM = "mensagem"
+    const val EXTRA_NOME = "nome"
+    const val EXTRA_HORA = "hora"
     const val EXTRA_ROTULO = "rotulo"
   }
 }
