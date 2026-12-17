@@ -1,5 +1,5 @@
 import type { LinhaFavorita } from "./favoritos";
-import { apresentarLinhaBusca, normalizarBusca } from "./searchPresentation";
+import { apresentarLinhaBusca, normalizarBusca, textoCorrespondeBusca } from "./searchPresentation";
 import {
   filtrarHistoricoBusca,
   historicoParaOpcao,
@@ -74,16 +74,12 @@ export function montarContextoBusca(params: {
   ).map(historicoParaOpcao);
   const idsRecentes = new Set(recentes.map((item) => item.linha.id));
 
-  const termo = normalizarBusca(params.query);
   const favoritos = params.favoritos
     .filter(
       (favorita) =>
         (params.categoria === "todos" || favorita.modal === params.categoria) &&
         !idsRecentes.has(favorita.linhaId) &&
-        (!termo ||
-          [favorita.codigo, favorita.nome].some((valor) =>
-            normalizarBusca(valor).includes(termo),
-          )),
+        textoCorrespondeBusca([favorita.codigo, favorita.nome], params.query),
     )
     .slice(0, params.limiteFavoritos ?? 4)
     .map(favoritoParaOpcao);
@@ -92,8 +88,16 @@ export function montarContextoBusca(params: {
     ...favoritos.map((item) => item.linha.id),
   ]);
 
+  // Resultado de rede de um termo anterior nao fica na tela fingindo ser
+  // do termo atual: so permanece o que corresponde ao que esta digitado,
+  // enquanto a rede do termo novo complementa sem limpar o que ja casa.
   const resultados = params.resultados.filter(
-    (item) => !idsLocais.has(item.linha.id),
+    (item) => !idsLocais.has(item.linha.id) &&
+      textoCorrespondeBusca(
+        [item.linha.codigo, item.linha.nome, item.displayName,
+          item.displaySubtitle, ...(item.searchTokens ?? [])],
+        params.query,
+      ),
   );
   return { recentes, favoritos, resultados };
 }

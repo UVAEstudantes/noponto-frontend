@@ -41,8 +41,11 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   onLimpar, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
-  const total = recentes.length + favoritosItens.length + paradasProximas.length + resultados.length;
   const termoLimpo = termo.trim();
+  // Paradas perto so no contexto inicial; com termo digitado quem manda
+  // sao os resultados, e recentes/favoritos ja vem filtrados pelo termo.
+  const paradasVisiveis = termoLimpo ? [] : paradasProximas;
+  const total = recentes.length + favoritosItens.length + paradasVisiveis.length + resultados.length;
   if (!total && !carregando && !termoLimpo) return null;
 
   const cabecalho = (title: string, Icon: typeof Search) => (
@@ -64,19 +67,22 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
         return <View key={item.linha.id} style={{ flexDirection: "row", alignItems: "center",
           borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
           <PressablePadrao semEscala onPressIn={onSelectionStart}
-          onPress={() => onSelect(item)} style={{ paddingHorizontal: 14, paddingVertical: 10,
+          onPress={() => onSelect(item)}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.displayName}, ${rotuloTipoBusca(categoria)}, ${item.displaySubtitle}`}
+          style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56,
             flex: 1, minWidth: 0, flexDirection: "row",
             alignItems: "center", gap: 11 }}>
-          <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: "center",
+          <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 11, alignItems: "center",
             justifyContent: "center", backgroundColor: fundoIcone }}>
             <IconeModal size={18} color={corIcone} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-              <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
-              <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
+              <View style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
                 backgroundColor: fundoIcone }}>
-                <Text style={{ color: corIcone, fontSize: 12, fontWeight: "700" }}>
+                <Text numberOfLines={1} style={{ color: corIcone, fontSize: 12, fontWeight: "700" }}>
                   {rotuloTipoBusca(categoria)}
                 </Text>
               </View>
@@ -93,18 +99,18 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
     </View>
   ) : null;
 
-  const secaoParadas = paradasProximas.length ? (
+  const secaoParadas = paradasVisiveis.length ? (
     <View>
       {cabecalho("Paradas perto de você", MapPin)}
-      {paradasProximas.map((parada) => (
+      {paradasVisiveis.map((parada) => (
         <PressablePadrao semEscala key={parada.paradaId} onPressIn={onSelectionStart}
           onPress={() => onSelectParada?.(parada)}
           accessibilityRole="button"
           accessibilityLabel={`Parada ${parada.nome}, a ${formatarDistanciaParada(parada.distanciaMetros)}`}
-          style={{ paddingHorizontal: 14, paddingVertical: 10, flexDirection: "row",
+          style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, flexDirection: "row",
             alignItems: "center", gap: 11,
             borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
-          <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: "center",
+          <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 11, alignItems: "center",
             justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
             <MapPin size={18} color={cores.textoSecundario} />
           </View>
@@ -151,10 +157,18 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
       borderColor: cores.borda, borderWidth: embedded ? 0 : 1,
       borderRadius: embedded ? 0 : 16, overflow: "hidden" }, style]}>
     <ScrollView style={{ maxHeight }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
-      {section("Buscas recentes", recentes, Clock3, true)}
-      {section("Favoritos", favoritosItens, Star)}
-      {secaoParadas}
-      {section("Resultados", resultados, Search)}
+      {/* Com termo, resultados primeiro: recentes/favoritos que casam ficam
+          abaixo, separados e sem esconder o resultado da busca. */}
+      {termoLimpo ? <>
+        {section("Resultados", resultados, Search)}
+        {section("Buscas recentes", recentes, Clock3, true)}
+        {section("Favoritos", favoritosItens, Star)}
+      </> : <>
+        {section("Buscas recentes", recentes, Clock3, true)}
+        {section("Favoritos", favoritosItens, Star)}
+        {secaoParadas}
+        {section("Resultados", resultados, Search)}
+      </>}
       {vazio}
       {carregando && !resultados.length && !total ? (
         // Skeleton no formato das linhas de resultado; o contexto local ja

@@ -4,6 +4,17 @@ import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 export const normalizarBusca = (value: string) => value.toLowerCase().normalize("NFD")
   .replace(/[\u0300-\u036f]/g, "").replace(/[-_/]+/g, " ").replace(/\s+/g, " ").trim();
 
+// Cada palavra do termo precisa aparecer em algum dos valores (codigo,
+// nome, destino): "010" nao casa com 838/855/884 e "campo grande" casa
+// mesmo fora de ordem. Termo vazio casa com tudo (contexto ao focar).
+export function textoCorrespondeBusca(valores: readonly (string | null | undefined)[],
+  query: string): boolean {
+  const tokens = normalizarBusca(query).split(" ").filter(Boolean);
+  if (!tokens.length) return true;
+  const texto = valores.map((valor) => normalizarBusca(valor ?? "")).join(" ");
+  return tokens.every((token) => texto.includes(token));
+}
+
 const titleCase = (value: string) => value.toLocaleLowerCase("pt-BR")
   .replace(/(^|\s)(\p{L})/gu, (_, space, letter) => `${space}${letter.toLocaleUpperCase("pt-BR")}`);
 

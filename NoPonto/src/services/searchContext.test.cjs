@@ -78,6 +78,42 @@ test('contexto filtra localmente pelo termo digitado', () => {
   assert.equal(semMatch.recentes.length + semMatch.favoritos.length, 0);
 });
 
+test('regressao 1.7.4: digitar 010 nao mantem recentes/favoritos 838/855/884', () => {
+  const historicoPrint = ['838', '855', '884'].map((codigo, i) => ({
+    linhaId: `h${i}`, categoria: 'onibus', codigo,
+    nome: `${codigo} - Terminal Campo Grande`, modalId: 'm1', modal: 'onibus',
+    lastSelectedAt: 3 - i, selectionCount: 1,
+  }));
+  const favoritosPrint = ['838', '855'].map((codigo, i) => ({
+    linhaId: `f${i}`, codigo, nome: `${codigo} - Sepetiba`,
+    modal: 'onibus', modalId: 'm1', adicionadaEm: '2026-12-01T00:00:00Z',
+  }));
+  // Resultados ainda sao os do termo anterior (838) mais o que casa (010):
+  // so o que corresponde ao termo digitado pode ficar na tela.
+  const ctx = montarContextoBusca({
+    historico: historicoPrint, favoritos: favoritosPrint,
+    categoria: 'onibus', query: '010',
+    resultados: [opcao('r838', '838'), opcao('r010', '010')],
+  });
+  assert.deepEqual(ctx.recentes, []);
+  assert.deepEqual(ctx.favoritos, []);
+  assert.deepEqual(ctx.resultados.map((i) => i.linha.codigo), ['010']);
+
+  // Sem resultado que case, tudo some e a tela mostra o estado vazio.
+  const vazio = montarContextoBusca({
+    historico: historicoPrint, favoritos: favoritosPrint,
+    categoria: 'onibus', query: '010', resultados: [opcao('r838', '838')],
+  });
+  assert.equal(vazio.recentes.length + vazio.favoritos.length + vazio.resultados.length, 0);
+
+  // Termo por destino, fora de ordem e sem acento, continua casando.
+  const destino = montarContextoBusca({
+    historico: historicoPrint, favoritos: [], categoria: 'onibus',
+    query: 'grande campo', resultados: [],
+  });
+  assert.equal(destino.recentes.length, 3);
+});
+
 test('rotulo de tipo e distancia da parada', () => {
   assert.equal(rotuloTipoBusca('onibus'), 'Ônibus');
   assert.equal(rotuloTipoBusca('brt'), 'BRT');
