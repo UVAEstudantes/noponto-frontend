@@ -58,6 +58,9 @@ export const radarRemotoAndroid = criarRadarRemoto({
 
   id: () => Crypto.randomUUID(),
 
+  fingerprint: (token: string) =>
+    Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, token),
+
   now: () => Date.now(),
 
   read: key => etapaRadar('secure-store.leitura', () => SecureStore.getItemAsync(key, storageOptions)),
