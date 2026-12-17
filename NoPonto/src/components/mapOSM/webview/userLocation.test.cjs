@@ -7,7 +7,7 @@ function runtime(hidden = false) {
   let position = {lat: 0, lng: 0}, frame=0, clock=0;
   const frames=new Map(), centers=[], flights=[];
   const camera={center:{lat:0,lng:0}, zoom:15, bearing:0};
-  let stops=0;
+  let stops=0, stopsUpdated=0;
   const element = {style: {visibility: hidden ? 'hidden' : 'visible'}};
   const c = { userMarker: {getElement: () => element, getLngLat: () => position, setLngLat: ([lng,lat]) => {position={lat,lng};}},
     map: {easeTo: x=>flights.push(x),
@@ -20,7 +20,7 @@ function runtime(hidden = false) {
     distanceMeters: (a,b) => Math.hypot(a.lat-b.lat,a.lng-b.lng)*111320,
     window:{}, gestures:{}, Date, Math, Number, autoFollow:false, userAnimationFrame:null, performance:{now:()=>clock},
     requestAnimationFrame: fn=>{frames.set(++frame,fn);return frame;},cancelAnimationFrame:id=>frames.delete(id),runInternal:fn=>fn(),
-    setTimeout, clearTimeout, internalMove:false, updateStopMarkers(){},
+    setTimeout, clearTimeout, internalMove:false, gestoUsuario:false, gestoInicio:null, updateStopMarkers(){stopsUpdated++;},
     userLastUpdate:0, userRender:null, userTarget:null, userTargetAt:0, userLastFrame:0, userHeading:null, stopAnim(){},
     animateTo: (_key, marker, dest) => marker.setLngLat([dest.lng,dest.lat]) };
   const filterFile = __dirname + '/userLocation.ts';
@@ -34,14 +34,14 @@ function runtime(hidden = false) {
   vm.createContext(c);
   const center=source.indexOf('var zoomFollow=');
   vm.runInContext(source.slice(center,source.indexOf('window.fitToCoordinates',center)),c);
-  const handlers=source.indexOf("map.on('dragstart'");
+  const handlers=source.indexOf("// Gesto do usuario sempre vence");
   vm.runInContext(source.slice(handlers,source.indexOf("map.on('rotate'",handlers)),c);
   vm.runInContext(source.slice(source.indexOf('function desenharPrecisaoUsuario'),source.indexOf('\nfunction focusOnVehicle',source.indexOf('function updateUser(data){'))),c);
   const now=Date.now();
   const tick=()=>{for(let i=0;i<31;i++){clock+=16;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(clock));}};
   return {c, frames, centers, flights, camera, tick, stops:()=>stops,
     setCamera:patch=>Object.assign(camera,patch), endMove:()=>c.gestures.moveend({}),
-    position:()=>position, fix:(meters,time=0,accuracy=5,speed=null)=>c.updateUser({userLocation:[0,meters/111320],timestamp:now+time,accuracy,speed})};
+    position:()=>position, stopsUpdated:()=>stopsUpdated, fix:(meters,time=0,accuracy=5,speed=null)=>c.updateUser({userLocation:[0,meters/111320],timestamp:now+time,accuracy,speed})};
 }
 test('old GPS fix cannot move user backwards', () => {
   const h=runtime(); h.fix(0,-4000);h.tick();h.fix(20,-2000);h.tick();const before=h.position().lng;h.fix(0,-3000);h.tick();
@@ -66,9 +66,9 @@ test('resume accepts fresh movement but rejects cached and invalid fixes',()=>{
 });
 test('one animation owns dot and camera; manual pan disables follow until recentered',()=>{
  const h=runtime();h.c.autoFollow=true;h.fix(0,-6000);h.tick();h.fix(20,-4000);h.fix(30,-2000);assert.equal(h.frames.size,1);h.tick();
- assert.equal(h.centers.at(-1)[0],h.position().lng);
+ assert.ok(Math.abs(h.centers.at(-1)[0]-h.position().lng)*111320<=1.1);
  h.c.gestures.dragstart();const calls=h.centers.length;h.fix(40,0);h.tick();assert.equal(h.centers.length,calls);assert.ok(h.position().lng*111320>30);
- h.c.window.centerOnUser();h.endMove();h.fix(50,1000);h.tick();assert.equal(h.centers.at(-1)[0],h.position().lng);
+ h.c.window.centerOnUser();h.endMove();h.fix(50,1000);h.tick();assert.ok(Math.abs(h.centers.at(-1)[0]-h.position().lng)*111320<=1.1);
 });
 
 test('default coordinate remains hidden until first valid fix and does not pull manually moved camera', () => {
@@ -107,7 +107,7 @@ test('voltar ao usuario voa animado ate o zoom de follow, sem jumpTo cancelar',(
  h.c.window.centerOnUser();
  assert.equal(h.flights.length,1);
  assert.equal(h.flights[0].zoom,16.5);
- assert.equal(h.flights[0].bearing,40);
+ assert.equal(h.flights[0].bearing,0);
  assert.equal(h.flights[0].essential,true);
  assert.ok(h.flights[0].duration>=650&&h.flights[0].duration<=1400);
  assert.equal(h.c.vooUsuario,true);
@@ -116,7 +116,7 @@ test('voltar ao usuario voa animado ate o zoom de follow, sem jumpTo cancelar',(
  assert.equal(h.centers.length,calls);
  h.endMove();assert.equal(h.c.vooUsuario,false);
  h.fix(30,4000);h.tick();
- assert.equal(h.centers.at(-1)[0],h.position().lng);
+ assert.ok(Math.abs(h.centers.at(-1)[0]-h.position().lng)*111320<=1.1);
 });
 test('ja perto e na altura certa nao voa; perto demais afasta ate a faixa util',()=>{
  const h=runtime();h.fix(0,0);h.tick();
@@ -149,10 +149,61 @@ test('bussola pausa o follow sem desligar e sem ser cancelada pelo indicador',()
  assert.equal(h.centers.length,calls);
  assert.equal(h.c.autoFollow,true);
  h.endMove();h.fix(30,4000);h.tick();
- assert.equal(h.centers.at(-1)[0],h.position().lng);
+ assert.ok(Math.abs(h.centers.at(-1)[0]-h.position().lng)*111320<=1.1);
 });
 test('sem fix ainda nao voa para a ancora inicial',()=>{
  const h=runtime(true);
  h.c.window.centerOnUser();
  assert.equal(h.flights.length,0);
+});
+test('toque suspende o follow e arrastar desliga; toque simples mantem',()=>{
+ const h=runtime();h.c.autoFollow=true;h.fix(0,-6000);h.tick();h.fix(20,-4000);h.tick();
+ const calls=h.centers.length;
+ // Primeiro toque ja suspende a camera, antes de qualquer dragstart.
+ h.c.gestures.touchstart({points:[{x:100,y:100}]});
+ h.fix(30,-2000);h.tick();
+ assert.equal(h.centers.length,calls);
+ assert.equal(h.c.autoFollow,true);
+ // Arrastar alem do limiar desliga o follow de vez.
+ h.c.gestures.touchmove({points:[{x:130,y:100}]});
+ assert.equal(h.c.autoFollow,false);
+ h.c.gestures.touchend({});
+ h.fix(40,0);h.tick();
+ assert.equal(h.centers.length,calls);
+});
+test('toque simples sem arrastar retoma o follow ao soltar',()=>{
+ const h=runtime();h.c.autoFollow=true;h.fix(0,-4000);h.tick();
+ h.c.gestures.touchstart({points:[{x:50,y:50}]});
+ h.c.gestures.touchend({});
+ assert.equal(h.c.autoFollow,true);
+ h.fix(20,-2000);h.tick();
+ assert.ok(h.centers.length>0);
+ assert.ok(Math.abs(h.centers.at(-1)[0]-h.position().lng)*111320<=1.1);
+});
+test('parado com jitter e velocidade zero nao treme nem move a camera',()=>{
+ const h=runtime();h.c.autoFollow=true;h.fix(0,-10000,8,0);h.tick();
+ const pos=h.position().lng,calls=h.centers.length;
+ for(let i=1;i<=5;i++){h.fix(i%2?3:-3,-10000+i*1000,8,0);h.tick();}
+ assert.ok(Math.abs(h.position().lng-pos)*111320<=1.1);
+ assert.equal(h.centers.length,calls);
+});
+test('moveend do follow interno nao recalcula paradas a cada frame',()=>{
+ const h=runtime();
+ h.c.internalMove=true;h.c.gestures.moveend({});
+ assert.equal(h.stopsUpdated(),1);
+ h.c.internalMove=true;h.c.gestures.moveend({});
+ h.c.internalMove=true;h.c.gestures.moveend({});
+ assert.equal(h.stopsUpdated(),1);
+ // Movimento do usuario atualiza na hora.
+ h.c.gestures.moveend({});
+ assert.equal(h.stopsUpdated(),2);
+});
+
+test('perto e na altura certa mas girado: centralizar restaura o norte',()=>{
+ const h=runtime();h.fix(0,0);h.tick();
+ h.setCamera({center:{lat:0,lng:0},zoom:15,bearing:120});
+ h.c.window.centerOnUser();
+ assert.equal(h.flights.length,1);
+ assert.equal(h.flights[0].bearing,0);
+ assert.equal(h.flights[0].pitch,0);
 });

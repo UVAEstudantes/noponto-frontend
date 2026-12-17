@@ -32,7 +32,12 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 64px);right:12px}
     .maplibregl-ctrl-attrib{max-width:calc(100vw - 96px);font-size:10px;line-height:1.3;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.82);color:#1e293b;box-shadow:0 1px 4px rgba(0,0,0,.14);backdrop-filter:blur(4px)}
     .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
+    /* Compacta recolhida: so o icone, pequeno e translucido no canto. */
+    .maplibregl-ctrl-attrib.maplibregl-compact{min-height:22px;padding:0;background:rgba(255,255,255,.55);box-shadow:none}
+    .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{width:22px;height:22px;opacity:.65}
     #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.78);color:#e2e8f0}
+    #map.dark-mode .maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(15,23,42,.45)}
+    #map.dark-mode .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{filter:invert(1)}
     .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
     .maplibregl-ctrl-group button{width:40px;height:40px}
     #map.dark-mode .maplibregl-ctrl-group{background:#1b1f24}
@@ -48,7 +53,7 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-popup-content{--popup-surface:#fff;--popup-fg:#0f172a;--popup-muted:#64748b;--popup-border:#e5e7eb;font-size:12px;line-height:1.4;min-width:250px;max-width:min(330px,calc(100vw - 32px));margin:0;padding:15px;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.22);background:var(--popup-surface);color:var(--popup-fg)}
     .maplibregl-popup-close-button{display:none}
 
-    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;
