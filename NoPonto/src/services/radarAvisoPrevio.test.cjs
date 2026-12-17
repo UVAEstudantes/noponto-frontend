@@ -240,3 +240,21 @@ test('push com anteciparToken e fimUtc segue interpretado', () => {
   assert.equal(aviso.silenciarToken, 'sil');
   assert.equal(aviso.ocorrenciaUtc, '2026-12-16T11:00:00.000Z');
 });
+
+test('abertura do toque nativo e interpretada e lixo nao abre nada', () => {
+  const { interpretarAberturaAvisoPrevio } = require('./radarAvisoPrevio.ts');
+  assert.deepEqual(
+    interpretarAberturaAvisoPrevio(JSON.stringify({
+      programacaoId: 'p1', ocorrenciaUtc: '2026-12-16T11:00:00.000Z', emMs: 1,
+    })),
+    { programacaoId: 'p1', ocorrenciaUtc: '2026-12-16T11:00:00.000Z' },
+  );
+  assert.equal(interpretarAberturaAvisoPrevio(''), null);
+  assert.equal(interpretarAberturaAvisoPrevio('nao-json'), null);
+  assert.equal(interpretarAberturaAvisoPrevio(null), null);
+  assert.equal(interpretarAberturaAvisoPrevio({ ocorrenciaUtc: '2026-12-16T11:00:00.000Z' }), null);
+  assert.deepEqual(
+    interpretarAberturaAvisoPrevio({ programacaoId: 'p1', ocorrenciaUtc: 'lixo' }),
+    { programacaoId: 'p1', ocorrenciaUtc: null },
+  );
+});

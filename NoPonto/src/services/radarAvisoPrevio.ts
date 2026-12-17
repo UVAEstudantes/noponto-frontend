@@ -197,6 +197,30 @@ export function interpretarRespostaAntecipar(resultado: unknown): ResultadoAntec
   };
 }
 
+// Abertura pedida pelo toque na notificacao nativa do aviso previo: o
+// modulo Android guarda programacao e ocorrencia (extras do launch
+// intent) e o JS consome uma unica vez, inclusive com o app morto. JSON
+// invalido ou ocorrencia ilegivel nao abre nada.
+export function interpretarAberturaAvisoPrevio(
+  bruto: string | Record<string, unknown> | null | undefined,
+): { programacaoId: string; ocorrenciaUtc: string | null } | null {
+  let dados: Record<string, unknown> | null = null;
+  if (typeof bruto === 'string') {
+    if (!bruto.trim()) return null;
+    try { dados = JSON.parse(bruto) as Record<string, unknown>; } catch { return null; }
+  } else if (bruto && typeof bruto === 'object') {
+    dados = bruto;
+  }
+  if (!dados) return null;
+  const programacaoId = dados.programacaoId;
+  if (typeof programacaoId !== 'string' || !programacaoId) return null;
+  const ocorrenciaUtc = typeof dados.ocorrenciaUtc === 'string'
+    && Number.isFinite(Date.parse(dados.ocorrenciaUtc))
+    ? dados.ocorrenciaUtc
+    : null;
+  return { programacaoId, ocorrenciaUtc };
+}
+
 // Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do
 // toque no push. A tela vive dentro do painel da parada, entao o pedido fica
 // pendente por pouco tempo ate ela montar; quem navega nao consome o pedido.

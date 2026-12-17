@@ -15,6 +15,7 @@ import {
   ACAO_ANTECIPAR_AVISO_PREVIO,
   ACAO_SILENCIAR_AVISO_PREVIO,
   MODO_PUSH_AVISO_PREVIO,
+  interpretarAberturaAvisoPrevio,
   interpretarPushAvisoPrevio,
   notificarOcorrenciaAntecipada,
   notificarOcorrenciaSilenciada,
@@ -378,7 +379,55 @@ interface ModuloSilenciarNativo {
   sincronizarOrigensRadar: (origensJson: string) => Promise<boolean>;
   obterSilenciarPendente: () => Promise<string>;
   limparSilenciarPendente: (programacaoId: string, ocorrenciaUtc: string) => Promise<boolean>;
+  consumirAberturaAvisoPrevio?: () => Promise<string>;
+  addListener?: (evento: string, ouvinte: () => void) => { remove: () => void };
 }
+
+async function moduloNativo(): Promise<ModuloSilenciarNativo | null> {
+  if (!nativeV1) return null;
+  try {
+    const { requireNativeModule } = await import('expo-modules-core');
+    return requireNativeModule<ModuloSilenciarNativo>('RadarNativeNotification');
+  } catch {
+    return null;
+  }
+}
+
+// Toque na notificacao nativa do aviso previo abre a lista do Radar
+// Programado. O nativo guarda a abertura pendente (extras do launch
+// intent com o processo morto, OnNewIntent com o app aberto) e o JS
+// consome uma unica vez: na carga do modulo, no evento do novo intent e
+// ao voltar para primeiro plano. O pedido de abertura fica pendente ate
+// a tela montar, como no toque do toast e do push do Expo.
+let aberturaNativaConsumindo = false;
+async function consumirAberturaNativa(): Promise<void> {
+  if (aberturaNativaConsumindo) return;
+  aberturaNativaConsumindo = true;
+  try {
+    const nativo = await moduloNativo();
+    if (!nativo?.consumirAberturaAvisoPrevio) return;
+    const abertura = interpretarAberturaAvisoPrevio(
+      await nativo.consumirAberturaAvisoPrevio(),
+    );
+    if (!abertura) return;
+    diagnosticarRadar('aviso-previo.abertura-nativa', 'consumida');
+    solicitarAberturaRadarProgramado(abertura.programacaoId);
+  } catch {
+    diagnosticarRadar('aviso-previo.abertura-nativa', 'indisponivel');
+  } finally {
+    aberturaNativaConsumindo = false;
+  }
+}
+
+void (async () => {
+  const nativo = await moduloNativo();
+  nativo?.addListener?.('aberturaAvisoPrevio', () => void consumirAberturaNativa());
+  await consumirAberturaNativa();
+})();
+
+AppState.addEventListener('change', estado => {
+  if (estado === 'active') void consumirAberturaNativa();
+});
 
 async function sincronizarSilenciarNativo(): Promise<void> {
   if (!nativeV1) return;

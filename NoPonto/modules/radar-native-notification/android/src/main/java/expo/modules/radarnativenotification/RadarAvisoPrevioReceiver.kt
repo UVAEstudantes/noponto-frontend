@@ -80,6 +80,13 @@ internal object RadarAvisoPrevioNativo {
   private const val PREFERENCES = "radar_aviso_previo_nativo"
   private const val KEY_ORIGENS = "origens_api"
   private const val KEY_PENDENTES = "silenciar_pendentes"
+  private const val KEY_ABERTURA_PENDENTE = "abertura_pendente"
+  // Extras do toque na notificacao: sem eles o launch intent so abre o
+  // app e o JS nunca sabe que o toque era do aviso previo.
+  const val EXTRA_ABRIR_MODO = "abrir_modo"
+  const val EXTRA_ABRIR_PROGRAMACAO_ID = "abrir_programacao_id"
+  const val EXTRA_ABRIR_OCORRENCIA_UTC = "abrir_ocorrencia_utc"
+  const val MODO_AVISO_PREVIO = "radar-aviso-previo"
   // Mesmo canal registrado no JS (radarAvisoPrevio.ts).
   const val CANAL = "radar-aviso-previo-v1"
   private val SUFIXOS_NGROK = listOf(
@@ -250,7 +257,7 @@ internal object RadarAvisoPrevioNativo {
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setAutoCancel(true)
       .setOnlyAlertOnce(falha != null)
-      .setContentIntent(intentAbrirApp(context, rotulo))
+      .setContentIntent(intentAbrirApp(context, rotulo, programacaoId, ocorrenciaUtc))
     if (tokenAntecipar != null) {
       builder.addAction(R.drawable.radar_aviso_antecipar, "Antecipar",
         intentAcao(context, AcaoAvisoPrevio.ANTECIPAR, programacaoId, ocorrenciaUtc,
@@ -294,12 +301,63 @@ internal object RadarAvisoPrevioNativo {
         if (contexto == null) View.GONE else View.VISIBLE)
     }
 
-  private fun intentAbrirApp(context: Context, rotulo: String): PendingIntent? {
+  // Toque na notificacao abre o app ja identificado como aviso previo:
+  // os extras viajam no launch intent e o JS consome a abertura pelo
+  // modulo nativo (processo morto: extras do intent da activity; app
+  // aberto: OnNewIntent guarda a abertura pendente e avisa o JS). Sem
+  // data URI de proposito: o scheme noponto e do expo-router e uma rota
+  // inexistente mostraria a tela de rota nao encontrada.
+  private fun intentAbrirApp(context: Context, rotulo: String, programacaoId: String,
+    ocorrenciaUtc: String): PendingIntent? {
     val abrir = context.packageManager.getLaunchIntentForPackage(context.packageName)
       ?: return null
     abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    abrir.putExtra(EXTRA_ABRIR_MODO, MODO_AVISO_PREVIO)
+    abrir.putExtra(EXTRA_ABRIR_PROGRAMACAO_ID, programacaoId)
+    abrir.putExtra(EXTRA_ABRIR_OCORRENCIA_UTC, ocorrenciaUtc)
     return PendingIntent.getActivity(context, idNotificacao(rotulo) + 1, abrir,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+  }
+
+  // Guarda a abertura pedida pelo toque para o JS consumir uma unica
+  // vez, mesmo se ele ainda nao montou quando o intent chegou.
+  fun registrarAberturaPendente(context: Context, programacaoId: String,
+    ocorrenciaUtc: String): Boolean {
+    val abertura = JSONObject()
+      .put("programacaoId", programacaoId)
+      .put("ocorrenciaUtc", ocorrenciaUtc)
+      .put("emMs", System.currentTimeMillis())
+    return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .edit().putString(KEY_ABERTURA_PENDENTE, abertura.toString()).commit()
+  }
+
+  // Extras de abertura de um intent (criacao ou OnNewIntent): valida,
+  // guarda a abertura pendente e limpa os extras para o mesmo toque nao
+  // reabrir a lista numa leitura seguinte do intent.
+  fun registrarAberturaDoIntent(context: Context, intent: Intent?): Boolean {
+    if (intent?.getStringExtra(EXTRA_ABRIR_MODO) != MODO_AVISO_PREVIO) return false
+    val programacaoId = intent.getStringExtra(EXTRA_ABRIR_PROGRAMACAO_ID)
+      ?.takeIf { it.matches(Regex("[0-9a-fA-F-]{36}")) } ?: return false
+    val ocorrenciaUtc = intent.getStringExtra(EXTRA_ABRIR_OCORRENCIA_UTC)
+      ?.takeIf { it.isNotEmpty() && it.length <= 64 } ?: return false
+    intent.removeExtra(EXTRA_ABRIR_MODO)
+    intent.removeExtra(EXTRA_ABRIR_PROGRAMACAO_ID)
+    intent.removeExtra(EXTRA_ABRIR_OCORRENCIA_UTC)
+    val registrada = registrarAberturaPendente(context, programacaoId, ocorrenciaUtc)
+    if (registrada) Log.i(TAG, "aviso_previo_abertura=registrada")
+    return registrada
+  }
+
+  // Consumo unico pelo JS: retorna o JSON da abertura ou vazio. Abertura
+  // velha (toque de uma sessao anterior que o JS nunca consumiu) nao
+  // abre a lista sozinha numa abertura comum do app.
+  fun consumirAberturaPendente(context: Context): String {
+    val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    val salvo = prefs.getString(KEY_ABERTURA_PENDENTE, null) ?: return ""
+    prefs.edit().remove(KEY_ABERTURA_PENDENTE).commit()
+    val emMs = runCatching { JSONObject(salvo).optLong("emMs") }.getOrDefault(0L)
+    if (emMs <= 0 || System.currentTimeMillis() - emMs > 5 * 60_000L) return ""
+    return salvo
   }
 
   private fun intentAcao(context: Context, acao: AcaoAvisoPrevio, programacaoId: String,
