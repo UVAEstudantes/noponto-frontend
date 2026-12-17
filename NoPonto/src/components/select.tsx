@@ -38,40 +38,43 @@ export default function InputBusca(props: Props) {
         accessibilityHint={semOpcoes ? undefined : open ? "Toque para fechar a lista de percursos" : "Toque para abrir a lista de percursos"}
         accessibilityState={{ expanded: open, disabled: semOpcoes }}
         disabled={semOpcoes}
-        className="bg-white rounded-3xl h-12 w-full px-12 mr-12 relative"
+        // Fundo e layout so no style do tema: className com cor fixa
+        // (bg-white) vencia no tema escuro e apagava o texto.
         style={{
+          height: 48,
+          width: "100%",
+          borderRadius: 24,
+          paddingHorizontal: 14,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
           backgroundColor: cores.fundoInput,
           borderColor: open ? cores.textoDestaque : cores.borda,
           borderWidth: 1,
-          justifyContent: "center",
           opacity: semOpcoes ? 0.65 : 1,
         }}
         onPress={() => setOpen(!open)}
       >
-        <IconComponent
-          color={cores.iconeSecundario}
-          style={{ position: "absolute", left: 10, top: 9 }}
-        />
+        <IconComponent size={20} color={cores.iconeSecundario} />
         <Text
           numberOfLines={1}
           style={{
+            flex: 1,
+            minWidth: 0,
             color: props.value ? cores.textoPrimario : cores.textoSecundario,
-            paddingRight: 28,
+            fontWeight: props.value ? "600" : "400",
           }}
         >
           {rotuloAtual}
         </Text>
-        <Chevron
-          size={20}
-          color={cores.iconeSecundario}
-          style={{ position: "absolute", right: 12, top: 13 }}
-        />
+        <Chevron size={20} color={cores.iconeSecundario} />
       </PressablePadrao>
 
       {open && !semOpcoes && (
         <View
-          className="mt-2 rounded-2xl shadow-md"
           style={{
+            marginTop: 8,
+            borderRadius: 16,
             backgroundColor: cores.fundoCard,
             borderColor: cores.borda,
             borderWidth: 1,
@@ -102,12 +105,16 @@ export default function InputBusca(props: Props) {
                     gap: 10,
                     borderBottomColor: cores.bordaSuave,
                     borderBottomWidth: 1,
-                    backgroundColor: selecionado ? cores.fundoPrimarioSuave : "transparent",
+                    // Selecionado legivel nos dois temas: fundo secundario
+                    // com texto primario e marca em destaque (o ambar
+                    // translucido derrubava o contraste no tema escuro).
+                    backgroundColor: selecionado ? cores.fundoSecundario : "transparent",
                   }}
                 >
                   <Text
                     style={{
                       flex: 1,
+                      minWidth: 0,
                       color: cores.textoPrimario,
                       fontWeight: selecionado ? "700" : "400",
                     }}
