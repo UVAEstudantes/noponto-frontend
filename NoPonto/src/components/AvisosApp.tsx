@@ -11,7 +11,8 @@ import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
 // Mostra avisos do servidor e o aviso de atualizacao ao abrir o app.
 // Segue o padrao visual do HealthToast; bloqueante cobre a tela toda.
 export function AvisosApp({ ready }: { ready: boolean }) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
+  const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
   const insets = useSafeAreaInsets();
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
   const [indice, setIndice] = useState(0);
@@ -141,11 +142,11 @@ export function AvisosApp({ ready }: { ready: boolean }) {
             elevation: 23,
             paddingTop: insets.top + 12,
             paddingHorizontal: 16,
-            alignItems: 'center',
           },
         ]}
       >
         <Animated.View
+          key={item.chave}
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
           style={[
@@ -162,7 +163,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
         >
         <View style={styles.conteudo}>
           <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
-            <Megaphone size={23} color="#906800" strokeWidth={2} />
+            <Megaphone size={23} color={destaque} strokeWidth={2} />
           </View>
           <View style={styles.textos}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{item.titulo}</Text>
@@ -178,7 +179,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
                 onPress={() => abrirUrl(item)}
                 hitSlop={4}
               >
-                <Text style={styles.link}>Abrir</Text>
+                <Text style={[styles.link, { color: destaque }]}>Abrir</Text>
               </Pressable>
             )}
           </View>
@@ -205,6 +206,7 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     maxWidth: 560,
+    alignSelf: 'center',
     borderRadius: 18,
     borderWidth: 1,
     shadowColor: '#000',
@@ -220,10 +222,10 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  textos: { flex: 1, gap: 4 },
+  textos: { flex: 1, flexShrink: 1, minWidth: 120, gap: 4 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   descricao: { fontSize: 12, lineHeight: 17 },
-  link: { fontSize: 13, fontWeight: '700', color: '#906800' },
+  link: { fontSize: 13, fontWeight: '700' },
   fechar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   bloqueio: {
     zIndex: 1001,

@@ -17,13 +17,15 @@
       android:layout_height="wrap_content"
       android:maxLines="1"
       android:ellipsize="end"
+      android:includeFontPadding="false"
       android:text="Trabalho"
+      android:textSize="15sp"
       style="@style/TextAppearance.Compat.Notification.Title" />
   <LinearLayout
       android:id="@+id/aviso_collapsed_row"
       android:layout_width="wrap_content"
       android:layout_height="wrap_content"
-      android:layout_marginTop="3dp"
+      android:layout_marginTop="2dp"
       android:gravity="center_vertical|start"
       android:orientation="horizontal">
     <TextView
@@ -54,7 +56,7 @@
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
       android:layout_marginTop="2dp"
-      android:maxLines="2"
+      android:maxLines="1"
       android:ellipsize="end"
       style="@style/TextAppearance.Compat.Notification"
       android:visibility="gone" />

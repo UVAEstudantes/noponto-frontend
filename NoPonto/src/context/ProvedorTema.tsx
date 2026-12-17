@@ -77,10 +77,15 @@ export function ProvedorTema({ children }: PropsWithChildren) {
     };
   }, []);
   const definirAnimacaoAbertura = useCallback(async (ativada: boolean) => {
+    // Otimista: switch responde na hora, grava em segundo plano e
+    // reverte se a gravacao local falhar.
+    setAnimacaoAbertura(ativada);
     setSalvandoAbertura(true);
     try {
       await salvarAnimacaoAbertura(ativada);
-      setAnimacaoAbertura(ativada);
+    } catch (e) {
+      setAnimacaoAbertura(!ativada);
+      throw e;
     } finally {
       setSalvandoAbertura(false);
     }

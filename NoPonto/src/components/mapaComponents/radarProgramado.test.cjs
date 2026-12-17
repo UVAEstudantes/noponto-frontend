@@ -108,6 +108,8 @@ for (const operation of ['Editar','Duplicar']) test(`${operation} preserva parad
  const m=montar('claro',[saved]);await m.open();m.tap('Ações de Trabalho');m.tap(operation);await m.settle();
  assert.ok(m.calls.some(c=>c.stop==='original'));assert.equal(m.calls.some(c=>c.stop==='manual'),false);
  m.entry.paradaAberta={paradaId:'nova',nome:'Outra parada'};m.render();
+ // Copia no mesmo horario conflita com a original; muda a hora para salvar.
+ if(operation==='Duplicar'){m.tap('Horário de início: 08:00');m.tap('Hora 09');m.tap('Confirmar horário');}
  m.tap('Salvar programação');await m.settle();const sent=m.calls.find(c=>c.method===(operation==='Editar'?'PUT':'POST'));assert.ok(sent);
  assert.equal(sent.body.configuracao.paradaId,'original');assert.equal(sent.body.revisaoEsperada,operation==='Editar'?7:0);assert.equal(sent.suffix,operation==='Editar'?'/saved':'');
  assert.deepEqual(sent.body.configuracao.contextos,saved.configuracao.contextos);assert.deepEqual(sent.body.dias,[1,2,3,4,5]);

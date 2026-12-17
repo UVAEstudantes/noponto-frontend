@@ -110,7 +110,7 @@ export function decidirExibicao(
   }
 
   for (const aviso of avisos ?? []) {
-    if (!aviso?.id || !aviso.titulo) continue;
+    if (!aviso?.id || !aviso.titulo?.trim()) continue;
     const nivel = nivelValido(aviso.nivel);
     const chave = `aviso:${aviso.id}`;
     if (nivel === 'obrigatorio') {

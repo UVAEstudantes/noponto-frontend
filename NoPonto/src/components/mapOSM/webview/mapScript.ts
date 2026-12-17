@@ -73,6 +73,7 @@ var drInterval=null;
 var userLastUpdate=0;
 var filterUserLocation=${USER_LOCATION_FILTER_JS};
 var userAnimationFrame=null;
+var userRender=null,userTarget=null,userTargetAt=0,userLastFrame=0,userHeading=null;
 var railRuns={},railMarkers={},railHeadings={},railAnimation=null,railLastFrame=0,railLastUiTick=0,railSourceHasFeatures=false;
 var activeRailPopup=null,activeRailPopupIdentity=null,activeRailPopupSignature=null;
 var lastMapData=null;
@@ -709,7 +710,7 @@ function parseNum(v){
 }
 
 function normHeading(v){
-  var h=parseNum(v);if(h===null)return null;
+  var h=parseNum(v);if(h===null||h<0)return null;
   var n=h%360;return n<0?n+360:n;
 }
 
@@ -1324,39 +1325,69 @@ function setLineOpacity(dark){
   }
 }
 
+function desenharPrecisaoUsuario(lat,lng,accuracy){
+  if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
+  var features=[];
+  if(accuracy>12){
+    var raio=Math.min(accuracy,250),pontos=[];
+    for(var i=0;i<=48;i++){
+      var ang=i/48*2*Math.PI;
+      pontos.push([lng+raio*Math.sin(ang)/(111320*Math.cos(lat*Math.PI/180)),lat+raio*Math.cos(ang)/111320]);
+    }
+    features=[{type:'Feature',geometry:{type:'Polygon',coordinates:[pontos]},properties:{}}];
+  }
+  map.getSource('user-accuracy').setData({type:'FeatureCollection',features:features});
+}
+function aplicarRumoUsuario(){
+  var arrow=document.querySelector('.user-arrow');
+  if(!arrow)return;
+  if(userHeading===null){arrow.style.display='none';return;}
+  var bearing=(map&&map.getBearing)?map.getBearing():0;
+  arrow.style.display='block';
+  arrow.style.setProperty('--h',(userHeading-bearing)+'deg');
+}
+// Animacao continua: um unico loop persegue o alvo extrapolado pela
+// velocidade do filtro com aproximacao exponencial, sem reiniciar a cada
+// fix nem parar entre fixes. Extrapolacao capada para nao passar da curva.
+function userFrame(ts){
+  userAnimationFrame=null;
+  if(!userTarget||!userRender||!userMarker||!map)return;
+  var dtFrame=userLastFrame?Math.min(0.1,(ts-userLastFrame)/1000):0.016;
+  userLastFrame=ts;
+  var idade=Math.min((ts-userTargetAt)/1000,2.5);
+  var vx=userTarget.vx||0,vy=userTarget.vy||0;
+  var velocidade=Math.hypot(vx,vy);
+  var avanco=Math.min(velocidade*idade,30);
+  var escala=velocidade>0?avanco/velocidade:0;
+  var goalLat=userTarget.lat+vy*escala/111320;
+  var goalLng=userTarget.lng+vx*escala/(111320*Math.cos(userTarget.lat*Math.PI/180));
+  var k=1-Math.exp(-dtFrame/(velocidade>=0.5?0.35:0.8));
+  userRender.lat+=(goalLat-userRender.lat)*k;
+  userRender.lng+=(goalLng-userRender.lng)*k;
+  userMarker.setLngLat([userRender.lng,userRender.lat]);
+  if(autoFollow)runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
+  var dist=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320);
+  if(idade<10||dist>0.5)userAnimationFrame=requestAnimationFrame(userFrame);
+  else userLastFrame=0;
+}
 function updateUser(data){
   if(!data||!data.userLocation||!userMarker||!map)return;
   var pos=filterUserLocation(data);
   if(!pos)return;
-  if(userAnimationFrame!==null)cancelAnimationFrame(userAnimationFrame);
+  userLastUpdate=Date.now();
   var firstPosition=userMarker.getElement().style.visibility==='hidden';
-  if(firstPosition)userMarker.setLngLat([pos.lng,pos.lat]);
+  userTarget=pos;
+  userTargetAt=performance.now();
+  if(firstPosition||pos.snap||!userRender){
+    userRender={lat:pos.lat,lng:pos.lng};
+    userMarker.setLngLat([pos.lng,pos.lat]);
+    if(autoFollow&&!firstPosition)runInternal(function(){map.jumpTo({center:[pos.lng,pos.lat]})},'user-follow');
+  }
   userMarker.getElement().style.visibility='visible';
-  var start=userMarker.getLngLat(),t0=performance.now();
-  var duration=pos.snap?0:500;
-  function step(ts){
-    var p=duration?Math.min(1,Math.max(0,(ts-t0)/duration)):1;
-    var eased=routeFrom!=null&&routeTo!=null?p+.5*p*(1-p)*(2*p-1):p*p*(3-2*p);
-    var lng=start.lng+(pos.lng-start.lng)*eased,lat=start.lat+(pos.lat-start.lat)*eased;
-    userMarker.setLngLat([lng,lat]);
-    // Camera and dot share one clock; gestures can stop follow without stopping GPS.
-    if(autoFollow)runInternal(function(){map.jumpTo({center:[lng,lat]})},'user-follow');
-    userAnimationFrame=p<1?requestAnimationFrame(step):null;
-  }
-  userAnimationFrame=requestAnimationFrame(step);
-
-  var arrow=document.querySelector('.user-arrow');
-  if(arrow){
-    var h=normHeading(data.heading);
-    if(h!==null){
-      var bearing=(map&&map.getBearing)?map.getBearing():0;
-      arrow.style.display='block';
-      arrow.style.setProperty('--h',(h-bearing)+'deg');
-    }
-    else arrow.style.display='none';
-  }
-
-
+  desenharPrecisaoUsuario(pos.lat,pos.lng,pos.accuracy);
+  if(userAnimationFrame===null){userLastFrame=0;userAnimationFrame=requestAnimationFrame(userFrame);}
+  userHeading=normHeading(pos.heading);
+  aplicarRumoUsuario();
 }
 
 function focusOnVehicle(payload){
@@ -1436,6 +1467,8 @@ window.onload=function(){
     });
     map.on('mouseenter','rail-vehicles-layer',function(){map.getCanvas().style.cursor='pointer'});
     map.on('mouseleave','rail-vehicles-layer',function(){map.getCanvas().style.cursor=''});
+    if(!map.getSource('user-accuracy'))map.addSource('user-accuracy',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+    if(!map.getLayer('user-accuracy-layer'))map.addLayer({id:'user-accuracy-layer',type:'fill',source:'user-accuracy',paint:{'fill-color':'#2196F3','fill-opacity':0.12}});
     userMarker=new maplibregl.Marker({element:userIcon(),anchor:'center'}).setLngLat([${lngInicial},${latInicial}]).addTo(map);
     userMarker.getElement().style.visibility='hidden';
     setMapStyle('${estiloMapaPadrao}');
@@ -1443,10 +1476,9 @@ window.onload=function(){
 
     map.on('dragstart',function(){autoFollow=false});
     map.on('movestart',function(e){if(e.originalEvent||!internalMove)autoFollow=false});
-    map.on('zoomstart',function(e){if(e.originalEvent||!internalMove)autoFollow=false});
     map.on('moveend',function(){internalMove=false;updateStopMarkers()});
     map.on('zoomend',function(){internalMove=false;updateStopMarkers()});
-    map.on('rotate',function(){refreshVehicleHeadings()});
+    map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario()});
 
     startDR();
     startRailAnimation();
@@ -1465,7 +1497,8 @@ window.centerOnUser=function(){
   if(!map||!userMarker)return;
   autoFollow=true;
   var pos=userMarker.getLngLat();
-  runInternal(function(){map.flyTo({center:[pos.lng,pos.lat],zoom:17,bearing:0,pitch:0})},'center-user');
+  var zoomAtual=map.getZoom?map.getZoom():17;
+  runInternal(function(){map.easeTo({center:[pos.lng,pos.lat],zoom:Math.max(zoomAtual,15),duration:600})},'center-user');
 };
 
 window.fitToCoordinates=function(coords){
@@ -1687,7 +1720,7 @@ function buildPhysicalPopup(v){
       backendUnified:true,lastObservedSpeedKmh:v.speedKmh,velocidade:age<gpsPolicy.currentSpeedMs?v.speedKmh:undefined,
       gpsAtrasado:age>=gpsPolicy.delayedMs,gpsWarning:age>=gpsPolicy.attenuatedMs?'\u00daltima posi\u00e7\u00e3o conhecida':age>=gpsPolicy.delayedMs?'GPS atrasado':null,
       presencaRotulo:age>gpsPolicy.publicMs?'Sem sinal':age>=gpsPolicy.attenuatedMs?'\u00daltima posi\u00e7\u00e3o conhecida':age>=gpsPolicy.delayedMs?'GPS atrasado':'GPS dispon\u00edvel',
-      physicalLocation:location+' � Fonte GPS: ITS_CURRENT',lineOrigin:v.lineState==='Inherited'?'Linha herdada':valid?'Linha informada':'Linha não confirmada'},v.originalVehicleId,null);
+      physicalLocation:location+' · Fonte GPS: ITS_CURRENT',lineOrigin:v.lineState==='Inherited'?'Linha herdada':valid?'Linha informada':'Linha não confirmada'},v.originalVehicleId,null);
 }
 
 window.updatePhysicalPresence=function(vehicles){
