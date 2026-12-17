@@ -746,7 +746,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           <Text style={{ fontSize: 8, fontWeight: "700", color: escuro ? "#FBBF24" : "#B87500" }}>FILTRAR</Text>
         </View>
         {modais.map((modal) => {
-          const { Icon, cor } = identidadeModalMapa(modal.id);
+          const { Icon, cor, sobreCor } = identidadeModalMapa(modal.id);
           const ativo = modal.id === modalSelecionadoId;
           return <Pressable key={modal.id} accessibilityRole="button"
             accessibilityLabel={modal.nome} accessibilityState={{ selected: ativo }}
@@ -756,11 +756,11 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
               backgroundColor: ativo ? cor : "transparent" }}>
             <View style={{ width: 23, height: 23, borderRadius: 7, alignItems: "center",
               justifyContent: "center", backgroundColor: ativo ? "rgba(255,255,255,0.22)" : `${cor}${escuro ? "30" : "1F"}` }}>
-              <Icon size={14} color={ativo ? "#FFFFFF" : cor} />
+              <Icon size={14} color={ativo ? sobreCor : cor} />
             </View>
             <Text style={{ ...SEM_CAMADA_INTERNA, flex: 1, fontSize: 12, fontWeight: "600",
-              color: ativo ? "#FFFFFF" : cores.textoPrimario }}>{modal.nome}</Text>
-            {ativo && <Check size={14} color="#FFFFFF" />}
+              color: ativo ? sobreCor : cores.textoPrimario }}>{modal.nome}</Text>
+            {ativo && <Check size={14} color={sobreCor} />}
           </Pressable>;
         })}
       </TutorialTarget>}
