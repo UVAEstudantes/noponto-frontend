@@ -14,12 +14,19 @@ import React, { useEffect, useState } from "react";
 import { Dimensions, Pressable, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
+  cancelAnimation,
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
+import {
+  alturaComRubberBand,
+  alturaDoDestino,
+  decidirDestinoFolha,
+} from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
 import { resumoConsultaParada, textoEtaOperacional } from "@/src/services/apresentacaoRadar";
@@ -247,98 +254,133 @@ const ParadaSheet = ({
   useEffect(()=>{setVisibleResults(20);setPhysicalExpandedKey(null);setPhysicalInfoKey(null);},[parada?.paradaId]);
   const [chegadaExpandidaId, setChegadaExpandidaId] = React.useState<string | null>(null);
   const [conteudoMontado, setConteudoMontado] = React.useState(visivel);
+  // Detalhes so montam na primeira expansao ou arrasto: abrir recolhida
+  // nao paga o custo da lista, e depois de montados o arrasto revela o
+  // conteudo de forma progressiva em vez de ele surgir no snap.
+  const [detalhesMontados, setDetalhesMontados] = React.useState(expandido);
+  useEffect(() => { if (expandido) setDetalhesMontados(true); }, [expandido]);
   const insets = useSafeAreaInsets();
   const screenH = Dimensions.get("window").height;
   const bottomInset = Math.max(insets.bottom, 8);
   const navSpacer = bottomInset + 88;
+  // Alturas estaveis da folha: recolhida e o peek sobre o mapa (mapa
+  // continua interativo), expandida mostra detalhes e chegadas.
   const COLLAPSED_H = Math.min(screenH * 0.32, 260);
   const EXPANDED_H = Math.min(screenH * 0.74, 620);
-  const MIN_H = COLLAPSED_H;
-  const MAX_H = EXPANDED_H;
+  const alturasFolha = { recolhida: COLLAPSED_H, expandida: EXPANDED_H };
+  // A folha tem altura fixa e se move por transform: animar height
+  // forcava reflow da lista a cada frame do arrasto. A folga no fundo
+  // cobre o rubber-band acima da expandida sem abrir vao embaixo.
+  const FOLGA_FUNDO = 56;
+  const ALTURA_TOTAL = EXPANDED_H + FOLGA_FUNDO;
 
-  const translateY = useSharedValue(screenH);
-  const height = useSharedValue(COLLAPSED_H);
-  const startH = useSharedValue(COLLAPSED_H);
-  const overlayOpacity = useSharedValue(0);
-  const detailsOpacity = useSharedValue(0);
+  // Altura visivel atual (0 = fechada). Unica fonte da posicao: overlay
+  // e detalhes derivam dela, sem animacoes paralelas para sincronizar.
+  const altura = useSharedValue(0);
+  const alturaInicialGesto = useSharedValue(0);
+  // Destino da animacao em curso. Quando o gesto decide o snap, ele ja
+  // anima com a velocidade do dedo; o efeito abaixo ve o mesmo alvo e
+  // nao reinicia a animacao sem velocidade.
+  const alvoAtual = useSharedValue(0);
 
   useEffect(() => {
-    if (visivel) {
-      setConteudoMontado(true);
-      height.value = withTiming(expandido ? EXPANDED_H : COLLAPSED_H, {
-        duration: reduzirMovimento ? 0 : 240,
-        easing: Easing.out(Easing.cubic),
-      });
-      translateY.value = withTiming(0, {
-        duration: reduzirMovimento ? 0 : 200,
-        easing: Easing.out(Easing.cubic),
-      }, finished => { if (finished && tutorialActive) runOnJS(invalidateTutorialTargets)(); });
-      overlayOpacity.value = withTiming(expandido ? 1 : 0.5, {
-        duration: reduzirMovimento ? 0 : 180,
-      });
-      detailsOpacity.value = withTiming(expandido ? 1 : 0, { duration: reduzirMovimento ? 0 : 180 });
-    } else {
-      translateY.value = withTiming(screenH, {
-        duration: reduzirMovimento ? 0 : 200,
-        easing: Easing.out(Easing.cubic),
-      }, (finished) => {
-        if (finished) runOnJS(setConteudoMontado)(false);
-      });
-      overlayOpacity.value = withTiming(0, { duration: reduzirMovimento ? 0 : 160 });
-      detailsOpacity.value = withTiming(0, { duration: reduzirMovimento ? 0 : 120 });
+    const alvo = !visivel ? 0 : expandido ? EXPANDED_H : COLLAPSED_H;
+    if (visivel) setConteudoMontado(true);
+    if (alvoAtual.value === alvo) {
+      if (!visivel && altura.value === 0) setConteudoMontado(false);
+      return;
     }
+    alvoAtual.value = alvo;
+    if (reduzirMovimento) {
+      altura.value = alvo;
+      if (!visivel) setConteudoMontado(false);
+      else if (tutorialActive) invalidateTutorialTargets();
+      return;
+    }
+    altura.value = withSpring(alvo, {
+      damping: 32,
+      stiffness: 320,
+      overshootClamping: alvo === 0,
+    }, (finished) => {
+      if (!finished) return;
+      if (!visivel) runOnJS(setConteudoMontado)(false);
+      else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+    });
   }, [
     visivel,
     reduzirMovimento,
     tutorialActive,
     invalidateTutorialTargets,
     expandido,
-    screenH,
     COLLAPSED_H,
     EXPANDED_H,
-    height,
-    translateY,
-    overlayOpacity,
-    detailsOpacity,
+    altura,
+    alvoAtual,
   ]);
 
+  // Overlay so existe visualmente entre recolhida e expandida; recolhida
+  // ele some e nao recebe toque, entao o mapa volta a pan/zoom.
   const overlayStyle = useAnimatedStyle(() => ({
-    opacity: overlayOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, EXPANDED_H],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const sheetStyle = useAnimatedStyle(() => ({
-    height: height.value,
-    transform: [{ translateY: translateY.value }],
+    transform: [{ translateY: ALTURA_TOTAL - altura.value }],
   }));
 
   const detailsStyle = useAnimatedStyle(() => ({
-    opacity: detailsOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, COLLAPSED_H + 90],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const panGesture = Gesture.Pan()
     .activeOffsetY([-10, 10])
     .onStart(() => {
-      startH.value = height.value;
+      cancelAnimation(altura);
+      alturaInicialGesto.value = altura.value;
+      runOnJS(setDetalhesMontados)(true);
     })
     .onUpdate((e) => {
-      const nextH = startH.value - e.translationY;
-      if (nextH >= MIN_H && nextH <= MAX_H) {
-        height.value = nextH;
-      }
+      altura.value = alturaComRubberBand(
+        alturaInicialGesto.value - e.translationY,
+        alturasFolha,
+      );
     })
-    .onEnd(() => {
-      const mid = (MIN_H + MAX_H) / 2;
-      const nextExpanded = height.value >= mid;
-      const target = nextExpanded ? MAX_H : MIN_H;
-      height.value = withTiming(target, {
-        duration: reduzirMovimento ? 0 : 220,
-        easing: Easing.out(Easing.cubic),
-      });
-      if (nextExpanded !== expandido) {
-        // Snap so quando a folha muda de estado; voltar ao mesmo, nada.
+    .onEnd((e) => {
+      const destino = decidirDestinoFolha(altura.value, e.velocityY, alturasFolha);
+      const alvo = alturaDoDestino(destino, alturasFolha);
+      alvoAtual.value = alvo;
+      // Haptic so quando a folha muda de estado; voltar ao mesmo, nada.
+      if (destino !== (expandido ? "expandida" : "recolhida")) {
         runOnJS(hapticEncaixe)();
-        runOnJS(onToggleExpandir)();
       }
+      if (reduzirMovimento) {
+        altura.value = alvo;
+      } else {
+        // Spring herdando a velocidade do dedo: flick continua o gesto
+        // em vez de recomecar do repouso, como no painel de Linhas.
+        altura.value = withSpring(alvo, {
+          damping: 32,
+          stiffness: 320,
+          velocity: -e.velocityY,
+          overshootClamping: destino === "fechada",
+        }, (finished) => {
+          if (!finished) return;
+          if (destino === "fechada") runOnJS(setConteudoMontado)(false);
+          else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+        });
+      }
+      if (destino === "fechada") runOnJS(onFechar)();
+      else if ((destino === "expandida") !== expandido) runOnJS(onToggleExpandir)();
     });
 
   const hasLinhas = linhas.length > 0;
@@ -349,7 +391,9 @@ const ParadaSheet = ({
   return (
     <>
       <Animated.View
-        pointerEvents={visivel ? "auto" : "none"}
+        // Recolhida, o overlay nao recebe toque: o mapa fica vivo atras
+        // do peek. Expandida, ele bloqueia e o toque fora fecha.
+        pointerEvents={visivel && expandido ? "auto" : "none"}
         style={[
           {
             position: "absolute",
@@ -383,7 +427,8 @@ const ParadaSheet = ({
             shadowRadius: 10,
             elevation: 12,
             overflow: "hidden",
-            paddingBottom: bottomInset,
+            height: ALTURA_TOTAL,
+            paddingBottom: bottomInset + FOLGA_FUNDO,
           },
           sheetStyle,
         ]}
@@ -556,8 +601,13 @@ const ParadaSheet = ({
           </View>
         </GestureDetector>
 
-        {expandido && (
+        {detalhesMontados && (
           <Animated.View
+            // Montado mas recolhido: invisivel e fora do toque e da
+            // acessibilidade ate a folha expandir de fato.
+            pointerEvents={visivel && expandido ? "auto" : "none"}
+            importantForAccessibility={expandido ? "auto" : "no-hide-descendants"}
+            accessibilityElementsHidden={!expandido}
             style={[
               {
                 flex: 1,
