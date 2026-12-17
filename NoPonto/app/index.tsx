@@ -286,6 +286,8 @@ const Home = () => {
   const fecharBusca = useCallback(() => {
     setBusca("");
     setOpcoesBusca([]);
+    setCarregandoBusca(false);
+    setErroBusca(false);
     setBuscaAberta(false);
     Keyboard.dismiss();
   }, []);
@@ -1091,6 +1093,7 @@ const Home = () => {
                 mapRef.current?.focarVeiculo({
                   latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
                 });
+                selecionandoBuscaRef.current = false;
               }}
               resultados={contextoBusca.resultados}
               carregando={carregandoBusca} termo={busca} erro={erroBusca}

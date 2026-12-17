@@ -38,7 +38,7 @@ export const MAP_WEBVIEW_STYLES = `
     /* Texto so com abertura pelo toque (atrib-aberta): o MapLibre reabre
        sozinho quando a atribuicao da fonte chega, principalmente no claro. */
     .maplibregl-ctrl-attrib.maplibregl-compact:not(.atrib-aberta) .maplibregl-ctrl-attrib-inner{display:none!important}
-    .maplibregl-ctrl-attrib.maplibregl-compact.atrib-aberta{padding:2px 7px;background:rgba(255,255,255,.82);box-shadow:0 1px 4px rgba(0,0,0,.14)}
+    .maplibregl-ctrl-attrib.maplibregl-compact.atrib-aberta{padding:2px 7px 2px 28px;background:rgba(255,255,255,.82);box-shadow:0 1px 4px rgba(0,0,0,.14)}
     .maplibregl-ctrl-attrib.maplibregl-compact.atrib-aberta .maplibregl-ctrl-attrib-inner{display:block!important}
     #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.78);color:#e2e8f0}
     #map.dark-mode .maplibregl-ctrl-attrib.maplibregl-compact{background:rgba(15,23,42,.45)}

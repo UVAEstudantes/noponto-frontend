@@ -626,7 +626,17 @@ const Linhas = () => {
     historico: historicoBusca, favoritos: favoritos.linhas,
     categoria: categoriaBusca, query: busca, resultados: opcoesBusca,
   }), [historicoBusca, favoritos.linhas, categoriaBusca, busca, opcoesBusca]);
-  const mostrarContextoBusca = !linhaSelecionada && (buscaFocada || busca.trim().length > 0)
+  // Fechar a busca fecha a lista junto, em qualquer caminho (Fechar,
+  // voltar, trocar de aba): a lista so existe com a busca focada.
+  const fecharBusca = useCallback(() => {
+    setBuscaFocada(false);
+    setTecladoAberto(false);
+    Keyboard.dismiss();
+  }, []);
+  useEffect(() => {
+    if (!isFocused) fecharBusca();
+  }, [isFocused, fecharBusca]);
+  const mostrarContextoBusca = !linhaSelecionada && buscaFocada
     && (contextoBusca.recentes.length > 0 || contextoBusca.favoritos.length > 0
       || contextoBusca.resultados.length > 0 || carregandoBusca || busca.trim().length > 0);
 
@@ -1543,7 +1553,8 @@ const Linhas = () => {
         modalId={categoriaBusca}
         value={busca}
         onChange={alterarBusca}
-        onFechar={fecharTeclado}
+        onFechar={fecharBusca}
+        onConfirmar={fecharTeclado}
       />
     </View>
   );
