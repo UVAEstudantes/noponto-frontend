@@ -39,6 +39,7 @@ function fixture() {
       if (route.endsWith('/confirmacoes')) { assert.ok(secure.has('radar.enrollment.v1'));
         pendingNativeV1 = ((body as any)?.capabilities ?? []).includes('native-v1'); return {} as T; }
       if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
+      if (route.endsWith('/pular-ocorrencia')) return { pulada: true } as T;
       if (route.startsWith('/radar/programacoes')) {
         const ativa = (body as any)?.ativa === true;
         return { estado: ativa ? 'ativa' : 'pausada' } as T;
@@ -362,4 +363,19 @@ test('mutacao de programacao avisa o toast para reavaliar na hora, leitura nao',
   } finally {
     cancelar();
   }
+});
+
+test('pular sem ocorrencia nao chama o backend e com ocorrencia manda o instante', async () => {
+  const f = fixture();
+  // Sem ocorrenciaUtc o backend responde 400 e, antes, pulava a proxima:
+  // o app nem chama, para repetir o pulo nunca pular a seguinte.
+  assert.deepEqual(await f.client.pularOcorrenciaProgramacao('p1', null), { pulada: false });
+  assert.deepEqual(await f.client.pularOcorrenciaProgramacao('p1'), { pulada: false });
+  assert.equal(f.calls.filter(c => c.route.endsWith('/pular-ocorrencia')).length, 0);
+  await f.client.requisitarProgramacoes('GET');
+  const ocorrencia = '2026-11-06T12:30:00.000Z';
+  assert.deepEqual(
+    await f.client.pularOcorrenciaProgramacao('p1', ocorrencia), { pulada: true });
+  const chamada = f.calls.find(c => c.route.endsWith('/pular-ocorrencia'));
+  assert.deepEqual(chamada?.body, { ocorrenciaUtc: ocorrencia });
 });
