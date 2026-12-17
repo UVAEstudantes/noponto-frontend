@@ -154,7 +154,7 @@ const Configuracao = () => {
           <View className="mt-4 flex-row">
             {opcoesTema.map((opcao, index) => {
               const selecionado = preferenciaTema === opcao.id;
-              const corSelecionado = "#FFFFFF";
+              const corSelecionado = cores.textoSobrePrimario;
               const fundoSelecionado = cores.fundoPrimario;
 
               return (
@@ -170,6 +170,9 @@ const Configuracao = () => {
                     borderWidth: 1,
                   }}
                   onPress={() => definirPreferenciaTema(opcao.id)}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`Tema ${opcao.titulo.toLowerCase()}`}
+                  accessibilityState={{ selected: selecionado }}
                 >
                   <opcao.Icon
                     size={16}
@@ -256,7 +259,7 @@ const Configuracao = () => {
                     className="text-sm font-semibold"
                     style={{
                       color: selecionado
-                        ? cores.textoInverso
+                        ? cores.textoSobrePrimario
                         : cores.textoSecundario,
                     }}
                   >
@@ -380,6 +383,27 @@ const Configuracao = () => {
               {tutorialAberto ? <ChevronUp size={18} color={cores.iconeSecundario} /> : <ChevronDown size={18} color={cores.iconeSecundario} />}
             </View>
           </PressablePadrao>
+          {tutorialAberto && <View style={{ gap: 8 }}>
+            {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado, feedback, Rotinas e Perfil' }] as const).map(chapter => <PressablePadrao key={chapter.id} accessibilityRole="button"
+              onPress={() => tutorial.replay(chapter.id)} style={{ minHeight: 54, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}><Text style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: '700' }}>{chapter.id}</Text></View>
+              <Text style={{ color: cores.textoPrimario, fontSize: 14, flex: 1 }}>{chapter.title}</Text>
+
+              <ArrowRight size={16} color={cores.textoSecundario} />
+            </PressablePadrao>)}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {([
+                { id: '5A', title: 'Radar', Icon: Radar },
+                { id: '5B', title: 'Notificações', Icon: Bell },
+                { id: '5C', title: 'Voz', Icon: Volume2 },
+              ] as const).map(({ id, title, Icon }) => <PressablePadrao key={id}
+                accessibilityRole="button" accessibilityLabel={`Tutorial: ${title}`}
+                onPress={() => tutorial.replay(5, id)}
+                style={{ flex: 1, minHeight: 52, paddingVertical: 8, alignItems: 'center', justifyContent: 'center', gap: 4, borderRadius: 12, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+                <Icon size={18} color={cores.iconeSecundario} /><Text style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: '600' }}>{title}</Text>
+              </PressablePadrao>)}
+            </View>
+          </View>}
           <PressablePadrao accessibilityRole="button" onPress={() => tutorial.replay()} style={{ minHeight: 46, padding: 12, gap: 8, flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: 12, backgroundColor: "#FFC107" }}>
               <Text style={{ color: "#222222", fontSize: 15, fontWeight: "700" }}>Assistir tutorial completo</Text><ArrowRight size={17} color="#222222" />
             </PressablePadrao>
@@ -396,26 +420,6 @@ const Configuracao = () => {
             </View>
           </PressablePadrao>
         </View>
-        {tutorialAberto && <View style={{ gap: 8, marginTop: 12 }}>
-          {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado, feedback, Rotinas e Perfil' }] as const).map(chapter => <PressablePadrao key={chapter.id} accessibilityRole="button"
-            onPress={() => tutorial.replay(chapter.id)} style={{ minHeight: 54, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <Text style={{ color: cores.textoPrimario, fontSize: 14, flex: 1 }}>{chapter.title}</Text>
-
-            <ArrowRight size={16} color={cores.textoSecundario} />
-          </PressablePadrao>)}
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
-            {([
-              { id: '5A', title: 'Radar', Icon: Radar },
-              { id: '5B', title: 'Notificações', Icon: Bell },
-              { id: '5C', title: 'Voz', Icon: Volume2 },
-            ] as const).map(({ id, title, Icon }) => <PressablePadrao key={id}
-              accessibilityRole="button" accessibilityLabel={`Tutorial: ${title}`}
-              onPress={() => tutorial.replay(5, id)}
-              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
-              <Icon size={18} color={cores.iconeSecundario} />
-            </PressablePadrao>)}
-          </View>
-        </View>}
         <IndicadoresConfiguracao />
 
         <View

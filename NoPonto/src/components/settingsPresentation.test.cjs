@@ -31,7 +31,7 @@ function nodes(tree,type) {
   if(!tree || typeof tree!=='object')return [];
   return [...(tree.type===type?[tree]:[]), ...React.Children.toArray(tree.props?.children).flatMap(child=>nodes(child,type))];
 }
-const palette={textoSecundario:'#888',textoPrimario:'#123',fundoCard:'#fff',iconeSecundario:'#777'};
+const palette={textoSecundario:'#888',textoPrimario:'#123',fundoCard:'#fff',iconeSecundario:'#777',fundoApp:'#eee',fundoPainel:'#fff',fundoSecundario:'#ddd',fundoPrimario:'#FFC107',fundoPrimarioSuave:'#ffe',textoSobrePrimario:'#111',borda:'#ccc',bordaSuave:'#ddd'};
 
 test('GitHub footer opens supplied external URL and preserves compact themed connection labels', async () => {
   for(const color of ['#888','#bbb']) for(const state of [{status:'online',active:0},{status:'online',active:1},{status:'offline',active:0}]) {
@@ -55,12 +55,14 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
 
 test('tutorial starts collapsed and replay actions preserve progress through repeated expansion', () => {
   const h=hooks(), calls=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
-  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2'].map(x=>[x,x]));
+  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
   const {default:Settings}=load('../../app/configuracao.tsx',{
     react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
-    '@/src/constants/estilosMapa':{estilosMapaDisponiveis:[]},'@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro'})},
-    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea'},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
+    '@/src/constants/estilosMapa':{estilosMapaDisponiveis:[]},'@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},estiloMapaAtual:'padrao',definirEstiloMapa:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
+    '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
+    '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{}},
+    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
   });
   const render=()=>h.render(()=>Settings());
   const toggle=tree=>nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Primeiros passos, etapas do tutorial');
@@ -71,7 +73,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   toggle(tree).props.onPress(); tree=render();
   assert.equal(toggle(tree).props.accessibilityState.expanded,true);
   assert.equal(nodes(tree,'ChevronUp').length,1);
-  assert.equal(nodes(tree,'Pressable').length,before+9);
+  assert.equal(nodes(tree,'Pressable').length,before+10);
   const buttons=nodes(tree,'Pressable');
   const named=title=>buttons.find(n=>nodes(n,'Text').some(t=>t.props.children===title));
   named('Buscar e visualizar linhas').props.onPress();
@@ -80,7 +82,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   const texts=nodes(tree,'Text').map(n=>String(n.props.children)).join(' ');
   assert.doesNotMatch(texts,/Concluído|concluídos|✓/);
   toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before);
-  toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before+9);
+  toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before+10);
   assert.deepEqual(progress,{seen:true,chapters:[1,5],radarSections:['5A']});
   full.props.onPress(); assert.equal(toggle(tree).props.accessibilityState.expanded,true);
 });
