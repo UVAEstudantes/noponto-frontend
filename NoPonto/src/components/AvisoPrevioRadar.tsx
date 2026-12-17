@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import { BellRing, Check, X } from 'lucide-react-native';
@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
+  assinarOcorrenciaSilenciada,
+  assinarProgramacoesAlteradas,
   notificarOcorrenciaSilenciada,
   proximoInstanteAvisoPrevio,
   selecionarAvisoPrevio,
@@ -20,7 +22,10 @@ import {
 // Com o app fechado quem avisa e o push do backend; aqui e so app aberto.
 // Segue o padrao visual do toast de AvisosApp.
 const CHAVE_AVISADAS = '@noponto/radar-aviso-previo-avisadas';
-const RECHEQUE_MAXIMO_MS = 15 * 60_000;
+// Teto do timer de seguranca: mudanca feita fora deste aparelho (ou push
+// perdido) atrasa o toast no maximo isso. Criacao/edicao aqui e o push
+// recebido reavaliam na hora, sem esperar este timer.
+const RECHEQUE_MAXIMO_MS = 5 * 60_000;
 
 export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const { cores } = useTema();
@@ -34,6 +39,8 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const avisadasCarregadas = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
   const avaliarRef = useRef<() => Promise<void>>(async () => {});
+  const avaliacaoAtual = useRef(0);
+  const progresso = useRef(new Animated.Value(0)).current;
 
   // Toque no toast ou no push pede a tela ao hospedeiro global, que abre a
   // lista por cima da tela atual sem depender de uma parada aberta.
@@ -64,11 +71,17 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
 
     const avaliar = async () => {
       if (!ativo) return;
+      // Avaliacoes concorrentes (timer, AppState, alteracao, push): so a
+      // mais recente define o toast e o proximo timer. Sem isso, uma
+      // avaliacao antiga terminando depois reagendava a partir da lista
+      // velha e apagava o timer certo.
+      const avaliacao = ++avaliacaoAtual.current;
+      const vigente = () => ativo && avaliacao === avaliacaoAtual.current;
       try {
         await carregarAvisadas();
         const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
         const lista = await radarRemotoAndroid.listarProgramacoesExistentes<RadarProgramacao[]>();
-        if (!ativo) return;
+        if (!vigente()) return;
         if (!lista) { agendar(RECHEQUE_MAXIMO_MS); return; }
         const agora = Date.now();
         const atual = selecionarAvisoPrevio(lista, agora, jaAvisadas.current);
@@ -84,7 +97,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
           : Math.min(Math.max(proximo - agora, 1000), RECHEQUE_MAXIMO_MS);
         agendar(atraso);
       } catch {
-        if (ativo) agendar(RECHEQUE_MAXIMO_MS);
+        if (vigente()) agendar(RECHEQUE_MAXIMO_MS);
       }
     };
     avaliarRef.current = avaliar;
@@ -93,9 +106,17 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     const assinatura = AppState.addEventListener('change', estado => {
       if (estado === 'active') void avaliar();
     });
+    // Programacao criada/editada/pausada/excluida, ocorrencia silenciada e
+    // push de aviso previo recebido com o app aberto reavaliam na hora: o
+    // banner do push e suprimido em primeiro plano, entao o toast e quem
+    // precisa aparecer nesse instante.
+    const cancelarAlteradas = assinarProgramacoesAlteradas(() => void avaliar());
+    const cancelarSilencio = assinarOcorrenciaSilenciada(() => void avaliar());
     return () => {
       ativo = false;
       assinatura.remove();
+      cancelarAlteradas();
+      cancelarSilencio();
       if (temporizador.current) clearTimeout(temporizador.current);
     };
   }, [ready]);
@@ -107,6 +128,22 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     const intervalo = setInterval(() => definirAgora(Date.now()), 15_000);
     return () => clearInterval(intervalo);
   }, [aviso?.chave]);
+
+  // Entrada animada a cada aviso novo, igual ao toast de AvisosApp. A chave
+  // no efeito reinicia a animacao ao reabrir e ao trocar de ocorrencia.
+  const chaveVisivel = aviso?.chave ?? (feedback ? 'feedback' : null);
+  useEffect(() => {
+    if (!chaveVisivel) return;
+    progresso.setValue(0);
+    const animacao = Animated.timing(progresso, {
+      toValue: 1,
+      duration: 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animacao.start();
+    return () => animacao.stop();
+  }, [chaveVisivel, progresso]);
 
   const marcarAvisada = (chave: string) => {
     jaAvisadas.current.add(chave);
@@ -166,7 +203,35 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
 
   return (
     <Portal>
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 998, elevation: 22 }]}>
+      {/* Posicao pelo conteiner, nao por left/right/alignSelf no card: com
+          maxWidth, aquela combinacao podia colapsar o card no canto
+          superior esquerdo ao reabrir. Largura cheia ate o teto, centrada. */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            zIndex: 998,
+            elevation: 22,
+            paddingTop: insets.top + 12,
+            paddingHorizontal: 16,
+            alignItems: 'center',
+          },
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.card,
+            {
+              backgroundColor: cores.fundoCard,
+              borderColor: cores.bordaSuave,
+              opacity: progresso,
+              transform: [
+                { translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
+              ],
+            },
+          ]}
+        >
         {/* Tocar no toast abre a lista, igual ao toque na notificacao: a
             unica acao escrita e Silenciar dessa vez, sem botao Abrir. */}
         <Pressable
@@ -176,15 +241,8 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
           disabled={!aviso}
           onPress={abrir}
           style={({ pressed }) => [
-            styles.card,
-            {
-              top: insets.top + 12,
-              left: Math.max(insets.left, 16),
-              right: Math.max(insets.right, 16),
-              backgroundColor: cores.fundoCard,
-              borderColor: cores.bordaSuave,
-              opacity: pressed && aviso ? 0.85 : 1,
-            },
+            styles.conteudo,
+            { opacity: pressed && aviso ? 0.85 : 1 },
           ]}
         >
           <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
@@ -236,6 +294,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
             </Pressable>
           )}
         </Pressable>
+        </Animated.View>
       </View>
     </Portal>
   );
@@ -243,20 +302,21 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
 
 const styles = StyleSheet.create({
   card: {
-    position: 'absolute',
-    alignSelf: 'center',
+    width: '100%',
     maxWidth: 560,
     borderRadius: 18,
     borderWidth: 1,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.13,
     shadowRadius: 12,
     elevation: 7,
+  },
+  conteudo: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   textos: { flex: 1, gap: 4 },

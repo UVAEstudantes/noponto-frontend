@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { criarRadarRemoto, ErroRadarRemoto, type ConfiguracaoRemota, type PortaRadarRemoto, type SessaoRemota } from './radarRemotoCore';
+import { assinarProgramacoesAlteradas } from './radarAvisoPrevio';
 
 const config: ConfiguracaoRemota = { paradaId: 'stop', contextos: [{ linhaId: '884', sentidoId: 'ida', padraoOperacionalId: 'op', padraoVersaoId: 'v' }],
   linhasSelecionadas: ['884'], linhasPrioritarias: [], antecedenciaMinutos: 10 };
@@ -345,4 +346,20 @@ test('enrollment legado sem capability nativa e refeito no build com notificacao
   f.statusNativeV1 = undefined;
   await f.client.reconciliar();
   assert.equal(confirmacoes().length, 2);
+});
+
+test('mutacao de programacao avisa o toast para reavaliar na hora, leitura nao', async () => {
+  const f = fixture();
+  let avisos = 0;
+  const cancelar = assinarProgramacoesAlteradas(() => { avisos++; });
+  try {
+    await f.client.requisitarProgramacoes('GET');
+    assert.equal(avisos, 0);
+    await f.client.requisitarProgramacoes('POST', '', { ativa: true });
+    await f.client.requisitarProgramacoes('PUT', '/p1', { ativa: false });
+    await f.client.requisitarProgramacoes('DELETE', '/p1');
+    assert.equal(avisos, 3);
+  } finally {
+    cancelar();
+  }
 });

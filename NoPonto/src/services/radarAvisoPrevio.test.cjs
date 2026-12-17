@@ -13,6 +13,8 @@ const {
   consumirPedidoAberturaRadarProgramado,
   notificarOcorrenciaSilenciada,
   assinarOcorrenciaSilenciada,
+  notificarProgramacoesAlteradas,
+  assinarProgramacoesAlteradas,
   textoAvisoPrevio,
 } = require('./radarAvisoPrevio.ts');
 
@@ -136,4 +138,16 @@ test('servico FCM nativo usa o mesmo modo, categoria e canal do aviso previo', (
   assert.match(servico, /CANAL_AVISO_PREVIO = "radar-aviso-previo-v1"/);
   assert.match(servico, /dados\["categoryId"\] = categoria/);
   assert.match(servico, /dados\["channelId"\] = canal/);
+});
+
+test('alteracao de programacao avisa ouvintes ate cancelar a assinatura', () => {
+  // Criar/editar com o app aberto e o push recebido usam este aviso para o
+  // toast reavaliar na hora, sem esperar o timer da lista antiga.
+  let chamadas = 0;
+  const cancelar = assinarProgramacoesAlteradas(() => { chamadas++; });
+  notificarProgramacoesAlteradas();
+  assert.equal(chamadas, 1);
+  cancelar();
+  notificarProgramacoesAlteradas();
+  assert.equal(chamadas, 1);
 });

@@ -39,20 +39,22 @@ export async function dispensarAviso(chave: string): Promise<void> {
   }
 }
 
-// Busca versao e avisos no servidor. Qualquer falha retorna decisao vazia:
-// sem rede, nada acontece e o app segue normal.
-export async function buscarDecisaoAvisos(): Promise<DecisaoExibicao> {
+// Busca versao e avisos no servidor. Falha retorna null para quem rebusca
+// com o app aberto manter a decisao atual: sem rede, nada muda na tela e o
+// app segue normal.
+export async function buscarDecisaoAvisos(): Promise<DecisaoExibicao | null> {
   try {
     const [respostaVersao, respostaAvisos, dispensados] = await Promise.all([
       api.get<VersaoAppInfo>('/app/versao'),
       api.get<Aviso[]>('/avisos'),
       lerDispensados(),
     ]);
-    const versaoInfo = respostaVersao.ok ? respostaVersao.data ?? null : null;
-    const avisos = respostaAvisos.ok && Array.isArray(respostaAvisos.data) ? respostaAvisos.data : [];
+    if (!respostaVersao.ok || !respostaAvisos.ok) return null;
+    const versaoInfo = respostaVersao.data ?? null;
+    const avisos = Array.isArray(respostaAvisos.data) ? respostaAvisos.data : [];
     return decidirExibicao(versaoAtualApp(), versaoInfo, avisos, dispensados);
   } catch {
-    return { bloqueante: null, fila: [] };
+    return null;
   }
 }
 

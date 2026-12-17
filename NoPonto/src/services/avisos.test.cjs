@@ -12,7 +12,7 @@ mod._compile(
   }).outputText,
   filename,
 );
-const { compararVersoes, decidirExibicao } = mod.exports;
+const { compararVersoes, decidirExibicao, mesclarDecisaoAvisos } = mod.exports;
 
 const versaoInfo = {
   versaoRecente: '2.1.0',
@@ -81,4 +81,25 @@ test('sem dados do servidor nada acontece', () => {
   const decisao = decidirExibicao('2.0.0', null, [], new Set());
   assert.equal(decisao.bloqueante, null);
   assert.equal(decisao.fila.length, 0);
+});
+
+test('rebusca com app aberto acrescenta aviso novo sem reiniciar o visivel', () => {
+  const item = chave => ({ chave, titulo: chave, mensagem: '', nivel: 'informativo', bloqueante: false });
+  const atual = { bloqueante: null, fila: [item('aviso:a1')] };
+  const nova = { bloqueante: null, fila: [item('aviso:a1'), item('aviso:a2')] };
+  const mesclada = mesclarDecisaoAvisos(atual, 0, nova);
+  assert.deepEqual(mesclada.decisao.fila.map(i => i.chave), ['aviso:a1', 'aviso:a2']);
+  assert.equal(mesclada.indice, 0);
+  // Sem novidade, a decisao atual e mantida como esta.
+  assert.equal(mesclarDecisaoAvisos(atual, 0, atual).decisao, atual);
+});
+
+test('rebusca sem item visivel substitui e bloqueante novo vale na hora', () => {
+  const item = chave => ({ chave, titulo: chave, mensagem: '', nivel: 'informativo', bloqueante: false });
+  const esgotada = { bloqueante: null, fila: [item('aviso:a1')] };
+  const nova = { bloqueante: null, fila: [item('aviso:a2')] };
+  assert.deepEqual(mesclarDecisaoAvisos(esgotada, 1, nova), { decisao: nova, indice: 0 });
+  assert.deepEqual(mesclarDecisaoAvisos(null, 0, nova), { decisao: nova, indice: 0 });
+  const bloqueante = { bloqueante: { ...item('aviso:a9'), bloqueante: true }, fila: [] };
+  assert.deepEqual(mesclarDecisaoAvisos(esgotada, 0, bloqueante), { decisao: bloqueante, indice: 0 });
 });
