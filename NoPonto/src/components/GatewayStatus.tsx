@@ -4,6 +4,7 @@ import { Alert, AppState, Image, Linking, Platform, Pressable, Text, View } from
 import { HealthToast, HealthNotice, enqueueHealthNotice } from './HealthToast';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
+import { versaoAtualApp } from '../services/avisosApi';
 import { createHealthNotices, gateway } from '../services/gateway';
 import { useTema } from '../hooks/useTema';
 
@@ -137,6 +138,12 @@ export function GatewayFooter() {
       ? cores.textoSecundario
       : '#EF4444';
 
+  // A versão real já traz o sufixo -beta; o rótulo mantém "Beta" uma vez só.
+  const versaoApp = versaoAtualApp();
+  const rotuloVersao = versaoApp.endsWith('-beta')
+    ? `Beta ${versaoApp.slice(0, -'-beta'.length)}`
+    : versaoApp;
+
   return (
     <View
   style={{
@@ -174,7 +181,7 @@ export function GatewayFooter() {
           fontWeight: '500',
         }}
       >
-        NoPonto™ · Beta (Em Desenvolvimento)
+        NoPonto™ · {rotuloVersao} (Em Desenvolvimento)
       </Text>
 
       <View
