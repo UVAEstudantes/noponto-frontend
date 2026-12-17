@@ -299,7 +299,11 @@ export function tutorialPresentation(
     scheduledHow: {title: "Programe e esqueça", description: "Escolha a parada, as linhas e o horário. Meia hora antes, o NoPonto avisa que a programação vai começar, com opção de silenciar só daquela vez. Abra a tela para conhecer; criar uma programação é opcional.", progress: 1},
     reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 2},
     reportHow: {title: "Problema, sugestão ou outro assunto", description: "Escolha o tipo, dê um título e descreva. Também dá para abrir pelo menu Mais, em Reportar problema. Nenhum dado pessoal é pedido.", progress: 3},
-    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 4},
+    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Esta tela é uma prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada. Ainda são exemplos ilustrativos, sem viagens calculadas.", progress: 4},
+    routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 5},
+    profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 6},
+    profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 7},
+    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 8},
     welcome: {
       title: "Seu transporte, sem complicação.",
       description: "Acompanhe ônibus, BRT e trens em um só lugar.",
@@ -463,7 +467,7 @@ export function tutorialPresentation(
   }[step];
 }
 
-export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"];
+export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
 // Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
   if (step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";

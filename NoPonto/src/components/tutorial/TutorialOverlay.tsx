@@ -174,7 +174,7 @@ export default function TutorialOverlay({
   const dockedMaxHeight = Math.min(340, (height - insets.top - insets.bottom - 24) * 0.45);
   const descriptionOverflow = descriptionContentHeight > descriptionHeight + 1;
   const section = radarSection(t.step);
-  const count = t.chapter === 7 ? 5 : t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
+  const count = t.chapter === 7 ? 9 : t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
   const smallCard = height < 700 || docked || compact || (virtualHeight > 0 && fixedRegion === "bottom") || (fixedRegion ? step === "vehicle" || step === "stop" || step === "stopDetails" : false);
   const visible =
     t.ready && Boolean(t.step) && correctHost;

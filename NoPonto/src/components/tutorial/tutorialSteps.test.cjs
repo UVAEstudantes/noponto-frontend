@@ -189,17 +189,20 @@ test("card do tutorial fica acima do teclado virtual aberto", () => {
   assert.equal(tutorialCardBottom(300, 276), 300);
 });
 
-test("capitulo 7 liga Radar Programado e reporte apos o 6", () => {
+test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () => {
   const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
   assert.equal(transition("journeyDone", "next"), "scheduledIntro");
   assert.equal(transition("scheduledIntro", "back"), "journeyDone");
-  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"];
+  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
   ordem.forEach((step, i) => {
     assert.equal(chapterOf(step), 7);
     assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
     assert.equal(tutorialPresentation(step, false).progress, i);
   });
-  assert.equal(transition("chapter7Done", "back"), "reportHow");
+  assert.equal(transition("profileIntro", "back"), "routinesFeedback");
+  assert.equal(tutorialStepRoute("routinesIntro"), "/favoritos");
+  assert.equal(tutorialStepRoute("routinesFeedback"), "/favoritos");
+  assert.equal(tutorialStepRoute("profileFeedback"), "/perfil");
   assert.equal(tutorialStepRoute("scheduledHow"), null);
   assert.equal(tutorialStepRoute(null), null);
 });

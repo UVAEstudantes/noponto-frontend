@@ -395,7 +395,7 @@ const Configuracao = () => {
           </Pressable>
         </View>
         {tutorialAberto && <View style={{ gap: 8, marginTop: 12 }}>
-          {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado e feedback' }] as const).map(chapter => <Pressable key={chapter.id} accessibilityRole="button"
+          {([{ id: 1, title: 'Buscar e visualizar linhas' }, { id: 2, title: 'Veículos em tempo real' }, { id: 3, title: 'Paradas, estações e terminais' }, { id: 4, title: 'Suas linhas, do seu jeito' }, { id: 5, title: 'Radar de Espera, notificações e voz' }, { id: 6, title: 'Conhecendo outros transportes' }, { id: 7, title: 'Radar Programado, feedback, Rotinas e Perfil' }] as const).map(chapter => <Pressable key={chapter.id} accessibilityRole="button"
             onPress={() => tutorial.replay(chapter.id)} style={{ minHeight: 54, padding: 14, borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <Text style={{ color: cores.textoPrimario, fontSize: 14, flex: 1 }}>{chapter.title}</Text>
 

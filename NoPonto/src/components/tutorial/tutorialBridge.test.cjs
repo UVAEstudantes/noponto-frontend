@@ -1119,7 +1119,7 @@ test("chapter six connects after Radar, preserves context and completes only its
       assert.equal(h.value.mapRequest, null); assert.equal(h.value.lineId, "chosen");
     }
     assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6]);
-    for (const expected of ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"]) {
+    for (const expected of ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"]) {
       h.value.advance("next"); await h.flush(); assert.equal(h.value.step, expected);
     }
     assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6, 7]);
