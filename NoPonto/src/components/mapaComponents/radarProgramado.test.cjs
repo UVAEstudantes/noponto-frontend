@@ -227,3 +227,33 @@ test('menu de card pausado e opaco nos dois temas',async()=>{
   assert.ok(menu.props.style.elevation>0);
  }
 });
+
+test('editar entra na hora com dados do card e atualiza em segundo plano',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ const d=adiada();
+ m.api.requisitarProgramacoes=async(method,suffix)=>{m.calls.push({method,suffix});return method==='GET'&&suffix?d.promise:[];};
+ m.tap('Editar programação Trabalho');
+ // Sem esperar a rede: edicao ja aberta com nome, horario e salvar ativo.
+ assert.ok(m.find('Salvar programação'));
+ assert.notEqual(m.find('Salvar programação').props.disabled,true);
+ assert.equal(nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Nome da programação (opcional)').props.value,'Trabalho');
+ assert.match(text(m.h.output),/08:00/);
+ // Linha selecionada conhecida aparece mesmo com a lista carregando.
+ assert.ok(m.find('Carregando linhas da parada'));
+ assert.ok(nodes(m.h.output).some(n=>n.props?.accessibilityLabel?.startsWith('Linha selecionada ')));
+ d.resolve({...saved,nome:'Trabalho atualizado',revisao:8});
+ await m.settle();
+ assert.equal(nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Nome da programação (opcional)').props.value,'Trabalho atualizado');
+});
+
+test('atualizacao em segundo plano nao sobrescreve edicao do usuario',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ const d=adiada();
+ m.api.requisitarProgramacoes=async(method,suffix)=>method==='GET'&&suffix?d.promise:[];
+ m.tap('Editar programação Trabalho');
+ const campo=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Nome da programação (opcional)');
+ campo.props.onChangeText('Meu nome');m.render();
+ d.resolve({...saved,nome:'Nome do servidor',revisao:8});
+ await m.settle();
+ assert.equal(nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Nome da programação (opcional)').props.value,'Meu nome');
+});

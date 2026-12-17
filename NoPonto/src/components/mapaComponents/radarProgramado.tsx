@@ -63,6 +63,9 @@ export default function RadarProgramado({
   const opcoesRef = useRef<Sentidos>([]);
   const sentidosEmAndamento = useRef<Record<string, Promise<Sentidos>>>({});
   const linhaVersao = useRef<Record<string, number>>({});
+  const draftRef = useRef<RadarProgramacao | null>(null);
+  draftRef.current = draft;
+  const rascunhoInicialRef = useRef<string | null>(null);
   const paradaId = draft?.configuracao.paradaId;
   const paradaAtual = useRef<string | undefined>(undefined);
   paradaAtual.current = paradaId;
@@ -234,10 +237,34 @@ export default function RadarProgramado({
     LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     abrirMenu(atual => atual === id ? null : id);
   }, []);
+  // Editar entra na hora com o que o card ja sabe (nome, horario, dias,
+  // parada, linhas, estado); a rede so atualiza o rascunho em segundo
+  // plano se o usuario ainda nao mexeu em nada, para nao sobrescrever
+  // edicao feita nos primeiros segundos. Se a atualizacao falhar, o
+  // rascunho local segue valendo e o salvar trata revisao desatualizada.
   const editarCard = useCallback((p: RadarProgramacao) => {
-    void executar(async () => abrirRascunho(
-      await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`),
-    ));
+    const copia: RadarProgramacao = {
+      ...p,
+      dias: [...p.dias],
+      configuracao: {
+        ...p.configuracao,
+        contextos: p.configuracao.contextos.map(c => ({ ...c })),
+        linhasSelecionadas: [...p.configuracao.linhasSelecionadas],
+        linhasPrioritarias: [...p.configuracao.linhasPrioritarias],
+      },
+    };
+    rascunhoInicialRef.current = JSON.stringify(copia);
+    draftRef.current = copia;
+    abrirRascunho(copia);
+    void api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`)
+      .then(fresca => {
+        const atual = draftRef.current;
+        if (!atual || atual.id !== p.id) return;
+        if (JSON.stringify(atual) !== rascunhoInicialRef.current) return;
+        rascunhoInicialRef.current = JSON.stringify(fresca);
+        editar(fresca);
+      })
+      .catch(() => { /* mantem o rascunho do card */ });
   }, []);
   const duplicarCard = useCallback((p: RadarProgramacao) => {
     abrirRascunho({ ...p, id: '', nome: `${p.nome.slice(0, 72)} (cópia)`, revisao: 0, estado: 'ativa' });
@@ -486,8 +513,15 @@ export default function RadarProgramado({
               <Text style={{...muted,fontSize:11}}>Horário de {draft.fuso.replace(/_/g,' ')}</Text>
             </View>
             <View style={{...surface,padding:16}}>
-              <View style={{flexDirection:'row',alignItems:'flex-start',gap:8}}><View style={{flex:1}}>{sectionTitle('Linhas monitoradas','Selecione as linhas e marque prioridades')}</View>{!!linhasParada.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} de {linhasParada.length}</Text>}</View>
+              <View style={{flexDirection:'row',alignItems:'flex-start',gap:8}}><View style={{flex:1}}>{sectionTitle('Linhas monitoradas','Selecione as linhas e marque prioridades')}</View>{carregandoLinhas
+                ? !!draft.configuracao.linhasSelecionadas.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} selecionada{draft.configuracao.linhasSelecionadas.length === 1 ? '' : 's'}</Text>
+                : !!linhasParada.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} de {linhasParada.length}</Text>}</View>
               {carregandoLinhas ? <View accessibilityLabel="Carregando linhas da parada" style={{paddingTop:4}}>
+                {draft.configuracao.linhasSelecionadas.map(id => <View key={id} accessibilityLabel={`Linha selecionada ${nomeLinha(id)}`} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,minHeight:52,flexDirection:'row',alignItems:'center',gap:10}}>
+                  <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:'#FFC107',backgroundColor:'#FFC107',alignItems:'center',justifyContent:'center'}}><Check size={15} color="#302600"/></View>
+                  <Text numberOfLines={2} style={{...txt,flex:1,fontWeight:'700'}}>{nomeLinha(id)}</Text>
+                  {draft.configuracao.linhasPrioritarias.includes(id) && <Star size={18} color={destaque} fill="#FFC107"/>}
+                </View>)}
                 {[0,1,2].map(i => <View key={i} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10}}>
                   {bloco({width:22,height:22,borderRadius:7})}
                   <View style={{flex:1,gap:6}}>{bloco({width:44,height:15,borderRadius:6})}{bloco({width:'65%',height:11,borderRadius:5})}</View>
