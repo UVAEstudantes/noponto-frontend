@@ -1,10 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { DeviceEventEmitter } from "react-native";
-import {
-  ESTILO_MAPA_PADRAO,
-  EstiloMapaId,
-  validarEstiloMapa,
-} from "@/src/constants/estilosMapa";
 import { NomeTema } from "@/src/constants/tema";
 import { normalizarPreferenciasRadar, type PreferenciasRadarEspera } from './preferenciasRadarEspera';
 
@@ -125,21 +120,13 @@ export const alternarTema = async (temaAtual: NomeTema) => {
   return proximoTema;
 };
 
-export const salvarEstiloMapa = async (estiloMapa: EstiloMapaId) => {
+// A opcao de estilo do mapa saiu das configuracoes; limpa a preferencia
+// antiga para nao deixar chave orfa no aparelho.
+export const removerEstiloMapaLegado = async () => {
   try {
-    await AsyncStorage.setItem(CHAVE_ESTILO_MAPA, estiloMapa);
-  } catch (error) {
-    console.error("Erro ao salvar estilo do mapa:", error);
-  }
-};
-
-export const carregarEstiloMapa = async (): Promise<EstiloMapaId> => {
-  try {
-    const estiloSalvo = await AsyncStorage.getItem(CHAVE_ESTILO_MAPA);
-    return validarEstiloMapa(estiloSalvo);
-  } catch (error) {
-    console.error("Erro ao carregar estilo do mapa:", error);
-    return ESTILO_MAPA_PADRAO;
+    await AsyncStorage.removeItem(CHAVE_ESTILO_MAPA);
+  } catch {
+    // Limpeza best-effort: chave orfa nao afeta o app.
   }
 };
 

@@ -9,21 +9,15 @@ import React, {
   useState,
 } from "react";
 import { useColorScheme as useEsquemaSistema } from "react-native";
-import {
-  ESTILO_MAPA_PADRAO,
-  EstiloMapaId,
-  validarEstiloMapa,
-} from "@/src/constants/estilosMapa";
 import { NomeTema, temas } from "@/src/constants/tema";
 import {
   PreferenciaTema,
-  carregarEstiloMapa,
+  removerEstiloMapaLegado,
   carregarAnimacaoAbertura,
   salvarAnimacaoAbertura,
   carregarPreferenciaLateralidade,
   carregarPreferenciaTema,
   PreferenciaLateralidade,
-  salvarEstiloMapa,
   salvarPreferenciaLateralidade,
   salvarPreferenciaTema,
 } from "@/src/services/storage";
@@ -38,8 +32,6 @@ type TemaContexto = {
   definirPreferenciaTema: (preferencia: PreferenciaTema) => Promise<void>;
   alternarTema: () => Promise<void>;
   definirTema: (tema: NomeTema) => Promise<void>;
-  estiloMapaAtual: EstiloMapaId;
-  definirEstiloMapa: (estiloMapa: EstiloMapaId) => Promise<void>;
   preferenciaLateralidade: PreferenciaLateralidade;
   definirPreferenciaLateralidade: (
     preferencia: PreferenciaLateralidade,
@@ -93,8 +85,6 @@ export function ProvedorTema({ children }: PropsWithChildren) {
   const esquemaSistema = useEsquemaSistema();
   const [preferenciaTema, setPreferenciaTema] =
     useState<PreferenciaTema>("claro");
-  const [estiloMapaAtual, setEstiloMapaAtual] =
-    useState<EstiloMapaId>(ESTILO_MAPA_PADRAO);
   const [preferenciaLateralidade, setPreferenciaLateralidade] =
     useState<PreferenciaLateralidade>("destro");
   const [carregandoTema, setCarregandoTema] = useState(true);
@@ -113,12 +103,11 @@ export function ProvedorTema({ children }: PropsWithChildren) {
     let ativo = true;
 
     const iniciar = async () => {
-      const [preferenciaSalva, estiloSalvo, lateralidadeSalva] =
-        await Promise.all([
-          carregarPreferenciaTema(),
-          carregarEstiloMapa(),
-          carregarPreferenciaLateralidade(),
-        ]);
+      void removerEstiloMapaLegado();
+      const [preferenciaSalva, lateralidadeSalva] = await Promise.all([
+        carregarPreferenciaTema(),
+        carregarPreferenciaLateralidade(),
+      ]);
 
       if (!ativo) {
         return;
@@ -128,7 +117,6 @@ export function ProvedorTema({ children }: PropsWithChildren) {
         setPreferenciaTema(preferenciaSalva);
       }
 
-      setEstiloMapaAtual(validarEstiloMapa(estiloSalvo));
       setPreferenciaLateralidade(lateralidadeSalva);
 
       setCarregandoTema(false);
@@ -156,12 +144,6 @@ export function ProvedorTema({ children }: PropsWithChildren) {
     [definirPreferenciaTema],
   );
 
-  const definirEstiloMapa = useCallback(async (estiloMapa: EstiloMapaId) => {
-    const estiloValidado = validarEstiloMapa(estiloMapa);
-    setEstiloMapaAtual(estiloValidado);
-    await salvarEstiloMapa(estiloValidado);
-  }, []);
-
   const definirPreferenciaLateralidade = useCallback(
     async (preferencia: PreferenciaLateralidade) => {
       setPreferenciaLateralidade(preferencia);
@@ -186,8 +168,6 @@ export function ProvedorTema({ children }: PropsWithChildren) {
       definirPreferenciaTema,
       alternarTema,
       definirTema,
-      estiloMapaAtual,
-      definirEstiloMapa,
       preferenciaLateralidade,
       definirPreferenciaLateralidade,
       carregandoTema,
@@ -202,8 +182,6 @@ export function ProvedorTema({ children }: PropsWithChildren) {
       definirPreferenciaTema,
       alternarTema,
       definirTema,
-      estiloMapaAtual,
-      definirEstiloMapa,
       preferenciaLateralidade,
       definirPreferenciaLateralidade,
       carregandoTema,

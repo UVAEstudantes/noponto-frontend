@@ -524,7 +524,7 @@ function PoisSkeleton() {
 // ─── Tela principal ───────────────────────────────────────────────────────────
 
 const Linhas = () => {
-  const { temaAtual, estiloMapaAtual, cores } = useTema();
+  const { temaAtual, cores } = useTema();
   const insets = useSafeAreaInsets(); // [TECLADO]
   const isFocused = useIsFocused();
   const favoritos = useFavoritos();
@@ -1296,7 +1296,6 @@ const Linhas = () => {
           location={location}
           linhasParaMostrar={dadosParaMapa}
           darkMode={temaAtual === "escuro"}
-          estiloMapa={estiloMapaAtual}
           onStopPress={(parada) => {
             if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
               setParadaManualId(parada.paradaId);

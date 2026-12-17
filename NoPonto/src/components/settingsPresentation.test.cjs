@@ -59,7 +59,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   const {default:Settings}=load('../../app/configuracao.tsx',{
     react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
-    '@/src/constants/estilosMapa':{estilosMapaDisponiveis:[]},'@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},estiloMapaAtual:'padrao',definirEstiloMapa:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
+    '@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
     '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{}},
     'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
@@ -91,7 +91,7 @@ test('direction preference bridge changes without remounting WebView or republis
   const h=hooks(),injected=[],preferences={global:true,estiloGlobal:'padrao',individuais:{},mostrarDirecao:true};
   const lines=[], snapshots=[],calls={html:0,composition:0};
   const mocks={react:h.react,'react-native':{View:'View'},'react-native-webview':{WebView:'WebView'},
-    '../tutorial/tutorialMapContract':{},'@/src/constants/estilosMapa':{ESTILO_MAPA_PADRAO:'normal',estilosMapaDisponiveis:[]},
+    '../tutorial/tutorialMapContract':{},
     './webview/mapHtml':{buildMapHtml:()=>{calls.html++;return 'stable-map';}},
     '@/src/services/unifiedLocation':{useUnifiedLocation:()=>({snapshots,now:0})},
     '@/src/services/hybridContext':{createHybridComposer:()=>value=>{calls.composition++;return value;}},

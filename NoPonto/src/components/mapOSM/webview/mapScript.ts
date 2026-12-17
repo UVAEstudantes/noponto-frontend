@@ -13,15 +13,11 @@ import { GPS_POLICY, GPS_FRESHNESS_LEVELS, GPS_FRESHNESS_HELP } from '../../../s
 export function buildMapWebViewScript(params: {
   latInicial: number;
   lngInicial: number;
-  estilosJS: string;
-  filtrosMapaJS: string;
-  estiloMapaPadrao: string;
   escuroInicial?: boolean;
   urlEstiloClaro?: string;
   urlEstiloEscuro?: string;
 }) {
-  const { latInicial, lngInicial, estilosJS, filtrosMapaJS, estiloMapaPadrao } =
-    params;
+  const { latInicial, lngInicial } = params;
   const escuroInicial = params.escuroInicial === true;
   const urlEstiloClaro =
     params.urlEstiloClaro ??
@@ -35,11 +31,8 @@ var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerI
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
 var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null;
-var estilos=[${estilosJS}];
-var filtrosMapa={${filtrosMapaJS}};
-var currentStyleId='${estiloMapaPadrao}';
 // Tema escuro usa o estilo Dark Matter real do CARTO (setStyle), sem filtro
-// CSS em tela cheia. O claro mantem o Voyager e o ajuste leve da variante.
+// CSS em tela cheia. O claro mantem o Voyager.
 var urlEstiloClaro='${urlEstiloClaro}',urlEstiloEscuro='${urlEstiloEscuro}';
 var isDark=${escuroInicial ? "true" : "false"};
 var baseStyleAtual=isDark?urlEstiloEscuro:urlEstiloClaro;
@@ -1333,17 +1326,6 @@ function showPoi(payload){
   refreshIcons();
 }
 
-function normEstilo(id){
-  return(typeof id==='string'&&estilos.indexOf(id)>=0)?id:'${estiloMapaPadrao}';
-}
-
-function applyMapFilter(){
-  if(!map)return;
-  var conf=filtrosMapa[currentStyleId]||{light:'none'};
-  // Escuro: sem filtro, o Dark Matter ja e o visual final.
-  map.getCanvas().style.filter=isDark?'none':(conf.light||'none');
-}
-
 function aplicarEstiloBase(){
   if(!map||!mapReady||!map.setStyle)return;
   var url=isDark?urlEstiloEscuro:urlEstiloClaro;
@@ -1363,17 +1345,11 @@ function atualizarBussola(){
   grupo.style.pointerEvents=girado?'auto':'none';
 }
 
-function setMapStyle(id){
-  currentStyleId=normEstilo(id);
-  applyMapFilter();
-}
-
 function setDark(dark){
   var el=document.getElementById('map');if(!el)return;
   isDark=!!dark;
   if(isDark){el.classList.add('dark-mode');el.classList.remove('light-mode');document.body.style.background='#1a1a1a';document.body.classList.add('mapa-escuro')}
   else{el.classList.remove('dark-mode');el.classList.add('light-mode');document.body.style.background='#f0f0f0';document.body.classList.remove('mapa-escuro')}
-  applyMapFilter();
   aplicarEstiloBase();
 }
 
@@ -1565,7 +1541,6 @@ window.onload=function(){
     map.on('mouseleave','rail-vehicles-layer',function(){map.getCanvas().style.cursor=''});
     userMarker=new maplibregl.Marker({element:userIcon(),anchor:'center'}).setLngLat([${lngInicial},${latInicial}]).addTo(map);
     userMarker.getElement().style.visibility='hidden';
-    setMapStyle('${estiloMapaPadrao}');
     setDark(isDark);
 
     map.on('dragstart',function(){autoFollow=false});
@@ -1639,7 +1614,6 @@ window.updateMap=function(data){
   if(!lastMovementReport)lastMovementReport=Date.now();
   if(structuralUpdate)lastMapData=data;
 
-  setMapStyle(data.estiloMapa);
   setDark(Boolean(data.darkMode));
   setTraffic(Boolean(data.showTraffic));
   setLineOpacity(Boolean(data.darkMode));

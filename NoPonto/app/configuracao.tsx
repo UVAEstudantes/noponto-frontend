@@ -1,7 +1,6 @@
 import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
 import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
-import { estilosMapaDisponiveis } from "@/src/constants/estilosMapa";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState } from "react";
 import { ScrollView, Switch, Text, View } from "react-native";
@@ -13,9 +12,7 @@ import {
   ChevronDown,
   ChevronUp,
   ArrowRight,
-  Check,
   Hand,
-  Map,
   Monitor,
   Moon,
   Palette,
@@ -44,8 +41,6 @@ const Configuracao = () => {
     temaAtual,
     preferenciaTema,
     definirPreferenciaTema,
-    estiloMapaAtual,
-    definirEstiloMapa,
     preferenciaLateralidade,
     definirPreferenciaLateralidade,
     cores,
@@ -271,100 +266,6 @@ const Configuracao = () => {
           </View>
         </View>
 
-        <View
-          className="mt-4 rounded-2xl p-4"
-          style={{
-            backgroundColor: cores.fundoCard,
-            borderColor: cores.borda,
-            borderWidth: 1,
-          }}
-        >
-          <View className="flex-row items-center">
-            <View
-              className="h-11 w-11 items-center justify-center rounded-full"
-              style={{ backgroundColor: cores.fundoSecundario }}
-            >
-              <Map size={20} color={cores.iconeSecundario} />
-            </View>
-
-            <View className="ml-3 flex-1">
-              <Text
-                className="text-base font-semibold"
-                style={{ color: cores.textoPrimario }}
-              >
-                Estilo do mapa
-              </Text>
-              <Text
-                className="text-sm"
-                style={{ color: cores.textoSecundario }}
-              >
-                Escolha como o mapa aparece no claro e no escuro
-              </Text>
-            </View>
-          </View>
-
-          <View className="mt-4">
-            {estilosMapaDisponiveis.map((estilo, index) => {
-              const selecionado = estiloMapaAtual === estilo.id;
-
-              return (
-                <PressablePadrao
-                  key={estilo.id}
-                  className="rounded-xl p-3 flex-row items-center"
-                  style={{
-                    marginBottom:
-                      index === estilosMapaDisponiveis.length - 1 ? 0 : 10,
-                    backgroundColor: selecionado
-                      ? cores.fundoSecundario
-                      : cores.fundoPainel,
-                    borderColor: selecionado
-                      ? cores.fundoPrimario
-                      : cores.bordaSuave,
-                    borderWidth: 1,
-                  }}
-                  onPress={() => definirEstiloMapa(estilo.id)}
-                >
-                  <View className="flex-1 pr-3">
-                    <Text
-                      className="text-sm font-semibold"
-                      style={{ color: cores.textoPrimario }}
-                    >
-                      {estilo.nome}
-                    </Text>
-                    <Text
-                      className="mt-1 text-xs"
-                      style={{ color: cores.textoSecundario }}
-                    >
-                      {estilo.descricao}
-                    </Text>
-                  </View>
-
-                  <View
-                    className="h-6 w-6 items-center justify-center rounded-full"
-                    style={{
-                      backgroundColor: selecionado
-                        ? cores.fundoPrimario
-                        : "transparent",
-                      borderColor: selecionado
-                        ? cores.fundoPrimario
-                        : cores.borda,
-                      borderWidth: 1,
-                    }}
-                  >
-                    {selecionado ? <Check size={14} color="#1E1E1E" /> : null}
-                  </View>
-                </PressablePadrao>
-              );
-            })}
-          </View>
-
-          <Text
-            className="mt-3 text-sm"
-            style={{ color: cores.textoSecundario }}
-          >
-            As preferências são salvas automaticamente.
-          </Text>
-        </View>
         <View style={{ marginTop: 24, gap: 8 }}>
           <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 21, fontWeight: "700" }}>Ajuda e tutoriais</Text>
           <Text style={{ color: cores.textoSecundario, fontSize: 14 }}>Aprenda a aproveitar o NoPonto.</Text>

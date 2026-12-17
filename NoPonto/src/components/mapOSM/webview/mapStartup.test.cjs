@@ -28,7 +28,7 @@ function build(production = false, opaqueBody = '[native code]', extra = {}) {
     }).code
     : ts.transpileModule(fs.readFileSync(filename, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
   m._compile(code, filename);
-  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, estilosJS: '', filtrosMapaJS: '', estiloMapaPadrao: 'fixture', ...extra});
+  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, ...extra});
 }
 
 function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json') {
@@ -96,13 +96,13 @@ test('dark theme starts on CARTO Dark Matter without CSS filter', () => {
   const {c, canvas, styles} = assertStartup(
     build(false, '[native code]', {escuroInicial: true}),
     'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
-  assert.equal(canvas.style.filter, 'none');
+  assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
   // Voltar ao claro troca o estilo base; o escuro nao usa filtro.
   c.setDark(false);
   assert.deepEqual(styles, ['https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json']);
   c.setDark(true);
   assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
-  assert.equal(canvas.style.filter, 'none');
+  assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
 });
 
 test('pause stops internal loops and resume restarts them', () => {

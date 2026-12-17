@@ -16,9 +16,6 @@ export const LUCIDE_VERSAO = "0.553.0";
 export function buildMapHtml(params: {
   latInicial: number;
   lngInicial: number;
-  estilosJS: string;
-  filtrosMapaJS: string;
-  estiloMapaPadrao: string;
   escuroInicial?: boolean;
 }) {
   const script = buildMapWebViewScript({

@@ -93,7 +93,7 @@ const Home = () => {
   const tutorial = useTutorial();
   const reportStartupReady = React.useContext(StartupContext);
   const telaAtiva = useIsFocused();
-  const { temaAtual, estiloMapaAtual, preferenciaLateralidade, cores } =
+  const { temaAtual, preferenciaLateralidade, cores } =
     useTema();
   const insets = useSafeAreaInsets();
   const [alturaAreaMapa, setAlturaAreaMapa] = useState<number | null>(null);
@@ -1046,7 +1046,6 @@ const Home = () => {
         railVehicles={railVehiclesVisiveis}
         physicalVehicles={physicalVehiclesVisible}
         darkMode={temaAtual === "escuro"}
-        estiloMapa={estiloMapaAtual}
         onStopPress={onParadaMapaPress}
       />
 
