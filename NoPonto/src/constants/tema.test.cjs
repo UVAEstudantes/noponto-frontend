@@ -15,7 +15,7 @@ function carregarTemas() {
     }).outputText,
     filename,
   );
-  return modulo.exports.temas;
+  return modulo.exports;
 }
 
 // Razao de contraste WCAG entre duas cores hex.
@@ -30,7 +30,7 @@ function contraste(a, b) {
 }
 
 test("tema claro: texto pequeno legivel sobre card e fundo do app", () => {
-  const { cores } = carregarTemas().claro;
+  const { cores } = carregarTemas().temas.claro;
   for (const fundo of [cores.fundoCard, cores.fundoApp]) {
     assert.ok(contraste(cores.textoSecundario, fundo) >= 4.5, `secundario sobre ${fundo}`);
     assert.ok(contraste(cores.textoDestaque, fundo) >= 4.5, `destaque sobre ${fundo}`);
@@ -42,9 +42,17 @@ test("tema claro: texto pequeno legivel sobre card e fundo do app", () => {
 });
 
 test("amarelo da marca continua nos fundos e no tema escuro", () => {
-  const temas = carregarTemas();
+  const { temas } = carregarTemas();
   assert.equal(temas.claro.cores.fundoPrimario, "#FFC107");
   assert.equal(temas.escuro.cores.textoDestaque, "#FFC107");
   assert.ok(contraste(temas.escuro.cores.textoDestaque, temas.escuro.cores.fundoCard) >= 4.5);
   assert.ok(contraste(temas.claro.cores.textoSobrePrimario, temas.claro.cores.fundoPrimario) >= 4.5);
+});
+
+test("fundo da abertura segue o sistema enquanto o tema carrega e a preferencia depois", () => {
+  const { fundoAbertura, temas } = carregarTemas();
+  assert.equal(fundoAbertura("claro", true, "dark"), temas.escuro.cores.fundoApp);
+  assert.equal(fundoAbertura("escuro", true, "light"), temas.claro.cores.fundoApp);
+  assert.equal(fundoAbertura("escuro", false, "light"), temas.escuro.cores.fundoApp);
+  assert.equal(fundoAbertura("claro", false, "dark"), temas.claro.cores.fundoApp);
 });
