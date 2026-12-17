@@ -258,3 +258,22 @@ test('abertura do toque nativo e interpretada e lixo nao abre nada', () => {
     { programacaoId: 'p1', ocorrenciaUtc: null },
   );
 });
+
+test('ack de apresentacao bloqueia o toast da ocorrencia ja postada', () => {
+  const { interpretarApresentadas } = require('./radarAvisoPrevio.ts');
+  const ocorrencia = new Date(inicio).toISOString();
+  // Formato do nativo (objetos) e do JS (chaves), com poda do que ja
+  // comecou e lixo ignorado sem bloquear aviso legitimo.
+  const doNativo = interpretarApresentadas(JSON.stringify([
+    { programacaoId: 'p1', ocorrenciaUtc: ocorrencia, emMs: inicio - 60_000 },
+    { programacaoId: 'p2', ocorrenciaUtc: new Date(inicio - 3_600_000).toISOString() },
+    { programacaoId: 42, ocorrenciaUtc: ocorrencia },
+    'lixo',
+  ]), inicio - 10 * 60_000);
+  assert.deepEqual([...doNativo], [chaveAvisoPrevio('p1', ocorrencia)]);
+  const doJs = interpretarApresentadas(
+    JSON.stringify([chaveAvisoPrevio('p1', ocorrencia)]), inicio - 10 * 60_000);
+  assert.equal(selecionarAvisoPrevio([programacao()], inicio - 10 * 60_000, doJs), null);
+  assert.equal(interpretarApresentadas('nao-json', inicio).size, 0);
+  assert.equal(interpretarApresentadas(null, inicio).size, 0);
+});

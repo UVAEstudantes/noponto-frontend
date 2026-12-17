@@ -6,6 +6,7 @@ import * as Crypto from 'expo-crypto';
 import Constants from 'expo-constants';
 import { codigoErroRadar, diagnosticarRadar, etapaRadar, familiaRotaRadar } from './radarRemotoDiagnostico';
 import { Linking, Platform, AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
 import { registrarDispositivoAvisos } from './avisosApi';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
@@ -14,7 +15,10 @@ import {
   ACAO_ABRIR_AVISO_PREVIO,
   ACAO_ANTECIPAR_AVISO_PREVIO,
   ACAO_SILENCIAR_AVISO_PREVIO,
+  CHAVE_APRESENTADAS_AVISO_PREVIO,
   MODO_PUSH_AVISO_PREVIO,
+  chaveAvisoPrevio,
+  interpretarApresentadas,
   interpretarAberturaAvisoPrevio,
   interpretarPushAvisoPrevio,
   notificarOcorrenciaAntecipada,
@@ -290,6 +294,21 @@ Notifications.addNotificationReceivedListener(
 let ultimaRespostaTratada = '';
 let ultimaRespostaTratadaEm = 0;
 
+// Ack de apresentacao no mesmo armazenamento que o toast le: tocar na
+// notificacao ou agir nela encerra a apresentacao daquela ocorrencia,
+// sem toast duplicado ao abrir o app.
+function registrarApresentada(programacaoId: string, ocorrenciaUtc: string | null) {
+  if (!ocorrenciaUtc) return;
+  const chave = chaveAvisoPrevio(programacaoId, ocorrenciaUtc);
+  void (async () => {
+    const atuais = interpretarApresentadas(
+      await AsyncStorage.getItem(CHAVE_APRESENTADAS_AVISO_PREVIO), Date.now());
+    atuais.add(chave);
+    await AsyncStorage.setItem(
+      CHAVE_APRESENTADAS_AVISO_PREVIO, JSON.stringify([...atuais]));
+  })().catch(() => {});
+}
+
 function tratarRespostaNotificacao(
   response: Notifications.NotificationResponse | null
 ) {
@@ -309,6 +328,7 @@ function tratarRespostaNotificacao(
   }
   const avisoPrevio = interpretarPushAvisoPrevio(dados);
   if (avisoPrevio) {
+    registrarApresentada(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc);
     if (response?.actionIdentifier === ACAO_ANTECIPAR_AVISO_PREVIO) {
       // Antecipar ativa o radar agora, so nesta ocorrencia. So dispensa
       // a notificacao se o servidor confirmou a ativacao (status ativada
@@ -410,6 +430,7 @@ async function consumirAberturaNativa(): Promise<void> {
       await nativo.consumirAberturaAvisoPrevio(),
     );
     if (!abertura) return;
+    registrarApresentada(abertura.programacaoId, abertura.ocorrenciaUtc);
     diagnosticarRadar('aviso-previo.abertura-nativa', 'consumida');
     solicitarAberturaRadarProgramado(abertura.programacaoId);
   } catch {

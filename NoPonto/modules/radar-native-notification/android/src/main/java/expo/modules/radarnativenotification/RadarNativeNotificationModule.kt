@@ -327,6 +327,12 @@ class RadarNativeNotificationModule : Module() {
       RadarAvisoPrevioNativo.registrarAberturaDoIntent(context, appContext.currentActivity?.intent)
       RadarAvisoPrevioNativo.consumirAberturaPendente(context)
     }
+    // Ack de apresentacao das notificacoes ja postadas, para o toast
+    // nao duplicar o aviso ao abrir o app dentro da janela.
+    AsyncFunction("obterAvisosApresentados") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.apresentadosJson(context)
+    }
   }
 
   fun receiveRemote(context: Context, data: Map<String, String>, effectivePriority: Int, sentTime: Long, ttlSeconds: Int) {

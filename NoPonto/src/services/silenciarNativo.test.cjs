@@ -178,3 +178,22 @@ test('toque na notificacao nativa abre a lista pelo deep-link consumido no JS', 
   assert.match(android, /solicitarAberturaRadarProgramado\(abertura\.programacaoId\)/);
   assert.match(android, /addListener\?\.\('aberturaAvisoPrevio'/);
 });
+
+test('ack de apresentacao evita toast duplicado do que ja foi postado', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // Postou a notificacao nativa, registrou o ack da ocorrencia.
+  assert.match(receiver, /notify\(rotulo, idNotificacao\(rotulo\), notificacao\)\s*\n\s*\/\/ Ack de apresentacao/);
+  assert.match(receiver, /registrarApresentado\(context, programacaoId, ocorrenciaUtc\)/);
+  assert.match(receiver, /fun apresentadosJson/);
+  const servico = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarFirebaseMessagingService.kt`);
+  // Fallback Expo em segundo plano tambem registra; em primeiro plano
+  // quem apresenta e o toast.
+  assert.match(servico, /if \(!RadarAppForeground\.emPrimeiroPlano\(\)\) \{\s*\n\s*RadarAvisoPrevioNativo\.registrarApresentado\(/);
+  const moduloKt = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  assert.match(moduloKt, /AsyncFunction\("obterAvisosApresentados"\)/);
+  // Toast le o ack do nativo a cada avaliacao e junta com o local.
+  const toast = ler('../components/AvisoPrevioRadar.tsx');
+  assert.match(toast, /obterAvisosApresentados/);
+  assert.match(toast, /interpretarApresentadas\(salvoApresentadas, agora\)/);
+  assert.match(toast, /new Set\(\[\.\.\.jaAvisadas\.current, \.\.\.apresentadas\.current\]\)/);
+});

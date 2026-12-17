@@ -61,6 +61,45 @@ export function chaveAvisoPrevio(programacaoId: string, inicioUtc: string): stri
   return `${programacaoId}|${inicioUtc}`;
 }
 
+// Ack de apresentacao: ocorrencia ja apresentada (notificacao postada
+// com o app fechado ou toast mostrado) nao apresenta de novo ao abrir o
+// app dentro da janela. O nativo guarda o ack das notificacoes que ele
+// posta e o JS guarda o do toast nesta chave; ao avaliar, os dois se
+// juntam. Ocorrencia que ja comecou sai da lista.
+export const CHAVE_APRESENTADAS_AVISO_PREVIO = '@noponto/radar-aviso-previo-apresentadas';
+
+export function interpretarApresentadas(
+  bruto: string | readonly unknown[] | null | undefined,
+  agora: number,
+): Set<string> {
+  let itens: readonly unknown[] = [];
+  if (typeof bruto === 'string') {
+    try {
+      const parsed = JSON.parse(bruto) as unknown;
+      if (Array.isArray(parsed)) itens = parsed;
+    } catch { /* ack ilegivel nao bloqueia o aviso */ }
+  } else if (Array.isArray(bruto)) {
+    itens = bruto;
+  }
+  const chaves = new Set<string>();
+  for (const item of itens) {
+    let chave: string | null = null;
+    if (typeof item === 'string') {
+      chave = item;
+    } else if (item && typeof item === 'object') {
+      const { programacaoId, ocorrenciaUtc } = item as Record<string, unknown>;
+      if (typeof programacaoId === 'string' && programacaoId
+        && typeof ocorrenciaUtc === 'string' && ocorrenciaUtc) {
+        chave = chaveAvisoPrevio(programacaoId, ocorrenciaUtc);
+      }
+    }
+    if (!chave) continue;
+    const inicio = Date.parse(chave.split('|')[1] ?? '');
+    if (Number.isFinite(inicio) && inicio > agora) chaves.add(chave);
+  }
+  return chaves;
+}
+
 function inicioValido(p: RadarProgramacao): number | null {
   if (p.estado !== 'ativa' || !p.proximaExecucaoUtc) return null;
   const inicio = Date.parse(p.proximaExecucaoUtc);

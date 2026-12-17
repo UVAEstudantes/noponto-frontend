@@ -45,6 +45,14 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
       // listener JS de sempre.
       val apresentavel = mensagemApresentavelAvisoPrevio(remoteMessage, data)
       if (apresentavel != null) {
+        // Fora de primeiro plano o Expo posta na bandeja: ack de
+        // apresentacao igual ao caminho nativo, para o toast nao
+        // duplicar ao abrir o app. Em primeiro plano quem apresenta e
+        // o toast, e o ack e do JS.
+        if (!RadarAppForeground.emPrimeiroPlano()) {
+          RadarAvisoPrevioNativo.registrarApresentado(
+            this, data["programacaoId"], data["ocorrenciaUtc"])
+        }
         Log.i(TAG, "fcm_aviso_previo=apresentacao_expo mode_source=$modeSource")
         super.onMessageReceived(apresentavel)
         return
