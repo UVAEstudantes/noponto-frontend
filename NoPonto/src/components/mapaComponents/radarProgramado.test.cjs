@@ -54,6 +54,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
+  '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
+  '../tutorial/tutorialSteps':{chapter7ModalHost:()=>null,chapter7AutoOpenStep:()=>false},
   '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,

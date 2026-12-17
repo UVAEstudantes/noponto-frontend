@@ -36,6 +36,7 @@ import {
   unionTargets,
   linePanelStep,
   tutorialStepRoute,
+  type Chapter7Host,
 } from "./tutorialSteps";
 export type Rect = { x: number; y: number; width: number; height: number };
 function useController() {
@@ -82,6 +83,9 @@ function useController() {
   const [radarTarget, setRadarTargetState] = useState<{step: Step; host: string; rect: Rect | null} | null>(null);
   const setRadarTarget = useCallback((rect: Rect | null) => setRadarTargetState({step, host: radarHost, rect}), [step, radarHost]);
   const [lineModalOpen, setLineModalOpen] = useState(false);
+  // Qual modal do capitulo 7 esta hospedando o card (Radar Programado ou
+  // formulario de reporte); root quando nenhum esta aberto.
+  const [chapter7Host, setChapter7Host] = useState<Chapter7Host>("root");
   const [lineTarget, setLineTargetState] = useState<{
     step: Step;
     modal: boolean;
@@ -112,6 +116,7 @@ function useController() {
     }
   }, [step, lineContext]);
   useEffect(() => { if (chapterOf(step) !== 5 || !step) { setRadarHost("root"); setRadarTargetState(null); } }, [step]);
+  useEffect(() => { if (chapterOf(step) !== 7 || !step) setChapter7Host("root"); }, [step]);
   const [reducedMotion, setReducedMotion] = useState(true);
   useEffect(() => {
     void AccessibilityInfo.isReduceMotionEnabled().then(setReducedMotion);
@@ -307,6 +312,7 @@ function useController() {
     setSearching(false);
     setLineTargetState(null);
     setLineModalOpen(false);
+    setChapter7Host("root");
     setFilterTarget(null);
     Keyboard.dismiss();
   }, [save]);
@@ -456,6 +462,7 @@ function useController() {
       setSearching(false);
       setLineTargetState(null);
       setLineModalOpen(false);
+      setChapter7Host("root");
   }, [step, save, pathname]);
   return {
     radarDraftPending, setRadarDraftPending,
@@ -463,6 +470,7 @@ function useController() {
     filterSelected,
     openTutorials: () => { complete(); router.navigate("/configuracao"); },
     radarHost, setRadarHost, setRadarTarget,
+    chapter7Host, setChapter7Host,
     reducedMotion,
     geometryVersion,
     invalidateTargets,

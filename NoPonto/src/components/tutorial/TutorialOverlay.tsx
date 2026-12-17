@@ -34,6 +34,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTema } from "@/src/hooks/useTema";
 import { useTutorial } from "./TutorialProvider";
 import {
+  CHAPTER7_STEPS,
   radarSection,
   transportSearchStep,
   RAIL_STATUS_GUIDE,
@@ -49,7 +50,7 @@ export default function TutorialOverlay({
   inLineModal = false,
   host = "root",
   docked = false,
-}: { inLineModal?: boolean; host?: "root" | "radar" | "stopPicker" | "confirmation"; docked?: boolean } = {}) {
+}: { inLineModal?: boolean; host?: "root" | "radar" | "stopPicker" | "confirmation" | "scheduled" | "report"; docked?: boolean } = {}) {
   const t = useTutorial();
   const { cores, temaAtual } = useTema();
   const insets = useSafeAreaInsets();
@@ -61,7 +62,11 @@ export default function TutorialOverlay({
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [virtualKeyboardHeights, setVirtualKeyboardHeights] = useState<Record<string, number>>({});
   const [reporte, setReporte] = useState<{tipo: TipoReporte; titulo: string; contexto: string} | null>(null);
-  const correctHost = t.chapter === 5 ? (t.radarHost ?? "root") === host && !inLineModal : host === "root" && Boolean(t.lineModalOpen) === inLineModal;
+  const correctHost = t.chapter === 7
+    ? (t.chapter7Host ?? "root") === host && !inLineModal
+    : t.chapter === 5
+      ? (t.radarHost ?? "root") === host && !inLineModal
+      : host === "root" && Boolean(t.lineModalOpen) === inLineModal;
   const inModal = inLineModal || host !== "root";
   const reducedMotion = t.reducedMotion ?? true;
   useEffect(() => {
@@ -144,6 +149,7 @@ export default function TutorialOverlay({
     lineTab: Map,
     linesDone: Check,
     scheduledIntro: CalendarClock,
+    scheduledList: CalendarClock,
     scheduledHow: CalendarClock,
     reportIntro: Flag,
     reportHow: Flag,
@@ -180,7 +186,7 @@ export default function TutorialOverlay({
   const dockedMaxHeight = tutorialCardMaxHeight(t.step, { ...cardLayout, docked: true });
   const descriptionOverflow = descriptionHeight > 0 && descriptionContentHeight > descriptionHeight + 1;
   const section = radarSection(t.step);
-  const count = t.chapter === 7 ? 9 : t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
+  const count = t.chapter === 7 ? CHAPTER7_STEPS.length : t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
   const smallCard = height < 700 || docked || compact || (virtualHeight > 0 && fixedRegion === "bottom") || (fixedRegion ? step === "vehicle" || step === "stop" || step === "stopDetails" : false);
   const visible =
     t.ready && Boolean(t.step) && correctHost;
@@ -351,7 +357,7 @@ export default function TutorialOverlay({
           </View>}
           {t.step === "journeyDone" && secondary("Rever tutoriais", t.openTutorials)}
           {t.step === "scheduledIntro" && secondary("Agora não", t.end)}
-          {(t.step === "scheduledIntro" || t.step === "scheduledHow") && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
+          {host === "root" && (t.step === "scheduledList" || t.step === "scheduledHow") && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
           {t.step === "reportHow" && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
           {(t.pendingStep === "routinesIntro" || t.pendingStep === "routinesFeedback") && t.pathname !== "/favoritos" && secondary("Abrir Rotinas", t.openRoutines)}
           {(t.pendingStep === "profileIntro" || t.pendingStep === "profileFeedback") && t.pathname !== "/perfil" && secondary("Abrir Perfil", t.openProfile)}

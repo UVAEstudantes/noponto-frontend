@@ -12,7 +12,9 @@ import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
 import TutorialTarget from '../tutorial/TutorialTarget';
+import TutorialOverlay from '../tutorial/TutorialOverlay';
 import { useTutorial } from '../tutorial/TutorialProvider';
+import { chapter7AutoOpenStep, chapter7ModalHost } from '../tutorial/tutorialSteps';
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
@@ -57,6 +59,12 @@ export default function RadarProgramado({
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rolagem = useRef<ScrollView>(null);
+  // Instancia que abriu o modal pelo tutorial: so ela fecha e devolve o
+  // card para a raiz, para as duas instancias nao brigarem pelo host.
+  const hospedandoTutorial = useRef(false);
+  const passoTutorial = tutorial.step;
+  const tutorialProgramado = chapter7ModalHost(passoTutorial) === 'scheduled';
   const listaEmAndamento = useRef(false);
   const paradasRef = useRef<Record<string, string>>({});
   const linhasCarregadasRef = useRef<Record<string, boolean>>({});
@@ -99,6 +107,30 @@ export default function RadarProgramado({
       if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
     });
   }, [atenderAbertura]);
+  // Tutorial capitulo 7: entrar no passo abre a tela real (instancia
+  // global, a mesma do toast/push) e o card guia de dentro do modal.
+  useEffect(() => {
+    if (!atenderAbertura || !chapter7AutoOpenStep(passoTutorial) || aberto) return;
+    hospedandoTutorial.current = true;
+    editar(null); abrir(true); carregarLista(true);
+    // aberto fora das dependencias: fechar na mao nao reabre sozinho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atenderAbertura, passoTutorial]);
+  // Sair dos passos do Radar Programado (avancar, voltar ou encerrar)
+  // fecha o modal que o tutorial abriu e devolve o card para a raiz.
+  useEffect(() => {
+    if (!hospedandoTutorial.current || tutorialProgramado) return;
+    hospedandoTutorial.current = false;
+    abrir(false);
+    tutorial.setChapter7Host('root');
+  }, [tutorialProgramado, tutorial.setChapter7Host]);
+  // Fechamento manual no meio do passo: card volta para a raiz com o
+  // botao de reabrir, sem prender a pessoa dentro do modal.
+  useEffect(() => {
+    if (aberto || !hospedandoTutorial.current) return;
+    hospedandoTutorial.current = false;
+    tutorial.setChapter7Host('root');
+  }, [aberto, tutorial.setChapter7Host]);
   useEffect(() => api.assinar(() => {
     if (api.pushConfirmado) estadoPush('pronto');
   }),[]);
@@ -429,20 +461,21 @@ export default function RadarProgramado({
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
-    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro' || tutorial.step === 'scheduledHow'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
+    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
     </Pressable></TutorialTarget>}
-    <Modal visible={aberto} animationType="slide" onRequestClose={back}>
+    <Modal visible={aberto} animationType={tutorialProgramado ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>
           {iconButton('Voltar do Radar Programado',ArrowLeft,back)}
           <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{...txt,fontSize:23,fontWeight:'800'}}>{draft ? 'Programar Radar' : 'Radar Programado'}</Text><Text style={muted}>{draft ? 'Configure horário, parada e linhas' : 'Alertas automáticos na sua parada'}</Text></View>
           {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}</View>}
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
+        {tutorialProgramado && <View style={{paddingHorizontal:14}}><TutorialOverlay host="scheduled" docked /></View>}
+        <ScrollView ref={rolagem} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
           {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text></View>}
-          {!draft && <>
+          {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledList'} reveal clipRef={rolagem} style={{gap:16,borderRadius:22}}>
             {!!lista.length && (() => {
               const ativas = lista.filter(p => p.estado === 'ativa');
               const proxima = ativas.filter(p => p.proximaExecucaoUtc)
@@ -500,7 +533,7 @@ export default function RadarProgramado({
               onDuplicar={duplicarCard}
               onExcluir={excluirCard}
             />)}
-          </>}
+          </TutorialTarget>}
           {draft && <>
             <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
             <View style={{...surface,padding:15,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View><View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View><ChevronRight size={19} color={cores.textoSecundario} /></View>
@@ -571,10 +604,10 @@ export default function RadarProgramado({
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}
           </View>
         </ScrollView>
-        {!draft && <View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{atenderAbertura && !entrada.paradaAberta
+        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{atenderAbertura && !entrada.paradaAberta
           ? <Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa para criar uma nova programação.</Text>
-          : primary('Nova programação',novo)}</View>}
-        {draft && <View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View>}
+          : primary('Nova programação',novo)}</View></TutorialTarget>}
+        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4}}}><Text style={{color:cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast}</Text></View>}

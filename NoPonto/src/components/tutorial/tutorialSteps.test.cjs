@@ -193,7 +193,7 @@ test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () 
   const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
   assert.equal(transition("journeyDone", "next"), "scheduledIntro");
   assert.equal(transition("scheduledIntro", "back"), "journeyDone");
-  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+  const ordem = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
   ordem.forEach((step, i) => {
     assert.equal(chapterOf(step), 7);
     assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
@@ -243,4 +243,16 @@ test("card cresce para caber o texto sem cobrir teclado nem controles", () => {
   assert.equal(tutorialCardMaxHeight("search", { ...base, frameHeight: 640, windowHeight: 640, bottom: 284 }), 640 - 284 - 24 - 8);
   // Topo do Radar mantem o contrato de reserva com o painel da parada.
   assert.equal(tutorialCardMaxHeight("radarStop", base), 256);
+});
+
+test("passos do Radar Programado abrem o modal e guiam de dentro dele", () => {
+  const { chapter7ModalHost, chapter7AutoOpenStep } = m.exports;
+  assert.equal(chapter7ModalHost("scheduledIntro"), "scheduled");
+  assert.equal(chapter7ModalHost("scheduledList"), "scheduled");
+  assert.equal(chapter7ModalHost("scheduledHow"), "scheduled");
+  assert.equal(chapter7ModalHost("routinesIntro"), null);
+  assert.equal(chapter7AutoOpenStep("scheduledIntro"), false);
+  assert.equal(chapter7AutoOpenStep("scheduledList"), true);
+  assert.equal(chapter7AutoOpenStep("scheduledHow"), true);
+  assert.equal(chapter7AutoOpenStep("reportIntro"), false);
 });
