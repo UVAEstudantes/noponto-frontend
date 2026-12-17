@@ -36,7 +36,7 @@ const PressablePadrao = forwardRef<View, PressablePadraoProps>(
     const [pressionado, setPressionado] = useState(false);
     const base =
       typeof style === "function"
-        ? style({ pressed: pressionado, hovered: false, focused: false })
+        ? style({ pressed: pressionado })
         : style;
     const estiloFinal =
       pressionado && !disabled
