@@ -15,6 +15,12 @@ import React, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import { resolveInitialLocation } from "./initialLocation";
+import {
+  buscarExemploProximo,
+  EXEMPLO_PADRAO,
+  type ExemploTutorial,
+} from "./tutorialExample";
+import { api } from "@/src/services/api";
 import { router, usePathname } from "expo-router";
 import { AccessibilityInfo, AppState, Keyboard } from "react-native";
 import {
@@ -29,6 +35,7 @@ import {
   chapterOf,
   unionTargets,
   linePanelStep,
+  tutorialStepRoute,
 } from "./tutorialSteps";
 export type Rect = { x: number; y: number; width: number; height: number };
 function useController() {
@@ -209,6 +216,38 @@ function useController() {
     if (step !== "stopDetails") setStopTarget(null);
   }, [step, lineContext]);
   const [example, setExample] = useState(false);
+  // Linha de exemplo: comeca no exemplo fixo e troca pela linha da parada
+  // mais proxima quando a posicao e a rede permitem, sem travar o tutorial.
+  const [exampleLine, setExampleLine] = useState<ExemploTutorial>(EXEMPLO_PADRAO);
+  const exampleLookupDone = useRef(false);
+  useEffect(() => {
+    if (exampleLookupDone.current || !["welcome", "invite", "search"].includes(step ?? "")) return;
+    exampleLookupDone.current = true;
+    void (async () => {
+      let coords = initialLocation?.coords ?? null;
+      // Na primeira abertura a posicao inicial ja resolveu a permissao;
+      // sem ela, nao vale consultar de novo so para o exemplo.
+      if (!coords && initialLocationResolved) return;
+      if (!coords) {
+        // So usa a posicao se a permissao ja existir; o tutorial nao pede
+        // permissao nova so para montar o exemplo.
+        const permission = await Location.getForegroundPermissionsAsync().catch(() => null);
+        if (permission?.granted) {
+          const position = await Promise.race([
+            Location.getCurrentPositionAsync().catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+          ]);
+          coords = position?.coords ?? null;
+        }
+      }
+      if (!coords) return;
+      const exemplo = await buscarExemploProximo(coords, async (endpoint, params) => {
+        const resposta = await api.get(endpoint, { params });
+        return resposta.ok ? resposta.data : null;
+      });
+      if (exemplo) setExampleLine(exemplo);
+    })();
+  }, [step, initialLocation, initialLocationResolved]);
   const [activity, setActivity] = useState(0);
   const [searching, setSearching] = useState(false);
   const [routeAvailable, setRouteAvailable] = useState(false);
@@ -273,7 +312,8 @@ function useController() {
     if (
       step &&
       pathname !== "/" &&
-      !(step === "lineTab" && pathname === "/linhas")
+      !(step === "lineTab" && pathname === "/linhas") &&
+      tutorialStepRoute(step) !== pathname
     )
       end();
   }, [pathname, step, end]);
@@ -329,6 +369,7 @@ function useController() {
       if (next === "stopsDone") finishChapter(3);
       if (next === "linesDone") finishChapter(4);
       if (next === "journeyDone" && event !== "back") finishChapter(6);
+      if (next === "chapter7Done" && event !== "back") finishChapter(7);
       const section = radarSection(step);
       if (event !== "back" && section && (section !== radarSection(next) || next === "radarChapterDone")) {
         const sections = [...new Set([...(progressRef.current.radarSections ?? []), section])];
@@ -341,6 +382,11 @@ function useController() {
         router.navigate("/");
         return;
       }
+      // Passos de Rotinas e Perfil acontecem na tela de cada assunto;
+      // os demais voltam para o mapa.
+      const route = tutorialStepRoute(next);
+      if (route && pathname !== route) router.navigate(route);
+      else if (!route && pathname !== "/" && next !== "lineTab") router.navigate("/");
       setStep(next);
     },
     [step, resumeVehicles, finishChapter, pathname, save],
@@ -352,7 +398,7 @@ function useController() {
     setActivity((v) => v + 1);
     setStep("search");
   }, []);
-  const replay = useCallback((chapter?: 1 | 2 | 3 | 4 | 5 | 6, section?: "5A" | "5B" | "5C") => {
+  const replay = useCallback((chapter?: 1 | 2 | 3 | 4 | 5 | 6 | 7, section?: "5A" | "5B" | "5C") => {
     setStep(null);
     setTarget(null);
     setSearching(false);
@@ -361,7 +407,7 @@ function useController() {
     setResumeVehicles(false);
     save({manualReplays: (progressRef.current.manualReplays ?? 0) + 1});
     setReplayRequested(
-      chapter === 6 ? "transportIntro" : chapter === 5 ? (section === "5A" ? "radarIntro" : section === "5B" ? "notificationIntro" : section === "5C" ? "voiceIntro" : (progressRef.current.chapters?.includes(5) ? "radarIntro" : progressRef.current.radarResume ?? "radarIntro")) : chapter === 1
+      chapter === 7 ? "scheduledIntro" : chapter === 6 ? "transportIntro" : chapter === 5 ? (section === "5A" ? "radarIntro" : section === "5B" ? "notificationIntro" : section === "5C" ? "voiceIntro" : (progressRef.current.chapters?.includes(5) ? "radarIntro" : progressRef.current.radarResume ?? "radarIntro")) : chapter === 1
         ? "search"
         : chapter === 2
           ? "vehiclesIntro"
@@ -388,7 +434,8 @@ function useController() {
     setStep((current) => (current === "stopDetails" ? "stop" : current));
   }, []);
   const complete = useCallback(() => {
-      if (step === "journeyDone") save({presentationFinished: true, ...([1,2,3,4,5,6].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})});
+      if (step === "chapter7Done") save({presentationFinished: true, ...([1,2,3,4,5,6,7].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})});
+      if (pathname !== "/") router.navigate("/");
       setFilterTarget(null);
       setStep(null);
       setVehicleInfo(null);
@@ -400,7 +447,7 @@ function useController() {
       setSearching(false);
       setLineTargetState(null);
       setLineModalOpen(false);
-  }, [step, save]);
+  }, [step, save, pathname]);
   return {
     radarDraftPending, setRadarDraftPending,
     filterTarget, setFilterTarget, selectedFilter,
@@ -444,6 +491,7 @@ function useController() {
     target,
     setTarget,
     example,
+    exampleLine,
     exampleRequest,
     interact,
     advance,

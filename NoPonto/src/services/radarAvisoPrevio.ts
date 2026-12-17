@@ -172,3 +172,18 @@ export function assinarOcorrenciaSilenciada(
   ouvintesSilencio.add(ouvinte);
   return () => { ouvintesSilencio.delete(ouvinte); };
 }
+
+// Programacoes criadas, editadas, pausadas ou excluidas com o app aberto, e
+// tambem o push de aviso previo recebido em primeiro plano: o toast precisa
+// reavaliar na hora, sem depender do timer agendado a partir da lista antiga
+// nem de fechar e reabrir o app.
+const ouvintesProgramacoes = new Set<() => void>();
+
+export function notificarProgramacoesAlteradas(): void {
+  ouvintesProgramacoes.forEach(ouvinte => ouvinte());
+}
+
+export function assinarProgramacoesAlteradas(ouvinte: () => void): () => void {
+  ouvintesProgramacoes.add(ouvinte);
+  return () => { ouvintesProgramacoes.delete(ouvinte); };
+}

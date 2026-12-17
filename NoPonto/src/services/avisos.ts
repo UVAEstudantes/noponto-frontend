@@ -141,3 +141,23 @@ export function decidirExibicao(
   fila.sort((a, b) => PESO_NIVEL[b.nivel] - PESO_NIVEL[a.nivel]);
   return { bloqueante: null, fila };
 }
+
+// Rebusca com o app aberto (push recebido ou volta ao primeiro plano): aviso
+// novo entra sem reiniciar o toast que ja esta na tela. Bloqueante novo vale
+// na hora; sem item visivel, a decisao nova substitui a antiga.
+export function mesclarDecisaoAvisos(
+  atual: DecisaoExibicao | null,
+  indiceAtual: number,
+  nova: DecisaoExibicao,
+): { decisao: DecisaoExibicao; indice: number } {
+  if (nova.bloqueante || !atual?.fila[indiceAtual]) {
+    return { decisao: nova, indice: 0 };
+  }
+  const conhecidas = new Set(atual.fila.map(item => item.chave));
+  const novos = nova.fila.filter(item => !conhecidas.has(item.chave));
+  if (!novos.length) return { decisao: atual, indice: indiceAtual };
+  return {
+    decisao: { bloqueante: null, fila: [...atual.fila, ...novos] },
+    indice: indiceAtual,
+  };
+}

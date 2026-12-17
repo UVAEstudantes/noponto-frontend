@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Megaphone, TriangleAlert, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
-import type { DecisaoExibicao, ItemExibicao } from '../services/avisos';
+import { mesclarDecisaoAvisos, type DecisaoExibicao, type ItemExibicao } from '../services/avisos';
 import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
 
 // Mostra avisos do servidor e o aviso de atualizacao ao abrir o app.
@@ -15,38 +16,13 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
   const [indice, setIndice] = useState(0);
   const progresso = useRef(new Animated.Value(0)).current;
+  const decisaoRef = useRef<DecisaoExibicao | null>(null);
+  const indiceRef = useRef(0);
+  decisaoRef.current = decisao;
+  indiceRef.current = indice;
 
-  // Toast some sozinho apos 15s, contando como visto.
-  useEffect(() => {
-    const item = decisao?.fila[indice];
-    if (!item || decisao?.bloqueante) return;
-    const temporizador = setTimeout(() => dispensarComAnimacao(item), 15000);
-    return () => clearTimeout(temporizador);
-  }, [decisao, indice]);
-
-  useEffect(() => {
-    if (!decisao?.fila[indice] || decisao?.bloqueante) return;
-    progresso.setValue(0);
-    Animated.timing(progresso, {
-      toValue: 1,
-      duration: 300,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [decisao, indice, progresso]);
-
-  useEffect(() => {
-    if (!ready) return;
-    let ativo = true;
-    void buscarDecisaoAvisos().then(resultado => {
-      if (ativo) setDecisao(resultado);
-    });
-    return () => {
-      ativo = false;
-    };
-  }, [ready]);
-
-  if (!decisao) return null;
+  const itemAtual = decisao && !decisao.bloqueante ? decisao.fila[indice] : undefined;
+  const chaveAtual = itemAtual?.chave ?? null;
 
   const dispensarComAnimacao = (item: ItemExibicao) => {
     void dispensarAviso(item.chave);
@@ -59,6 +35,60 @@ export function AvisosApp({ ready }: { ready: boolean }) {
       if (finished) setIndice(atual => atual + 1);
     });
   };
+
+  // Toast some sozinho apos 15s, contando como visto. A chave do item e a
+  // dependencia: rebusca que so acrescenta aviso a fila nao reinicia o
+  // prazo nem a animacao do toast que ja esta na tela.
+  useEffect(() => {
+    if (!itemAtual) return;
+    const temporizador = setTimeout(() => dispensarComAnimacao(itemAtual), 15000);
+    return () => clearTimeout(temporizador);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveAtual]);
+
+  useEffect(() => {
+    if (!chaveAtual) return;
+    progresso.setValue(0);
+    const animacao = Animated.timing(progresso, {
+      toValue: 1,
+      duration: 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animacao.start();
+    return () => animacao.stop();
+  }, [chaveAtual, progresso]);
+
+  // Busca na abertura e rebusca com o app aberto: aviso que comeca a valer
+  // as 14:30 (ou push recebido) aparece na hora, sem fechar e reabrir.
+  // Falha de rede mantem a decisao atual.
+  useEffect(() => {
+    if (!ready) return;
+    let ativo = true;
+    const buscar = () => {
+      void buscarDecisaoAvisos().then(resultado => {
+        if (!ativo || !resultado) return;
+        const mesclada = mesclarDecisaoAvisos(decisaoRef.current, indiceRef.current, resultado);
+        setDecisao(mesclada.decisao);
+        setIndice(mesclada.indice);
+      });
+    };
+    buscar();
+    const assinaturaApp = AppState.addEventListener('change', estado => {
+      if (estado === 'active') buscar();
+    });
+    const assinaturaPush = Notifications.addNotificationReceivedListener(notificacao => {
+      const modo = notificacao.request.content.data?.mode;
+      if (modo === 'aviso' || modo === 'atualizacao') buscar();
+    });
+    return () => {
+      ativo = false;
+      assinaturaApp.remove();
+      assinaturaPush.remove();
+    };
+  }, [ready]);
+
+  if (!decisao) return null;
 
   const abrirUrl = (item: ItemExibicao) => {
     if (item.url) void Linking.openURL(item.url).catch(() => {});
@@ -99,16 +129,28 @@ export function AvisosApp({ ready }: { ready: boolean }) {
 
   return (
     <Portal>
-      <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 999, elevation: 23 }]}>
+      {/* Posicao pelo conteiner, nao por left/right/alignSelf no card: com
+          maxWidth, aquela combinacao podia colapsar o card no canto
+          superior esquerdo ao reabrir. Largura cheia ate o teto, centrada. */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            zIndex: 999,
+            elevation: 23,
+            paddingTop: insets.top + 12,
+            paddingHorizontal: 16,
+            alignItems: 'center',
+          },
+        ]}
+      >
         <Animated.View
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
           style={[
             styles.card,
             {
-              top: insets.top + 12,
-              left: Math.max(insets.left, 16),
-              right: Math.max(insets.right, 16),
               backgroundColor: cores.fundoCard,
               borderColor: cores.bordaSuave,
               opacity: progresso,
@@ -118,6 +160,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
             },
           ]}
         >
+        <View style={styles.conteudo}>
           <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
             <Megaphone size={23} color="#906800" strokeWidth={2} />
           </View>
@@ -151,6 +194,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
           >
             <X size={18} color={cores.textoSecundario} strokeWidth={2} />
           </Pressable>
+        </View>
         </Animated.View>
       </View>
     </Portal>
@@ -159,20 +203,21 @@ export function AvisosApp({ ready }: { ready: boolean }) {
 
 const styles = StyleSheet.create({
   card: {
-    position: 'absolute',
-    alignSelf: 'center',
+    width: '100%',
     maxWidth: 560,
     borderRadius: 18,
     borderWidth: 1,
-    padding: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.13,
     shadowRadius: 12,
     elevation: 7,
+  },
+  conteudo: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   textos: { flex: 1, gap: 4 },

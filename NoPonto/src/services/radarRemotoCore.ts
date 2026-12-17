@@ -1,4 +1,5 @@
 import { diagnosticarRadar } from './radarRemotoDiagnostico';
+import { notificarProgramacoesAlteradas } from './radarAvisoPrevio';
 export interface ContextoRemoto { linhaId: string; sentidoId: string; padraoOperacionalId: string; padraoVersaoId: string }
 export interface ConfiguracaoRemota {
   paradaId: string; contextos: ContextoRemoto[]; linhasSelecionadas: string[];
@@ -186,7 +187,11 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     },
     async requisitarProgramacoes<T>(method: string, suffix = '', body?: unknown): Promise<T> {
       await credential(true);
-      return authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      const resultado = await authenticated<T>(method, '/radar/programacoes' + suffix, body);
+      // Criar, editar, pausar ou excluir muda o proximo aviso previo: o
+      // toast reavalia na hora em vez de esperar o timer da lista antiga.
+      if (method !== 'GET') notificarProgramacoesAlteradas();
+      return resultado;
     },
     // Lista sem criar instalacao: quem nunca usou o Radar nao ganha registro
     // so por abrir o app. Retorna null quando nao ha credencial neste aparelho.

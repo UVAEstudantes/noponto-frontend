@@ -147,8 +147,17 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
 
   useEffect(() => {
     DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", visivel);
+    // Altura ocupada a partir da base da tela, para o card do tutorial
+    // ficar acima do teclado. Fechado vale zero; aberto, o onLayout mede.
+    if (!visivel) {
+      DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", { origem: "linhas", altura: 0 });
+    }
     return () => { DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", false); };
   }, [visivel]);
+
+  useEffect(() => () => {
+    DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", { origem: "linhas", altura: 0 });
+  }, []);
 
   useEffect(() => {
     if (!visivel) return;
@@ -226,6 +235,12 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
 
   return (
     <View
+      onLayout={(event) => {
+        DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", {
+          origem: "linhas",
+          altura: event.nativeEvent.layout.height,
+        });
+      }}
       style={{
         position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 60, elevation: 60,
         paddingHorizontal: 7, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 6) + 4,

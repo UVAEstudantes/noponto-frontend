@@ -16,6 +16,7 @@ import {
   MODO_PUSH_AVISO_PREVIO,
   interpretarPushAvisoPrevio,
   notificarOcorrenciaSilenciada,
+  notificarProgramacoesAlteradas,
   solicitarAberturaRadarProgramado,
 } from './radarAvisoPrevio';
 import {
@@ -268,13 +269,15 @@ configurarRecebimentoRemoto(data =>
 
 Notifications.addNotificationReceivedListener(
   notification => {
-    if (
-      notification.request.content.data?.mode ===
-      'radar-enrollment'
-    ) {
-      void radarRemotoAndroid.confirmar(
-        notification.request.content.data
-      );
+    const dados = notification.request.content.data;
+    if (dados?.mode === 'radar-enrollment') {
+      void radarRemotoAndroid.confirmar(dados);
+    }
+    // Aviso previo em primeiro plano nao vira banner (quem avisa e o
+    // toast): o recebimento reavalia o toast na hora, sem esperar o timer
+    // agendado a partir da lista antiga.
+    if (interpretarPushAvisoPrevio(dados)) {
+      notificarProgramacoesAlteradas();
     }
   }
 );

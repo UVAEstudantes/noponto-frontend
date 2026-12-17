@@ -12,7 +12,7 @@ m._compile(
   }).outputText,
   filename,
 );
-const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY } =
+const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom } =
   m.exports;
 test("persistence keeps independent flags and uses its own key", async () => {
   let saved;
@@ -175,4 +175,40 @@ test("remover linha durante explicação avança sem reiniciar busca nem apagar 
   calls.length = 0;
   execute(null);
   assert.deepEqual(calls, []);
+});
+
+test("card do tutorial fica acima do teclado virtual aberto", () => {
+  // Dois teclados montados: vale o mais alto; fechado reporta zero.
+  assert.equal(virtualKeyboardHeight({ "busca-mapa": 276, linhas: 0 }), 276);
+  assert.equal(virtualKeyboardHeight({ "busca-mapa": 0, linhas: 0 }), 0);
+  assert.equal(virtualKeyboardHeight({}), 0);
+  // Sem teclado, o bottom padrao nao muda; com teclado, o card sobe para
+  // acima dele em vez de cobrir as teclas.
+  assert.equal(tutorialCardBottom(98, 0), 98);
+  assert.equal(tutorialCardBottom(98, 276), 284);
+  assert.equal(tutorialCardBottom(300, 276), 300);
+});
+
+test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () => {
+  const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
+  assert.equal(transition("journeyDone", "next"), "scheduledIntro");
+  assert.equal(transition("scheduledIntro", "back"), "journeyDone");
+  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+  ordem.forEach((step, i) => {
+    assert.equal(chapterOf(step), 7);
+    assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
+    assert.equal(tutorialPresentation(step, false).progress, i);
+  });
+  assert.equal(transition("profileIntro", "back"), "routinesFeedback");
+  assert.equal(tutorialStepRoute("routinesIntro"), "/favoritos");
+  assert.equal(tutorialStepRoute("routinesFeedback"), "/favoritos");
+  assert.equal(tutorialStepRoute("profileFeedback"), "/perfil");
+  assert.equal(tutorialStepRoute("scheduledHow"), null);
+  assert.equal(tutorialStepRoute(null), null);
+});
+
+test("persistencia aceita o capitulo 7 sem perder os anteriores", async () => {
+  const saved = { seen: true, completed: true, dismissed: false, chapters: [1, 2, 3, 4, 5, 6, 7, 99] };
+  const lido = await readProgress({ getItem: async () => JSON.stringify(saved) });
+  assert.deepEqual(lido.chapters, [1, 2, 3, 4, 5, 6, 7]);
 });

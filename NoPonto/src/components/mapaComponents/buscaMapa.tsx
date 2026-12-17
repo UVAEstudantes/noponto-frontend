@@ -485,8 +485,24 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   }, [active, modoTeclado, tecladoAberto, movimentoReduzido, painelMontado, deslocamentoPainel]);
   useEffect(() => {
     DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", painelMontado);
-    return () => { if (painelMontado) DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", false); };
+    if (!painelMontado) {
+      DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", { origem: "busca-mapa", altura: 0 });
+    }
+    return () => {
+      if (painelMontado) {
+        DeviceEventEmitter.emit("noponto:teclado-pesquisa-visivel", false);
+        DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", { origem: "busca-mapa", altura: 0 });
+      }
+    };
   }, [painelMontado]);
+  // Painel montado so para animar o fechamento nao ocupa mais a base: o
+  // card do tutorial volta para a posicao padrao sem esperar desmontar.
+  const painelAberto = active && modoTeclado === "noponto" && tecladoAberto;
+  useEffect(() => {
+    if (!painelAberto) {
+      DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", { origem: "busca-mapa", altura: 0 });
+    }
+  }, [painelAberto]);
   useEffect(() => {
     if (!active || modoTeclado !== "noponto" || !tecladoAberto) return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -753,7 +769,16 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           </Pressable>;
         })}
       </TutorialTarget>}
-      {painelMontado && <Animated.View pointerEvents={active && modoTeclado === "noponto" && tecladoAberto ? "auto" : "none"} style={[{ position: "absolute", left: 0, right: 0, bottom: insets.bottom, minHeight: painelVozAberto ? 320 : 260, paddingHorizontal: painelVozAberto ? 10 : 7, paddingTop: painelVozAberto ? 10 : 6, paddingBottom: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda, borderTopLeftRadius: painelVozAberto ? 18 : 0, borderTopRightRadius: painelVozAberto ? 18 : 0, zIndex: 35, elevation: 35 }, { transform: [{ translateY: deslocamentoPainel }] }]}>
+      {painelMontado && <Animated.View pointerEvents={painelAberto ? "auto" : "none"} onLayout={(event) => {
+        // Altura ocupada a partir da base da tela (painel mais inset), para
+        // o card do tutorial ficar acima do teclado virtual.
+        if (painelAberto) {
+          DeviceEventEmitter.emit("noponto:teclado-pesquisa-altura", {
+            origem: "busca-mapa",
+            altura: event.nativeEvent.layout.height + insets.bottom,
+          });
+        }
+      }} style={[{ position: "absolute", left: 0, right: 0, bottom: insets.bottom, minHeight: painelVozAberto ? 320 : 260, paddingHorizontal: painelVozAberto ? 10 : 7, paddingTop: painelVozAberto ? 10 : 6, paddingBottom: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda, borderTopLeftRadius: painelVozAberto ? 18 : 0, borderTopRightRadius: painelVozAberto ? 18 : 0, zIndex: 35, elevation: 35 }, { transform: [{ translateY: deslocamentoPainel }] }]}>
         {painelVozAberto ? <PainelPesquisaVoz cores={cores} ouvindo={ouvindo} solicitando={solicitandoVoz} transcricao={transcricaoVoz} erro={erroVoz} resultadoPronto={resultadoVozPronto} movimentoReduzido={movimentoReduzido}
           onMicrofone={ouvindo ? pararReconhecimentoVoz : iniciarVoz} onCancelar={cancelarPainelVoz} onConfirmar={confirmarResultadoVoz}
           onAbrirConfiguracoes={() => { void Linking.openSettings().catch(() => setErroVoz("Abra as configurações do Android e habilite a permissão do microfone para o NoPonto.")); }} /> : <>
