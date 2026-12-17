@@ -94,7 +94,9 @@ export function FormularioReporte({
     hospedandoTutorial.current = false;
     tutorial.setChapter7Host('root');
     aoFecharRef.current();
-  }, [tutorialReporte, tutorial.setChapter7Host]);
+    // tutorial.step nas dependencias: sair dos passos de reporte fecha o
+    // formulario em qualquer troca de passo, nao so na virada do host.
+  }, [tutorialReporte, tutorial.step, tutorial.setChapter7Host]);
 
   const fechar = () => {
     setTipo(tipoInicial);

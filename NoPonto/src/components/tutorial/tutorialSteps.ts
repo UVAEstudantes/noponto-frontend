@@ -486,6 +486,14 @@ export function chapter7ModalHost(step: Step): Exclude<Chapter7Host, "root"> | n
 export function chapter7AutoOpenStep(step: Step): boolean {
   return step === "scheduledList" || step === "scheduledHow" || step === "reportHow" || step === "reportFields";
 }
+// Qual modal o passo abre sozinho. Quem hospeda um modal so abre no passo
+// do proprio assunto: usar chapter7AutoOpenStep sozinho fazia os passos de
+// reporte (reportHow/reportFields) reabrirem o Radar Programado, e como o
+// host ja nao era "scheduled" o efeito de fechar nao rodava de novo, entao
+// ele ficava aberto por cima de Rotinas e Perfil.
+export function chapter7AutoOpenHost(step: Step): Exclude<Chapter7Host, "root"> | null {
+  return chapter7AutoOpenStep(step) ? chapter7ModalHost(step) : null;
+}
 // Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
   if (step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";

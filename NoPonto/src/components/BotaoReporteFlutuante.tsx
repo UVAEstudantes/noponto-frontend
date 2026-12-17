@@ -6,7 +6,7 @@ import { FormularioReporte } from './FormularioReporte';
 import TutorialTarget from './tutorial/TutorialTarget';
 import TutorialOverlay from './tutorial/TutorialOverlay';
 import { useTutorial } from './tutorial/TutorialProvider';
-import { chapter7AutoOpenStep, chapter7ModalHost } from './tutorial/tutorialSteps';
+import { chapter7AutoOpenHost } from './tutorial/tutorialSteps';
 
 // Botao de reporte no mesmo padrao circular da pilha de controles do mapa:
 // estilo direto e cores do tema, igual ao botao de linhas do mapControls.
@@ -19,7 +19,7 @@ export function BotaoReporteFlutuante() {
   // a bandeira tivesse sido tocada; o card guia de dentro dele. Fechar na
   // mao nao reabre sozinho, pois o efeito so roda na troca de passo.
   useEffect(() => {
-    if (chapter7ModalHost(passoTutorial) === 'report' && chapter7AutoOpenStep(passoTutorial)) setAberto(true);
+    if (chapter7AutoOpenHost(passoTutorial) === 'report') setAberto(true);
   }, [passoTutorial]);
   return (
     <>
