@@ -1,16 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
-import { enviarReporte } from '../services/reportesApi';
+import { guardarReportePendente } from '../services/reportesApi';
 import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
 import { useTutorial } from './tutorial/TutorialProvider';
 
-type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
+type Estado = 'editando' | 'sucesso' | 'erro';
 
 const ICONES_TIPO = { problema: Bug, sugestao: Lightbulb, outro: MessageCircle } as const;
 
@@ -66,7 +66,6 @@ export function FormularioReporte({
   const [erro, setErro] = useState('');
 
   const fechar = () => {
-    if (estado === 'enviando') return;
     setTipo(tipoInicial);
     setTitulo(tituloInicial);
     setTexto('');
@@ -75,23 +74,32 @@ export function FormularioReporte({
     aoFechar();
   };
 
-  const podeEnviar = validarReporte({ tipo, titulo, texto }).valido && estado !== 'enviando';
+  const podeEnviar = validarReporte({ tipo, titulo, texto }).valido;
+  // Trava so contra toque duplo enquanto guarda no aparelho; sem load
+  // na tela, porque a rede nao faz parte da confirmacao.
+  const guardando = useRef(false);
 
+  // Agradecimento imediato: o reporte fica guardado no aparelho e o
+  // envio roda em segundo plano, com novas tentativas automaticas. Se
+  // nem guardar der, o formulario continua preenchido com o erro.
   const enviar = async () => {
+    if (guardando.current) return;
     const validacao = validarReporte({ tipo, titulo, texto });
     if (!validacao.valido) {
       setEstado('erro');
       setErro(validacao.erro);
       return;
     }
-    setEstado('enviando');
+    guardando.current = true;
     setErro('');
-    const resultado = await enviarReporte({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
-    if (resultado.ok) {
+    try {
+      await guardarReportePendente({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
       setEstado('sucesso');
-    } else {
+    } catch {
       setEstado('erro');
-      setErro(resultado.erro);
+      setErro('Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
+    } finally {
+      guardando.current = false;
     }
   };
 
@@ -131,6 +139,9 @@ export function FormularioReporte({
               <Text style={[styles.mensagemSucesso, { color: cores.textoPrimario }]}>
                 {MENSAGEM_SUCESSO[tipo]}
               </Text>
+              <Text style={[styles.descricao, { color: cores.textoSecundario, textAlign: 'center' }]}>
+                Seu reporte já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.
+              </Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={fechar}
@@ -155,7 +166,6 @@ export function FormularioReporte({
                       accessibilityRole="radio"
                       accessibilityState={{ selected: selecionado }}
                       accessibilityLabel={opcao.rotulo}
-                      disabled={estado === 'enviando'}
                       onPress={() => setTipo(opcao.valor)}
                       style={[
                         styles.chip,
@@ -190,7 +200,6 @@ export function FormularioReporte({
                 placeholder="Resumo em poucas palavras"
                 placeholderTextColor={cores.textoSecundario}
                 maxLength={LIMITE_TITULO_REPORTE}
-                editable={estado !== 'enviando'}
                 style={[
                   styles.campoTitulo,
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
@@ -211,7 +220,6 @@ export function FormularioReporte({
                 multiline
                 onFocus={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 80)}
                 maxLength={LIMITE_TEXTO_REPORTE}
-                editable={estado !== 'enviando'}
                 style={[
                   styles.campoTexto,
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
@@ -233,11 +241,7 @@ export function FormularioReporte({
                   { backgroundColor: cores.fundoPrimario, opacity: podeEnviar ? 1 : 0.45 },
                 ]}
               >
-                {estado === 'enviando' ? (
-                  <ActivityIndicator color={cores.textoSobrePrimario} />
-                ) : (
-                  <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
-                )}
+                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </Pressable>
             </>
           )}
