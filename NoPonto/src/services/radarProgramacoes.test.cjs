@@ -41,3 +41,9 @@ test('codigos 422 de validacao exibem recuperacao clara', () => {
  assert.match(mensagemProgramacao({code:'parada_inexistente'}), /Abra uma parada no mapa/);
  assert.match(mensagemProgramacao({code:'prioridade_nao_selecionada'}), /retire a prioridade/);
 });
+
+test('editar erro ou concluida reativa; so pausada salva pausada', () => {
+  assert.equal(pedidoProgramacao({ ...p, estado: 'erro' }).ativa, true);
+  assert.equal(pedidoProgramacao({ ...p, estado: 'concluida' }).ativa, true);
+  assert.equal(pedidoProgramacao({ ...p, estado: 'pausada' }).ativa, false);
+});

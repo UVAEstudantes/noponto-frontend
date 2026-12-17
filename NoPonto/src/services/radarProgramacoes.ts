@@ -13,10 +13,11 @@ export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecu
   // Contextos são a fonte única da seleção: linhas ainda carregando sentidos
   // ou dessincronizadas no rascunho não entram no pedido (evita o 422
   // contexto_incompativel) e prioridade só vale para linha selecionada.
+  // Erro/concluida editada volta ativa; so pausada salva pausada.
   const linhasSelecionadas = [...new Set(p.configuracao.contextos.map(c => c.linhaId))];
   return { nome: p.nome.trim() || `Radar ${p.horaLocal.slice(0, 5)}`, fuso: p.fuso,
     horaLocal: p.horaLocal.length === 5 ? `${p.horaLocal}:00` : p.horaLocal,
-    dataLocal: p.dataLocal, dias: p.dataLocal ? [] : p.dias, ativa: p.estado === 'ativa', revisaoEsperada: p.revisao,
+    dataLocal: p.dataLocal, dias: p.dataLocal ? [] : p.dias, ativa: p.estado !== 'pausada', revisaoEsperada: p.revisao,
     configuracao: { ...p.configuracao, linhasSelecionadas,
       linhasPrioritarias: p.configuracao.linhasPrioritarias.filter(id => linhasSelecionadas.includes(id)),
       revisaoEsperada: 0, sessaoId: null } };
@@ -37,7 +38,7 @@ export function mensagemProgramacao(e: unknown): string {
 
 /** Prévia no mesmo fuso; o servidor resolve também fusos diferentes e transições de horário. */
 export function conflitoVisual(a: RadarProgramacao, b: RadarProgramacao): boolean {
-  if (a.id && a.id === b.id || a.estado !== 'ativa' || b.estado !== 'ativa' || a.fuso !== b.fuso) return false;
+  if (a.id && a.id === b.id || a.estado === 'pausada' || b.estado !== 'ativa' || a.fuso !== b.fuso) return false;
   const minutos = (h: string) => Number(h.slice(0,2)) * 60 + Number(h.slice(3,5));
   const inicio = (p: RadarProgramacao, date: string) => new Date(`${date}T00:00:00Z`).getTime() / 60000 + minutos(p.horaLocal);
   if (a.dataLocal || b.dataLocal) {
