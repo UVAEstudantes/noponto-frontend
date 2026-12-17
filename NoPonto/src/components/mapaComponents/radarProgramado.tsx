@@ -360,7 +360,8 @@ export default function RadarProgramado({
       || (draft.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dataLocal) || Number.isNaN(Date.parse(draft.dataLocal))))
       || !draft.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
     await executar(async () => {
-      await prepararPush();
+      // Pausada nao precisa de push: editar sem permissao nao pode travar.
+      if (draft.estado !== 'pausada') await prepararPush();
       await api.requisitarProgramacoes(draft.id ? 'PUT' : 'POST', draft.id ? `/${draft.id}` : '', pedidoProgramacao(draft));
       editar(null); await atualizar();
     });
