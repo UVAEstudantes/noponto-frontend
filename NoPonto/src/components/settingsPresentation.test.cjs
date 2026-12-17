@@ -61,7 +61,8 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
     '@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
-    '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{}},
+    '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{},carregarPreferenciasMapa:async()=>({estilo:'padrao',rotulos:true,pontosInteresse:true}),salvarPreferenciasMapa:async()=>{}},
+    '@/src/constants/estilosMapa':{PREFERENCIAS_MAPA_PADRAO:{estilo:'padrao',rotulos:true,pontosInteresse:true}},
     'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
   });
   const render=()=>h.render(()=>Settings());
