@@ -13,6 +13,7 @@ import React from "react";
 import { ScrollView, Text, View, ViewStyle } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 
 interface Props {
   recentes: OpcaoBusca[];
@@ -38,6 +39,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   paradasProximas = [], onSelectParada, carregando = false, termo = "", erro = false,
   onLimpar, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const total = recentes.length + favoritosItens.length + paradasProximas.length + resultados.length;
   const termoLimpo = termo.trim();
   if (!total && !carregando && !termoLimpo) return null;
@@ -142,8 +144,9 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
     </View>
   ) : null;
 
-  return <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)}
-    layout={LinearTransition.duration(140)} style={[{ backgroundColor: cores.fundoCard,
+  return <Animated.View entering={movimentoReduzido ? undefined : FadeIn.duration(140)}
+    exiting={movimentoReduzido ? undefined : FadeOut.duration(100)}
+    layout={movimentoReduzido ? undefined : LinearTransition.duration(140)} style={[{ backgroundColor: cores.fundoCard,
       borderColor: cores.borda, borderWidth: embedded ? 0 : 1,
       borderRadius: embedded ? 0 : 16, overflow: "hidden" }, style]}>
     <ScrollView style={{ maxHeight }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>

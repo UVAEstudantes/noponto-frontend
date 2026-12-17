@@ -6,6 +6,7 @@ import { BellRing, Check, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
   CHAVE_APRESENTADAS_AVISO_PREVIO,
@@ -35,6 +36,7 @@ const RECHEQUE_MAXIMO_MS = 5 * 60_000;
 
 export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
   const insets = useSafeAreaInsets();
   const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
@@ -184,13 +186,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     progresso.setValue(0);
     const animacao = Animated.timing(progresso, {
       toValue: 1,
-      duration: 300,
+      duration: movimentoReduzido ? 0 : 300,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     animacao.start();
     return () => animacao.stop();
-  }, [chaveVisivel, progresso]);
+  }, [chaveVisivel, progresso, movimentoReduzido]);
 
   const marcarAvisada = (chave: string) => {
     jaAvisadas.current.add(chave);

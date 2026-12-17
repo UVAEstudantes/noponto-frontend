@@ -12,6 +12,7 @@ import {
 } from "lucide-react-native";
 import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -61,6 +62,7 @@ export default function Chegada({
   onFocarChegada,
 }: Props) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const headerAccent =
     temaAtual === "escuro" ? cores.textoDestaque : cores.iconePrimario;
   const podeFocar = Boolean(
@@ -85,7 +87,7 @@ export default function Chegada({
       const avancar = evento.translationX > 50 && podeProxima && onProximaParada;
       const voltar = evento.translationX < -50 && podeAnterior && onParadaAnterior;
       arraste.value = withTiming(0, {
-        duration: 120,
+        duration: movimentoReduzido ? 0 : 120,
         easing: Easing.out(Easing.quad),
       });
       if (avancar) runOnJS(onProximaParada!)();

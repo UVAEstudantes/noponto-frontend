@@ -9,6 +9,7 @@ import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ArrowBigUp, Check, ChevronDown, Delete, Keyboard as KeyboardIcon, Mic, Search, X } from "lucide-react-native";
 import React, { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, AppState, BackHandler, DeviceEventEmitter, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useMovimentoReduzido } from "../demo/InterfaceDemo";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { carregarModoTecladoPesquisa, type ModoTecladoPesquisa } from "@/src/services/storage";
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
@@ -114,6 +115,7 @@ function propsIguais(anterior: TeclaPesquisaProps, proximo: TeclaPesquisaProps) 
 }
 
 const TeclaPesquisa = memo(function TeclaPesquisa({ label, accessibilityLabel, onPress, onPressInExtra, onPressOutExtra, cores, principal = false, compacta = false, accentColor, selected = false, grow = 1, suave = false, destacada = false, capsLock = false, somenteIcone = false, empilhado = false, textoPequeno = false, altura, aoTocar = false }: TeclaPesquisaProps) {
+  const movimentoReduzido = useMovimentoReduzido();
   const escala = useRef(new Animated.Value(1)).current;
   const balão = useRef(new Animated.Value(0)).current;
   const animacaoEscalaRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -124,13 +126,13 @@ const TeclaPesquisa = memo(function TeclaPesquisa({ label, accessibilityLabel, o
   const alturaExterna = altura ?? (compacta ? 42 : 50);
   const animar = (valor: number) => {
     animacaoEscalaRef.current?.stop();
-    animacaoEscalaRef.current = Animated.timing(escala, { toValue: valor, duration: 65, useNativeDriver: true });
+    animacaoEscalaRef.current = Animated.timing(escala, { toValue: valor, duration: movimentoReduzido ? 0 : 65, useNativeDriver: true });
     animacaoEscalaRef.current.start();
   };
   const animarBalao = (valor: number) => {
     animacaoBalaoRef.current?.stop();
     if (valor) balão.setValue(0);
-    animacaoBalaoRef.current = Animated.timing(balão, { toValue: valor, duration: valor ? 35 : 65, useNativeDriver: true });
+    animacaoBalaoRef.current = Animated.timing(balão, { toValue: movimentoReduzido ? 0 : valor, duration: movimentoReduzido ? 0 : valor ? 35 : 65, useNativeDriver: true });
     animacaoBalaoRef.current.start();
   };
   const ativaCheia = principal || destacada;

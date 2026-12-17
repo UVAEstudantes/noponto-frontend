@@ -5,6 +5,7 @@ import { Megaphone, TriangleAlert, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import { mesclarDecisaoAvisos, type DecisaoExibicao, type ItemExibicao } from '../services/avisos';
 import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
 
@@ -12,6 +13,7 @@ import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
 // Segue o padrao visual do HealthToast; bloqueante cobre a tela toda.
 export function AvisosApp({ ready }: { ready: boolean }) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
   const insets = useSafeAreaInsets();
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
@@ -29,7 +31,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
     void dispensarAviso(item.chave);
     Animated.timing(progresso, {
       toValue: 0,
-      duration: 240,
+      duration: movimentoReduzido ? 0 : 240,
       easing: Easing.in(Easing.cubic),
       useNativeDriver: true,
     }).start(({ finished }) => {
@@ -52,13 +54,13 @@ export function AvisosApp({ ready }: { ready: boolean }) {
     progresso.setValue(0);
     const animacao = Animated.timing(progresso, {
       toValue: 1,
-      duration: 300,
+      duration: movimentoReduzido ? 0 : 300,
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     });
     animacao.start();
     return () => animacao.stop();
-  }, [chaveAtual, progresso]);
+  }, [chaveAtual, progresso, movimentoReduzido]);
 
   // Busca na abertura e rebusca com o app aberto: aviso que comeca a valer
   // as 14:30 (ou push recebido) aparece na hora, sem fechar e reabrir.
