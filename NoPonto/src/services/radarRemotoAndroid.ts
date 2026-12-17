@@ -12,9 +12,11 @@ import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRad
 import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
 import {
   ACAO_ABRIR_AVISO_PREVIO,
+  ACAO_ANTECIPAR_AVISO_PREVIO,
   ACAO_SILENCIAR_AVISO_PREVIO,
   MODO_PUSH_AVISO_PREVIO,
   interpretarPushAvisoPrevio,
+  notificarOcorrenciaAntecipada,
   notificarOcorrenciaSilenciada,
   notificarProgramacoesAlteradas,
   solicitarAberturaRadarProgramado,
@@ -306,7 +308,20 @@ function tratarRespostaNotificacao(
   }
   const avisoPrevio = interpretarPushAvisoPrevio(dados);
   if (avisoPrevio) {
-    if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
+    if (response?.actionIdentifier === ACAO_ANTECIPAR_AVISO_PREVIO) {
+      // Antecipar ativa o radar agora, so nesta ocorrencia. So dispensa
+      // a notificacao se o servidor confirmou; falha mantem o aviso com
+      // os botoes para tentar de novo.
+      void radarRemotoAndroid.anteciparOcorrenciaProgramacao(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc)
+        .then(resultado => {
+          if (!resultado.antecipada) return;
+          notificarOcorrenciaAntecipada(avisoPrevio.programacaoId);
+          return Notifications.dismissNotificationAsync(
+            response.notification.request.identifier
+          );
+        })
+        .catch(() => {});
+    } else if (response?.actionIdentifier === ACAO_SILENCIAR_AVISO_PREVIO) {
       // Silenciar pula so esta ocorrencia; a recorrencia continua ativa.
       // So dispensa a notificacao se o servidor confirmou o pulo.
       void radarRemotoAndroid.pularOcorrenciaProgramacao(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc)
@@ -352,7 +367,7 @@ void Notifications.getLastNotificationResponseAsync()
   })
   .catch(() => {});
 
-// Silenciar com o processo morto quem executa e o receiver nativo, com o
+// Silenciar e Antecipar com o processo morto quem executa e o receiver nativo, com o
 // token assinado do aviso. O JS so sincroniza as origens HTTPS da API na
 // abertura (o receiver nao le o SecureStore nem a configuracao do app) e
 // funciona como rede de seguranca: se o receiver falhou, o pendente e
@@ -378,25 +393,41 @@ async function sincronizarSilenciarNativo(): Promise<void> {
       && todas.indexOf(origem) === indice);
     if (origens.length) await nativo.sincronizarOrigensRadar(JSON.stringify(origens));
     const pendentes = JSON.parse(await nativo.obterSilenciarPendente()) as {
-      programacaoId?: unknown; ocorrenciaUtc?: unknown;
+      programacaoId?: unknown; ocorrenciaUtc?: unknown; acao?: unknown;
     }[];
     for (const pendente of Array.isArray(pendentes) ? pendentes : []) {
       const { programacaoId, ocorrenciaUtc } = pendente;
       if (typeof programacaoId !== 'string' || typeof ocorrenciaUtc !== 'string') continue;
-      // Depois da janela da sessao nao ha mais o que silenciar: limpa o
-      // registro e a notificacao em vez de tentar para sempre.
-      if (Date.parse(ocorrenciaUtc) + 60 * 60_000 <= Date.now()) {
+      // Pendente antigo nao tem acao: era sempre Silenciar.
+      const antecipar = pendente.acao === 'antecipar';
+      // Antecipar so faz sentido antes do inicio (depois a ocorrencia
+      // normal ja roda); silenciar vale ate o fim da janela da sessao.
+      // Fora da validade, limpa registro e notificacao em vez de tentar
+      // para sempre.
+      const validade = Date.parse(ocorrenciaUtc) + (antecipar ? 0 : 60 * 60_000);
+      if (validade <= Date.now()) {
         await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
         continue;
       }
       try {
-        const resultado = await radarRemotoAndroid
-          .pularOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
-        await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
-        if (resultado.pulada) notificarOcorrenciaSilenciada(programacaoId);
-        diagnosticarRadar('aviso-previo.silenciar-pendente', 'confirmado');
+        if (antecipar) {
+          const resultado = await radarRemotoAndroid
+            .anteciparOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
+          await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+          if (resultado.antecipada) notificarOcorrenciaAntecipada(programacaoId);
+          diagnosticarRadar('aviso-previo.antecipar-pendente', 'confirmado');
+        } else {
+          const resultado = await radarRemotoAndroid
+            .pularOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
+          await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+          if (resultado.pulada) notificarOcorrenciaSilenciada(programacaoId);
+          diagnosticarRadar('aviso-previo.silenciar-pendente', 'confirmado');
+        }
       } catch {
-        diagnosticarRadar('aviso-previo.silenciar-pendente', 'falha');
+        diagnosticarRadar(
+          antecipar ? 'aviso-previo.antecipar-pendente' : 'aviso-previo.silenciar-pendente',
+          'falha',
+        );
       }
     }
   } catch {

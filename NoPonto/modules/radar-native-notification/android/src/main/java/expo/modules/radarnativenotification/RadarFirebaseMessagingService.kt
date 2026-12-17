@@ -21,12 +21,13 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     val mode = data[MODE_KEY]
     if (mode == MODE_AVISO_PREVIO) {
       // Fora de primeiro plano, quem monta a notificacao e o modulo
-      // nativo: o botao Silenciar vira PendingIntent para o receiver
-      // proprio e executa com o processo morto, chamando o backend com
-      // o token assinado dos dados. A acao de categoria do
+      // nativo: os botoes Antecipar e Silenciar viram PendingIntents
+      // para o receiver proprio e executam com o processo morto,
+      // chamando o backend com o token assinado de cada acao nos dados.
+      // A acao de categoria do
       // expo-notifications com opensAppToForeground=false ficava
       // pendente ate a proxima abertura nesse cenario. Payload sem
-      // token (backend anterior) ou app em primeiro plano segue o
+      // nenhum token (backend anterior) ou app em primeiro plano segue o
       // caminho do Expo abaixo: em primeiro plano o handler JS suprime
       // o banner e quem avisa e o toast.
       if (!RadarAppForeground.emPrimeiroPlano()

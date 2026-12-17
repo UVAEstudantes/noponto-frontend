@@ -1,9 +1,12 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import {
+  ACAO_ANTECIPAR_AVISO_PREVIO,
   ACAO_SILENCIAR_AVISO_PREVIO,
   CANAL_PUSH_AVISO_PREVIO,
   CATEGORIA_PUSH_AVISO_PREVIO,
+  ROTULO_ANTECIPAR_AVISO_PREVIO,
+  ROTULO_SILENCIAR_AVISO_PREVIO,
 } from './radarAvisoPrevio';
 import { registrarEventoDiagnostico } from './diagnostico';
 
@@ -24,15 +27,21 @@ export async function registrarCanalECategoriaAvisoPrevio(): Promise<void> {
     });
     await Notifications.setNotificationCategoryAsync(CATEGORIA_PUSH_AVISO_PREVIO, [
       {
+        identifier: ACAO_ANTECIPAR_AVISO_PREVIO,
+        buttonTitle: ROTULO_ANTECIPAR_AVISO_PREVIO,
+        options: { opensAppToForeground: false },
+      },
+      {
         identifier: ACAO_SILENCIAR_AVISO_PREVIO,
-        buttonTitle: 'Silenciar dessa vez',
+        buttonTitle: ROTULO_SILENCIAR_AVISO_PREVIO,
         options: { opensAppToForeground: false },
       },
     ]);
     const categorias = await Notifications.getNotificationCategoriesAsync();
     const registrada = categorias.some(
       categoria => categoria.identifier === CATEGORIA_PUSH_AVISO_PREVIO
-        && categoria.actions.length === 1,
+        && categoria.actions.some(acao => acao.identifier === ACAO_ANTECIPAR_AVISO_PREVIO)
+        && categoria.actions.some(acao => acao.identifier === ACAO_SILENCIAR_AVISO_PREVIO),
     );
     registrarEventoDiagnostico(
       registrada

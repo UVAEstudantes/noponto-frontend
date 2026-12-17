@@ -8,8 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import type { RadarProgramacao } from '../services/radarProgramacoes';
 import {
+  ROTULO_ANTECIPAR_AVISO_PREVIO,
+  ROTULO_SILENCIAR_AVISO_PREVIO,
+  assinarOcorrenciaAntecipada,
   assinarOcorrenciaSilenciada,
   assinarProgramacoesAlteradas,
+  notificarOcorrenciaAntecipada,
   notificarOcorrenciaSilenciada,
   proximoInstanteAvisoPrevio,
   selecionarAvisoPrevio,
@@ -33,6 +37,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   const [aviso, definirAviso] = useState<AvisoPrevio | null>(null);
   const [erroAcao, definirErroAcao] = useState('');
   const [silenciando, definirSilenciando] = useState(false);
+  const [antecipando, definirAntecipando] = useState(false);
   const [feedback, definirFeedback] = useState('');
   const [agora, definirAgora] = useState(() => Date.now());
   const jaAvisadas = useRef<Set<string>>(new Set());
@@ -112,11 +117,13 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
     // precisa aparecer nesse instante.
     const cancelarAlteradas = assinarProgramacoesAlteradas(() => void avaliar());
     const cancelarSilencio = assinarOcorrenciaSilenciada(() => void avaliar());
+    const cancelarAntecipacao = assinarOcorrenciaAntecipada(() => void avaliar());
     return () => {
       ativo = false;
       assinatura.remove();
       cancelarAlteradas();
       cancelarSilencio();
+      cancelarAntecipacao();
       if (temporizador.current) clearTimeout(temporizador.current);
     };
   }, [ready]);
@@ -168,7 +175,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
   };
 
   const silenciar = async () => {
-    if (!aviso || silenciando) return;
+    if (!aviso || silenciando || antecipando) return;
     definirSilenciando(true);
     definirErroAcao('');
     try {
@@ -191,6 +198,37 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
       definirErroAcao('Não foi possível silenciar. Confira a conexão e tente de novo.');
     } finally {
       definirSilenciando(false);
+    }
+  };
+
+  // Antecipar ativa o radar agora, so nesta ocorrencia (1 hora mais o
+  // extra ate o fim normal). Sucesso vira confirmacao e o toast some;
+  // falha mantem o toast com os botoes para tentar de novo, igual ao
+  // silenciar.
+  const antecipar = async () => {
+    if (!aviso || antecipando || silenciando) return;
+    definirAntecipando(true);
+    definirErroAcao('');
+    try {
+      const { radarRemotoAndroid } = await import('../services/radarRemotoAndroid');
+      const resultado = await radarRemotoAndroid.anteciparOcorrenciaProgramacao(
+        aviso.programacaoId,
+        aviso.inicioUtc,
+      );
+      if (!resultado.antecipada) {
+        definirErroAcao('Essa ocorrência já passou ou mudou, então nada foi antecipado.');
+        return;
+      }
+      marcarAvisada(aviso.chave);
+      definirAviso(null);
+      notificarOcorrenciaAntecipada(aviso.programacaoId);
+      definirFeedback('Radar antecipado: já está acompanhando.');
+      setTimeout(() => definirFeedback(''), 4000);
+      void avaliarRef.current();
+    } catch {
+      definirErroAcao('Não foi possível antecipar. Confira a conexão e tente de novo.');
+    } finally {
+      definirAntecipando(false);
     }
   };
 
@@ -232,8 +270,9 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
             },
           ]}
         >
-        {/* Tocar no toast abre a lista, igual ao toque na notificacao: a
-            unica acao escrita e Silenciar dessa vez, sem botao Abrir. */}
+        {/* Tocar no toast abre a lista, igual ao toque na notificacao: as
+            acoes escritas sao Antecipar e Silenciar dessa vez, sem botao
+            Abrir. */}
         <Pressable
           accessibilityLiveRegion="polite"
           accessibilityRole={aviso ? 'button' : 'alert'}
@@ -267,13 +306,23 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
                 <View style={styles.acoes}>
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel="Antecipar essa ocorrência do Radar Programado"
+                    disabled={antecipando || silenciando}
+                    onPress={() => void antecipar()}
+                    hitSlop={4}
+                    style={({ pressed }) => ({ opacity: pressed || antecipando || silenciando ? 0.6 : 1 })}
+                  >
+                    <Text style={styles.link}>{antecipando ? 'Antecipando…' : ROTULO_ANTECIPAR_AVISO_PREVIO}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel="Silenciar essa ocorrência do Radar Programado"
-                    disabled={silenciando}
+                    disabled={silenciando || antecipando}
                     onPress={() => void silenciar()}
                     hitSlop={4}
-                    style={({ pressed }) => ({ opacity: pressed || silenciando ? 0.6 : 1 })}
+                    style={({ pressed }) => ({ opacity: pressed || silenciando || antecipando ? 0.6 : 1 })}
                   >
-                    <Text style={styles.link}>{silenciando ? 'Silenciando…' : 'Silenciar dessa vez'}</Text>
+                    <Text style={styles.link}>{silenciando ? 'Silenciando…' : ROTULO_SILENCIAR_AVISO_PREVIO}</Text>
                   </Pressable>
                 </View>
               </>

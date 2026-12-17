@@ -213,6 +213,33 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         { ocorrenciaUtc },
       );
     },
+    // Antecipa somente a ocorrencia identificada: o radar comeca agora e
+    // dura 1 hora mais o extra ate o fim normal; a recorrencia nao muda.
+    // Resposta tolerante ao formato do backend: antecipada/ativada
+    // booleanos ou a sessao criada.
+    async anteciparOcorrenciaProgramacao(
+      programacaoId: string,
+      ocorrenciaUtc?: string | null,
+    ): Promise<{ antecipada: boolean }> {
+      if (!ocorrenciaUtc) return { antecipada: false };
+      if (!await credential()) throw new ErroRadarRemoto(401);
+      const resultado = await authenticated<{
+        antecipada?: unknown;
+        ativada?: unknown;
+        sessaoId?: unknown;
+        sessao?: { sessaoId?: unknown } | null;
+      }>(
+        'POST',
+        `/radar/programacoes/${encodeURIComponent(programacaoId)}/antecipar-ocorrencia`,
+        { ocorrenciaUtc },
+      );
+      const antecipada = resultado?.antecipada === true
+        || resultado?.ativada === true
+        || typeof resultado?.sessaoId === 'string'
+        || typeof resultado?.sessao?.sessaoId === 'string';
+      if (antecipada) notificarProgramacoesAlteradas();
+      return { antecipada };
+    },
     get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },
     assinar(fn: (s: EstadoRemoto) => void) { listeners.add(fn); fn(state); return () => { listeners.delete(fn); }; },

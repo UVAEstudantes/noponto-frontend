@@ -5,8 +5,8 @@ import type { RadarProgramacao } from './radarProgramacoes';
 // so com dados (titulo/mensagem dentro dos dados, sem titulo/corpo na
 // mensagem Expo) e o servico FCM nativo reconstroi a mensagem com o modo,
 // a categoria e o canal abaixo para o expo-notifications montar a
-// notificacao com uma acao so, Silenciar dessa vez: tocar na notificacao
-// ja abre a lista, entao nao ha botao Abrir. Com titulo/corpo na mensagem,
+// notificacao com duas acoes, Antecipar e Silenciar dessa vez: tocar na
+// notificacao ja abre a lista, entao nao ha botao Abrir. Com titulo/corpo na mensagem,
 // o FCM postaria direto na bandeja em segundo plano e o botao da categoria
 // nunca apareceria.
 export const ANTECEDENCIA_AVISO_PREVIO_MS = 30 * 60_000;
@@ -19,6 +19,12 @@ export const CATEGORIA_PUSH_AVISO_PREVIO = 'radar_aviso_previo';
 // mesmo channelId. Sem canal, o aviso caia no canal generico do Expo.
 export const CANAL_PUSH_AVISO_PREVIO = 'radar-aviso-previo-v1';
 export const ACAO_SILENCIAR_AVISO_PREVIO = 'silenciar';
+// Antecipar ativa o radar na hora, so naquela ocorrencia: ele comeca ja
+// e dura 1 hora mais o extra ate o fim normal da ocorrencia.
+export const ACAO_ANTECIPAR_AVISO_PREVIO = 'antecipar';
+// Rotulos iguais na categoria Expo, no receiver nativo e no toast.
+export const ROTULO_SILENCIAR_AVISO_PREVIO = 'Silenciar dessa vez';
+export const ROTULO_ANTECIPAR_AVISO_PREVIO = 'Antecipar';
 // Legado: notificacoes postadas antes da remocao do botao Abrir ainda podem
 // responder com este identificador. A categoria nova registra so Silenciar
 // e o toque na notificacao abre a lista; a resposta antiga cai no mesmo
@@ -107,10 +113,31 @@ export function proximoInstanteAvisoPrevio(
   return proximo;
 }
 
+// Token assinado de escopo unico de uma acao, quando o backend manda.
+// Aceita as grafias provaveis do campo; ausente ou invalido vira null e
+// a acao segue pela chamada autenticada normal, sem quebrar payload
+// antigo.
+function tokenAssinadoAcao(
+  dados: Record<string, unknown>,
+  campos: readonly string[],
+): string | null {
+  for (const campo of campos) {
+    const valor = dados[campo];
+    if (typeof valor === 'string' && valor.trim() && valor.length <= 200)
+      return valor.trim();
+  }
+  return null;
+}
+
 // Dados do push de aviso previo enviado pelo backend.
 export function interpretarPushAvisoPrevio(
   dados: Record<string, unknown> | null | undefined,
-): { programacaoId: string; ocorrenciaUtc: string | null } | null {
+): {
+  programacaoId: string;
+  ocorrenciaUtc: string | null;
+  silenciarToken: string | null;
+  anteciparToken: string | null;
+} | null {
   if (!dados || dados.mode !== MODO_PUSH_AVISO_PREVIO) return null;
   const programacaoId = dados.programacaoId;
   if (typeof programacaoId !== 'string' || !programacaoId) return null;
@@ -118,7 +145,12 @@ export function interpretarPushAvisoPrevio(
     && Number.isFinite(Date.parse(dados.ocorrenciaUtc))
     ? dados.ocorrenciaUtc
     : null;
-  return { programacaoId, ocorrenciaUtc };
+  return {
+    programacaoId,
+    ocorrenciaUtc,
+    silenciarToken: tokenAssinadoAcao(dados, ['silenciarToken', 'tokenSilenciar', 'silenciar_token']),
+    anteciparToken: tokenAssinadoAcao(dados, ['anteciparToken', 'tokenAntecipar', 'antecipar_token']),
+  };
 }
 
 // Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do
@@ -171,6 +203,22 @@ export function assinarOcorrenciaSilenciada(
 ): () => void {
   ouvintesSilencio.add(ouvinte);
   return () => { ouvintesSilencio.delete(ouvinte); };
+}
+
+// Ocorrencia antecipada pelo toast ou pela acao do push: o radar ja
+// esta ativo e a lista aberta recarrega para o proximo alerta mostrar a
+// ocorrencia seguinte, igual ao silencio.
+const ouvintesAntecipacao = new Set<(programacaoId: string) => void>();
+
+export function notificarOcorrenciaAntecipada(programacaoId: string): void {
+  ouvintesAntecipacao.forEach(ouvinte => ouvinte(programacaoId));
+}
+
+export function assinarOcorrenciaAntecipada(
+  ouvinte: (programacaoId: string) => void,
+): () => void {
+  ouvintesAntecipacao.add(ouvinte);
+  return () => { ouvintesAntecipacao.delete(ouvinte); };
 }
 
 // Programacoes criadas, editadas, pausadas ou excluidas com o app aberto, e

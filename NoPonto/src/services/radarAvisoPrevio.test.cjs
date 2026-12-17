@@ -55,11 +55,17 @@ test('interpreta apenas push de aviso previo com programacao', () => {
       mode: 'radar-aviso-previo', programacaoId: 'p1',
       ocorrenciaUtc: '2026-12-16T11:00:00.000Z',
     }),
-    { programacaoId: 'p1', ocorrenciaUtc: '2026-12-16T11:00:00.000Z' },
+    {
+      programacaoId: 'p1', ocorrenciaUtc: '2026-12-16T11:00:00.000Z',
+      silenciarToken: null, anteciparToken: null,
+    },
   );
   assert.deepEqual(
     interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo', programacaoId: 'p1' }),
-    { programacaoId: 'p1', ocorrenciaUtc: null },
+    {
+      programacaoId: 'p1', ocorrenciaUtc: null,
+      silenciarToken: null, anteciparToken: null,
+    },
   );
   assert.equal(interpretarPushAvisoPrevio({ mode: 'aviso', programacaoId: 'p1' }), null);
   assert.equal(interpretarPushAvisoPrevio({ mode: 'radar-aviso-previo' }), null);
@@ -150,4 +156,30 @@ test('alteracao de programacao avisa ouvintes ate cancelar a assinatura', () => 
   cancelar();
   notificarProgramacoesAlteradas();
   assert.equal(chamadas, 1);
+});
+
+
+test('tokens assinados das acoes sao lidos com tolerancia de grafia', () => {
+  const base = { mode: 'radar-aviso-previo', programacaoId: 'p1' };
+  assert.equal(
+    interpretarPushAvisoPrevio({ ...base, anteciparToken: 'abc' }).anteciparToken,
+    'abc',
+  );
+  assert.equal(
+    interpretarPushAvisoPrevio({ ...base, tokenAntecipar: 'def' }).anteciparToken,
+    'def',
+  );
+  assert.equal(
+    interpretarPushAvisoPrevio({ ...base, silenciar_token: 'ghi' }).silenciarToken,
+    'ghi',
+  );
+  // Payload antigo sem token de antecipar: null, sem quebrar o aviso.
+  assert.equal(
+    interpretarPushAvisoPrevio({ ...base, silenciarToken: 'jkl' }).anteciparToken,
+    null,
+  );
+  assert.equal(
+    interpretarPushAvisoPrevio({ ...base, anteciparToken: 'x'.repeat(201) }).anteciparToken,
+    null,
+  );
 });

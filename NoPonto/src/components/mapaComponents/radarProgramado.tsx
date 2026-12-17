@@ -18,7 +18,7 @@ import { chapter7AutoOpenHost, chapter7ModalHost } from '../tutorial/tutorialSte
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
-import { assinarAberturaRadarProgramado, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
+import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
 type Sentidos = SentidoOpcao[];
@@ -210,7 +210,8 @@ export default function RadarProgramado({
     // Silenciou pelo toast/push com a lista aberta: recarrega para o
     // proximo alerta ja mostrar a ocorrencia seguinte.
     const subSilencio = assinarOcorrenciaSilenciada(() => void sincronizar(false));
-    return () => { alive = false; sub.remove(); subSilencio(); };
+    const subAntecipacao = assinarOcorrenciaAntecipada(() => void sincronizar(false));
+    return () => { alive = false; sub.remove(); subSilencio(); subAntecipacao(); };
   }, [aberto]);
   function mostrarToast(mensagem: string) {
     if (toastTimer.current) clearTimeout(toastTimer.current);

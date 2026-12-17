@@ -1,0 +1,23 @@
+<!-- Avanco rapido da acao Antecipar, no mesmo traco dos icones do Radar
+     e no amarelo de acento do badge. Onde o sistema nao mostra icone de
+     acao, resta o texto de sempre. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M5,5.5L12,12L5,18.5"
+      android:strokeColor="#FFC107"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2.2" />
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M12.5,5.5L19.5,12L12.5,18.5"
+      android:strokeColor="#FFC107"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:strokeWidth="2.2" />
+</vector>
