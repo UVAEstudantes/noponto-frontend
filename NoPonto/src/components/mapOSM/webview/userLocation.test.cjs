@@ -107,7 +107,7 @@ test('voltar ao usuario voa animado ate o zoom de follow, sem jumpTo cancelar',(
  h.c.window.centerOnUser();
  assert.equal(h.flights.length,1);
  assert.equal(h.flights[0].zoom,16.5);
- assert.equal(h.flights[0].bearing,40);
+ assert.equal(h.flights[0].bearing,0);
  assert.equal(h.flights[0].essential,true);
  assert.ok(h.flights[0].duration>=650&&h.flights[0].duration<=1400);
  assert.equal(h.c.vooUsuario,true);
@@ -197,4 +197,13 @@ test('moveend do follow interno nao recalcula paradas a cada frame',()=>{
  // Movimento do usuario atualiza na hora.
  h.c.gestures.moveend({});
  assert.equal(h.stopsUpdated(),2);
+});
+
+test('perto e na altura certa mas girado: centralizar restaura o norte',()=>{
+ const h=runtime();h.fix(0,0);h.tick();
+ h.setCamera({center:{lat:0,lng:0},zoom:15,bearing:120});
+ h.c.window.centerOnUser();
+ assert.equal(h.flights.length,1);
+ assert.equal(h.flights[0].bearing,0);
+ assert.equal(h.flights[0].pitch,0);
 });

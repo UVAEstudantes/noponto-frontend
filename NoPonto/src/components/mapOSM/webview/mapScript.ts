@@ -1711,17 +1711,19 @@ window.centerOnUser=function(){
   var zoomAlvo=Math.max(15,Math.min(17,zoomFollow||15));
   var centro=map.getCenter?map.getCenter():null;
   var zoomAtual=map.getZoom?map.getZoom():zoomAlvo;
+  var bearingAtual=map.getBearing?map.getBearing():0;
   var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
-  // Ja perto e na altura certa: so retoma o follow, sem salto nem voo curto.
-  if(distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25)return;
+  // Ja perto, na altura certa e com norte para cima: so retoma o follow,
+  // sem salto nem voo curto. Girado, o botao tambem restaura a rotacao.
+  if(distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(bearingAtual)<0.5)return;
   var duracao=Math.round(Math.min(1400,Math.max(650,650+220*Math.log10(1+distancia/100))));
   vooUsuario=true;
   var seq=++vooUsuarioSeq;
   // Se o moveend nao vier, o follow retoma mesmo assim apos o voo.
   setTimeout(function(){if(seq===vooUsuarioSeq)vooUsuario=false},duracao+500);
   runInternal(function(){
-    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:map.getBearing?map.getBearing():0,duration:duracao,essential:true});
-    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,duration:duracao});
+    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:0,pitch:0,duration:duracao,essential:true});
+    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:0,pitch:0,duration:duracao});
   },'center-user');
 };
 
