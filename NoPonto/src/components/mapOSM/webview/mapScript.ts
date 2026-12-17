@@ -712,7 +712,7 @@ function headingNaRota(coords,pos){
   return calcHeading({lat:p1[0],lng:p1[1]},{lat:p2[0],lng:p2[1]});
 }
 
-function runInternal(fn,context){internalMove=true;fn()}
+function runInternal(fn,context){internalMove=true;try{fn()}catch(e){internalMove=false;throw e}}
 
 function parseNum(v){
   if(typeof v==='number')return isFinite(v)?v:null;
@@ -1409,7 +1409,7 @@ function userFrame(ts){
   userRender.lat+=(goalLat-userRender.lat)*k;
   userRender.lng+=(goalLng-userRender.lng)*k;
   userMarker.setLngLat([userRender.lng,userRender.lat]);
-  if(autoFollow)runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
+  if(autoFollow&&!cameraOcupada())runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
   var dist=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320);
   if(idade<10||dist>0.5)userAnimationFrame=requestAnimationFrame(userFrame);
   else userLastFrame=0;
@@ -1425,7 +1425,7 @@ function updateUser(data){
   if(firstPosition||pos.snap||!userRender){
     userRender={lat:pos.lat,lng:pos.lng};
     userMarker.setLngLat([pos.lng,pos.lat]);
-    if(autoFollow&&!firstPosition)runInternal(function(){map.jumpTo({center:[pos.lng,pos.lat]})},'user-follow');
+    if(autoFollow&&!firstPosition&&!cameraOcupada())runInternal(function(){map.jumpTo({center:[pos.lng,pos.lat]})},'user-follow');
   }
   userMarker.getElement().style.visibility='visible';
   desenharPrecisaoUsuario(pos.lat,pos.lng,pos.accuracy);
@@ -1466,7 +1466,7 @@ function focusOnVehicle(payload){
     if(lat!==null&&lng!==null)target={lat:lat,lng:lng};
   }
   if(!target)return;
-  autoFollow=false;
+  autoFollow=false;vooUsuario=false;vooUsuarioSeq++;
   var z=parseNum(payload.zoom);
   var zoom=z!==null?z:17;
   runInternal(function(){map.easeTo({center:[target.lng,target.lat],zoom:zoom,duration:700})},'vehicle-focus');
@@ -1543,10 +1543,22 @@ window.onload=function(){
     userMarker.getElement().style.visibility='hidden';
     setDark(isDark);
 
-    map.on('dragstart',function(){autoFollow=false});
-    map.on('movestart',function(e){if(e.originalEvent||!internalMove)autoFollow=false});
-    map.on('moveend',function(){internalMove=false;updateStopMarkers()});
-    map.on('zoomend',function(){internalMove=false;updateStopMarkers()});
+    map.on('dragstart',function(){registrarZoomFollow();autoFollow=false;vooUsuario=false;vooUsuarioSeq++});
+    map.on('movestart',function(e){
+      if(internalMove)return;
+      if(e&&e.originalEvent){
+        if(vooUsuario){vooUsuario=false;vooUsuarioSeq++;autoFollow=false;if(map.stop)map.stop()}
+        else if(e.originalEvent.type==='keydown')autoFollow=false;
+        return;
+      }
+      if(autoFollow&&!animacaoExterna){
+        animacaoExterna=true;
+        var seqExterna=++animacaoExternaSeq;
+        setTimeout(function(){if(seqExterna===animacaoExternaSeq)animacaoExterna=false},1500);
+      }
+    });
+    map.on('moveend',function(){internalMove=false;vooUsuario=false;animacaoExterna=false;updateStopMarkers()});
+    map.on('zoomend',function(){internalMove=false;registrarZoomFollow();updateStopMarkers()});
     map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola()});
 
     if(mapaAtivo){
@@ -1590,17 +1602,43 @@ window.setMapAtivo=function(ativo){
   }
 };
 
+// Zoom restaurado ao voltar para o usuario: ultimo zoom de follow dentro
+// da faixa util (15 a 17). Zoom out abaixo dela nao sobrescreve, entao o
+// botao volta para a mesma altura de antes de afastar.
+var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animacaoExternaSeq=0;
+function cameraOcupada(){return vooUsuario||animacaoExterna}
+function registrarZoomFollow(){
+  if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;
+  var z=map.getZoom();
+  if(typeof z==='number'&&isFinite(z)&&z>=15)zoomFollow=Math.min(z,17);
+}
 window.centerOnUser=function(){
-  if(!map||!userMarker)return;
-  autoFollow=true;
+  if(!map||!userMarker||vooUsuario)return;
+  // Sem fix ainda o marker esta na ancora inicial: nao voa para ela.
+  if(userMarker.getElement&&userMarker.getElement().style.visibility==='hidden')return;
   var pos=userMarker.getLngLat();
-  var zoomAtual=map.getZoom?map.getZoom():17;
-  runInternal(function(){map.easeTo({center:[pos.lng,pos.lat],zoom:Math.max(zoomAtual,15),duration:600})},'center-user');
+  if(!pos||!isFinite(pos.lat)||!isFinite(pos.lng))return;
+  autoFollow=true;
+  var zoomAlvo=Math.max(15,Math.min(17,zoomFollow||15));
+  var centro=map.getCenter?map.getCenter():null;
+  var zoomAtual=map.getZoom?map.getZoom():zoomAlvo;
+  var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
+  // Ja perto e na altura certa: so retoma o follow, sem salto nem voo curto.
+  if(distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25)return;
+  var duracao=Math.round(Math.min(1400,Math.max(650,650+220*Math.log10(1+distancia/100))));
+  vooUsuario=true;
+  var seq=++vooUsuarioSeq;
+  // Se o moveend nao vier, o follow retoma mesmo assim apos o voo.
+  setTimeout(function(){if(seq===vooUsuarioSeq)vooUsuario=false},duracao+500);
+  runInternal(function(){
+    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:map.getBearing?map.getBearing():0,duration:duracao,essential:true});
+    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,duration:duracao});
+  },'center-user');
 };
 
 window.fitToCoordinates=function(coords){
   if(!coords||!coords.length||!map)return;
-  autoFollow=false;
+  autoFollow=false;vooUsuario=false;vooUsuarioSeq++;
   var bounds=boundsFromCoords(coords);
   if(!bounds)return;
   runInternal(function(){map.fitBounds(bounds,{padding:50,duration:800})},'fit-coordinates');
