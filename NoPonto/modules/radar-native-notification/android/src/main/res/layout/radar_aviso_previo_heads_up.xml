@@ -1,29 +1,20 @@
-<!-- Aviso previo no heads-up, nas dimensoes compactas de
-     radar_notification_heads_up: nome, chip do horario e contagem. -->
+<!-- Aviso previo no heads-up: uma linha so. O SystemUI limita a area
+     customizada recolhida/heads-up a cerca de 48dp (menos na MIUI, com
+     header e acoes), entao duas linhas cortam a de baixo. Chip do
+     horario, contagem e nome cabem numa linha; a mensagem so aparece
+     sem destaque conhecido, no lugar da contagem. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:paddingStart="8dp"
-    android:paddingTop="2dp"
+    android:paddingTop="4dp"
     android:paddingEnd="8dp"
-    android:paddingBottom="2dp">
-  <TextView
-      android:id="@+id/aviso_heads_up_title"
-      android:layout_width="match_parent"
-      android:layout_height="wrap_content"
-      android:includeFontPadding="false"
-      android:maxLines="1"
-      android:ellipsize="end"
-      android:text="Trabalho"
-      android:textSize="13sp"
-      android:textStyle="bold"
-      style="@style/TextAppearance.Compat.Notification.Title" />
+    android:paddingBottom="4dp">
   <LinearLayout
       android:id="@+id/aviso_heads_up_row"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
-      android:layout_marginTop="2dp"
       android:gravity="center_vertical|start"
       android:orientation="horizontal">
     <TextView
@@ -34,7 +25,9 @@
         android:layout_height="wrap_content"
         android:background="@drawable/radar_route_badge"
         android:paddingStart="6dp"
+        android:paddingTop="2dp"
         android:paddingEnd="6dp"
+        android:paddingBottom="2dp"
         android:text="19:50"
         android:textColor="#212121"
         android:textSize="13sp"
@@ -46,16 +39,28 @@
         android:layout_marginStart="10dp"
         android:includeFontPadding="false"
         android:maxLines="1"
-        android:ellipsize="end"
         android:text="começa em 30 min"
-        android:textSize="13sp"
+        android:textSize="14sp"
         android:textStyle="bold"
         style="@style/TextAppearance.Compat.Notification.Title" />
+    <TextView
+        android:id="@+id/aviso_heads_up_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_weight="1"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="Trabalho"
+        android:textSize="13sp"
+        style="@style/TextAppearance.Compat.Notification" />
   </LinearLayout>
   <TextView
       android:id="@+id/aviso_heads_up_message"
       android:layout_width="match_parent"
       android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
       android:includeFontPadding="false"
       android:maxLines="1"
       android:ellipsize="end"

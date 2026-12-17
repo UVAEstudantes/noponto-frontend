@@ -640,7 +640,9 @@ class RadarNativeNotificationModule : Module() {
       }
       val contextText = data.lines.mapNotNull { it.detail }.distinct().take(2).joinToString(" · ").take(120)
       setTextViewText(R.id.collapsed_context, contextText)
-      setViewVisibility(R.id.collapsed_context, if (contextText.isEmpty()) View.GONE else View.VISIBLE)
+      // Recolhido nao tem altura para a linha de contexto (teto do
+      // SystemUI); o detalhe aparece no expandido.
+      setViewVisibility(R.id.collapsed_context, View.GONE)
       setTextViewText(R.id.collapsed_empty, "Sem previsões válidas no momento")
     }
 
