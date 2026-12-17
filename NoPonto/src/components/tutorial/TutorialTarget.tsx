@@ -19,7 +19,7 @@ export default function TutorialTarget({
   dimmed = false,
   ...props
 }: ViewProps & {
-  kind?: "input" | "results" | "stopPanel" | "line" | "radar" | "filter";
+  kind?: "input" | "results" | "stopPanel" | "line" | "radar" | "filter" | "chapter7";
   enabled?: boolean;
   reveal?: boolean;
   dimmed?: boolean;
@@ -38,7 +38,8 @@ export default function TutorialTarget({
       (tutorial.chapter === 4 && kind === "line") ||
       (transportSearchStep(step) && (kind === "input" || kind === "filter" || kind === "results")) ||
       (step === "transportMap" && kind === "input") ||
-      (tutorial.chapter === 5 && kind === "radar"));
+      (tutorial.chapter === 5 && kind === "radar") ||
+      (tutorial.chapter === 7 && kind === "chapter7"));
   useEffect(() => {
     if (!highlighted || !reveal || !clipRef?.current || (kind === "line" && !tutorial.lineModalOpen)) return;
     let live = true;

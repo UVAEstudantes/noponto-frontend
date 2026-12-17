@@ -36,13 +36,13 @@ function montar(theme='claro',list=[],custom={}) {
  });
  const cardProgramacao=h.carregar('../components/mapaComponents/radarProgramado/CardProgramacao.tsx',{
   'react-native':Object.fromEntries(['View','Text','Pressable','Switch'].map(n=>[n,n])),
-  'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreHorizontal','Pencil','Star','Trash2'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreVertical','Pencil','Star','Trash2'].map(n=>[n,n])),
   '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   './repeticao':repeticao,
  });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
   'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
-  'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown'].map(n=>[n,n])),
+  'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Pencil','Power','Trash2','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown'].map(n=>[n,n])),
   'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   '../Confirmacao':{__esModule:true,default:'Confirmacao'},
@@ -53,6 +53,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
+  '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
+  '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
   './radarProgramado/SeletorData':seletorData,
@@ -190,4 +192,22 @@ test('instancia global abre a lista e o menu pelo pedido do aviso previo',async(
  assert.equal(modal.props.visible,true);
  assert.match(text(m.h.output),/Trabalho/);
  assert.match(text(m.h.output),/Editar/);
+});
+
+test('card inteiro abre edicao e menu flutua sobre o card',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ m.tap('Ações de Trabalho');
+ const menu=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Opções de Trabalho');
+ assert.ok(menu);assert.equal(menu.props.style.position,'absolute');assert.ok(menu.props.style.elevation>0);
+ assert.equal(m.find('Desativar programação Trabalho').props.thumbColor,temas.claro.cores.fundoPainel);
+ m.tap('Editar programação Trabalho');await m.settle();
+ assert.ok(m.find('Salvar programação'));
+ assert.ok(m.find('Desativar programação'));assert.ok(m.find('Excluir programação'));
+});
+test('desativar no fim da edicao pausa e volta para a lista',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ m.tap('Editar programação Trabalho');await m.settle();
+ m.tap('Desativar programação');await m.settle();
+ const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
+ assert.equal(sent.body.ativa,false);assert.equal(m.find('Salvar programação'),undefined);
 });

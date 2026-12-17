@@ -3,14 +3,18 @@ import { Pressable } from 'react-native';
 import { Flag } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { FormularioReporte } from './FormularioReporte';
+import TutorialTarget from './tutorial/TutorialTarget';
+import { useTutorial } from './tutorial/TutorialProvider';
 
 // Botao de reporte no mesmo padrao circular da pilha de controles do mapa:
 // estilo direto e cores do tema, igual ao botao de linhas do mapControls.
 export function BotaoReporteFlutuante() {
   const { cores } = useTema();
+  const tutorial = useTutorial();
   const [aberto, setAberto] = useState(false);
   return (
     <>
+      <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportIntro' || tutorial.step === 'reportHow'} style={{ borderRadius: 999 }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Reportar problema ou sugerir melhoria"
@@ -34,6 +38,7 @@ export function BotaoReporteFlutuante() {
       >
         <Flag size={22} color={cores.iconePrimario} strokeWidth={2} />
       </Pressable>
+      </TutorialTarget>
       <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" />
     </>
   );

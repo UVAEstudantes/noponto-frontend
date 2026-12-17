@@ -545,7 +545,7 @@ export function lineModalStep(step: Step) {
 
 // Non-Radar guides use an explicit region, independent of target geometry.
 export function tutorialCardRegion(step: Step): "bottom" | "top" | "lineTop" | "radarTop" | null {
-  if (step === "stopDetails") return "top";
+  if (step === "stopDetails" || step === "reportIntro" || step === "reportHow") return "top";
   if (linePanelStep(step)) return "lineTop";
   if (step && chapterOf(step) === 5) return "radarTop";
   return step ? "bottom" : null;

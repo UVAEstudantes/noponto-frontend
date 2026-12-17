@@ -7,6 +7,8 @@ import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarRepo
 import { enviarReporte } from '../services/reportesApi';
 import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
+import TutorialTarget from './tutorial/TutorialTarget';
+import { useTutorial } from './tutorial/TutorialProvider';
 
 type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
 
@@ -37,6 +39,7 @@ export function FormularioReporte({
 }) {
   const { cores, temaAtual } = useTema();
   const rotaAtual = usePathname();
+  const tutorial = useTutorial();
   const insets = useSafeAreaInsets();
   const rolagem = useRef<ScrollView>(null);
   // Altura do fundo sem teclado, medida uma vez: base fixa para ancorar no teclado.
@@ -142,7 +145,7 @@ export function FormularioReporte({
                 Conte pra gente. A versão do app vai junto automaticamente, sem dado pessoal.
               </Text>
               <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Tipo</Text>
-              <View style={styles.tipos}>
+              <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportHow'} style={styles.tipos}>
                 {TIPOS_REPORTE.map(opcao => {
                   const selecionado = tipo === opcao.valor;
                   const Icone = ICONES_TIPO[opcao.valor];
@@ -178,7 +181,7 @@ export function FormularioReporte({
                     </Pressable>
                   );
                 })}
-              </View>
+              </TutorialTarget>
               <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Título</Text>
               <TextInput
                 accessibilityLabel="Título do reporte"

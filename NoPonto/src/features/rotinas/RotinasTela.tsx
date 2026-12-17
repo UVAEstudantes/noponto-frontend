@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import {
   Keyboard,
   Pressable,
@@ -25,6 +25,8 @@ import {
   Rotina,
   salvarRotinaLocal,
 } from "@/src/services/rotinasDemo";
+import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
   diasRotina,
   FormularioRotina,
@@ -41,6 +43,8 @@ export default function RotinasTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
   const [rotinas, setRotinas] = useState(exemplosRotinas);
   const [draft, setDraft] = useState<Rotina | null>(null);
+  const tutorial = useTutorial();
+  const scrollRef = useRef<ScrollView>(null);
   const [painel, setPainel] = useState<Painel>(null);
   const [previa, setPrevia] = useState<Rotina | null>(null);
   const [tempo, setTempo] = useState<[number, number]>([7, 0]);
@@ -101,6 +105,7 @@ export default function RotinasTela() {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={{ padding: 18, paddingBottom: 130, gap: 14 }}
       >
         <Text
@@ -112,7 +117,7 @@ export default function RotinasTela() {
         <Text style={secundario}>
           Seus caminhos de sempre, com ajuda em cada etapa.
         </Text>
-        <View style={card}>
+        <TutorialTarget kind="chapter7" enabled={tutorial.step === "routinesIntro"} style={card}>
           <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
             Seu caminho, acompanhado do início ao fim.
           </Text>
@@ -120,7 +125,7 @@ export default function RotinasTela() {
           <BotaoDemo secundario onPress={() => setPainel("ajuda")}>
             Entenda as Rotinas
           </BotaoDemo>
-        </View>
+        </TutorialTarget>
         <BotaoDemo onPress={() => abrir()}>Criar rotina</BotaoDemo>
         <Text style={secundario}>
           Prévia interativa · exemplos ilustrativos, sem viagens calculadas ou
@@ -147,8 +152,8 @@ export default function RotinasTela() {
             <BotaoDemo onPress={() => abrir()}>Criar primeira rotina</BotaoDemo>
           </View>
         )}
-        {rotinas.map((r) => (
-          <View key={r.id} style={card}>
+        {rotinas.map((r, indice) => (
+          <TutorialTarget key={r.id} kind="chapter7" enabled={indice === 0 && tutorial.step === "routinesFeedback"} reveal clipRef={scrollRef} style={card}>
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
             >
@@ -231,7 +236,7 @@ export default function RotinasTela() {
             >
               Ver percurso →
             </BotaoDemo>
-          </View>
+          </TutorialTarget>
         ))}
       </ScrollView>
       {painel && (

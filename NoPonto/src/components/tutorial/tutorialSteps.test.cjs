@@ -12,7 +12,7 @@ m._compile(
   }).outputText,
   filename,
 );
-const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom } =
+const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom, tutorialCardRegion, tutorialStepRoute } =
   m.exports;
 test("persistence keeps independent flags and uses its own key", async () => {
   let saved;
@@ -211,4 +211,12 @@ test("persistencia aceita o capitulo 7 sem perder os anteriores", async () => {
   const saved = { seen: true, completed: true, dismissed: false, chapters: [1, 2, 3, 4, 5, 6, 7, 99] };
   const lido = await readProgress({ getItem: async () => JSON.stringify(saved) });
   assert.deepEqual(lido.chapters, [1, 2, 3, 4, 5, 6, 7]);
+});
+
+test("chapter seven steps route to their screens and report card stays clear of the flag", () => {
+  assert.equal(tutorialStepRoute("routinesIntro"), "/favoritos");
+  assert.equal(tutorialStepRoute("profileFeedback"), "/perfil");
+  assert.equal(tutorialStepRoute("scheduledIntro"), null);
+  assert.equal(tutorialCardRegion("reportIntro"), "top");
+  assert.equal(tutorialCardRegion("reportHow"), "top");
 });
