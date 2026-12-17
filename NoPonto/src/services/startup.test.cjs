@@ -30,6 +30,7 @@ function load(relative, dependencies) {
 function storage(mock) {
   return load("storage.ts", {
     "@react-native-async-storage/async-storage": mock,
+    "react-native": { DeviceEventEmitter: { emit: () => {}, addListener: () => ({ remove: () => {} }) } },
     "@/src/constants/estilosMapa": {},
     "./preferenciasRadarEspera": load('preferenciasRadarEspera.ts', {}),
   });
@@ -170,9 +171,14 @@ test("disabled opening selects static without mounting a player; pending prefere
         View: "View",
         Animated: { View: "AnimatedView" },
         StyleSheet: { create: (styles) => styles, absoluteFillObject: {} },
+        useColorScheme: () => "dark",
       },
       "../../hooks/useTema": {
-        useTema: () => ({ cores: { fundoApp: "#F2F4F7", textoSecundario: "#888" } }),
+        useTema: () => ({ cores: { fundoApp: "#F2F4F7", textoSecundario: "#888" }, temaAtual: "claro", carregandoTema: true }),
+      },
+      "../../constants/tema": {
+        fundoAbertura: (temaAtual, carregando, esquema) =>
+          carregando && esquema === "dark" ? "#111315" : "#F2F4F7",
       },
       "expo-splash-screen": {},
       "./SplashVideoOverlay": video,
@@ -191,7 +197,7 @@ test("disabled opening selects static without mounting a player; pending prefere
   assert.equal(Overlay({ animated: true }).type, video);
   const pending = StartupPendingOverlay();
   assert.equal(pending.type, "View");
-  assert.equal(pending.props.style[1].backgroundColor, "#F2F4F7");
+  assert.equal(pending.props.style[1].backgroundColor, "#111315"); // Tema carregando: fundo segue o sistema escuro, sem piscar branco.
   assert.equal(pending.children[0].type, "Logo");
 });
 
@@ -237,7 +243,7 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
     return timerId;
   };
   global.clearTimeout = (id) => timers.delete(id);
-  const { SplashVideoPlayer, deveEncerrarVideoAbertura, TEMPO_MINIMO_ABERTURA_MS, default: Overlay } = load(
+  const { SplashVideoPlayer, deveEncerrarVideoAbertura, default: Overlay } = load(
     "../components/startup/SplashVideoOverlay.tsx",
     {
       react,
@@ -253,6 +259,8 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
         Animated: { View: "AnimatedView" },
         Pressable: "Pressable",
         Text: "Text",
+        View: "View",
+        useColorScheme: () => "dark",
         StyleSheet: {
           create: (value) => value,
           absoluteFillObject: {},
@@ -275,8 +283,9 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
       },
       "./useStartupTransition": { useStartupTransition: () => 1 },
       "../../hooks/useTema": {
-        useTema: () => ({ cores: { fundoApp: "#111315", textoSecundario: "#aaa" } }),
+        useTema: () => ({ cores: { fundoApp: "#111315", textoSecundario: "#aaa" }, temaAtual: "escuro", carregandoTema: false }),
       },
+      "../../constants/tema": { fundoAbertura: () => "#111315" },
       "../../../assets/vids/splash.mp4": 123,
     },
   );
@@ -304,7 +313,6 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
       return removed;
     },
     deveEncerrarVideoAbertura,
-    TEMPO_MINIMO_ABERTURA_MS,
     overlay: (ended = false) => {
       overlayEnded = ended;
 
@@ -501,22 +509,21 @@ test("laboratory surface override cannot change the release candidate surface", 
   }
 });
 
-test("video encerra no fim, no toque ou com mapa pronto apos o tempo minimo", () => {
+test("video so encerra no fim ou no toque, com dica de pular visivel desde o inicio", () => {
   const h = videoHarness();
   try {
     const regra = h.deveEncerrarVideoAbertura;
-    const base = { videoTerminou: false, pulou: false, mapaPronto: false, tempoMinimoCumprido: false };
-    assert.equal(h.TEMPO_MINIMO_ABERTURA_MS, 1200);
-    assert.equal(regra(base), false);
-    assert.equal(regra({ ...base, mapaPronto: true }), false);
-    assert.equal(regra({ ...base, tempoMinimoCumprido: true }), false);
-    assert.equal(regra({ ...base, mapaPronto: true, tempoMinimoCumprido: true }), true);
-    assert.equal(regra({ ...base, pulou: true }), true);
-    assert.equal(regra({ ...base, videoTerminou: true }), true);
+    assert.equal(regra({ videoTerminou: false, pulou: false }), false);
+    assert.equal(regra({ videoTerminou: false, pulou: true }), true);
+    assert.equal(regra({ videoTerminou: true, pulou: false }), true);
     const tree = h.overlay();
     const pular = tree.children.find((child) => child?.type === "Pressable");
     assert.equal(pular.props.accessibilityLabel, "Pular animação de abertura");
     assert.equal(typeof pular.props.onPress, "function");
+    const dica = tree.children.find((child) => child?.type === "View");
+    assert.ok(dica, "dica Toque para pular presente antes de qualquer tempo minimo");
+    assert.equal(dica.children[0].children[0], "Toque para pular");
+    assert.ok(dica.props.style.zIndex >= 1);
     assert.equal(tree.props.style[1].backgroundColor, "#111315");
   } finally {
     h.restore();

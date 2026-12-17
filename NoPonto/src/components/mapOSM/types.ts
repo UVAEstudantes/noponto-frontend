@@ -1,5 +1,4 @@
 import type { TutorialMapRequest, TutorialMapEvent } from '../tutorial/tutorialMapContract';
-import { EstiloMapaId } from "@/src/constants/estilosMapa";
 import { Parada } from "@/src/types/transporte";
 import type { RailVehicleForMap } from "@/src/services/railRealtime";
 import type { PhysicalVehicle } from "@/src/services/physicalPresence";
@@ -110,7 +109,6 @@ export interface MapaOSMProps {
   linhasParaMostrar: LinhaParaMostrar[];
   darkMode?: boolean;
   showTraffic?: boolean;
-  estiloMapa?: EstiloMapaId;
   onStopPress?: (parada: Parada) => void;
   railVehicles?: RailVehicleForMap[];
   physicalVehicles?: PhysicalVehicle[];

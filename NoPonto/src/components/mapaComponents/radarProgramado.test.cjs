@@ -57,6 +57,9 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoes':programacoes,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
+  '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
+  '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
+  '../../utils/haptics':{hapticConfirmacao(){}},
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
   '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
   '../tutorial/tutorialSteps':{chapter7ModalHost:()=>null,chapter7AutoOpenHost:()=>null},
@@ -84,6 +87,7 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  assert.ok(ordemTela.indexOf('NOME DA PROGRAMAÇÃO') < ordemTela.indexOf('Começar às'));
  assert.ok(nodes(m.h.output).some(n=>n.type==='SafeAreaView' && n.props.style.backgroundColor===temas[theme].cores.fundoApp));
  const scroll=nodes(m.h.output).find(n=>n.type==='ScrollView');
+ assert.equal(scroll.props.overScrollMode,'never');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
@@ -106,7 +110,9 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  m.tap('Salvar programação');await m.settle();const sent=m.calls.find(c=>c.method==='POST');assert.ok(sent);
  assert.equal(sent.body.configuracao.paradaId,'manual');assert.equal(sent.body.horaLocal,'09:30:00');assert.equal(sent.body.dataLocal,`${esperado.getFullYear()}-${String(esperado.getMonth()+1).padStart(2,'0')}-25`);assert.deepEqual(sent.body.dias,[]);
  assert.deepEqual(sent.body.configuracao.contextos,[{linhaId:'L',sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V'}]);assert.deepEqual(sent.body.configuracao.linhasPrioritarias,['L']);
- assert.equal(JSON.stringify(m.entry),before);assert.equal(m.h.timerCount,0);
+ assert.equal(JSON.stringify(m.entry),before);
+ assert.match(text(m.h.output),/Programação criada/);assert.equal(m.h.timerCount,1);
+ await m.h.avancar(4000);assert.equal(m.h.timerCount,0);assert.doesNotMatch(text(m.h.output),/Programação criada/);
 });
 for (const operation of ['Editar','Duplicar']) test(`${operation} preserva parada salva mesmo com mapa em outra parada`,async()=>{
  const m=montar('claro',[saved]);await m.open();m.tap('Ações de Trabalho');m.tap(operation);await m.settle();

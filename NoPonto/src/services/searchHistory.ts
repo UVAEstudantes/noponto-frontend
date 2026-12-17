@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import type { LinhaSimplesDto, OpcaoBusca } from "@/src/types/transporte";
-import { apresentarLinhaBusca, normalizarBusca } from "./searchPresentation";
+import { apresentarLinhaBusca, textoCorrespondeBusca } from "./searchPresentation";
 
 const KEY = "@noponto/search-history-v1";
 export const SEARCH_HISTORY_LIMIT = 30;
@@ -40,10 +40,8 @@ export function historicoPorCategoria(items: SearchHistoryItem[], categoria: Cat
 
 export function filtrarHistoricoBusca(items: SearchHistoryItem[], categoria: CategoriaTransporteV2 | "todos",
   query: string, limit = 6) {
-  const needle = normalizarBusca(query);
   return items.filter((item) => categoria === "todos" || item.categoria === categoria)
-    .filter((item) => !needle || [item.codigo, item.nome]
-      .some((value) => normalizarBusca(value).includes(needle)))
+    .filter((item) => textoCorrespondeBusca([item.codigo, item.nome], query))
     .slice(0, limit);
 }
 

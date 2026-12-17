@@ -93,7 +93,7 @@ const Home = () => {
   const tutorial = useTutorial();
   const reportStartupReady = React.useContext(StartupContext);
   const telaAtiva = useIsFocused();
-  const { temaAtual, estiloMapaAtual, preferenciaLateralidade, cores } =
+  const { temaAtual, preferenciaLateralidade, cores } =
     useTema();
   const insets = useSafeAreaInsets();
   const [alturaAreaMapa, setAlturaAreaMapa] = useState<number | null>(null);
@@ -1046,7 +1046,6 @@ const Home = () => {
         railVehicles={railVehiclesVisiveis}
         physicalVehicles={physicalVehiclesVisible}
         darkMode={temaAtual === "escuro"}
-        estiloMapa={estiloMapaAtual}
         onStopPress={onParadaMapaPress}
       />
 
@@ -1065,7 +1064,9 @@ const Home = () => {
           shadowRadius: 12, elevation: 8 }}>
           {(totalContextoBusca > 0 || carregandoBusca || busca.trim().length > 0) &&
             <SearchSections embedded
-              maxHeight={(tutorial.step === 'search' || transportSearchStep(tutorial.step)) ? Math.max(100, (alturaAreaMapa ?? 600) - insets.top - (tutorial.example ? 260 : 220)) : 400}
+              // Teto pela area livre acima do teclado virtual (~300dp):
+              // sem isso o fim da lista ficava atras do painel em tela baixa.
+              maxHeight={(tutorial.step === 'search' || transportSearchStep(tutorial.step)) ? Math.max(100, (alturaAreaMapa ?? 600) - insets.top - (tutorial.example ? 260 : 220)) : Math.min(400, Math.max(160, (alturaAreaMapa ?? 800) - insets.top - 364))}
               recentes={contextoBusca.recentes} favoritosItens={contextoBusca.favoritos}
               paradasProximas={mostrarParadasProximas}
               onSelectParada={(parada) => {

@@ -1,8 +1,4 @@
 import { mapTutorialRect } from '../tutorial/tutorialMapContract';
-import {
-  ESTILO_MAPA_PADRAO,
-  estilosMapaDisponiveis,
-} from "@/src/constants/estilosMapa";
 import React, {
   forwardRef,
   memo,
@@ -25,13 +21,6 @@ import { useIndicadores } from "@/src/context/ProvedorIndicadores";
 import { estilosEfetivos } from "@/src/constants/indicadores";
 import { roadPresenceWebViewProbe, traceRoadNativePayload, traceRoadWebViewResult } from '@/src/services/roadPresenceDiagnostics';
 
-// IDs de estilo/filtros serializados para consumo dentro do script da WebView.
-const estilosJS = estilosMapaDisponiveis.map((e) => `"${e.id}"`).join(", ");
-
-// So o ajuste leve do tema claro; o escuro e o estilo Dark Matter do CARTO.
-const filtrosMapaJS = estilosMapaDisponiveis
-  .map((e) => `"${e.id}":{light:"${e.filtroLight}"}`)
-  .join(",");
 const EMPTY_RAIL:NonNullable<MapaOSMProps['railVehicles']>=[];
 const EMPTY_PHYSICAL:NonNullable<MapaOSMProps['physicalVehicles']>=[];
 function publicPosition(p:NonNullable<MapaOSMProps['linhasParaMostrar'][number]['posicoes']>[number]){
@@ -56,7 +45,6 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       linhasParaMostrar: legacyLines,
       darkMode = false,
       showTraffic = false,
-      estiloMapa = ESTILO_MAPA_PADRAO,
       onStopPress,
       railVehicles = EMPTY_RAIL,
       physicalVehicles = EMPTY_PHYSICAL,
@@ -211,7 +199,6 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         })),
         darkMode,
         showTraffic,
-        estiloMapa,
         railVehicles: [],
         movementDiagnostics: false,
         unifiedCodes: unified.snapshots.filter(s => s.enabled).map(s => s.lineCode),
@@ -232,7 +219,6 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       structureSignature,
       darkMode,
       showTraffic,
-      estiloMapa,
     ]);
 
     const lastRealtimeMessage=useRef('');
@@ -324,9 +310,6 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         buildMapHtml({
           latInicial,
           lngInicial,
-          estilosJS,
-          filtrosMapaJS,
-          estiloMapaPadrao: ESTILO_MAPA_PADRAO,
           escuroInicial: escuroInicialRef.current,
         }),
       [latInicial, lngInicial],

@@ -88,3 +88,18 @@ export const temas: Record<NomeTema, TemaAplicacao> = {
     },
   },
 };
+
+// Fundo da abertura enquanto a preferencia salva ainda nao carregou: segue o
+// esquema do sistema, igual ao splash nativo, para nao piscar claro no escuro.
+export function fundoAbertura(
+  temaAtual: NomeTema,
+  carregandoTema: boolean,
+  esquemaSistema: string | null | undefined,
+): string {
+  const nome = carregandoTema
+    ? esquemaSistema === "dark"
+      ? "escuro"
+      : "claro"
+    : temaAtual;
+  return temas[nome].cores.fundoApp;
+}

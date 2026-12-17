@@ -12,6 +12,8 @@ import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
+import { useMovimentoReduzido } from '../demo/InterfaceDemo';
+import { hapticConfirmacao } from '../../utils/haptics';
 import TutorialTarget from '../tutorial/TutorialTarget';
 import TutorialOverlay from '../tutorial/TutorialOverlay';
 import { useTutorial } from '../tutorial/TutorialProvider';
@@ -39,6 +41,7 @@ export default function RadarProgramado({
   atenderAbertura?: boolean;
 }) {
   const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>([]);
@@ -56,7 +59,7 @@ export default function RadarProgramado({
   const [push, estadoPush] = useState<'inicial' | 'pendente' | 'pronto'>(api.pushConfirmado ? 'pronto' : 'inicial');
   const [carregandoLista, carregarLista] = useState(false);
   const [linhasCarregando, marcarLinhaCarregando] = useState<Record<string, boolean>>({});
-  const [toast, definirToast] = useState('');
+  const [toast, definirToast] = useState<{ mensagem: string; sucesso: boolean } | null>(null);
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
   // Salvamento otimista: card ja reflete na lista e a rede confirma em
@@ -233,13 +236,21 @@ export default function RadarProgramado({
     const subAntecipacao = assinarOcorrenciaAntecipada(() => void sincronizar(false));
     return () => { alive = false; sub.remove(); subSilencio(); subAntecipacao(); };
   }, [aberto]);
-  function mostrarToast(mensagem: string) {
+  // Toast local da tela (o global fica atras do modal): erro em vermelho,
+  // sucesso em verde. Acao que fecha sem dizer nada confirma aqui, com
+  // haptic, sem bloquear o fluxo otimista; erro posterior limpa o toast
+  // e mostra o banner de reversao.
+  function mostrarToast(mensagem: string, sucesso = false) {
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    definirToast(mensagem);
-    toastTimer.current = setTimeout(() => { definirToast(''); toastTimer.current = null; }, 4000);
+    definirToast({ mensagem, sucesso });
+    toastTimer.current = setTimeout(() => { definirToast(null); toastTimer.current = null; }, 4000);
+  }
+  function confirmarSucesso(mensagem: string) {
+    hapticConfirmacao();
+    mostrarToast(mensagem, true);
   }
   function abrirRascunho(value: RadarProgramacao) {
-    mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); definirToast(''); editar(value);
+    mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); definirToast(null); editar(value);
   }
   function novo() {
     const stop = entrada.paradaAberta;
@@ -282,6 +293,7 @@ export default function RadarProgramado({
       return true;
     } catch (e) {
       listar(old => old.map(item => item.id === p.id ? p : item));
+      definirToast(null);
       falhar(mensagemProgramacao(e));
       if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
       if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
@@ -291,10 +303,22 @@ export default function RadarProgramado({
       definirAlternandoIds(new Set(alternandoRef.current));
     }
   }, []);
+  // Transicao de layout firme e curta: easeOut de 180ms sem spring nem
+  // overshoot, para a lista assentar de uma vez em vez de subir e descer
+  // molenga. Com movimento reduzido, a troca e instantanea.
+  const animarLayout = useCallback(() => {
+    if (movimentoReduzido) return;
+    LayoutAnimation?.configureNext({
+      duration: 180,
+      create: { type: 'easeOut', property: 'opacity' },
+      update: { type: 'easeOut' },
+      delete: { type: 'easeOut', property: 'opacity' },
+    });
+  }, [movimentoReduzido]);
   const alternarMenuCard = useCallback((id: string) => {
-    LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    animarLayout();
     abrirMenu(atual => atual === id ? null : id);
-  }, []);
+  }, [animarLayout]);
   // Editar entra na hora com o que o card ja sabe (nome, horario, dias,
   // parada, linhas, estado); a rede so atualiza o rascunho em segundo
   // plano se o usuario ainda nao mexeu em nada, para nao sobrescrever
@@ -458,7 +482,7 @@ export default function RadarProgramado({
       await executar(async () => {
         await prepararPush();
         await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
-        editar(null); void atualizar().catch(() => {});
+        editar(null); confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada'); void atualizar().catch(() => {});
       });
       return;
     }
@@ -479,6 +503,7 @@ export default function RadarProgramado({
     guardarRascunhoErro(null);
     falhar('');
     editar(null);
+    confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada');
     void (async () => {
       try {
         await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
@@ -491,6 +516,7 @@ export default function RadarProgramado({
           ? old.map(item => item.id === otimista.id ? anterior : item)
           : old.filter(item => item.id !== otimista.id));
         guardarRascunhoErro(rascunho);
+        definirToast(null);
         falhar(mensagemProgramacao(e));
         if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
         if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
@@ -502,6 +528,7 @@ export default function RadarProgramado({
     const indice = lista.findIndex(p => p.id === alvo.id);
     confirmar(null); editar(null); abrirMenu(null);
     listar(old => old.filter(item => item.id !== alvo.id));
+    confirmarSucesso('Programação excluída');
     void (async () => {
       try {
         await api.requisitarProgramacoes('DELETE', `/${alvo.id}?revisaoEsperada=${alvo.revisao}`);
@@ -513,6 +540,7 @@ export default function RadarProgramado({
           copia.splice(Math.max(0, indice), 0, alvo);
           return copia;
         });
+        definirToast(null);
         falhar(mensagemProgramacao(e));
       }
     })();
@@ -523,7 +551,7 @@ export default function RadarProgramado({
   const bloco = (estilo: object) => <Skeleton style={estilo} />;
   const tint = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
   const end = (time: string) => `${String((Number(time.slice(0,2)) + 1) % 24).padStart(2, '0')}:${time.slice(3,5)}`;
-  const transition = () => LayoutAnimation?.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+  const transition = animarLayout;
   const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = busy) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:44, minHeight:44, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
   const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} onPress={action}
@@ -533,7 +561,7 @@ export default function RadarProgramado({
   const suggested = new Set(sugeridas);
   const ordered = [...linhasParada].sort((a,b) => Number(suggested.has(b.linhaId))-Number(suggested.has(a.linhaId)) || a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   const shown = todas ? ordered : ordered.filter((l,i) => suggested.has(l.linhaId) || draft?.configuracao.linhasSelecionadas.includes(l.linhaId) || i < 3);
-  const back = () => { if (!busy) { falhar(''); definirToast(''); if (draft) editar(null); else abrir(false); } };
+  const back = () => { if (!busy) { falhar(''); definirToast(null); if (draft) editar(null); else abrir(false); } };
   // Dados prontos para os cards, calculados uma vez por mudanca da lista.
   const cards = useMemo(() => {
     const nomes = new Map<string, string>();
@@ -557,7 +585,7 @@ export default function RadarProgramado({
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
     </Pressable></TutorialTarget>}
-    <Modal visible={aberto} animationType={tutorialProgramado ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
+    <Modal visible={aberto} animationType={tutorialProgramado || movimentoReduzido ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>
           {iconButton('Voltar do Radar Programado',ArrowLeft,back)}
@@ -565,7 +593,7 @@ export default function RadarProgramado({
           {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}</View>}
         </View>
         {tutorialProgramado && <View style={{paddingHorizontal:14}}><TutorialOverlay host="scheduled" docked /></View>}
-        <ScrollView ref={rolagem} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
+        <ScrollView ref={rolagem} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
           {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo,gap:8}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text>{!!rascunhoErro && <Pressable accessibilityRole="button" accessibilityLabel="Reabrir programação para corrigir" onPress={() => { const r = rascunhoErro; guardarRascunhoErro(null); falhar(''); abrirRascunho(r); }} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:destaque,fontSize:14,fontWeight:'800'}}>Reabrir para corrigir</Text></Pressable>}</View>}
           {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledList'} reveal clipRef={rolagem} style={{gap:16,borderRadius:22}}>
             {!!lista.length && (() => {
@@ -680,6 +708,7 @@ export default function RadarProgramado({
               <Pressable accessibilityRole="button" accessibilityLabel="Desativar programação" accessibilityState={{disabled:busy || draft.estado !== 'ativa'}} disabled={busy || draft.estado !== 'ativa'} onPress={() => {
                 const original = lista.find(p => p.id === draft.id) ?? draft;
                 editar(null);
+                confirmarSucesso('Programação desativada');
                 void alternarEstado(original, false);
               }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy || draft.estado !== 'ativa' ? .45 : 1}}>
                 <Power size={20} color={cores.textoSecundario} />
@@ -703,9 +732,9 @@ export default function RadarProgramado({
         {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
-        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4}}}><Text style={{color:cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast}</Text></View>}
+        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:toast.sucesso ? cores.sucesso : cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={18} color={cores.sucesso}/>}<Text style={{flex:1,color:toast.sucesso ? cores.sucesso : cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast.mensagem}</Text></View>}
       </SafeAreaView>
-      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
+      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
     </Modal>
   </>;
 }

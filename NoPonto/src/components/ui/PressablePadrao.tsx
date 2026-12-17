@@ -1,4 +1,4 @@
-import React, { forwardRef } from "react";
+import React, { forwardRef, useState } from "react";
 import { Pressable, type PressableProps, type View } from "react-native";
 
 export interface PressablePadraoProps extends PressableProps {
@@ -14,11 +14,38 @@ export interface PressablePadraoProps extends PressableProps {
 // no Android e queda sutil de opacidade/escala enquanto pressionado.
 // Quem ja define android_ripple ou style proprio mantem o que definiu;
 // o padrao so entra onde nao havia feedback nenhum.
+//
+// O estado pressionado fica aqui e o style entregue ao Pressable e sempre
+// objeto/array, nunca funcao: com style em funcao o NativeWind nao mescla
+// o className e o alvo perde altura, flex e alinhamento (opcoes soltas
+// nas configuracoes).
 const PressablePadrao = forwardRef<View, PressablePadraoProps>(
   function PressablePadrao(
-    { style, android_ripple, disabled, semRipple = false, semEscala = false, ...resto },
+    {
+      style,
+      android_ripple,
+      disabled,
+      semRipple = false,
+      semEscala = false,
+      onPressIn,
+      onPressOut,
+      ...resto
+    },
     ref,
   ) {
+    const [pressionado, setPressionado] = useState(false);
+    const base =
+      typeof style === "function"
+        ? style({ pressed: pressionado })
+        : style;
+    const estiloFinal =
+      pressionado && !disabled
+        ? [
+            base,
+            { opacity: 0.82 },
+            semEscala ? null : { transform: [{ scale: 0.985 }] },
+          ]
+        : base;
     return (
       <Pressable
         ref={ref}
@@ -29,14 +56,14 @@ const PressablePadrao = forwardRef<View, PressablePadraoProps>(
             ? undefined
             : android_ripple ?? { color: "rgba(128,128,128,0.16)" }
         }
-        style={(estado) => {
-          const base = typeof style === "function" ? style(estado) : style;
-          if (!estado.pressed || disabled) return base;
-          return [
-            base,
-            { opacity: 0.82 },
-            semEscala ? null : { transform: [{ scale: 0.985 }] },
-          ];
+        style={estiloFinal}
+        onPressIn={(evento) => {
+          setPressionado(true);
+          onPressIn?.(evento);
+        }}
+        onPressOut={(evento) => {
+          setPressionado(false);
+          onPressOut?.(evento);
         }}
       />
     );

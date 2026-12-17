@@ -6,9 +6,6 @@ import { MAP_WEBVIEW_STYLES } from "./mapStyles";
 const script = buildMapWebViewScript({
   latInicial: -22.9,
   lngInicial: -43.2,
-  estilosJS: "",
-  filtrosMapaJS: "",
-  estiloMapaPadrao: "light",
 });
 
 test("rail marker uses shared presentation and stable identity", () => {

@@ -28,7 +28,7 @@ function build(production = false, opaqueBody = '[native code]', extra = {}) {
     }).code
     : ts.transpileModule(fs.readFileSync(filename, 'utf8'), {compilerOptions: {module: ts.ModuleKind.CommonJS}}).outputText;
   m._compile(code, filename);
-  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, estilosJS: '', filtrosMapaJS: '', estiloMapaPadrao: 'fixture', ...extra});
+  return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, ...extra});
 }
 
 function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json') {
@@ -40,7 +40,7 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
     on: (event, ...args) => {handlers[event] = args.at(-1);},
     getCanvas: () => canvas, getSource: () => true, getLayer: () => true,
     setPaintProperty() {}, setLayoutProperty() {},
-    addControl: (control, position) => controls.push([control.kind, position]),
+    addControl: (control, position) => controls.push([control.kind, position, control.options ?? null]),
     getBearing: () => 0,
     setStyle: url => styles.push(url),
   };
@@ -56,7 +56,7 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
     document: {createElement: () => ({}), getElementById: () => element,
       querySelector: () => null, body: {style: {}, classList: {add() {}, remove() {}}}},
     maplibregl: {Map: class {constructor(value) {options = value; return map;}}, Marker,
-      AttributionControl: class {constructor() {this.kind = 'attribution';}},
+      AttributionControl: class {constructor(options) {this.kind = 'attribution'; this.options = options;}},
       NavigationControl: class {constructor() {this.kind = 'compass';}}},
     setInterval: () => 1, clearInterval() {}, setTimeout: () => 1, clearTimeout() {},
     requestAnimationFrame: () => 1, cancelAnimationFrame() {}, console,
@@ -83,8 +83,11 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   handlers.load();
   assert.equal(c.mapReady, true);
   assert.deepEqual(messages, ['map_ready']);
-  // Atribuicao visivel e bussola presentes, sem zoom.
-  assert.deepEqual(controls, [['attribution', 'top-left'], ['compass', 'top-right']]);
+  // Atribuicao visivel e bussola presentes, sem zoom. Sem customAttribution:
+  // a fonte do estilo CARTO ja credita OSM e CARTO, repetir duplicava o texto.
+  assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', 'top-left'], ['compass', 'top-right']]);
+  assert.equal(controls[0][2].compact, false);
+  assert.equal('customAttribution' in controls[0][2], false);
   return {c, handlers, canvas, styles, element};
 }
 
@@ -96,13 +99,13 @@ test('dark theme starts on CARTO Dark Matter without CSS filter', () => {
   const {c, canvas, styles} = assertStartup(
     build(false, '[native code]', {escuroInicial: true}),
     'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
-  assert.equal(canvas.style.filter, 'none');
+  assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
   // Voltar ao claro troca o estilo base; o escuro nao usa filtro.
   c.setDark(false);
   assert.deepEqual(styles, ['https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json']);
   c.setDark(true);
   assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
-  assert.equal(canvas.style.filter, 'none');
+  assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
 });
 
 test('pause stops internal loops and resume restarts them', () => {

@@ -23,10 +23,9 @@ function provider(saved, system) {
     'react-native': {useColorScheme: () => system},
     '@/src/components/startup/startupDiagnostics': {startupLog() {}},
     '@/src/constants/tema': {temas: {}},
-    '@/src/constants/estilosMapa': {ESTILO_MAPA_PADRAO: 'normal', validarEstiloMapa: value => value},
     '@/src/services/storage': {
       carregarPreferenciaTema: async () => saved,
-      carregarEstiloMapa: async () => 'normal', carregarPreferenciaLateralidade: async () => 'destro',
+      removerEstiloMapaLegado: async () => {}, carregarPreferenciaLateralidade: async () => 'destro',
       carregarAnimacaoAbertura: async () => true,
       salvarPreferenciaTema: async value => writes.push(value),
     },

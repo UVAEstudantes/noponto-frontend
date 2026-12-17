@@ -19,8 +19,6 @@ type ModoShift = "off" | "shift" | "caps";
 
 // Tempo máximo entre dois toques no shift para ativar o caps lock.
 const INTERVALO_DUPLO_TOQUE_MS = 320;
-// Tempo sem digitar antes de avisar o componente pai (que costuma refazer a busca).
-const ATRASO_PUBLICACAO_MS = 180;
 // Deslocamento usado para esconder o painel do teclado abaixo da tela.
 const DESLOCAMENTO_PAINEL = 340;
 
@@ -314,7 +312,6 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   const selecaoRef = useRef({ start: value.length, end: value.length });
   const callbackTextoRef = useRef(onChangeText);
   callbackTextoRef.current = onChangeText;
-  const timerPublicacaoRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const esperaBackspaceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const repeticaoBackspaceRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [painelMontado, setPainelMontado] = useState(false);
@@ -349,7 +346,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     setTranscricaoVoz(texto);
     if (event.isFinal) {
       setResultadoVozPronto(true);
-      substituirTexto(texto, true);
+      substituirTexto(texto);
     }
   });
   useSpeechRecognitionEvent("error", (event) => {
@@ -370,20 +367,14 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     setErroVoz(mensagem);
   });
 
-  const publicarTexto = useCallback((texto: string, imediato = false) => {
+  // Publica na hora a cada tecla: o filtro local (recentes, favoritos e
+  // resultados ja na tela) reage ao digitar; quem espera e so a rede, que
+  // ja tem o proprio atraso na tela pai.
+  const publicarTexto = useCallback((texto: string) => {
     textoRef.current = texto;
     textoStore.set(texto);
     setTemTexto(texto.length > 0);
-    if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current);
-    if (imediato) {
-      timerPublicacaoRef.current = null;
-      callbackTextoRef.current(texto);
-    } else {
-      timerPublicacaoRef.current = setTimeout(() => {
-        timerPublicacaoRef.current = null;
-        callbackTextoRef.current(texto);
-      }, ATRASO_PUBLICACAO_MS);
-    }
+    callbackTextoRef.current(texto);
   }, [textoStore]);
 
   // Ao abrir o teclado, o shift começa ativo se o campo estiver vazio (primeira letra maiúscula).
@@ -400,13 +391,10 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
 
   useEffect(() => {
     if (textoStore.getSnapshot() === value) return;
-    // Do not overwrite keystrokes while their coalesced parent update is pending.
-    if (timerPublicacaoRef.current) return;
     textoRef.current = value;
     selecaoRef.current = { start: value.length, end: value.length };
     textoStore.set(value);
   }, [textoStore, value]);
-  useEffect(() => () => { if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current); }, []);
 
   useEffect(() => {
     if ((wasTransport.current && tutorial.chapter !== 6) || tutorial.step === "transportMap" || tutorial.step === "journeyDone") setMenuAberto(false);
@@ -526,9 +514,9 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     publicarTexto(proxima);
     selecaoRef.current = { start: inicio + texto.length, end: inicio + texto.length };
   };
-  const substituirTexto = (proximo: string, imediato = false) => {
+  const substituirTexto = (proximo: string) => {
     selecaoRef.current = { start: proximo.length, end: proximo.length };
-    publicarTexto(proximo, imediato);
+    publicarTexto(proximo);
   };
   const apagar = () => {
     const atual = textoRef.current;
@@ -550,8 +538,6 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
   };
   const encerrarBusca = () => {
     pararBackspace();
-    if (timerPublicacaoRef.current) clearTimeout(timerPublicacaoRef.current);
-    timerPublicacaoRef.current = null;
     vozEmAndamentoRef.current = false;
     setSolicitandoVoz(false);
     setOuvindo(false);
@@ -570,11 +556,11 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     }, 350);
   };
   const limpar = () => {
-    substituirTexto("", true);
+    substituirTexto("");
     resetarShift();
   };
   const dispararBusca = (texto = textoRef.current) => {
-    publicarTexto(texto, true);
+    publicarTexto(texto);
     if (onConfirm) onConfirm();
     else setTecladoAberto(false);
   };
@@ -667,7 +653,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
     setErroVoz("");
     setTranscricaoVoz("");
     setResultadoVozPronto(false);
-    substituirTexto(textoAnteriorVozRef.current, true);
+    substituirTexto(textoAnteriorVozRef.current);
     setTecladoAberto(true);
   };
   const pararReconhecimentoVoz = () => {
@@ -760,7 +746,7 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
           <Text style={{ fontSize: 8, fontWeight: "700", color: escuro ? "#FBBF24" : "#B87500" }}>FILTRAR</Text>
         </View>
         {modais.map((modal) => {
-          const { Icon, cor } = identidadeModalMapa(modal.id);
+          const { Icon, cor, sobreCor } = identidadeModalMapa(modal.id);
           const ativo = modal.id === modalSelecionadoId;
           return <Pressable key={modal.id} accessibilityRole="button"
             accessibilityLabel={modal.nome} accessibilityState={{ selected: ativo }}
@@ -770,11 +756,11 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
               backgroundColor: ativo ? cor : "transparent" }}>
             <View style={{ width: 23, height: 23, borderRadius: 7, alignItems: "center",
               justifyContent: "center", backgroundColor: ativo ? "rgba(255,255,255,0.22)" : `${cor}${escuro ? "30" : "1F"}` }}>
-              <Icon size={14} color={ativo ? "#FFFFFF" : cor} />
+              <Icon size={14} color={ativo ? sobreCor : cor} />
             </View>
             <Text style={{ ...SEM_CAMADA_INTERNA, flex: 1, fontSize: 12, fontWeight: "600",
-              color: ativo ? "#FFFFFF" : cores.textoPrimario }}>{modal.nome}</Text>
-            {ativo && <Check size={14} color="#FFFFFF" />}
+              color: ativo ? sobreCor : cores.textoPrimario }}>{modal.nome}</Text>
+            {ativo && <Check size={14} color={sobreCor} />}
           </Pressable>;
         })}
       </TutorialTarget>}
