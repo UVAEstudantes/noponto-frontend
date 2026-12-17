@@ -67,14 +67,21 @@ export default function PerfilTela() {
   }, [leitura]);
   const salvar = async () => {
     if (!draft || lock.current) return;
+    // Otimista: fecha e mostra o perfil novo na hora; a gravacao local
+    // confirma em segundo plano e, se falhar, reabre com a edicao.
+    const edicao = draft;
+    const anterior = perfil;
     lock.current = true;
-    setSalvando(true);
     setErro("");
+    setPerfil(edicao);
+    setDraft(null);
+    setFeedback("Perfil salvo somente neste aparelho.");
     try {
-      setPerfil(await salvarPerfil(AsyncStorage, draft));
-      setDraft(null);
-      setFeedback("Perfil salvo somente neste aparelho.");
+      setPerfil(await salvarPerfil(AsyncStorage, edicao));
     } catch {
+      setPerfil(anterior);
+      setDraft(edicao);
+      setFeedback("");
       setErro(
         "Não foi possível salvar. Tente novamente; sua edição foi mantida.",
       );

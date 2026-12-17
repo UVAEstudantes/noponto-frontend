@@ -443,7 +443,7 @@ const Configuracao = () => {
           </View>
           <Switch
             value={animacaoAbertura}
-            disabled={carregandoAbertura || salvandoAbertura}
+            disabled={carregandoAbertura}
             trackColor={{
               false: cores.bordaSuave,
               true: cores.fundoPrimarioSuave,

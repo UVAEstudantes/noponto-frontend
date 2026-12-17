@@ -58,6 +58,20 @@ export default function RadarProgramado({
   const [toast, definirToast] = useState('');
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
+  // Salvamento otimista: card ja reflete na lista e a rede confirma em
+  // segundo plano. Pendencia por id impede operacao concorrente no mesmo
+  // item e protege o card de um GET de sincronizacao atrasado.
+  const [pendentesIds, definirPendentesIds] = useState<ReadonlySet<string>>(new Set());
+  const pendentesRef = useRef(new Map<string, RadarProgramacao>());
+  const [rascunhoErro, guardarRascunhoErro] = useState<RadarProgramacao | null>(null);
+  const marcarPendente = (item: RadarProgramacao) => {
+    pendentesRef.current.set(item.id, item);
+    definirPendentesIds(new Set(pendentesRef.current.keys()));
+  };
+  const limparPendente = (id: string) => {
+    pendentesRef.current.delete(id);
+    definirPendentesIds(new Set(pendentesRef.current.keys()));
+  };
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const rolagem = useRef<ScrollView>(null);
   // Instancia que abriu o modal pelo tutorial: so ela fecha e devolve o
@@ -146,7 +160,12 @@ export default function RadarProgramado({
     guardarParadas(old => ({...old,[id]:nome}));
   }
   async function atualizar() {
-    const values = await api.requisitarProgramacoes<RadarProgramacao[]>('GET'); listar(values);
+    const values = await api.requisitarProgramacoes<RadarProgramacao[]>('GET');
+    const pendentes = pendentesRef.current;
+    listar(pendentes.size
+      ? [...values.map(v => pendentes.get(v.id) ?? v),
+         ...[...pendentes.values()].filter(item => !values.some(v => v.id === item.id))]
+      : values);
     // Agrupa nomes de paradas e linhas: uma atualizacao de estado no fim,
     // em vez de redesenhar a lista a cada parada consultada.
     const paradasNovas: Record<string, string> = {};
@@ -258,7 +277,7 @@ export default function RadarProgramado({
           await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
         }
       }
-      await atualizar();
+      void atualizar().catch(() => { /* lista local ja reflete */ });
       return true;
     } catch (e) {
       listar(old => old.map(item => item.id === p.id ? p : item));
@@ -424,12 +443,78 @@ export default function RadarProgramado({
     if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draft.horaLocal) || (!draft.dataLocal && !draft.dias.length)
       || (draft.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dataLocal) || Number.isNaN(Date.parse(draft.dataLocal))))
       || !draft.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
-    await executar(async () => {
-      // Pausada nao precisa de push: editar sem permissao nao pode travar.
-      if (draft.estado !== 'pausada') await prepararPush();
-      await api.requisitarProgramacoes(draft.id ? 'PUT' : 'POST', draft.id ? `/${draft.id}` : '', pedidoProgramacao(draft));
-      editar(null); await atualizar();
-    });
+    // Validacoes que a tela ja sabe viram erro instantaneo, sem fechar.
+    if (!draft.id && lista.length >= 20) { falhar('Você pode ter até 20 programações.'); return; }
+    if (lista.some(p => p.id !== draft.id && conflitoVisual(draft, p))) {
+      falhar('Este horário conflita com outra programação. Cada programação ocupa uma hora; horários adjacentes são permitidos.');
+      return;
+    }
+    const rascunho = draft;
+    // Sem push confirmado e programacao ativa, o dialogo de permissao
+    // precisa acontecer com a tela aberta: caminho bloqueante so nesse
+    // caso raro. Pausada nao precisa de push.
+    if (rascunho.estado !== 'pausada' && !api.pushConfirmado) {
+      await executar(async () => {
+        await prepararPush();
+        await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
+        editar(null); void atualizar().catch(() => {});
+      });
+      return;
+    }
+    // Otimista: fecha na hora, lista ja reflete, servidor valida em
+    // segundo plano. Erro reverte e guarda o rascunho para reabrir com
+    // tudo digitado, sem perder nada.
+    const anterior = rascunho.id ? lista.find(p => p.id === rascunho.id) ?? null : null;
+    const otimista: RadarProgramacao = {
+      ...rascunho,
+      id: rascunho.id || `local:${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      nome: rascunho.nome.trim() || `Radar ${rascunho.horaLocal.slice(0, 5)}`,
+      estado: rascunho.estado === 'pausada' ? 'pausada' : 'ativa',
+    };
+    marcarPendente(otimista);
+    listar(old => anterior
+      ? old.map(item => item.id === otimista.id ? otimista : item)
+      : [otimista, ...old]);
+    guardarRascunhoErro(null);
+    falhar('');
+    editar(null);
+    void (async () => {
+      try {
+        await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
+          rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
+        limparPendente(otimista.id);
+        void atualizar().catch(() => { /* card otimista segue na lista */ });
+      } catch (e) {
+        limparPendente(otimista.id);
+        listar(old => anterior
+          ? old.map(item => item.id === otimista.id ? anterior : item)
+          : old.filter(item => item.id !== otimista.id));
+        guardarRascunhoErro(rascunho);
+        falhar(mensagemProgramacao(e));
+        if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
+        if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
+      }
+    })();
+  }
+  // Excluir otimista: some da lista e fecha na hora; erro reinsere.
+  function excluirOtimista(alvo: RadarProgramacao) {
+    const indice = lista.findIndex(p => p.id === alvo.id);
+    confirmar(null); editar(null); abrirMenu(null);
+    listar(old => old.filter(item => item.id !== alvo.id));
+    void (async () => {
+      try {
+        await api.requisitarProgramacoes('DELETE', `/${alvo.id}?revisaoEsperada=${alvo.revisao}`);
+        void atualizar().catch(() => {});
+      } catch (e) {
+        listar(old => {
+          if (old.some(item => item.id === alvo.id)) return old;
+          const copia = [...old];
+          copia.splice(Math.max(0, indice), 0, alvo);
+          return copia;
+        });
+        falhar(mensagemProgramacao(e));
+      }
+    })();
   }
   const txt = { color: cores.textoPrimario, fontSize: 15 };
   const muted = { color: cores.textoSecundario, fontSize: 13, lineHeight: 19 };
@@ -480,7 +565,7 @@ export default function RadarProgramado({
         </View>
         {tutorialProgramado && <View style={{paddingHorizontal:14}}><TutorialOverlay host="scheduled" docked /></View>}
         <ScrollView ref={rolagem} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
-          {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text></View>}
+          {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo,gap:8}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text>{!!rascunhoErro && <Pressable accessibilityRole="button" accessibilityLabel="Reabrir programação para corrigir" onPress={() => { const r = rascunhoErro; guardarRascunhoErro(null); falhar(''); abrirRascunho(r); }} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:destaque,fontSize:14,fontWeight:'800'}}>Reabrir para corrigir</Text></Pressable>}</View>}
           {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledList'} reveal clipRef={rolagem} style={{gap:16,borderRadius:22}}>
             {!!lista.length && (() => {
               const ativas = lista.filter(p => p.estado === 'ativa');
@@ -532,7 +617,7 @@ export default function RadarProgramado({
               linhas={card.linhas}
               menuAberto={menu === card.programacao.id}
               alternando={alternandoIds.has(card.programacao.id)}
-              ocupado={busy}
+              ocupado={busy || pendentesIds.has(card.programacao.id)}
               onAlternar={alternarEstado}
               onMenu={alternarMenuCard}
               onEditar={editarCard}
@@ -591,10 +676,11 @@ export default function RadarProgramado({
             <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
             {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Desativar programação" accessibilityState={{disabled:busy || draft.estado !== 'ativa'}} disabled={busy || draft.estado !== 'ativa'} onPress={() => void (async () => {
+              <Pressable accessibilityRole="button" accessibilityLabel="Desativar programação" accessibilityState={{disabled:busy || draft.estado !== 'ativa'}} disabled={busy || draft.estado !== 'ativa'} onPress={() => {
                 const original = lista.find(p => p.id === draft.id) ?? draft;
-                if (await alternarEstado(original, false)) editar(null);
-              })()} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy || draft.estado !== 'ativa' ? .45 : 1}}>
+                editar(null);
+                void alternarEstado(original, false);
+              }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy || draft.estado !== 'ativa' ? .45 : 1}}>
                 <Power size={20} color={cores.textoSecundario} />
                 <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Programação desativada'}</Text>
               </Pressable>
@@ -618,7 +704,7 @@ export default function RadarProgramado({
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4}}}><Text style={{color:cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast}</Text></View>}
       </SafeAreaView>
-      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={busy} onCancelar={() => confirmar(null)} onConfirmar={async () => {if (!excluir) return;await executar(async () => {await api.requisitarProgramacoes('DELETE',`/${excluir.id}?revisaoEsperada=${excluir.revisao}`);confirmar(null);editar(null);abrirMenu(null);await atualizar();});}}/>
+      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
     </Modal>
   </>;
 }
