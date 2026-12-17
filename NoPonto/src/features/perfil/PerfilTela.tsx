@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Pressable,
   ScrollView,
   Text,
   View,
@@ -16,6 +15,7 @@ import {
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
@@ -273,7 +273,7 @@ export default function PerfilTela() {
           <Text style={[texto, { fontWeight: "700" }]}>Cor do avatar</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {coresAvatar.map((cor, i) => (
-              <Pressable
+              <PressablePadrao
                 key={cor}
                 accessibilityRole="radio"
                 accessibilityLabel={`Cor do avatar ${i + 1}`}
@@ -294,7 +294,7 @@ export default function PerfilTela() {
                 <Text style={{ color: "#FFFFFF", fontSize: 20 }}>
                   {draft.cor === cor ? "✓" : ""}
                 </Text>
-              </Pressable>
+              </PressablePadrao>
             ))}
           </View>
           {!!erro && (

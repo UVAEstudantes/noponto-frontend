@@ -23,6 +23,7 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     '../../components/tutorial/TutorialProvider': {useTutorial:()=>({step:null,pendingStep:null,chapter:0})},
     '@/src/components/tutorial/TutorialTarget': {__esModule:true,default:'TutorialTarget'},
     '@/src/components/tutorial/TutorialProvider': {useTutorial:()=>({step:null,pendingStep:null,chapter:0})},
+    '@/src/components/ui/PressablePadrao': {__esModule:true,default:'Pressable'},
     './ConteudoPerfil': {AvatarIniciais:'AvatarIniciais',ResumoMobilidade:'ResumoMobilidade',EstatisticasPerfil:'EstatisticasPerfil',ConquistasPerfil:'ConquistasPerfil',FavoritaPerfil:'FavoritaPerfil'},
     ...overrides,
   };

@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import {
   Keyboard,
-  Pressable,
   ScrollView,
   Switch,
   Text,
@@ -26,6 +25,7 @@ import {
   salvarRotinaLocal,
 } from "@/src/services/rotinasDemo";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
   diasRotina,
@@ -182,7 +182,7 @@ export default function RotinasTela() {
                   )
                 }
               />
-              <Pressable
+              <PressablePadrao
                 accessibilityRole="button"
                 accessibilityLabel={`Configurar rotina ${r.nome}`}
                 onPress={() => abrir(r)}
@@ -195,7 +195,7 @@ export default function RotinasTela() {
                 }}
               >
                 <SlidersHorizontal size={21} color={cores.textoPrimario} />
-              </Pressable>
+              </PressablePadrao>
             </View>
             <View
               style={{ flexDirection: "row", alignItems: "center", gap: 8 }}

@@ -1,5 +1,6 @@
 import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, NativeScrollEvent, NativeSyntheticEvent, Pressable, ScrollView, Text, View } from 'react-native';
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { useTema } from '../../../hooks/useTema';
 import { formatarHora, indiceRoleta, partesHora } from './seletores';
 import { hapticTick } from '../../../utils/haptics';
@@ -224,22 +225,22 @@ export default function SeletorHorario({ visivel, horaLocal, onCancelar, onConfi
             )}
           </View>
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Pressable
+            <PressablePadrao
               accessibilityRole="button"
               accessibilityLabel="Cancelar horário"
               onPress={onCancelar}
               style={{ flex: 1, minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}
             >
               <Text style={{ fontSize: 15, fontWeight: '700', color: cores.textoPrimario }}>Cancelar</Text>
-            </Pressable>
-            <Pressable
+            </PressablePadrao>
+            <PressablePadrao
               accessibilityRole="button"
               accessibilityLabel="Confirmar horário"
               onPress={() => onConfirmar(formatarHora(hora, minuto))}
               style={{ flex: 1, minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFC107' }}
             >
               <Text style={{ fontSize: 15, fontWeight: '800', color: '#302600' }}>Confirmar</Text>
-            </Pressable>
+            </PressablePadrao>
           </View>
         </View>
       </View>
