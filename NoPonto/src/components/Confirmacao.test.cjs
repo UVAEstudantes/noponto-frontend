@@ -50,6 +50,7 @@ test('solicitar remoção do card não anima opacidade nem modifica seleção',(
   assert.equal(requests,1);assert.doesNotMatch(handler,/withTiming|setConfirmando|opacity/);
 });
 
-test('ação destrutiva mantém superfície estática vermelha e texto branco',()=>{
- const t=dialog({variante:'destrutiva',onConfirmar(){},onCancelar(){}});const buttons=nodes(t).filter(n=>n.type==='Pressable');const primary=buttons.at(-2);assert.equal(typeof primary.props.style,'object');assert.equal(primary.props.style.backgroundColor,'#B42332');assert.equal(primary.props.style.minHeight,48);assert.equal(nodes(primary).find(n=>n.type==='Text').props.style.color,'#FFFFFF');
+test('ação destrutiva mantém superfície vermelho claro, texto vermelho e alvo de 48dp',()=>{
+ const t=dialog({variante:'destrutiva',confirmarTexto:'Excluir',onConfirmar(){},onCancelar(){}});const buttons=nodes(t).filter(n=>n.type==='Pressable');const primary=buttons.at(-2);assert.equal(typeof primary.props.style,'object');assert.equal(primary.props.style.backgroundColor,'#FDECEC');assert.equal(primary.props.style.minHeight,48);assert.equal(primary.props.accessibilityLabel,'Excluir');assert.equal(nodes(primary).find(n=>n.type==='Text').props.style.color,'#B42332');
+ const cancel=buttons.at(-1);assert.equal(cancel.props.style.minHeight,48);assert.equal(cancel.props.accessibilityLabel,'Cancelar');
 });

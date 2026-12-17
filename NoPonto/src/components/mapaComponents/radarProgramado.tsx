@@ -719,7 +719,7 @@ export default function RadarProgramado({
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4}}}><Text style={{color:cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast}</Text></View>}
       </SafeAreaView>
-      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
+      <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
     </Modal>
   </>;
 }

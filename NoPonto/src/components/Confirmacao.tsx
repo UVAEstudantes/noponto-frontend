@@ -20,6 +20,9 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
   useEffect(() => { if (!visivel) { lock.current = false; setOcupado(false); setErro(false); } }, [visivel]);
   const busy = ocupado || processando;
   const cor = variante === "destrutiva" ? (temaAtual === "escuro" ? "#FCA5A5" : "#B42332") : variante === "aviso" ? "#B77900" : "#FFC107";
+  // Destrutiva com superficie vermelho claro e texto vermelho forte nos
+  // dois temas; cancelar fica neutro para nao competir com a acao.
+  const fundoDestrutivo = temaAtual === "escuro" ? "rgba(248,113,113,.16)" : "#FDECEC";
   const Icon = icone ?? (variante === "destrutiva" ? Trash2 : variante === "aviso" ? AlertTriangle : Check);
   const cancelar = () => { if (!lock.current && !processando) onCancelar(); };
   const confirmar = async () => {
@@ -39,11 +42,11 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
           <Text style={{ color: cores.textoSecundario, fontSize: 15, lineHeight: 23 }}>{descricao}</Text>
           {erro && <Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível concluir. Tente novamente.</Text>}
           <View style={{ gap: 10, flexDirection: ladoALado ? "row-reverse" : "column" }}>
-            <PressablePadrao accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirmar} android_ripple={{ color: "rgba(0,0,0,.15)" }}
-              style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, borderRadius: 13, padding: 14, alignItems: "center", justifyContent: "center", backgroundColor: variante === "destrutiva" ? "#B42332" : "#FFC107", opacity: busy ? .65 : 1 }}>
-              {busy ? <ActivityIndicator color={variante === "destrutiva" ? "#FFFFFF" : "#302600"}/> : <Text style={{ color: variante === "destrutiva" ? "#FFFFFF" : "#302600", fontWeight: "800", textAlign: "center" }}>{confirmarTexto}</Text>}
+            <PressablePadrao accessibilityRole="button" accessibilityLabel={confirmarTexto} accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirmar} android_ripple={{ color: variante === "destrutiva" ? "rgba(180,35,50,.18)" : "rgba(0,0,0,.15)" }}
+              style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, borderRadius: 13, padding: 14, alignItems: "center", justifyContent: "center", backgroundColor: variante === "destrutiva" ? fundoDestrutivo : "#FFC107", opacity: busy ? .65 : 1 }}>
+              {busy ? <ActivityIndicator color={variante === "destrutiva" ? cor : "#302600"}/> : <Text style={{ color: variante === "destrutiva" ? cor : "#302600", fontWeight: "800", textAlign: "center" }}>{confirmarTexto}</Text>}
             </PressablePadrao>
-            <PressablePadrao accessibilityRole="button" disabled={busy} onPress={cancelar} android_ripple={{ color: "rgba(128,128,128,.15)" }}
+            <PressablePadrao accessibilityRole="button" accessibilityLabel={cancelarTexto} disabled={busy} onPress={cancelar} android_ripple={{ color: "rgba(128,128,128,.15)" }}
               style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, padding: 14, alignItems: "center", justifyContent: "center", borderRadius: 13, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoSecundario }}><Text style={{ color: cores.textoPrimario, fontWeight: "600", textAlign: "center" }}>{cancelarTexto}</Text></PressablePadrao>
           </View>
         </View>
