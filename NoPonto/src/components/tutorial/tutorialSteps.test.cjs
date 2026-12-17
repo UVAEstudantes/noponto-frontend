@@ -188,3 +188,24 @@ test("card do tutorial fica acima do teclado virtual aberto", () => {
   assert.equal(tutorialCardBottom(98, 276), 284);
   assert.equal(tutorialCardBottom(300, 276), 300);
 });
+
+test("capitulo 7 liga Radar Programado e reporte apos o 6", () => {
+  const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
+  assert.equal(transition("journeyDone", "next"), "scheduledIntro");
+  assert.equal(transition("scheduledIntro", "back"), "journeyDone");
+  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"];
+  ordem.forEach((step, i) => {
+    assert.equal(chapterOf(step), 7);
+    assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
+    assert.equal(tutorialPresentation(step, false).progress, i);
+  });
+  assert.equal(transition("chapter7Done", "back"), "reportHow");
+  assert.equal(tutorialStepRoute("scheduledHow"), null);
+  assert.equal(tutorialStepRoute(null), null);
+});
+
+test("persistencia aceita o capitulo 7 sem perder os anteriores", async () => {
+  const saved = { seen: true, completed: true, dismissed: false, chapters: [1, 2, 3, 4, 5, 6, 7, 99] };
+  const lido = await readProgress({ getItem: async () => JSON.stringify(saved) });
+  assert.deepEqual(lido.chapters, [1, 2, 3, 4, 5, 6, 7]);
+});

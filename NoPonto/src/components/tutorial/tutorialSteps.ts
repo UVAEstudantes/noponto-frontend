@@ -53,6 +53,15 @@ export type Step =
   | "railStatus"
   | "transportMap"
   | "journeyDone"
+  | "scheduledIntro"
+  | "scheduledHow"
+  | "reportIntro"
+  | "reportHow"
+  | "routinesIntro"
+  | "routinesFeedback"
+  | "profileIntro"
+  | "profileFeedback"
+  | "chapter7Done"
   | null;
 export type Progress = {
   seen: boolean;
@@ -96,7 +105,7 @@ export async function readProgress(storage: {
       dismissed: v?.dismissed === true,
       ...(v?.completed === true || Array.isArray(v?.chapters)
         ? {
-            chapters: [1, 2, 3, 4, 5, 6].filter(
+            chapters: [1, 2, 3, 4, 5, 6, 7].filter(
               (id) =>
                 (id === 1 && v?.completed === true) || v.chapters?.includes(id),
             ),
@@ -137,10 +146,14 @@ export function transition(
       : step === "noVehicles"
         ? "vehicleDemo"
         : step;
+  if (chapterOf(step) === 7) {
+    const index = CHAPTER7_STEPS.indexOf(step!);
+    return event === "back" ? (CHAPTER7_STEPS[index - 1] ?? "journeyDone") : (CHAPTER7_STEPS[index + 1] ?? null);
+  }
   if (chapterOf(step) === 6) {
     const order: Step[] = ["transportIntro", "transportFilters", "transportBrt", "transportRail", "railStatus", "transportMap", "journeyDone"];
     const index = order.indexOf(step);
-    return event === "back" ? order[index - 1] ?? "radarChapterDone" : order[index + 1] ?? null;
+    return event === "back" ? order[index - 1] ?? "radarChapterDone" : order[index + 1] ?? "scheduledIntro";
   }
   if (step === "radarChapterDone" && event !== "back") return "transportIntro";
   if (chapterOf(step) === 5) {
@@ -281,7 +294,12 @@ export function tutorialPresentation(
     transportRail: {title: "Explore os ramais de trem", description: "Selecione Trem no filtro para consultar ramais, estações e informações disponíveis sobre próximas viagens. Você pode continuar sem escolher outro ramal.", progress: 3},
     railStatus: {title: "Entenda as informações dos trens", description: "Os indicadores mostram a origem e a atualização da informação. Disponibilidade e sinal podem variar.", progress: 4},
     transportMap: {title: "Tudo em um só mapa", description: "Você pode alternar entre transportes e explorar diferentes trajetos quando quiser. Feche a busca para voltar ao mapa; suas seleções continuam disponíveis.", progress: 5},
-    journeyDone: {title: "Pronto para seguir viagem!", description: "Agora você já conhece os principais recursos do NoPonto.", progress: 6},
+    journeyDone: {title: "Pronto para seguir viagem!", description: "Agora você já conhece os principais recursos do NoPonto. Falta só um capítulo curto: Radar Programado, como falar com a gente e o que vem aí.", progress: 6},
+    scheduledIntro: {title: "Radar Programado", description: "E se o Radar ligasse sozinho no seu horário de sempre? Você programa uma vez e o NoPonto acompanha a parada por 1 hora, nos dias e no horário que você escolher.", progress: 0},
+    scheduledHow: {title: "Programe e esqueça", description: "Escolha a parada, as linhas e o horário. Meia hora antes, o NoPonto avisa que a programação vai começar, com opção de silenciar só daquela vez. Abra a tela para conhecer; criar uma programação é opcional.", progress: 1},
+    reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 2},
+    reportHow: {title: "Problema, sugestão ou outro assunto", description: "Escolha o tipo, dê um título e descreva. Também dá para abrir pelo menu Mais, em Reportar problema. Nenhum dado pessoal é pedido.", progress: 3},
+    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 4},
     welcome: {
       title: "Seu transporte, sem complicação.",
       description: "Acompanhe ônibus, BRT e trens em um só lugar.",
@@ -445,6 +463,13 @@ export function tutorialPresentation(
   }[step];
 }
 
+export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"];
+// Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
+export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
+  if (step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";
+  if (step === "profileIntro" || step === "profileFeedback") return "/perfil";
+  return null;
+}
 export const RADAR_STEPS: NonNullable<Step>[] = ["radarIntro", "radarStop", "radarLines", "radarStart", "radarDone", "notificationIntro", "notificationTiming", "notificationLines", "notificationPreview", "notificationBackground", "notificationsDone", "voiceIntro", "voiceEnable", "voiceChoice", "voicePreview", "voiceOptions", "voiceHeadphones", "voiceMute", "voiceSave", "radarChapterDone"];
 export function radarSection(step: Step) {
  const index = RADAR_STEPS.indexOf(step!);
@@ -458,7 +483,8 @@ export const RAIL_STATUS_GUIDE = [
   {label: "Estimado", description: "Previsão calculada ou ajustada com as informações disponíveis."},
   {label: "Ao vivo", description: "Informação baseada em evidências recentes de acompanhamento; pode variar com o sinal."},
 ];
-export function chapterOf(step: Step): 1 | 2 | 3 | 4 | 5 | 6 {
+export function chapterOf(step: Step): 1 | 2 | 3 | 4 | 5 | 6 | 7 {
+  if (step && CHAPTER7_STEPS.includes(step)) return 7;
   if (step?.startsWith("transport") || step === "railStatus" || step === "journeyDone") return 6;
   if (RADAR_STEPS.includes(step!)) return 5;
   if (step?.startsWith("line")) return 4;

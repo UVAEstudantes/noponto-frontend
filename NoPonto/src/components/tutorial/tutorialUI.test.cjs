@@ -67,6 +67,9 @@ function render(file, tutorial, props, {height = 800, width = 400, keyboardTop =
       useTutorial: () => tutorial,
     },
     "./tutorialSteps": steps,
+    "../FormularioReporte": { FormularioReporte: "FormularioReporte" },
+    "@/src/services/radarAvisoPrevio": { solicitarAberturaRadarProgramado() {} },
+    "@/src/services/reportes": {},
     "./TutorialSpotlight": { __esModule: true, default: "TutorialSpotlight" },
     "@/src/constants/estilosMapa": { estilosMapaDisponiveis: [] },
     "@/src/components/indicadoresConfiguracao": {
@@ -138,7 +141,7 @@ test("search offers example without offering a fake advance", () => {
     tutorial({ example: true, useExample: () => accepted++ }),
   );
   const offer = nodes(tree).find(
-    (n) => n.type === "Pressable" && text(n).includes("Usar linha 838"),
+    (n) => n.type === "Pressable" && /Usar linha\s+838/.test(text(n)),
   );
   offer.props.onPress();
   assert.equal(accepted, 1);
@@ -610,9 +613,14 @@ test("chapter six and final summary replay and help actions retain progress", ()
   const calls = [];
   const settings = render(path.resolve(__dirname, "../../../app/configuracao.tsx"), tutorial({replay: id => calls.push(id)}));
   nodes(settings).find(n => n.type === "Pressable" && text(n).includes("Conhecendo outros transportes")).props.onPress();
-  assert.deepEqual(calls, [6]);
+  nodes(settings).find(n => n.type === "Pressable" && text(n).includes("Radar Programado, feedback")).props.onPress();
+  assert.deepEqual(calls, [6, 7]);
   let finished = 0, help = 0;
-  const final = render(overlay, tutorial({step: "journeyDone", chapter: 6, complete: () => finished++, openTutorials: () => help++}));
+  const avancos = [];
+  const resumo = render(overlay, tutorial({step: "journeyDone", chapter: 6, advance: (e) => avancos.push(e), openTutorials: () => help++}));
+  nodes(resumo).find(n => n.type === "Pressable" && text(n).includes("Continuar: último capítulo")).props.onPress();
+  assert.deepEqual(avancos, ["next"]);
+  const final = render(overlay, tutorial({step: "chapter7Done", chapter: 7, complete: () => finished++, openTutorials: () => help++}));
   nodes(final).find(n => n.type === "Pressable" && text(n).includes("Explorar o NoPonto")).props.onPress();
   nodes(final).find(n => n.type === "Pressable" && text(n).includes("Rever tutoriais")).props.onPress();
   assert.equal(finished, 1); assert.equal(help, 1);

@@ -24,10 +24,16 @@ export function FormularioReporte({
   visivel,
   aoFechar,
   contexto = 'configuracoes',
+  tipoInicial = 'problema',
+  tituloInicial = '',
 }: {
   visivel: boolean;
   aoFechar: () => void;
   contexto?: string;
+  // Preenchimento inicial opcional, usado pelo tutorial para pedir opiniao
+  // sobre uma tela ja como sugestao de melhoria.
+  tipoInicial?: TipoReporte;
+  tituloInicial?: string;
 }) {
   const { cores, temaAtual } = useTema();
   const rotaAtual = usePathname();
@@ -47,16 +53,19 @@ export function FormularioReporte({
     const ocultar = Keyboard.addListener('keyboardDidHide', () => setRecuoTeclado(0));
     return () => { mostrar.remove(); ocultar.remove(); };
   }, []);
-  const [tipo, setTipo] = useState<TipoReporte>('problema');
-  const [titulo, setTitulo] = useState('');
+  const [tipo, setTipo] = useState<TipoReporte>(tipoInicial);
+  const [titulo, setTitulo] = useState(tituloInicial);
   const [texto, setTexto] = useState('');
   const [estado, setEstado] = useState<Estado>('editando');
+  useEffect(() => {
+    if (visivel) { setTipo(tipoInicial); setTitulo(tituloInicial); }
+  }, [visivel, tipoInicial, tituloInicial]);
   const [erro, setErro] = useState('');
 
   const fechar = () => {
     if (estado === 'enviando') return;
-    setTipo('problema');
-    setTitulo('');
+    setTipo(tipoInicial);
+    setTitulo(tituloInicial);
     setTexto('');
     setEstado('editando');
     setErro('');

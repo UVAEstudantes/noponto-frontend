@@ -15,13 +15,21 @@ import {
 import {
   ArrowLeft,
   ArrowRight,
+  CalendarClock,
   Check,
+  Flag,
+  Lightbulb,
   Map,
   Navigation,
+  Repeat2,
   Search,
   Sparkles,
+  UserRound,
   X,
 } from "lucide-react-native";
+import { FormularioReporte } from "../FormularioReporte";
+import { solicitarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
+import type { TipoReporte } from "@/src/services/reportes";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTema } from "@/src/hooks/useTema";
 import { useTutorial } from "./TutorialProvider";
@@ -51,6 +59,7 @@ export default function TutorialOverlay({
   const [frameHeight, setFrameHeight] = useState(height);
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
   const [virtualKeyboardHeights, setVirtualKeyboardHeights] = useState<Record<string, number>>({});
+  const [reporte, setReporte] = useState<{tipo: TipoReporte; titulo: string; contexto: string} | null>(null);
   const correctHost = t.chapter === 5 ? (t.radarHost ?? "root") === host && !inLineModal : host === "root" && Boolean(t.lineModalOpen) === inLineModal;
   const inModal = inLineModal || host !== "root";
   const reducedMotion = t.reducedMotion ?? true;
@@ -133,9 +142,18 @@ export default function TutorialOverlay({
     lineRemove: Map,
     lineTab: Map,
     linesDone: Check,
+    scheduledIntro: CalendarClock,
+    scheduledHow: CalendarClock,
+    reportIntro: Flag,
+    reportHow: Flag,
+    routinesIntro: Repeat2,
+    routinesFeedback: Lightbulb,
+    profileIntro: UserRound,
+    profileFeedback: Lightbulb,
+    chapter7Done: Check,
   } as Partial<Record<string, typeof Map>>)[step] ?? Navigation;
   const interactive =
-    t.chapter === 5 || t.chapter === 6 ||
+    t.chapter === 5 || t.chapter === 6 || t.chapter === 7 ||
     search ||
     linePanelStep(t.step) ||
     t.step === "lineTab" ||
@@ -156,7 +174,7 @@ export default function TutorialOverlay({
   const dockedMaxHeight = Math.min(340, (height - insets.top - insets.bottom - 24) * 0.45);
   const descriptionOverflow = descriptionContentHeight > descriptionHeight + 1;
   const section = radarSection(t.step);
-  const count = t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
+  const count = t.chapter === 7 ? 5 : t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
   const smallCard = height < 700 || docked || compact || (virtualHeight > 0 && fixedRegion === "bottom") || (fixedRegion ? step === "vehicle" || step === "stop" || step === "stopDetails" : false);
   const visible =
     t.ready && Boolean(t.step) && correctHost;
@@ -237,7 +255,7 @@ export default function TutorialOverlay({
                   marginLeft: 4,
                 }}
               >
-                Cap. {section ?? t.chapter ?? 1} de 6 · {info.progress + 1}/
+                Cap. {section ?? t.chapter ?? 1} de 7 · {info.progress + 1}/
                 {count}
               </Text>
             </View>
@@ -326,6 +344,12 @@ export default function TutorialOverlay({
             <Text style={{color: cores.textoSecundario}}>BRT e trens · seus transportes no mapa</Text>
           </View>}
           {t.step === "journeyDone" && secondary("Rever tutoriais", t.openTutorials)}
+          {t.step === "scheduledIntro" && secondary("Agora não", t.end)}
+          {t.step === "scheduledHow" && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
+          {t.step === "reportHow" && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
+          {t.step === "routinesFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Rotinas: o que pode melhorar", contexto: "tutorial-rotinas"}))}
+          {t.step === "profileFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Perfil: o que pode melhorar", contexto: "tutorial-perfil"}))}
+          {t.step === "chapter7Done" && secondary("Rever tutoriais", t.openTutorials)}
           {t.step === "transportIntro" && secondary("Agora não", t.end)}
           {t.step === "notificationPreview" && <View style={styles.example}>
             <Text style={{color: cores.textoSecundario, fontSize: 12}}>Demonstração · sem dados ao vivo</Text>
@@ -423,7 +447,7 @@ export default function TutorialOverlay({
                     onPress={
                       t.step === "invite"
                         ? t.start
-                        : t.step === "journeyDone"
+                        : t.step === "chapter7Done"
                           ? t.complete
                           : () => t.advance("next")
                     }
@@ -436,7 +460,7 @@ export default function TutorialOverlay({
                         fontWeight: "700",
                       }}
                     >
-                      {t.step === "transportIntro" ? "Vamos conhecer" : t.step === "journeyDone" ? "Explorar o NoPonto" : t.step === "radarIntro" ? "Conhecer o Radar" : t.step === "radarDone" ? "Conhecer notificações" : t.step === "notificationsDone" ? "Conhecer avisos por voz" : t.step === "radarChapterDone" ? "Conhecer outros transportes" : t.step === "linesDone" ? "Continuar para o Radar" : t.step === "invite"
+                      {t.step === "transportIntro" ? "Vamos conhecer" : t.step === "journeyDone" ? "Continuar: último capítulo" : t.step === "chapter7Done" ? "Explorar o NoPonto" : t.step === "scheduledIntro" ? "Conhecer o Radar Programado" : t.step === "reportIntro" ? "Conhecer o reporte" : t.step === "radarIntro" ? "Conhecer o Radar" : t.step === "radarDone" ? "Conhecer notificações" : t.step === "notificationsDone" ? "Conhecer avisos por voz" : t.step === "radarChapterDone" ? "Conhecer outros transportes" : t.step === "linesDone" ? "Continuar para o Radar" : t.step === "invite"
                         ? "Começar tutorial"
 
                           : t.step === "stopsDone"
@@ -459,6 +483,13 @@ export default function TutorialOverlay({
             </View>
         </View>
       </Animated.View>
+      <FormularioReporte
+        visivel={reporte !== null}
+        aoFechar={() => setReporte(null)}
+        contexto={reporte?.contexto ?? "tutorial"}
+        tipoInicial={reporte?.tipo ?? "problema"}
+        tituloInicial={reporte?.titulo ?? ""}
+      />
     </View>
   );
 }

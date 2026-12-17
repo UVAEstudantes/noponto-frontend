@@ -479,6 +479,8 @@ function providerHarness(initial, location = {}) {
     "./tutorialSteps": load("tutorialSteps.ts"),
     "./tutorialMapContract": load("tutorialMapContract.ts"),
     "./initialLocation": load("initialLocation.ts"),
+    "./tutorialExample": load("tutorialExample.ts"),
+    "@/src/services/api": { api: { get: async () => ({ ok: false }) } },
     "expo-location": location,
     "@react-native-async-storage/async-storage": {
       getItem: async () => stored,
@@ -1117,12 +1119,16 @@ test("chapter six connects after Radar, preserves context and completes only its
       assert.equal(h.value.mapRequest, null); assert.equal(h.value.lineId, "chosen");
     }
     assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6]);
+    for (const expected of ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "chapter7Done"]) {
+      h.value.advance("next"); await h.flush(); assert.equal(h.value.step, expected);
+    }
+    assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6, 7]);
     h.value.complete(); await h.flush();
     assert.equal(h.value.progress.presentationFinished, true);
     assert.equal(h.value.progress.journeyFinished, undefined);
     assert.equal(h.value.spotlight, null);
     h.value.replay(6); await h.flush();
-    assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6]);
+    assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6, 7]);
     assert.equal(h.value.progress.manualReplays, 2);
     h.value.end(); await h.flush(); assert.equal(h.value.spotlight, null);
   } finally {h.unmount();}
@@ -1130,16 +1136,17 @@ test("chapter six connects after Radar, preserves context and completes only its
   assert.equal(transition("transportIntro", "back"), "radarChapterDone");
 });
 
-test("all six completed chapters finalize the journey while skipped steps remain distinguishable", async () => {
-  const h = providerHarness({seen: true, chapters: [1,2,3,4,5], skippedSteps: ["vehicle"], radarSections: ["5A", "5B", "5C"]});
+test("all seven completed chapters finalize the journey while skipped steps remain distinguishable", async () => {
+  const h = providerHarness({seen: true, chapters: [1,2,3,4,5,6], skippedSteps: ["vehicle"], radarSections: ["5A", "5B", "5C"]});
   try {
-    await h.flush(); h.value.replay(6); await h.flush();
-    while (h.value.step !== "journeyDone") {h.value.advance("next"); await h.flush();}
+    await h.flush(); h.value.replay(7); await h.flush();
+    assert.equal(h.value.step, "scheduledIntro");
+    while (h.value.step !== "chapter7Done") {h.value.advance("next"); await h.flush();}
     h.value.openTutorials(); await h.flush();
     assert.equal(h.value.step, null); assert.equal(h.value.progress.journeyFinished, true);
     assert.equal(h.value.progress.presentationFinished, true);
     assert.deepEqual(Array.from(h.value.progress.skippedSteps), ["vehicle"]);
-    assert.deepEqual(Array.from(h.value.progress.chapters), [1,2,3,4,5,6]);
+    assert.deepEqual(Array.from(h.value.progress.chapters), [1,2,3,4,5,6,7]);
   } finally {h.unmount();}
 });
 
