@@ -662,7 +662,7 @@ test("fixed root cards ignore moving spotlight geometry and content measurements
     assert.equal(cards[0].props.style.bottom, cards[1].props.style.bottom);
     const scroll = nodes(cards[0]).find(n => n.type === "ScrollView");
     assert.equal(typeof scroll.props.onContentSizeChange, "function");
-    assert.ok(cards[0].props.style.maxHeight > 0 && cards[0].props.style.maxHeight <= 340);
+    assert.ok(cards[0].props.style.maxHeight > 0 && cards[0].props.style.maxHeight <= 460);
   }
 });
 
@@ -855,7 +855,7 @@ test('fixed line guidance stays outside control scrolling and reuses all tutoria
     const tree = render(overlay, state, {inLineModal: true, docked: true});
     assert.equal(nodes(tree).some(n => n.props?.style?.position === 'absolute'), false);
     const scroll = nodes(tree).find(n => n.type === 'ScrollView');
-    assert.equal(nodes(tree).find(n => n.type === 'AnimatedView').props.style.maxHeight, 331.2);
+    assert.equal(nodes(tree).find(n => n.type === 'AnimatedView').props.style.maxHeight, 404.8);
     assert.equal(scroll.props.scrollEnabled, true);
     for (const label of ['Voltar', 'Pular', 'Encerrar tutorial']) nodes(tree).find(n => n.type === 'Pressable' && n.props.accessibilityLabel === label).props.onPress();
     nodes(tree).find(n => n.type === 'Pressable' && text(n).trim() === 'Continuar').props.onPress();
@@ -918,7 +918,7 @@ test('all Radar hosts have local focus and fixed guidance without external mask'
     const tree = render(overlay, tutorial({step: host === 'stopPicker' ? 'radarStop' : 'voiceChoice', chapter: 5, radarHost: host}), {host, docked: host !== 'root'});
     assert.equal(nodes(tree).some(n => n.props?.pointerEvents === 'none'), false);
     const guide = nodes(tree).find(n => n.type === 'AnimatedView');
-    assert.equal(guide.props.style.maxHeight, host === 'root' ? 256 : 331.2);
+    assert.equal(guide.props.style.maxHeight, host === 'root' ? 256 : 404.8);
     if (host !== 'root') assert.equal(nodes(tree).some(n => n.props?.style?.position === 'absolute'), false);
   }
 });

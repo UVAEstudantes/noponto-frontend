@@ -566,3 +566,44 @@ export function virtualKeyboardHeight(heights: Record<string, number>): number {
 export function tutorialCardBottom(defaultBottom: number, virtualHeight: number): number {
   return virtualHeight > 0 ? Math.max(defaultBottom, virtualHeight + 8) : defaultBottom;
 }
+
+// Altura maxima do card: cresce ate caber a explicacao sem rolagem interna,
+// limitada pelo espaco que o passo precisa deixar livre. O teto antigo de
+// 340/45% e a faixa de 26% do topo cortavam textos dos passos novos; a
+// faixa de 26% so vale para a parada, cuja folha expandida ocupa o resto.
+// O topo do Radar mantem o contrato com o painel, que reserva essa faixa.
+export function tutorialCardMaxHeight(
+  step: Step,
+  layout: {
+    docked: boolean;
+    frameHeight: number;
+    windowHeight: number;
+    topInset: number;
+    bottomInset: number;
+    bottom: number;
+    keyboardTop: number | null;
+  },
+): number {
+  const { docked, frameHeight, windowHeight, topInset, bottomInset, bottom, keyboardTop } = layout;
+  // Com o teclado do sistema aberto, o card so pode usar o que fica acima dele.
+  const acimaDoTeclado = keyboardTop === null ? Infinity : keyboardTop - topInset - 16;
+  if (docked) {
+    // Dentro do modal o conteudo abaixo rola; o card pode ocupar mais da
+    // tela, sem esconder o componente que ele esta apresentando.
+    const utilizavel = Math.min(windowHeight, keyboardTop ?? windowHeight) - topInset - bottomInset - 24;
+    return Math.max(0, Math.min(460, utilizavel * 0.55));
+  }
+  const region = tutorialCardRegion(step);
+  if (region === "radarTop") return Math.min(260, windowHeight * 0.32);
+  if (region === "lineTop")
+    return Math.max(0, Math.min(frameHeight * 0.48 - topInset - 16, acimaDoTeclado));
+  if (region === "top" && step === "stopDetails")
+    return Math.max(0, frameHeight * 0.26 - topInset - 16);
+  if (region === "top") {
+    // Reporte: o card fica no topo para nao cobrir a pilha de controles do
+    // mapa (bandeira, localizacao e linhas, cerca de 220px a partir da base).
+    return Math.max(0, Math.min(460, frameHeight - topInset - 228, acimaDoTeclado));
+  }
+  // Base: o bottom ja sobe acima dos teclados virtual e do sistema.
+  return Math.max(0, Math.min(460, frameHeight - bottom - topInset - 8));
+}
