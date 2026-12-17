@@ -12,7 +12,7 @@ m._compile(
   }).outputText,
   filename,
 );
-const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY } =
+const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom } =
   m.exports;
 test("persistence keeps independent flags and uses its own key", async () => {
   let saved;
@@ -175,4 +175,16 @@ test("remover linha durante explicação avança sem reiniciar busca nem apagar 
   calls.length = 0;
   execute(null);
   assert.deepEqual(calls, []);
+});
+
+test("card do tutorial fica acima do teclado virtual aberto", () => {
+  // Dois teclados montados: vale o mais alto; fechado reporta zero.
+  assert.equal(virtualKeyboardHeight({ "busca-mapa": 276, linhas: 0 }), 276);
+  assert.equal(virtualKeyboardHeight({ "busca-mapa": 0, linhas: 0 }), 0);
+  assert.equal(virtualKeyboardHeight({}), 0);
+  // Sem teclado, o bottom padrao nao muda; com teclado, o card sobe para
+  // acima dele em vez de cobrir as teclas.
+  assert.equal(tutorialCardBottom(98, 0), 98);
+  assert.equal(tutorialCardBottom(98, 276), 284);
+  assert.equal(tutorialCardBottom(300, 276), 300);
 });

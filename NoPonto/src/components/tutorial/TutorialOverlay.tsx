@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   Animated,
   BackHandler,
+  DeviceEventEmitter,
   Keyboard,
   Pressable,
   ScrollView,
@@ -30,7 +31,9 @@ import {
   RAIL_STATUS_GUIDE,
   tutorialPresentation,
   linePanelStep,
+  tutorialCardBottom,
   tutorialCardRegion,
+  virtualKeyboardHeight,
 } from "./tutorialSteps";
 const YELLOW = "#FFC107";
 export default function TutorialOverlay({
@@ -47,6 +50,7 @@ export default function TutorialOverlay({
   const [descriptionHeight, setDescriptionHeight] = useState(0);
   const [frameHeight, setFrameHeight] = useState(height);
   const [keyboardTop, setKeyboardTop] = useState<number | null>(null);
+  const [virtualKeyboardHeights, setVirtualKeyboardHeights] = useState<Record<string, number>>({});
   const correctHost = t.chapter === 5 ? (t.radarHost ?? "root") === host && !inLineModal : host === "root" && Boolean(t.lineModalOpen) === inLineModal;
   const inModal = inLineModal || host !== "root";
   const reducedMotion = t.reducedMotion ?? true;
@@ -61,6 +65,26 @@ export default function TutorialOverlay({
       show.remove();
       hide.remove();
     };
+  }, []);
+  // The virtual search keyboard is an in-app panel, so the system keyboard
+  // events above never fire for it. Each keyboard reports the height it
+  // occupies from the screen bottom; zero means closed.
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(
+      "noponto:teclado-pesquisa-altura",
+      (payload: { origem?: unknown; altura?: unknown }) => {
+        if (typeof payload?.origem !== "string") return;
+        const altura = typeof payload.altura === "number" && Number.isFinite(payload.altura)
+          ? Math.max(0, payload.altura)
+          : 0;
+        setVirtualKeyboardHeights((current) =>
+          current[payload.origem as string] === altura
+            ? current
+            : { ...current, [payload.origem as string]: altura },
+        );
+      },
+    );
+    return () => subscription.remove();
   }, []);
   useEffect(() => {
     if (!t.step || !correctHost) return;
@@ -116,12 +140,14 @@ export default function TutorialOverlay({
     linePanelStep(t.step) ||
     t.step === "lineTab" ||
     ["vehicle", "vehicleDetails", "stop", "stopDetails"].includes(step);
-  const bottom =
+  const defaultBottom =
     keyboardTop === null
       ? inModal
         ? insets.bottom + 8
         : Math.max(insets.bottom + 82, 96)
       : Math.max(8, frameHeight - keyboardTop + 8);
+  const virtualHeight = inModal ? 0 : virtualKeyboardHeight(virtualKeyboardHeights);
+  const bottom = tutorialCardBottom(defaultBottom, virtualHeight);
   const fixedRegion = !inModal && tutorialCardRegion(t.step);
   // The expanded stop sheet uses up to 74% of the window; reserve the remaining top area.
   const fixedMaxHeight = fixedRegion === "radarTop" ? Math.min(260, height * 0.32) : fixedRegion === "top" || fixedRegion === "lineTop"
@@ -131,7 +157,7 @@ export default function TutorialOverlay({
   const descriptionOverflow = descriptionContentHeight > descriptionHeight + 1;
   const section = radarSection(t.step);
   const count = t.chapter === 6 ? 7 : section === "5A" ? 5 : section === "5B" ? 6 : section === "5C" ? 9 : t.chapter === 4 ? 9 : 4;
-  const smallCard = height < 700 || docked || compact || (fixedRegion ? step === "vehicle" || step === "stop" || step === "stopDetails" : false);
+  const smallCard = height < 700 || docked || compact || (virtualHeight > 0 && fixedRegion === "bottom") || (fixedRegion ? step === "vehicle" || step === "stop" || step === "stopDetails" : false);
   const visible =
     t.ready && Boolean(t.step) && correctHost;
   if (!visible) return null;

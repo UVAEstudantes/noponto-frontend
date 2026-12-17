@@ -692,6 +692,17 @@ test("fixed search region respects keyboard bounds and resized screens", () => {
   }
 });
 
+test("bottom card rises above the virtual search keyboard", () => {
+  // Estados: alturas da descricao, frame, teclado do sistema e alturas do
+  // teclado virtual por origem. Painel da busca ocupa 276 da base.
+  const tree = render(overlay, tutorial({step: "search", searching: true}), undefined,
+    {height: 800, state: [0, 0, 800, null, {"busca-mapa": 276}]});
+  const card = nodes(tree).find(n => n.type === "AnimatedView" && n.props.style?.position === "absolute");
+  assert.equal(card.props.style.bottom, 284);
+  assert.ok(card.props.style.maxHeight > 0);
+  assert.ok(800 - card.props.style.bottom - card.props.style.maxHeight >= 32);
+});
+
 test('native vehicle focus keeps fixed card without React Native spotlight or dimming', () => {
   for (const step of ['vehicle', 'vehicleDetails']) {
     const tree = render(overlay, tutorial({step, chapter: 2, mapRequest: {nativeHighlight: true}}));

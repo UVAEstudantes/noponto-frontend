@@ -520,3 +520,19 @@ export function tutorialCardRegion(step: Step): "bottom" | "top" | "lineTop" | "
   if (step && chapterOf(step) === 5) return "radarTop";
   return step ? "bottom" : null;
 }
+
+// The in-app search keyboards report how much of the screen bottom they
+// occupy, per source, because the map search and the lines tab can both be
+// mounted. The tallest open keyboard wins; a closed one reports zero.
+export function virtualKeyboardHeight(heights: Record<string, number>): number {
+  return Object.values(heights).reduce(
+    (tallest, height) => (Number.isFinite(height) && height > tallest ? height : tallest),
+    0,
+  );
+}
+
+// Bottom-anchored cards sit above the virtual keyboard instead of covering
+// its keys. Without a keyboard, the default bottom is kept as is.
+export function tutorialCardBottom(defaultBottom: number, virtualHeight: number): number {
+  return virtualHeight > 0 ? Math.max(defaultBottom, virtualHeight + 8) : defaultBottom;
+}
