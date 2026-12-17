@@ -101,9 +101,11 @@ test("shared transition waits for video end, exits immediately for a ready map, 
     timeout();
     useStartupTransition(true, false, complete);
     assert.equal(completed, 2);
+    useStartupTransition(true, false, complete, true);
+    assert.equal(completed, 3); // Toque para pular nao espera o mapa.
     cleanups.forEach((cleanup) => cleanup());
-    assert.equal(cleared, 2);
-    assert.equal(stops, 2);
+    assert.equal(cleared, 3);
+    assert.equal(stops, 3);
   } finally {
     global.setTimeout = originalTimeout;
     global.clearTimeout = originalClear;
@@ -151,7 +153,7 @@ test("read failure falls back to video; write failure is reported to the caller"
   }
 });
 
-test("disabled opening selects static without mounting a player; pending preference shows the logo on black", () => {
+test("disabled opening selects static without mounting a player; pending preference shows the logo on the theme background", () => {
   const video = () => {
     throw new Error("Player must not mount");
   };
@@ -166,7 +168,11 @@ test("disabled opening selects static without mounting a player; pending prefere
       react,
       "react-native": {
         View: "View",
+        Animated: { View: "AnimatedView" },
         StyleSheet: { create: (styles) => styles, absoluteFillObject: {} },
+      },
+      "../../hooks/useTema": {
+        useTema: () => ({ cores: { fundoApp: "#F2F4F7", textoSecundario: "#888" } }),
       },
       "expo-splash-screen": {},
       "./SplashVideoOverlay": video,
@@ -185,7 +191,7 @@ test("disabled opening selects static without mounting a player; pending prefere
   assert.equal(Overlay({ animated: true }).type, video);
   const pending = StartupPendingOverlay();
   assert.equal(pending.type, "View");
-  assert.equal(pending.props.style.backgroundColor, "#000000");
+  assert.equal(pending.props.style[1].backgroundColor, "#F2F4F7");
   assert.equal(pending.children[0].type, "Logo");
 });
 
@@ -231,7 +237,7 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
     return timerId;
   };
   global.clearTimeout = (id) => timers.delete(id);
-  const { SplashVideoPlayer, default: Overlay } = load(
+  const { SplashVideoPlayer, deveEncerrarVideoAbertura, TEMPO_MINIMO_ABERTURA_MS, default: Overlay } = load(
     "../components/startup/SplashVideoOverlay.tsx",
     {
       react,
@@ -245,6 +251,8 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
         },
         Image: { resolveAssetSource: () => ({ uri: "assets_vids_splash" }) },
         Animated: { View: "AnimatedView" },
+        Pressable: "Pressable",
+        Text: "Text",
         StyleSheet: {
           create: (value) => value,
           absoluteFillObject: {},
@@ -266,6 +274,9 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
         startupDiagnosticsEnabled: () => false,
       },
       "./useStartupTransition": { useStartupTransition: () => 1 },
+      "../../hooks/useTema": {
+        useTema: () => ({ cores: { fundoApp: "#111315", textoSecundario: "#aaa" } }),
+      },
       "../../../assets/vids/splash.mp4": 123,
     },
   );
@@ -292,6 +303,8 @@ function videoHarness(initialStatus = "readyToPlay", deferEffects = false) {
     get removed() {
       return removed;
     },
+    deveEncerrarVideoAbertura,
+    TEMPO_MINIMO_ABERTURA_MS,
     overlay: (ended = false) => {
       overlayEnded = ended;
 
@@ -485,5 +498,27 @@ test("laboratory surface override cannot change the release candidate surface", 
     h?.restore();
     if (previous === undefined) delete process.env.EXPO_PUBLIC_STARTUP_SURFACE_TYPE;
     else process.env.EXPO_PUBLIC_STARTUP_SURFACE_TYPE = previous;
+  }
+});
+
+test("video encerra no fim, no toque ou com mapa pronto apos o tempo minimo", () => {
+  const h = videoHarness();
+  try {
+    const regra = h.deveEncerrarVideoAbertura;
+    const base = { videoTerminou: false, pulou: false, mapaPronto: false, tempoMinimoCumprido: false };
+    assert.equal(h.TEMPO_MINIMO_ABERTURA_MS, 1200);
+    assert.equal(regra(base), false);
+    assert.equal(regra({ ...base, mapaPronto: true }), false);
+    assert.equal(regra({ ...base, tempoMinimoCumprido: true }), false);
+    assert.equal(regra({ ...base, mapaPronto: true, tempoMinimoCumprido: true }), true);
+    assert.equal(regra({ ...base, pulou: true }), true);
+    assert.equal(regra({ ...base, videoTerminou: true }), true);
+    const tree = h.overlay();
+    const pular = tree.children.find((child) => child?.type === "Pressable");
+    assert.equal(pular.props.accessibilityLabel, "Pular animação de abertura");
+    assert.equal(typeof pular.props.onPress, "function");
+    assert.equal(tree.props.style[1].backgroundColor, "#111315");
+  } finally {
+    h.restore();
   }
 });

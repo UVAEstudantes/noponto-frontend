@@ -74,15 +74,15 @@ const ConteudoLayout = () => {
   }, []);
   useEffect(() => {
     if (!opening || Platform.OS !== "android") return;
-    NavigationBar.setStyle("dark");
+    NavigationBar.setStyle(temaAtual === "escuro" ? "dark" : "light");
     return () => NavigationBar.setStyle("auto");
-  }, [opening]);
+  }, [opening, temaAtual]);
 
   useEffect(() => { tutorial.setReady(!opening && !carregandoTema); }, [opening, carregandoTema, tutorial.setReady]);
 
   return (
     <View
-      style={{ flex: 1, backgroundColor: opening ? "#000000" : cores.fundoApp }}
+      style={{ flex: 1, backgroundColor: cores.fundoApp }}
       onLayout={() => {
         if (!opening) void SplashScreen.hideAsync().catch(() => {});
       }}

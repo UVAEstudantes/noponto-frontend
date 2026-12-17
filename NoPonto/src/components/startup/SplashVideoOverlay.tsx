@@ -1,16 +1,34 @@
 import * as SplashScreen from "expo-splash-screen";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, AppState, Image, StyleSheet } from "react-native";
+import { ActivityIndicator, Animated, AppState, Image, Pressable, StyleSheet, Text } from "react-native";
 import SplashVideoBoundary from "./SplashVideoBoundary";
 import StartupLogo from "./StartupLogo";
 import { startupDiagnosticsEnabled, startupLog } from "./startupDiagnostics";
 import { useStartupTransition } from "./useStartupTransition";
+import { useTema } from "../../hooks/useTema";
 
 type Props = { appReady: boolean; onComplete: () => void };
 const FIRST_FRAME_TIMEOUT_MS = 3000;
 const EXPECTED_DURATION_SECONDS = 5;
 const PLAYBACK_MARGIN_SECONDS = 2;
+// Tempo minimo de exibicao antes de liberar pelo mapa pronto: a abertura
+// nao some num piscar, mas tambem nao segura os 5s inteiros com o mapa
+// ja interativo atras dela. Toque pula a qualquer momento.
+export const TEMPO_MINIMO_ABERTURA_MS = 1200;
+
+export function deveEncerrarVideoAbertura(estado: {
+  videoTerminou: boolean;
+  pulou: boolean;
+  mapaPronto: boolean;
+  tempoMinimoCumprido: boolean;
+}) {
+  return (
+    estado.videoTerminou ||
+    estado.pulou ||
+    (estado.mapaPronto && estado.tempoMinimoCumprido)
+  );
+}
 // Keep the surface used by the Android release validation; no lab override.
 const SURFACE_TYPE = "textureView";
 
@@ -182,18 +200,40 @@ export function SplashVideoPlayer({
 }
 
 export default function SplashVideoOverlay({ appReady, onComplete }: Props) {
+  const { cores } = useTema();
   const [ended, setEnded] = useState(false);
-  const opacity = useStartupTransition(ended, appReady, onComplete);
+  const [pulou, setPulou] = useState(false);
+  const [tempoMinimoCumprido, setTempoMinimoCumprido] = useState(false);
+  const encerrarVideo = deveEncerrarVideoAbertura({
+    videoTerminou: ended,
+    pulou,
+    mapaPronto: appReady,
+    tempoMinimoCumprido,
+  });
+  const opacity = useStartupTransition(encerrarVideo, appReady, onComplete, pulou);
   const finish = useCallback(() => setEnded(true), []);
+  const pular = useCallback(() => {
+    startupLog("video.skipped", { ended, appReady });
+    setPulou(true);
+  }, [ended, appReady]);
   useEffect(() => {
     startupLog("overlay.mounted", { mode: "video" });
+    const limite = setTimeout(
+      () => setTempoMinimoCumprido(true),
+      TEMPO_MINIMO_ABERTURA_MS,
+    );
+    return () => clearTimeout(limite);
   }, []);
+  useEffect(() => {
+    if (encerrarVideo && !ended && !pulou)
+      startupLog("video.releasedByMapReady");
+  }, [encerrarVideo, ended, pulou]);
   return (
     <Animated.View
-      style={[styles.overlay, { opacity }]}
+      style={[styles.overlay, { opacity, backgroundColor: cores.fundoApp }]}
       onLayout={() => {
         // Android's native splash blocks pre-draw. Waiting for a TextureView frame
-        // before hiding it creates a cycle. The black overlay is already laid out.
+        // before hiding it creates a cycle. The themed overlay is already laid out.
         startupLog("overlay.layout", { mode: "video" });
         void SplashScreen.hideAsync()
           .then(() => startupLog("splash.hidden"))
@@ -201,24 +241,31 @@ export default function SplashVideoOverlay({ appReady, onComplete }: Props) {
       }}
       accessibilityViewIsModal
     >
-      {ended ? (
-        !appReady ? (
-          <>
-            <StartupLogo />
-            {!appReady && (
-              <ActivityIndicator
-                color="#aaaaaa"
-                accessibilityLabel="Carregando mapa"
-                style={{ position: "absolute", bottom: "25%" }}
-              />
-            )}
-          </>
-        ) : null
-      ) : (
+      {!encerrarVideo ? (
         <SplashVideoBoundary onComplete={finish}>
           <SplashVideoPlayer onFinish={finish} />
         </SplashVideoBoundary>
-      )}
+      ) : ended && !appReady ? (
+        <>
+          <StartupLogo />
+          <ActivityIndicator
+            color={cores.textoSecundario}
+            accessibilityLabel="Carregando mapa"
+            style={{ position: "absolute", bottom: "25%" }}
+          />
+        </>
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Pular animação de abertura"
+        onPress={pular}
+        style={StyleSheet.absoluteFill}
+      />
+      {tempoMinimoCumprido && !encerrarVideo ? (
+        <Text pointerEvents="none" style={styles.pular}>
+          Toque para pular
+        </Text>
+      ) : null}
     </Animated.View>
   );
 }
@@ -226,9 +273,19 @@ export default function SplashVideoOverlay({ appReady, onComplete }: Props) {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "#000000",
     zIndex: 1000,
     alignItems: "center",
     justifyContent: "center",
+  },
+  // Discreto sobre o video, que e escuro nos dois temas.
+  pular: {
+    position: "absolute",
+    bottom: 48,
+    color: "rgba(255,255,255,0.85)",
+    fontSize: 13,
+    fontWeight: "600",
+    textShadowColor: "rgba(0,0,0,0.6)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
   },
 });

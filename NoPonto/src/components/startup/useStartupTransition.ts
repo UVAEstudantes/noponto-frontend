@@ -6,6 +6,8 @@ export function useStartupTransition(
   readyToFinish: boolean,
   appReady: boolean,
   onComplete: () => void,
+  // Toque para pular: sai mesmo se o mapa ainda nao ficou pronto.
+  forcarSaida = false,
 ) {
   const opacity = useRef(new Animated.Value(1)).current;
   const [waitingExpired, setWaitingExpired] = useState(false);
@@ -22,7 +24,7 @@ export function useStartupTransition(
     startupLog("transition.state", { readyToFinish, appReady, waitingExpired });
   }, [readyToFinish, appReady, waitingExpired]);
   useEffect(() => {
-    if (!readyToFinish || (!appReady && !waitingExpired)) return;
+    if (!readyToFinish || (!forcarSaida && !appReady && !waitingExpired)) return;
     const animation = Animated.timing(opacity, {
       toValue: 0,
       duration: 220,
@@ -35,6 +37,6 @@ export function useStartupTransition(
       }
     });
     return () => animation.stop();
-  }, [appReady, readyToFinish, onComplete, opacity, waitingExpired]);
+  }, [appReady, readyToFinish, onComplete, opacity, waitingExpired, forcarSaida]);
   return opacity;
 }

@@ -32,9 +32,9 @@
         {
           "image": "./assets/images/splash-transparent.png",
           "imageWidth": 1,
-          "backgroundColor": "#000000",
+          "backgroundColor": "#F2F4F7",
           "dark": {
-            "backgroundColor": "#000000"
+            "backgroundColor": "#111315"
           }
         }
       ],
