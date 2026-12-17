@@ -216,7 +216,14 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
         aviso.inicioUtc,
       );
       if (!resultado.antecipada) {
-        definirErroAcao('Essa ocorrência já passou ou mudou, então nada foi antecipado.');
+        // Status explicito do backend: sessao_ja_ativa nao e falha de
+        // conexao, e a ocorrencia segue no horario normal; o toast fica
+        // com os botoes, inclusive para silenciar dessa vez.
+        definirErroAcao(resultado.status === 'sessao_ja_ativa'
+          ? 'Já tem um radar ativo agora, então essa ocorrência não foi antecipada. Ela segue no horário normal.'
+          : resultado.status === 'pulada'
+            ? 'Essa ocorrência foi silenciada, então nada foi antecipado.'
+            : 'Essa ocorrência já passou ou mudou, então nada foi antecipado.');
         return;
       }
       marcarAvisada(aviso.chave);

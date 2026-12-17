@@ -1,5 +1,5 @@
 import { diagnosticarRadar } from './radarRemotoDiagnostico';
-import { notificarProgramacoesAlteradas } from './radarAvisoPrevio';
+import { interpretarRespostaAntecipar, notificarProgramacoesAlteradas, type ResultadoAntecipar } from './radarAvisoPrevio';
 export interface ContextoRemoto { linhaId: string; sentidoId: string; padraoOperacionalId: string; padraoVersaoId: string }
 export interface ConfiguracaoRemota {
   paradaId: string; contextos: ContextoRemoto[]; linhasSelecionadas: string[];
@@ -215,30 +215,22 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     },
     // Antecipa somente a ocorrencia identificada: o radar comeca agora e
     // dura 1 hora mais o extra ate o fim normal; a recorrencia nao muda.
-    // Resposta tolerante ao formato do backend: antecipada/ativada
-    // booleanos ou a sessao criada.
+    // O backend responde 200 com status explicito: so ativada e
+    // ja_ativada sao sucesso (ver interpretarRespostaAntecipar, que
+    // tambem tolera o formato antigo sem status).
     async anteciparOcorrenciaProgramacao(
       programacaoId: string,
       ocorrenciaUtc?: string | null,
-    ): Promise<{ antecipada: boolean }> {
-      if (!ocorrenciaUtc) return { antecipada: false };
+    ): Promise<ResultadoAntecipar> {
+      if (!ocorrenciaUtc) return interpretarRespostaAntecipar(null);
       if (!await credential()) throw new ErroRadarRemoto(401);
-      const resultado = await authenticated<{
-        antecipada?: unknown;
-        ativada?: unknown;
-        sessaoId?: unknown;
-        sessao?: { sessaoId?: unknown } | null;
-      }>(
+      const resultado = interpretarRespostaAntecipar(await authenticated(
         'POST',
         `/radar/programacoes/${encodeURIComponent(programacaoId)}/antecipar-ocorrencia`,
         { ocorrenciaUtc },
-      );
-      const antecipada = resultado?.antecipada === true
-        || resultado?.ativada === true
-        || typeof resultado?.sessaoId === 'string'
-        || typeof resultado?.sessao?.sessaoId === 'string';
-      if (antecipada) notificarProgramacoesAlteradas();
-      return { antecipada };
+      ));
+      if (resultado.antecipada) notificarProgramacoesAlteradas();
+      return resultado;
     },
     get pushConfirmado() { return pushConfirmado; },
     get estado() { return state; },

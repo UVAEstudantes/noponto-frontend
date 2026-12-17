@@ -8,6 +8,7 @@ const {
   selecionarAvisoPrevio,
   proximoInstanteAvisoPrevio,
   interpretarPushAvisoPrevio,
+  interpretarRespostaAntecipar,
   solicitarAberturaRadarProgramado,
   assinarAberturaRadarProgramado,
   consumirPedidoAberturaRadarProgramado,
@@ -182,4 +183,60 @@ test('tokens assinados das acoes sao lidos com tolerancia de grafia', () => {
     interpretarPushAvisoPrevio({ ...base, anteciparToken: 'x'.repeat(201) }).anteciparToken,
     null,
   );
+});
+
+test('antecipar: so ativada e ja_ativada sao sucesso no status explicito', () => {
+  const sessaoId = '11111111-2222-4333-8444-555555555555';
+  const inicioUtc = '2026-12-16T10:35:00.000Z';
+  const fimUtc = '2026-12-16T12:00:00.000Z';
+  assert.deepEqual(
+    interpretarRespostaAntecipar({ status: 'ativada', sessaoId, inicioUtc, fimUtc }),
+    { antecipada: true, status: 'ativada', sessaoId, inicioUtc, fimUtc },
+  );
+  assert.equal(
+    interpretarRespostaAntecipar({ status: 'ja_ativada', sessaoId, fimUtc }).antecipada,
+    true,
+  );
+  // Nenhum outro status conta como sucesso, mesmo com sessaoId e
+  // booleanos antigos no corpo.
+  for (const status of ['sessao_ja_ativa', 'pulada', 'cedo_demais', 'expirada',
+    'ocorrencia_invalida', 'credencial_invalida', 'desconhecido']) {
+    const resultado = interpretarRespostaAntecipar({
+      status, sessaoId, antecipada: true, ativada: true, inicioUtc, fimUtc,
+    });
+    assert.equal(resultado.antecipada, false, status);
+    assert.equal(resultado.status, status);
+    assert.equal(resultado.sessaoId, sessaoId);
+  }
+});
+
+test('antecipar: sem status tolera formato antigo e lixo nao confirma', () => {
+  assert.equal(interpretarRespostaAntecipar({ antecipada: true }).antecipada, true);
+  assert.equal(interpretarRespostaAntecipar({ ativada: true }).antecipada, true);
+  assert.equal(
+    interpretarRespostaAntecipar({ sessaoId: 'abc' }).antecipada, true);
+  assert.equal(
+    interpretarRespostaAntecipar({ sessao: { sessaoId: 'abc' } }).sessaoId, 'abc');
+  for (const lixo of [null, undefined, {}, { status: '  ' }, { sessaoId: '' },
+    { antecipada: false }, 'ativada']) {
+    assert.equal(interpretarRespostaAntecipar(lixo).antecipada, false);
+  }
+  // Instante invalido nao vaza para a UI.
+  const resultado = interpretarRespostaAntecipar({
+    status: 'ativada', inicioUtc: 'nao-e-data', fimUtc: 123,
+  });
+  assert.equal(resultado.inicioUtc, null);
+  assert.equal(resultado.fimUtc, null);
+});
+
+test('push com anteciparToken e fimUtc segue interpretado', () => {
+  const aviso = interpretarPushAvisoPrevio({
+    mode: 'radar-aviso-previo', programacaoId: 'p1',
+    ocorrenciaUtc: '2026-12-16T11:00:00.000Z',
+    fimUtc: '2026-12-16T12:00:00.000Z',
+    silenciarToken: 'sil', anteciparToken: 'ant',
+  });
+  assert.equal(aviso.anteciparToken, 'ant');
+  assert.equal(aviso.silenciarToken, 'sil');
+  assert.equal(aviso.ocorrenciaUtc, '2026-12-16T11:00:00.000Z');
 });

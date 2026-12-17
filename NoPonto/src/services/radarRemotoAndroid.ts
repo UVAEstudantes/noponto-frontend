@@ -310,8 +310,9 @@ function tratarRespostaNotificacao(
   if (avisoPrevio) {
     if (response?.actionIdentifier === ACAO_ANTECIPAR_AVISO_PREVIO) {
       // Antecipar ativa o radar agora, so nesta ocorrencia. So dispensa
-      // a notificacao se o servidor confirmou; falha mantem o aviso com
-      // os botoes para tentar de novo.
+      // a notificacao se o servidor confirmou a ativacao (status ativada
+      // ou ja_ativada); sessao_ja_ativa, pulada, expirada e falha mantem
+      // o aviso com os botoes para tentar de novo ou silenciar.
       void radarRemotoAndroid.anteciparOcorrenciaProgramacao(avisoPrevio.programacaoId, avisoPrevio.ocorrenciaUtc)
         .then(resultado => {
           if (!resultado.antecipada) return;
@@ -400,11 +401,12 @@ async function sincronizarSilenciarNativo(): Promise<void> {
       if (typeof programacaoId !== 'string' || typeof ocorrenciaUtc !== 'string') continue;
       // Pendente antigo nao tem acao: era sempre Silenciar.
       const antecipar = pendente.acao === 'antecipar';
-      // Antecipar so faz sentido antes do inicio (depois a ocorrencia
-      // normal ja roda); silenciar vale ate o fim da janela da sessao.
-      // Fora da validade, limpa registro e notificacao em vez de tentar
-      // para sempre.
-      const validade = Date.parse(ocorrenciaUtc) + (antecipar ? 0 : 60 * 60_000);
+      // Antecipar e silenciar valem ate o fim normal da ocorrencia
+      // (inicio + 1h, o fimUtc do push): o backend aceita antecipar
+      // nessa janela inteira e responde ja_ativada se o executor ja
+      // tiver ativado no horario. Fora da validade, limpa registro e
+      // notificacao em vez de tentar para sempre.
+      const validade = Date.parse(ocorrenciaUtc) + 60 * 60_000;
       if (validade <= Date.now()) {
         await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
         continue;
@@ -415,7 +417,11 @@ async function sincronizarSilenciarNativo(): Promise<void> {
             .anteciparOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
           await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
           if (resultado.antecipada) notificarOcorrenciaAntecipada(programacaoId);
-          diagnosticarRadar('aviso-previo.antecipar-pendente', 'confirmado');
+          // Status fora do sucesso (sessao_ja_ativa, pulada, expirada)
+          // tambem limpa o pendente: a ocorrencia nao foi consumida e o
+          // executor tenta no horario normal, sem retentar a cada abertura.
+          diagnosticarRadar('aviso-previo.antecipar-pendente',
+            resultado.antecipada ? 'confirmado' : codigoErroRadar(resultado.status ?? undefined));
         } else {
           const resultado = await radarRemotoAndroid
             .pularOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);

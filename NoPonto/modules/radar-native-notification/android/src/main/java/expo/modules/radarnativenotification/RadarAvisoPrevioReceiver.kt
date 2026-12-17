@@ -225,10 +225,10 @@ internal object RadarAvisoPrevioNativo {
   private fun montar(context: Context, titulo: String, mensagem: String, nome: String,
     hora: String?, programacaoId: String, ocorrenciaUtc: String, tokenSilenciar: String?,
     tokenAntecipar: String?, rotulo: String,
-    falha: AcaoAvisoPrevio?): android.app.Notification {
+    falha: AcaoAvisoPrevio?, destaqueFalha: String? = null): android.app.Notification {
     val contagem = Regex("começa em (\\d{1,2}) min").find(mensagem)
       ?.let { "começa em ${it.groupValues[1]} min" }
-    val destaque = contagem ?: falha?.destaqueFalha
+    val destaque = contagem ?: destaqueFalha ?: falha?.destaqueFalha
     val builder = NotificationCompat.Builder(context, CANAL)
       .setSmallIcon(R.drawable.ic_stat_noponto)
       .setColor(Color.rgb(255, 193, 7))
@@ -337,11 +337,12 @@ internal object RadarAvisoPrevioNativo {
   // falha da acao e os botoes para tentar de novo, sem realertar.
   fun mostrarFalha(context: Context, titulo: String, nome: String, hora: String?,
     programacaoId: String, ocorrenciaUtc: String, tokenSilenciar: String?,
-    tokenAntecipar: String?, rotulo: String, acao: AcaoAvisoPrevio) {
+    tokenAntecipar: String?, rotulo: String, acao: AcaoAvisoPrevio,
+    destaqueFalha: String? = null, mensagemFalha: String = acao.mensagemFalha) {
     try {
       NotificationManagerCompat.from(context).notify(rotulo, idNotificacao(rotulo),
-        montar(context, titulo, acao.mensagemFalha, nome, hora, programacaoId, ocorrenciaUtc,
-          tokenSilenciar, tokenAntecipar, rotulo, acao))
+        montar(context, titulo, mensagemFalha, nome, hora, programacaoId, ocorrenciaUtc,
+          tokenSilenciar, tokenAntecipar, rotulo, acao, destaqueFalha))
     } catch (error: Exception) {
       Log.e(TAG, "aviso_previo_falha_exception type=${error.javaClass.simpleName}")
     }
@@ -404,8 +405,12 @@ internal object RadarAvisoPrevioNativo {
   // Resultado da chamada: confirmado somente com 200 do backend (acao
   // feita ou no-op idempotente) ou programacao inexistente declarada no
   // corpo. 404 sem esse codigo e backend antigo sem a rota: falha, para
-  // o JS tentar com a credencial ao abrir.
-  enum class ResultadoAcao { CONFIRMADO, FALHA }
+  // o JS tentar com a credencial ao abrir. No antecipar o 200 traz
+  // status explicito e so ativada/ja_ativada confirmam: sessao_ja_ativa
+  // e os demais status (pulada, cedo_demais, expirada,
+  // ocorrencia_invalida, credencial_invalida) nao anteciparam nada,
+  // mesmo se vierem com sessaoId, e a notificacao fica com os botoes.
+  enum class ResultadoAcao { CONFIRMADO, FALHA, SESSAO_JA_ATIVA, RECUSADO }
 
   fun executarRemoto(context: Context, acao: AcaoAvisoPrevio, programacaoId: String,
     ocorrenciaUtc: String, token: String): ResultadoAcao {
@@ -413,12 +418,9 @@ internal object RadarAvisoPrevioNativo {
       val resultado = runCatching {
         chamarOrigem(origem, acao, programacaoId, ocorrenciaUtc, token)
       }.getOrNull()
-      when (resultado) {
-        ResultadoAcao.CONFIRMADO -> return ResultadoAcao.CONFIRMADO
-        // Token recusado nao melhora trocando de origem do mesmo backend.
-        ResultadoAcao.FALHA -> return ResultadoAcao.FALHA
-        null -> continue
-      }
+      // Resposta definitiva nao melhora trocando de origem do mesmo
+      // backend; so falha transitoria (null) tenta a proxima.
+      if (resultado != null) return resultado
     }
     return ResultadoAcao.FALHA
   }
@@ -451,6 +453,8 @@ internal object RadarAvisoPrevioNativo {
       }.getOrDefault("")
       Log.i(TAG, "aviso_previo_${acao.chavePendente} status=$status")
       return when {
+        status == 200 && acao == AcaoAvisoPrevio.ANTECIPAR ->
+          resultadoAntecipar(texto)
         status == 200 -> ResultadoAcao.CONFIRMADO
         status == 404 && texto.contains("programacao_inexistente") ->
           ResultadoAcao.CONFIRMADO
@@ -459,6 +463,28 @@ internal object RadarAvisoPrevioNativo {
       }
     } finally {
       conexao.disconnect()
+    }
+  }
+
+  // Status do antecipar assinado, mesmo vocabulario da rota autenticada
+  // e da interpretacao no JS (radarAvisoPrevio.ts). Sem status, vale a
+  // inferencia antiga (sessao criada ou booleano); 200 sem nada disso
+  // nao confirma e cai no pendente para o JS resolver com a credencial.
+  private fun resultadoAntecipar(texto: String): ResultadoAcao {
+    val corpo = runCatching { JSONObject(texto) }.getOrNull()
+      ?: return ResultadoAcao.RECUSADO
+    return when (corpo.optString("status")) {
+      "ativada", "ja_ativada" -> ResultadoAcao.CONFIRMADO
+      "sessao_ja_ativa" -> ResultadoAcao.SESSAO_JA_ATIVA
+      "pulada", "cedo_demais", "expirada", "ocorrencia_invalida",
+      "credencial_invalida" -> ResultadoAcao.RECUSADO
+      "" -> if (corpo.optString("sessaoId").isNotEmpty()
+        || corpo.optBoolean("antecipada") || corpo.optBoolean("ativada")) {
+        ResultadoAcao.CONFIRMADO
+      } else {
+        ResultadoAcao.RECUSADO
+      }
+      else -> ResultadoAcao.RECUSADO
     }
   }
 }
@@ -500,7 +526,21 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
             RadarAvisoPrevioNativo.cancelar(context, rotulo)
             Log.i(TAG, "aviso_previo_${acao.chavePendente}=confirmado")
           }
-          RadarAvisoPrevioNativo.ResultadoAcao.FALHA -> {
+          RadarAvisoPrevioNativo.ResultadoAcao.SESSAO_JA_ATIVA -> {
+            // Nao e falha de conexao: ja tem radar ativo e a ocorrencia
+            // segue no horario normal. Pendente para o JS limpar a
+            // notificacao ao abrir (ou antecipar se a sessao tiver
+            // acabado e ainda der tempo).
+            RadarAvisoPrevioNativo.registrarPendente(context, programacaoId, ocorrenciaUtc, rotulo, acao)
+            RadarAvisoPrevioNativo.mostrarFalha(
+              context, titulo, nome, hora, programacaoId, ocorrenciaUtc,
+              tokenSilenciar, tokenAntecipar, rotulo, acao,
+              destaqueFalha = "radar já ativo",
+              mensagemFalha = "Já tem um radar ativo agora, então essa ocorrência não foi antecipada. Ela segue no horário normal.")
+            Log.w(TAG, "aviso_previo_${acao.chavePendente}=sessao_ja_ativa")
+          }
+          RadarAvisoPrevioNativo.ResultadoAcao.FALHA,
+          RadarAvisoPrevioNativo.ResultadoAcao.RECUSADO -> {
             RadarAvisoPrevioNativo.registrarPendente(context, programacaoId, ocorrenciaUtc, rotulo, acao)
             RadarAvisoPrevioNativo.mostrarFalha(
               context, titulo, nome, hora, programacaoId, ocorrenciaUtc,

@@ -153,6 +153,50 @@ export function interpretarPushAvisoPrevio(
   };
 }
 
+// Resposta do antecipar autenticado (e da rota assinada, mesmo corpo):
+// HTTP 200 com status explicito. So ativada e ja_ativada sao sucesso;
+// sessao_ja_ativa, pulada, cedo_demais, expirada, ocorrencia_invalida e
+// credencial_invalida nao anteciparam nada, mesmo se um dia vierem com
+// sessaoId no corpo. Sem status (backend antigo), vale a inferencia
+// anterior: antecipada/ativada booleanos ou a sessao criada.
+export interface ResultadoAntecipar {
+  antecipada: boolean;
+  status: string | null;
+  sessaoId: string | null;
+  inicioUtc: string | null;
+  fimUtc: string | null;
+}
+
+function textoOuNull(valor: unknown): string | null {
+  return typeof valor === 'string' && valor.trim() ? valor.trim() : null;
+}
+
+function instanteOuNull(valor: unknown): string | null {
+  const texto = textoOuNull(valor);
+  return texto && Number.isFinite(Date.parse(texto)) ? texto : null;
+}
+
+export function interpretarRespostaAntecipar(resultado: unknown): ResultadoAntecipar {
+  const dados = resultado && typeof resultado === 'object'
+    ? resultado as Record<string, unknown>
+    : {};
+  const sessao = dados.sessao && typeof dados.sessao === 'object'
+    ? dados.sessao as Record<string, unknown>
+    : null;
+  const sessaoId = textoOuNull(dados.sessaoId) ?? textoOuNull(sessao?.sessaoId);
+  const status = textoOuNull(dados.status);
+  const antecipada = status !== null
+    ? status === 'ativada' || status === 'ja_ativada'
+    : dados.antecipada === true || dados.ativada === true || sessaoId !== null;
+  return {
+    antecipada,
+    status,
+    sessaoId,
+    inicioUtc: instanteOuNull(dados.inicioUtc),
+    fimUtc: instanteOuNull(dados.fimUtc),
+  };
+}
+
 // Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do
 // toque no push. A tela vive dentro do painel da parada, entao o pedido fica
 // pendente por pouco tempo ate ela montar; quem navega nao consome o pedido.
