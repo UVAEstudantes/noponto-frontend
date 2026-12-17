@@ -749,8 +749,8 @@ const Home = () => {
   useEffect(() => {
     if (!tutorial.exampleRequest || exemploConsumido.current === tutorial.exampleRequest) return;
     exemploConsumido.current = tutorial.exampleRequest;
-    selecionarCategoriaBusca('onibus'); setBusca('838'); setBuscaAberta(true);
-  }, [tutorial.exampleRequest, selecionarCategoriaBusca]);
+    selecionarCategoriaBusca('onibus'); setBusca(tutorial.exampleLine?.codigo ?? '838'); setBuscaAberta(true);
+  }, [tutorial.exampleRequest, tutorial.exampleLine?.codigo, selecionarCategoriaBusca]);
 
   const modalSelecionadoNome = normalModal;
 

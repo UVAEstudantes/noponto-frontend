@@ -15,6 +15,12 @@ import React, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Location from "expo-location";
 import { resolveInitialLocation } from "./initialLocation";
+import {
+  buscarExemploProximo,
+  EXEMPLO_PADRAO,
+  type ExemploTutorial,
+} from "./tutorialExample";
+import { api } from "@/src/services/api";
 import { router, usePathname } from "expo-router";
 import { AccessibilityInfo, AppState, Keyboard } from "react-native";
 import {
@@ -209,6 +215,35 @@ function useController() {
     if (step !== "stopDetails") setStopTarget(null);
   }, [step, lineContext]);
   const [example, setExample] = useState(false);
+  // Linha de exemplo: comeca no exemplo fixo e troca pela linha da parada
+  // mais proxima quando a posicao e a rede permitem, sem travar o tutorial.
+  const [exampleLine, setExampleLine] = useState<ExemploTutorial>(EXEMPLO_PADRAO);
+  const exampleLookupDone = useRef(false);
+  useEffect(() => {
+    if (exampleLookupDone.current || !["welcome", "invite", "search"].includes(step ?? "")) return;
+    exampleLookupDone.current = true;
+    void (async () => {
+      let coords = initialLocation?.coords ?? null;
+      if (!coords) {
+        // So usa a posicao se a permissao ja existir; o tutorial nao pede
+        // permissao nova so para montar o exemplo.
+        const permission = await Location.getForegroundPermissionsAsync().catch(() => null);
+        if (permission?.granted) {
+          const position = await Promise.race([
+            Location.getCurrentPositionAsync().catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), 5000)),
+          ]);
+          coords = position?.coords ?? null;
+        }
+      }
+      if (!coords) return;
+      const exemplo = await buscarExemploProximo(coords, async (endpoint, params) => {
+        const resposta = await api.get(endpoint, { params });
+        return resposta.ok ? resposta.data : null;
+      });
+      if (exemplo) setExampleLine(exemplo);
+    })();
+  }, [step, initialLocation]);
   const [activity, setActivity] = useState(0);
   const [searching, setSearching] = useState(false);
   const [routeAvailable, setRouteAvailable] = useState(false);
@@ -444,6 +479,7 @@ function useController() {
     target,
     setTarget,
     example,
+    exampleLine,
     exampleRequest,
     interact,
     advance,

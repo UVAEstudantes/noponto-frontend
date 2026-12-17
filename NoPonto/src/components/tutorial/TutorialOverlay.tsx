@@ -290,7 +290,9 @@ export default function TutorialOverlay({
                     lineHeight: 21,
                   }}
                 >
-                  {t.step === "vehicleDetails" && t.vehicleInfo
+                  {(t.step === "stopsIntro" || t.step === "stop") && t.exampleLine?.paradaNome
+                    ? `${info.description} Perto de você fica ${t.exampleLine.paradaNome}${t.exampleLine.distanciaMetros != null ? `, a cerca de ${Math.round(t.exampleLine.distanciaMetros)} m` : ""}; a linha ${t.exampleLine.codigo} passa por lá.`
+                    : t.step === "vehicleDetails" && t.vehicleInfo
                     ? [
                         "Consulte a identificação",
                         t.vehicleInfo.hasDirection ? "o sentido" : null,
@@ -327,7 +329,7 @@ export default function TutorialOverlay({
           {t.step === "transportIntro" && secondary("Agora não", t.end)}
           {t.step === "notificationPreview" && <View style={styles.example}>
             <Text style={{color: cores.textoSecundario, fontSize: 12}}>Demonstração · sem dados ao vivo</Text>
-            <Text style={{color: cores.textoPrimario, fontWeight: "700"}}>Linha 838 chegando</Text>
+            <Text style={{color: cores.textoPrimario, fontWeight: "700"}}>Linha {t.exampleLine?.codigo ?? "838"} chegando</Text>
             <Text style={{color: cores.textoSecundario}}>Exemplo de aviso: aproximadamente 5 minutos.</Text>
           </View>}
           {t.chapter === 5 && ["radarIntro", "radarDone", "notificationsDone"].includes(step) && secondary(step === "radarIntro" ? "Agora não" : "Encerrar por enquanto", t.end)}
@@ -385,11 +387,13 @@ export default function TutorialOverlay({
                   fontSize: 13,
                 }}
               >
-                Usar linha 838 como exemplo →
+                Usar linha {t.exampleLine?.codigo ?? "838"} como exemplo →
               </Text>
               {!compact && (
                 <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
-                  Se não aparecer, continue buscando ou pule.
+                  {t.exampleLine?.paradaNome
+                    ? `Ela passa em ${t.exampleLine.paradaNome}, perto de você.`
+                    : "Se não aparecer, continue buscando ou pule."}
                 </Text>
               )}
             </Pressable>
