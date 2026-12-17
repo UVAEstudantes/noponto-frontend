@@ -4,8 +4,9 @@ import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { estilosMapaDisponiveis } from "@/src/constants/estilosMapa";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState } from "react";
-import { Alert, ScrollView, Switch, Text, View } from "react-native";
+import { ScrollView, Switch, Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
   BookOpen,
   Bell,
@@ -37,7 +38,7 @@ const Configuracao = () => {
   useEffect(() => { carregarModoTecladoPesquisa().then(setModoTeclado); }, []);
   const escolherTeclado = (modo: ModoTecladoPesquisa) => {
     setModoTeclado(modo);
-    void salvarModoTecladoPesquisa(modo).catch(() => Alert.alert("Não foi possível salvar", "Tente novamente."));
+    void salvarModoTecladoPesquisa(modo).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
   };
   const {
     temaAtual,
@@ -457,10 +458,7 @@ const Configuracao = () => {
             onValueChange={(ativada) => {
               void definirAnimacaoAbertura(ativada).catch((error) => {
                 console.warn("Erro ao salvar animação de abertura:", error);
-                Alert.alert(
-                  "Não foi possível salvar",
-                  "Tente alterar a opção novamente.",
-                );
+                mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente alterar a opção novamente." });
               });
             }}
           />

@@ -17,6 +17,7 @@ import { StartupContext } from "@/src/components/startup/StartupContext";
 import { MapaOSMRef } from "@/src/components/mapOSM/types";
 import type { TutorialMapEvent } from "@/src/components/tutorial/tutorialMapContract";
 import SearchSections from "@/src/components/searchSections";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -84,7 +85,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAX_LINHAS = 10;
@@ -231,11 +232,11 @@ const Home = () => {
     if (tutorial.initialLocationPending) return;
     try {
       const { granted } = await requestForegroundPermissionsAsync();
-      if (!granted) { Alert.alert('Localização desativada', 'Autorize a localização nas configurações do aparelho para centralizar o mapa.'); return; }
+      if (!granted) { mostrarToast({ titulo: 'Localização desativada', descricao: 'Autorize a localização nas configurações do aparelho para centralizar o mapa.' }); return; }
       const loc = await getCurrentPositionAsync();
       setLocation(loc);
       mapRef.current?.fitToCoordinates([loc.coords]);
-    } catch { Alert.alert('Localização indisponível', 'Não foi possível obter sua posição. Tente novamente.'); }
+    } catch { mostrarToast({ titulo: 'Localização indisponível', descricao: 'Não foi possível obter sua posição. Tente novamente.' }); }
   }, [tutorial.initialLocationPending]);
 
   const normalizarNome = useCallback((valor: string) => {
@@ -430,7 +431,7 @@ const Home = () => {
       if (!linha?.id) { selecionandoBuscaRef.current = false; return; }
       if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && linhasSelecionadas.length >= MAX_LINHAS) {
         selecionandoBuscaRef.current = false;
-        Alert.alert('Limite de linhas', 'Remova uma linha antes de selecionar outra.'); return;
+        mostrarToast({ titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
       }
       const linhaCodigo = linha.codigo || linha.nome;
       const modal = categoriaLinhaV2({
@@ -534,13 +535,13 @@ const Home = () => {
     const ids = favoritasNoMapa.map((linha) => linha.linhaId);
     if (ids.includes(id)) setEscolhaFavoritas(ids.filter((item) => item !== id));
     else if (ids.length < LIMITE_FAVORITAS_VISIVEIS) setEscolhaFavoritas([...ids, id]);
-    else Alert.alert("Limite de favoritas visíveis", "Oculte uma linha para mostrar outra. Seus favoritos serão preservados.");
+    else mostrarToast({ titulo: "Limite de favoritas visíveis", descricao: "Oculte uma linha para mostrar outra. Seus favoritos serão preservados." });
   }, [favoritasNoMapa]);
   const adicionarFavoritaSelecionadas = useCallback((id: string) => {
     const linha = favoritasConfiguradas.find((item) => item.linhaId === id);
     if (!linha || linhasSelecionadas.some((item) => item.linhaId === id)) return;
     if (linhasSelecionadas.length >= MAX_LINHAS) {
-      Alert.alert("Limite de linhas", "Remova uma linha da lista normal antes de adicionar outra."); return;
+      mostrarToast({ titulo: "Limite de linhas", descricao: "Remova uma linha da lista normal antes de adicionar outra." }); return;
     }
     setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || prev.length >= MAX_LINHAS
       ? prev : [...prev, { ...linha }]);
@@ -574,7 +575,7 @@ const Home = () => {
 
   const adicionarLinha = useCallback(() => {
     if (linhasSelecionadas.length >= MAX_LINHAS) {
-      Alert.alert("Limite de linhas", `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.`);
+      mostrarToast({ titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.` });
       return;
     }
     // A busca conserva sua categoria independente da visualização.
@@ -634,7 +635,7 @@ const Home = () => {
     try {
       const { iniciarNotificacaoRadarNativa } = await import("@/src/services/notificacaoNativaTeste");
       if (!await iniciarNotificacaoRadarNativa(session.id, nativeProbePresentation)) {
-        Alert.alert("Notificação indisponível", "Autorize notificações e tente novamente.");
+        mostrarToast({ titulo: "Notificação indisponível", descricao: "Autorize notificações e tente novamente." });
         return;
       }
       if (!telaAtiva || AppState.currentState !== "active") {
@@ -649,7 +650,7 @@ const Home = () => {
       setNativeProbeSession(session);
     } catch (error) {
       console.error(`[RadarNativeProbe:${session.id}] falha ao iniciar sessão real`, error);
-      Alert.alert("Falha no teste", "Não foi possível iniciar a notificação com dados do Radar.");
+      mostrarToast({ titulo: "Falha no teste", descricao: "Não foi possível iniciar a notificação com dados do Radar." });
     } finally {
       nativeProbeStartingRef.current = false;
       setNativeProbeStarting(false);

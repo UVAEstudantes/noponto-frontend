@@ -3,6 +3,7 @@ import { AvisosApp } from '../src/components/AvisosApp';
 import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
+import { ToastAcaoHost } from '../src/components/ui/ToastAcao';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -125,6 +126,7 @@ const ConteudoLayout = () => {
       <AvisoPrevioRadar ready={!opening && !carregandoTema} />
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
+      <ToastAcaoHost />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />
