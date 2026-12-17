@@ -46,19 +46,34 @@ async function moduloRadarVoz(): Promise<ModuloRadarVoz | null> {
   }
 }
 
+// Ultimas preferencias conhecidas nesta sessao: reabrir o painel entra
+// na hora com o que ja se sabe, sem controles desabilitados esperando
+// o AsyncStorage. A leitura continua reconciliando em segundo plano.
+let preferenciasEmMemoria: PreferenciasVozRadar | null = null;
+
+export function preferenciasVozRadarEmMemoria(): PreferenciasVozRadar | null {
+  return preferenciasEmMemoria ? { ...preferenciasEmMemoria } : null;
+}
+
 export async function carregarPreferenciasVozRadar() {
   const value = await AsyncStorage.getItem(CHAVE);
-  if (!value) return { ...PREFERENCIAS_VOZ_RADAR_PADRAO };
-  try {
-    return normalizarPreferenciasVozRadar(JSON.parse(value));
-  } catch {
-    return { ...PREFERENCIAS_VOZ_RADAR_PADRAO };
+  let preferencias: PreferenciasVozRadar;
+  if (!value) preferencias = { ...PREFERENCIAS_VOZ_RADAR_PADRAO };
+  else {
+    try {
+      preferencias = normalizarPreferenciasVozRadar(JSON.parse(value));
+    } catch {
+      preferencias = { ...PREFERENCIAS_VOZ_RADAR_PADRAO };
+    }
   }
+  preferenciasEmMemoria = { ...preferencias };
+  return preferencias;
 }
 
 /** AsyncStorage serves Expo Go; the same JSON is mirrored to SharedPreferences in Native Probe. */
 export async function salvarPreferenciasVozRadar(value: PreferenciasVozRadar): Promise<boolean> {
   const preferences = normalizarPreferenciasVozRadar(value);
+  preferenciasEmMemoria = { ...preferences };
   const json = JSON.stringify(preferences);
   await AsyncStorage.setItem(CHAVE, json);
   if (!radarNativoConfigurado()) return true;
