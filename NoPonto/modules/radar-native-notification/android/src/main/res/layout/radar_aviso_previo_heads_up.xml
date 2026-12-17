@@ -1,0 +1,64 @@
+<!-- Aviso previo no heads-up, nas dimensoes compactas de
+     radar_notification_heads_up: nome, chip do horario e contagem. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="8dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="2dp">
+  <TextView
+      android:id="@+id/aviso_heads_up_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:text="Trabalho"
+      android:textSize="13sp"
+      android:textStyle="bold"
+      style="@style/TextAppearance.Compat.Notification.Title" />
+  <LinearLayout
+      android:id="@+id/aviso_heads_up_row"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:gravity="center_vertical|start"
+      android:orientation="horizontal">
+    <TextView
+        android:id="@+id/aviso_heads_up_badge"
+        android:maxLines="1"
+        android:includeFontPadding="false"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/radar_route_badge"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:text="19:50"
+        android:textColor="#212121"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/aviso_heads_up_countdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="começa em 30 min"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+  </LinearLayout>
+  <TextView
+      android:id="@+id/aviso_heads_up_message"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:includeFontPadding="false"
+      android:maxLines="1"
+      android:ellipsize="end"
+      style="@style/TextAppearance.Compat.Notification"
+      android:visibility="gone" />
+</LinearLayout>

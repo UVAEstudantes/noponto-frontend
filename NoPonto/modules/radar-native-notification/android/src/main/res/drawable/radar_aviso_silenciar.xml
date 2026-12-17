@@ -1,0 +1,28 @@
+<!-- Sino cortado da acao Silenciar dessa vez, no mesmo traco dos icones
+     do Radar (radar_stop_icon) e no amarelo de acento do badge. Onde o
+     sistema nao mostra icone de acao, resta o texto de sempre. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M12,3.5a5.5,5.5 0,0 1,5.5 5.5c0,3.2 0.9,4.6 1.9,5.7a0.8,0.8 0,0 1,-0.6 1.3H5.2a0.8,0.8 0,0 1,-0.6 -1.3C5.6,13.6 6.5,12.2 6.5,9a5.5,5.5 0,0 1,5.5 -5.5z"
+      android:strokeColor="#FFC107"
+      android:strokeLineCap="round"
+      android:strokeLineJoin="round"
+      android:strokeWidth="1.8" />
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M9.8,19a2.2,2.2 0,0 0,4.4 0"
+      android:strokeColor="#FFC107"
+      android:strokeLineCap="round"
+      android:strokeWidth="1.8" />
+  <path
+      android:fillColor="@android:color/transparent"
+      android:pathData="M4,4L20,20"
+      android:strokeColor="#FFC107"
+      android:strokeLineCap="round"
+      android:strokeWidth="1.8" />
+</vector>
