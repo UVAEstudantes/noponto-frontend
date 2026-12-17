@@ -22,6 +22,7 @@ export default function BotaoFavorito({ favorita, disabled = false, nome, onPres
     onLongPress={(event) => event.stopPropagation()} disabled={disabled} accessibilityRole="button"
     accessibilityLabel={`${favorita ? "Desfavoritar" : "Favoritar"} ${nome}`}
     accessibilityState={{ selected: favorita, disabled }}
+    hitSlop={2}
     style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }}>
     <Animated.View style={style}>
       <Star size={22} color={favorita ? cores.iconePrimario : cores.iconeSecundario}

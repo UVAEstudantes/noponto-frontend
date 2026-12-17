@@ -1035,9 +1035,12 @@ function LinhasContainer({
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 9 }}>
                     {["#10B981", "#2563EB", "#EF4444", "#F59E0B", "#F97316", "#7C3AED", "#0891B2", "#475569"]
                       .map((cor) => <Pressable key={cor} onPress={() => aoAtualizarCor(linhaConfig.linhaId, cor)}
-                        accessibilityLabel={`Usar cor ${cor}`} style={{ width: 25, height: 25, borderRadius: 13,
-                          backgroundColor: cor, borderWidth: linhaConfig.cor.toUpperCase() === cor ? 3 : 1,
-                          borderColor: linhaConfig.cor.toUpperCase() === cor ? cores.textoPrimario : cores.borda }} />)}
+                        accessibilityRole="radio" accessibilityState={{ selected: linhaConfig.cor.toUpperCase() === cor }}
+                        accessibilityLabel={`Usar cor ${cor}`} style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+                        <View style={{ width: 25, height: 25, borderRadius: 13, backgroundColor: cor,
+                          borderWidth: linhaConfig.cor.toUpperCase() === cor ? 3 : 1,
+                          borderColor: linhaConfig.cor.toUpperCase() === cor ? cores.textoPrimario : cores.borda }} />
+                      </Pressable>)}
                   </View>
                 </View>}
               </TutorialTarget>

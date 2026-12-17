@@ -110,7 +110,7 @@ export default function Chegada({
         }
         disabled={!ativo}
         onPress={acao}
-        hitSlop={8}
+        hitSlop={{ top: 2, bottom: 2, left: 8, right: 8 }}
         style={{
           width: 32,
           height: 44,
@@ -251,7 +251,7 @@ export default function Chegada({
               flexDirection: "row",
               alignItems: "center",
               gap: 4,
-              minHeight: 32,
+              minHeight: 48,
             }}
           >
             <Text style={{ color: headerAccent, fontSize: 19, fontWeight: "800" }}>

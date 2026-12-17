@@ -252,6 +252,7 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
           accessibilityRole="button"
           accessibilityLabel={layoutGeral ? "Alternar para teclado padrão do modal" : "Alternar para teclado alfabético"}
           onPress={() => setLayoutGeral((v) => !v)}
+          hitSlop={{ top: 6, bottom: 6 }}
           style={{
             minWidth: 48, height: 36, paddingHorizontal: 9, borderRadius: 10, borderWidth: 1,
             borderColor: layoutGeral ? cores.textoDestaque : cores.borda,
@@ -268,7 +269,7 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
           accessibilityRole="button"
           accessibilityLabel="Fechar teclado"
           onPress={onFechar}
-          hitSlop={6}
+          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           style={{
             height: 36, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1,
             borderColor: cores.borda, backgroundColor: cores.fundoCard,

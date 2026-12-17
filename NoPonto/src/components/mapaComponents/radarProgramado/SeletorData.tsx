@@ -93,7 +93,7 @@ export default function SeletorData({ visivel, dataLocal, onCancelar, onConfirma
                     accessibilityState={{ selected: selecionado, disabled: passado }}
                     disabled={passado}
                     onPress={() => definirDia(diaMes)}
-                    style={{ flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', opacity: passado ? 0.3 : 1 }}
+                    style={{ flex: 1, height: 48, alignItems: 'center', justifyContent: 'center', opacity: passado ? 0.3 : 1 }}
                   >
                     <View
                       style={{

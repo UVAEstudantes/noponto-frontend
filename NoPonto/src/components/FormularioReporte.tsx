@@ -335,7 +335,7 @@ const styles = StyleSheet.create({
   tipos: { flexDirection: 'row', gap: 8 },
   chip: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 48,
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 10,

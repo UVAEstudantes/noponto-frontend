@@ -105,7 +105,7 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Fechar aviso de reporte pendente"
-              hitSlop={4}
+              hitSlop={6}
               onPress={dispensar}
               style={[styles.fechar, { backgroundColor: cores.fundoSecundario }]}
             >
