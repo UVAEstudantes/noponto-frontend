@@ -48,7 +48,7 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-popup-content{--popup-surface:#fff;--popup-fg:#0f172a;--popup-muted:#64748b;--popup-border:#e5e7eb;font-size:12px;line-height:1.4;min-width:250px;max-width:min(330px,calc(100vw - 32px));margin:0;padding:15px;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.22);background:var(--popup-surface);color:var(--popup-fg)}
     .maplibregl-popup-close-button{display:none}
 
-    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center}
+    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;

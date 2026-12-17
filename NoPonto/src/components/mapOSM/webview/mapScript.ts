@@ -77,7 +77,7 @@ function physicalLineColor(v){
   var line=valid&&lines.find(function(l){return l.linhaId===v.lineId&&l.modal===v.modal});
   return line&&line.cor||((lastMapData&&lastMapData.darkMode)?'#4FC3F7':'#2196F3');
 }
-var autoFollow=true,internalMove=false;
+var autoFollow=true,internalMove=false,gestoUsuario=false,gestoInicio=null;
 
 var mapReady=false;
 var drInterval=null;
@@ -712,7 +712,10 @@ function headingNaRota(coords,pos){
   return calcHeading({lat:p1[0],lng:p1[1]},{lat:p2[0],lng:p2[1]});
 }
 
-function runInternal(fn,context){internalMove=true;try{fn()}catch(e){internalMove=false;throw e}}
+// internalMove so vale durante a chamada sincrona: o movestart da animacao
+// disparada aqui e ignorado, mas um gesto do usuario durante o voo (async)
+// precisa ser processado e assumir a camera.
+function runInternal(fn,context){internalMove=true;try{fn()}finally{internalMove=false}}
 
 function parseNum(v){
   if(typeof v==='number')return isFinite(v)?v:null;
@@ -1398,18 +1401,35 @@ function userFrame(ts){
   if(!userTarget||!userRender||!userMarker||!map)return;
   var dtFrame=userLastFrame?Math.min(0.1,(ts-userLastFrame)/1000):0.016;
   userLastFrame=ts;
-  var idade=Math.min((ts-userTargetAt)/1000,2.5);
+  var idade=Math.min((ts-userTargetAt)/1000,1.2);
   var vx=userTarget.vx||0,vy=userTarget.vy||0;
   var velocidade=Math.hypot(vx,vy);
-  var avanco=Math.min(velocidade*idade,30);
+  // Extrapolar so com velocidade real: velocidade ruidosa de GPS parado
+  // empurrava o alvo para um lado e o proximo fix puxava de volta (treme).
+  var avanco=velocidade>=1?Math.min(velocidade*idade,30):0;
   var escala=velocidade>0?avanco/velocidade:0;
   var goalLat=userTarget.lat+vy*escala/111320;
   var goalLng=userTarget.lng+vx*escala/(111320*Math.cos(userTarget.lat*Math.PI/180));
+  var distGoal=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320*Math.cos(userRender.lat*Math.PI/180));
+  // Parado: congela o ponto em vez de perseguir jitter de poucos metros.
+  // Se o alvo acumular distancia real, o proximo fix retoma o deslize.
+  if(velocidade<0.5&&distGoal<2){userLastFrame=0;return;}
   var k=1-Math.exp(-dtFrame/(velocidade>=0.5?0.35:0.8));
+  var latAnterior=userRender.lat,lngAnterior=userRender.lng;
   userRender.lat+=(goalLat-userRender.lat)*k;
   userRender.lng+=(goalLng-userRender.lng)*k;
-  userMarker.setLngLat([userRender.lng,userRender.lat]);
-  if(autoFollow&&!cameraOcupada())runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
+  var moveu=Math.hypot((userRender.lat-latAnterior)*111320,(userRender.lng-lngAnterior)*111320);
+  if(moveu>0.05)userMarker.setLngLat([userRender.lng,userRender.lat]);
+  // Camera so reposiciona acima de meio pixel: jumpTo a cada frame dispara
+  // move/moveend 60x por segundo, satura a WebView e briga com o gesto.
+  if(autoFollow&&!cameraOcupada()&&map.getCenter){
+    var centro=map.getCenter();
+    var zoom=map.getZoom?map.getZoom():15;
+    var metrosPorPixel=156543.03*Math.cos(userRender.lat*Math.PI/180)/Math.pow(2,zoom);
+    if(distanceMeters(centro,userRender)>Math.min(1,Math.max(0.2,metrosPorPixel*0.5))){
+      runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
+    }
+  }
   var dist=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320);
   if(idade<10||dist>0.5)userAnimationFrame=requestAnimationFrame(userFrame);
   else userLastFrame=0;
@@ -1543,6 +1563,43 @@ window.onload=function(){
     userMarker.getElement().style.visibility='hidden';
     setDark(isDark);
 
+    // Gesto do usuario sempre vence: o follow suspende no primeiro toque
+    // (antes do dragstart) para a camera nao recentrar a cada frame e
+    // cancelar o arrasto. Arrastar de verdade desliga o follow; toque
+    // simples e pinch mantem. Dois dedos liberam para zoom/rotacao.
+    function pontoEvento(e){
+      if(e&&e.points&&e.points[0])return e.points[0];
+      var o=e&&e.originalEvent;
+      if(o&&o.touches&&o.touches[0])return{x:o.touches[0].clientX,y:o.touches[0].clientY};
+      if(o&&typeof o.clientX==='number')return{x:o.clientX,y:o.clientY};
+      return null;
+    }
+    function numeroToques(e){
+      var o=e&&e.originalEvent;
+      if(o&&o.touches)return o.touches.length;
+      if(e&&e.points)return e.points.length;
+      return 1;
+    }
+    function inicioGesto(e){
+      if(numeroToques(e)>1){gestoUsuario=false;gestoInicio=null;return;}
+      gestoUsuario=true;gestoInicio=pontoEvento(e);
+      if(vooUsuario){vooUsuario=false;vooUsuarioSeq++;autoFollow=false;if(map.stop)map.stop()}
+    }
+    function moverGesto(e){
+      if(!gestoUsuario||!gestoInicio)return;
+      var p=pontoEvento(e);if(!p)return;
+      if(Math.hypot(p.x-gestoInicio.x,p.y-gestoInicio.y)>8&&autoFollow){
+        registrarZoomFollow();autoFollow=false;
+      }
+    }
+    function fimGesto(){gestoUsuario=false;gestoInicio=null;}
+    map.on('touchstart',inicioGesto);
+    map.on('touchmove',moverGesto);
+    map.on('touchend',fimGesto);
+    map.on('touchcancel',fimGesto);
+    map.on('mousedown',inicioGesto);
+    map.on('mousemove',moverGesto);
+    map.on('mouseup',fimGesto);
     map.on('dragstart',function(){registrarZoomFollow();autoFollow=false;vooUsuario=false;vooUsuarioSeq++});
     map.on('movestart',function(e){
       if(internalMove)return;
@@ -1557,8 +1614,17 @@ window.onload=function(){
         setTimeout(function(){if(seqExterna===animacaoExternaSeq)animacaoExterna=false},1500);
       }
     });
-    map.on('moveend',function(){internalMove=false;vooUsuario=false;animacaoExterna=false;updateStopMarkers()});
-    map.on('zoomend',function(){internalMove=false;registrarZoomFollow();updateStopMarkers()});
+    // moveend do follow interno nao recalcula paradas a cada frame: agenda
+    // com throttle. Movimento do usuario ou pouso de voo atualiza na hora.
+    map.on('moveend',function(){
+      var interno=internalMove;internalMove=false;
+      if(interno){agendarParadasFollow();return;}
+      vooUsuario=false;animacaoExterna=false;updateStopMarkers();
+    });
+    map.on('zoomend',function(){
+      var interno=internalMove;internalMove=false;registrarZoomFollow();
+      if(interno)agendarParadasFollow();else updateStopMarkers();
+    });
     map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola()});
 
     if(mapaAtivo){
@@ -1606,7 +1672,18 @@ window.setMapAtivo=function(ativo){
 // da faixa util (15 a 17). Zoom out abaixo dela nao sobrescreve, entao o
 // botao volta para a mesma altura de antes de afastar.
 var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animacaoExternaSeq=0;
-function cameraOcupada(){return vooUsuario||animacaoExterna}
+var ultimoUpdateParadas=0,timerParadas=null;
+function cameraOcupada(){return vooUsuario||animacaoExterna||gestoUsuario}
+function agendarParadasFollow(){
+  var agora=Date.now();
+  if(agora-ultimoUpdateParadas>=600){
+    ultimoUpdateParadas=agora;updateStopMarkers();return;
+  }
+  if(timerParadas)return;
+  timerParadas=setTimeout(function(){
+    timerParadas=null;ultimoUpdateParadas=Date.now();updateStopMarkers();
+  },600-(agora-ultimoUpdateParadas));
+}
 function registrarZoomFollow(){
   if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;
   var z=map.getZoom();

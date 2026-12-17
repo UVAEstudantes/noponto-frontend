@@ -58,13 +58,16 @@ export const USER_LOCATION_FILTER_JS = String.raw`(function createUserLocationFi
       return null;
     }
     candidato = null;
-    const velocidadeFix = data.speed != null && Number.isFinite(data.speed) ? data.speed : null;
+    const velocidadeFix = data.speed != null && Number.isFinite(data.speed) && data.speed >= 0 ? data.speed : null;
     const tau = Math.max(0.4, Math.min(4, accuracy / 6));
     let alpha = dt / (dt + tau);
-    if ((velocidadeFix === null || velocidadeFix < 0.3) && residuo < accuracy * 0.5) estado.parado += 1;
+    // Velocidade relatada perto de zero e sinal de parado mesmo com residuo
+    // grande: sem isso o jitter vira velocidade estimada e o ponto treme.
+    if ((velocidadeFix !== null && velocidadeFix < 0.3)
+      || (velocidadeFix === null && residuo < accuracy * 0.5)) estado.parado += 1;
     else estado.parado = 0;
-    if (estado.parado >= 1) alpha *= 0.2;
-    if (estado.parado >= 3) { estado.vx = 0; estado.vy = 0; }
+    if (estado.parado >= 1) alpha *= 0.15;
+    if (estado.parado >= 2) { estado.vx = 0; estado.vy = 0; }
     const beta = alpha * alpha / (2 - alpha);
     estado.x = px + alpha * rx;
     estado.y = py + alpha * ry;
@@ -72,7 +75,7 @@ export const USER_LOCATION_FILTER_JS = String.raw`(function createUserLocationFi
     estado.vy += (beta / dt) * ry;
     const v = Math.hypot(estado.vx, estado.vy);
     if (v > 90) { estado.vx *= 90 / v; estado.vy *= 90 / v; }
-    if (estado.parado >= 3) { estado.vx = 0; estado.vy = 0; }
+    if (estado.parado >= 2) { estado.vx = 0; estado.vy = 0; }
     estado.timestamp = timestamp;
     estado.accuracy = accuracy;
     let rumoNovo = null;
