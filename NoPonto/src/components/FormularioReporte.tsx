@@ -1,16 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
-import { enviarReporte } from '../services/reportesApi';
+import { guardarReportePendente } from '../services/reportesApi';
 import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
 import { useTutorial } from './tutorial/TutorialProvider';
+import { chapter7ModalHost } from './tutorial/tutorialSteps';
 
-type Estado = 'editando' | 'enviando' | 'sucesso' | 'erro';
+type Estado = 'editando' | 'sucesso' | 'erro';
 
 const ICONES_TIPO = { problema: Bug, sugestao: Lightbulb, outro: MessageCircle } as const;
 
@@ -28,10 +29,15 @@ export function FormularioReporte({
   contexto = 'configuracoes',
   tipoInicial = 'problema',
   tituloInicial = '',
+  cartaoTutorial,
 }: {
   visivel: boolean;
   aoFechar: () => void;
   contexto?: string;
+  // Card do tutorial renderizado dentro do modal nos passos de reporte.
+  // Vem por prop para nao criar ciclo de import com o TutorialOverlay,
+  // que tambem abre este formulario.
+  cartaoTutorial?: React.ReactNode;
   // Preenchimento inicial opcional, usado pelo tutorial para pedir opiniao
   // sobre uma tela ja como sugestao de melhoria.
   tipoInicial?: TipoReporte;
@@ -64,9 +70,33 @@ export function FormularioReporte({
     if (visivel) { setTipo(tipoInicial); setTitulo(tituloInicial); }
   }, [visivel, tipoInicial, tituloInicial]);
   const [erro, setErro] = useState('');
+  // Tutorial capitulo 7: com o formulario aberto nos passos de reporte, o
+  // card guia de dentro do modal em vez de ficar coberto por ele. Vale
+  // para qualquer instancia (bandeira, recuperacao do card); o formulario
+  // de opiniao das Rotinas/Perfil nao entra, pois o passo e outro.
+  const tutorialReporte = chapter7ModalHost(tutorial.step) === 'report';
+  const hospedandoTutorial = useRef(false);
+  const aoFecharRef = useRef(aoFechar);
+  aoFecharRef.current = aoFechar;
+  useEffect(() => {
+    if (!visivel || !tutorialReporte) return;
+    hospedandoTutorial.current = true;
+    tutorial.setChapter7Host('report');
+  }, [visivel, tutorialReporte, tutorial.setChapter7Host]);
+  useEffect(() => {
+    if (visivel || !hospedandoTutorial.current) return;
+    hospedandoTutorial.current = false;
+    tutorial.setChapter7Host('root');
+  }, [visivel, tutorial.setChapter7Host]);
+  // Sair dos passos de reporte fecha o formulario que o tutorial abriu.
+  useEffect(() => {
+    if (!hospedandoTutorial.current || tutorialReporte) return;
+    hospedandoTutorial.current = false;
+    tutorial.setChapter7Host('root');
+    aoFecharRef.current();
+  }, [tutorialReporte, tutorial.setChapter7Host]);
 
   const fechar = () => {
-    if (estado === 'enviando') return;
     setTipo(tipoInicial);
     setTitulo(tituloInicial);
     setTexto('');
@@ -75,33 +105,45 @@ export function FormularioReporte({
     aoFechar();
   };
 
-  const podeEnviar = validarReporte({ tipo, titulo, texto }).valido && estado !== 'enviando';
+  const podeEnviar = validarReporte({ tipo, titulo, texto }).valido;
+  // Trava so contra toque duplo enquanto guarda no aparelho; sem load
+  // na tela, porque a rede nao faz parte da confirmacao.
+  const guardando = useRef(false);
 
+  // Agradecimento imediato: o reporte fica guardado no aparelho e o
+  // envio roda em segundo plano, com novas tentativas automaticas. Se
+  // nem guardar der, o formulario continua preenchido com o erro.
   const enviar = async () => {
+    if (guardando.current) return;
     const validacao = validarReporte({ tipo, titulo, texto });
     if (!validacao.valido) {
       setEstado('erro');
       setErro(validacao.erro);
       return;
     }
-    setEstado('enviando');
+    guardando.current = true;
     setErro('');
-    const resultado = await enviarReporte({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
-    if (resultado.ok) {
+    try {
+      await guardarReportePendente({ tipo, titulo, texto, contexto, tema: temaAtual, ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual) });
       setEstado('sucesso');
-    } else {
+    } catch {
       setEstado('erro');
-      setErro(resultado.erro);
+      setErro('Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
+    } finally {
+      guardando.current = false;
     }
   };
 
   return (
-    <Modal visible={visivel} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>
+    <Modal visible={visivel} transparent animationType={tutorialReporte ? 'none' : 'slide'} statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.raiz}>
       <View
         style={[styles.fundo, { paddingBottom: recuoTeclado }]}
         onLayout={e => { if (recuoTeclado === 0) alturaFundo.current = e.nativeEvent.layout.height; }}
       >
+        {visivel && tutorialReporte && cartaoTutorial && <View style={{ paddingHorizontal: 14, paddingTop: insets.top + 8, paddingBottom: 8, flexShrink: 1 }}>
+          {cartaoTutorial}
+        </View>}
         <View
           accessibilityViewIsModal
           style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda }]}
@@ -131,6 +173,9 @@ export function FormularioReporte({
               <Text style={[styles.mensagemSucesso, { color: cores.textoPrimario }]}>
                 {MENSAGEM_SUCESSO[tipo]}
               </Text>
+              <Text style={[styles.descricao, { color: cores.textoSecundario, textAlign: 'center' }]}>
+                Seu reporte já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.
+              </Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={fechar}
@@ -155,7 +200,6 @@ export function FormularioReporte({
                       accessibilityRole="radio"
                       accessibilityState={{ selected: selecionado }}
                       accessibilityLabel={opcao.rotulo}
-                      disabled={estado === 'enviando'}
                       onPress={() => setTipo(opcao.valor)}
                       style={[
                         styles.chip,
@@ -182,6 +226,7 @@ export function FormularioReporte({
                   );
                 })}
               </TutorialTarget>
+              <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem} style={{ gap: 10 }}>
               <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Título</Text>
               <TextInput
                 accessibilityLabel="Título do reporte"
@@ -190,7 +235,6 @@ export function FormularioReporte({
                 placeholder="Resumo em poucas palavras"
                 placeholderTextColor={cores.textoSecundario}
                 maxLength={LIMITE_TITULO_REPORTE}
-                editable={estado !== 'enviando'}
                 style={[
                   styles.campoTitulo,
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
@@ -211,7 +255,6 @@ export function FormularioReporte({
                 multiline
                 onFocus={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 80)}
                 maxLength={LIMITE_TEXTO_REPORTE}
-                editable={estado !== 'enviando'}
                 style={[
                   styles.campoTexto,
                   { color: cores.textoPrimario, borderColor: cores.borda, backgroundColor: cores.fundoPainel },
@@ -233,12 +276,9 @@ export function FormularioReporte({
                   { backgroundColor: cores.fundoPrimario, opacity: podeEnviar ? 1 : 0.45 },
                 ]}
               >
-                {estado === 'enviando' ? (
-                  <ActivityIndicator color={cores.textoSobrePrimario} />
-                ) : (
-                  <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
-                )}
+                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </Pressable>
+              </TutorialTarget>
             </>
           )}
           </ScrollView>

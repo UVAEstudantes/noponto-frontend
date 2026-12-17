@@ -54,9 +54,11 @@ export type Step =
   | "transportMap"
   | "journeyDone"
   | "scheduledIntro"
+  | "scheduledList"
   | "scheduledHow"
   | "reportIntro"
   | "reportHow"
+  | "reportFields"
   | "routinesIntro"
   | "routinesFeedback"
   | "profileIntro"
@@ -296,14 +298,16 @@ export function tutorialPresentation(
     transportMap: {title: "Tudo em um só mapa", description: "Você pode alternar entre transportes e explorar diferentes trajetos quando quiser. Feche a busca para voltar ao mapa; suas seleções continuam disponíveis.", progress: 5},
     journeyDone: {title: "Pronto para seguir viagem!", description: "Agora você já conhece os principais recursos do NoPonto. Falta só um capítulo curto: Radar Programado, como falar com a gente e o que vem aí.", progress: 6},
     scheduledIntro: {title: "Radar Programado", description: "E se o Radar ligasse sozinho no seu horário de sempre? Você programa uma vez e o NoPonto acompanha a parada por 1 hora, nos dias e no horário que você escolher.", progress: 0},
-    scheduledHow: {title: "Programe e esqueça", description: "Escolha a parada, as linhas e o horário. Meia hora antes, o NoPonto avisa que a programação vai começar, com opção de silenciar só daquela vez. Abra a tela para conhecer; criar uma programação é opcional.", progress: 1},
-    reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 2},
-    reportHow: {title: "Problema, sugestão ou outro assunto", description: "Escolha o tipo, dê um título e descreva. Também dá para abrir pelo menu Mais, em Reportar problema. Nenhum dado pessoal é pedido.", progress: 3},
-    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Esta tela é uma prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada. Ainda são exemplos ilustrativos, sem viagens calculadas.", progress: 4},
-    routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 5},
-    profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 6},
-    profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 7},
-    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 8},
+    scheduledList: {title: "Suas programações, num lugar só", description: "Aqui ficam as programações que você criar, com horário, parada, linhas e o próximo alerta. O interruptor de cada uma pausa ou reativa sem apagar nada.", progress: 1},
+    scheduledHow: {title: "Programe e esqueça", description: "Para criar, abra uma parada no mapa e toque em Nova programação: escolha as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de silenciar só daquela vez. Criar agora é opcional.", progress: 2},
+    reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 3},
+    reportHow: {title: "Problema, sugestão ou outro assunto", description: "Este é o formulário de verdade, aberto do mesmo jeito que pelo botão de bandeira. Primeiro escolha o tipo: problema, sugestão de melhoria ou outro assunto.", progress: 4},
+    reportFields: {title: "Título, descrição e enviar", description: "Dê um título curto e descreva o que aconteceu. Nenhum dado pessoal é pedido e a versão do app vai junto automaticamente. Também dá para abrir pelo menu Mais, em Reportar problema. Enviar é opcional.", progress: 5},
+    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Esta tela é uma prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada. Ainda são exemplos ilustrativos, sem viagens calculadas.", progress: 6},
+    routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 7},
+    profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 8},
+    profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 9},
+    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 10},
     welcome: {
       title: "Seu transporte, sem complicação.",
       description: "Acompanhe ônibus, BRT e trens em um só lugar.",
@@ -467,7 +471,21 @@ export function tutorialPresentation(
   }[step];
 }
 
-export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+// Passos do capitulo 7 que acontecem dentro de um modal real: o componente
+// abre sozinho ao entrar no passo e o card guia de dentro dele, no padrao
+// dos hosts do capitulo 5. A introducao de cada assunto fica fora do modal,
+// mas o card continua visivel se a pessoa abrir o componente por conta propria.
+export type Chapter7Host = "root" | "scheduled" | "report";
+export function chapter7ModalHost(step: Step): Exclude<Chapter7Host, "root"> | null {
+  if (step === "scheduledIntro" || step === "scheduledList" || step === "scheduledHow") return "scheduled";
+  if (step === "reportIntro" || step === "reportHow" || step === "reportFields") return "report";
+  return null;
+}
+// Passos que abrem o modal automaticamente, sem depender de um botao no card.
+export function chapter7AutoOpenStep(step: Step): boolean {
+  return step === "scheduledList" || step === "scheduledHow" || step === "reportHow" || step === "reportFields";
+}
 // Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
   if (step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";
@@ -545,7 +563,7 @@ export function lineModalStep(step: Step) {
 
 // Non-Radar guides use an explicit region, independent of target geometry.
 export function tutorialCardRegion(step: Step): "bottom" | "top" | "lineTop" | "radarTop" | null {
-  if (step === "stopDetails" || step === "reportIntro" || step === "reportHow") return "top";
+  if (step === "stopDetails" || step === "reportIntro" || step === "reportHow" || step === "reportFields") return "top";
   if (linePanelStep(step)) return "lineTop";
   if (step && chapterOf(step) === 5) return "radarTop";
   return step ? "bottom" : null;
@@ -565,4 +583,45 @@ export function virtualKeyboardHeight(heights: Record<string, number>): number {
 // its keys. Without a keyboard, the default bottom is kept as is.
 export function tutorialCardBottom(defaultBottom: number, virtualHeight: number): number {
   return virtualHeight > 0 ? Math.max(defaultBottom, virtualHeight + 8) : defaultBottom;
+}
+
+// Altura maxima do card: cresce ate caber a explicacao sem rolagem interna,
+// limitada pelo espaco que o passo precisa deixar livre. O teto antigo de
+// 340/45% e a faixa de 26% do topo cortavam textos dos passos novos; a
+// faixa de 26% so vale para a parada, cuja folha expandida ocupa o resto.
+// O topo do Radar mantem o contrato com o painel, que reserva essa faixa.
+export function tutorialCardMaxHeight(
+  step: Step,
+  layout: {
+    docked: boolean;
+    frameHeight: number;
+    windowHeight: number;
+    topInset: number;
+    bottomInset: number;
+    bottom: number;
+    keyboardTop: number | null;
+  },
+): number {
+  const { docked, frameHeight, windowHeight, topInset, bottomInset, bottom, keyboardTop } = layout;
+  // Com o teclado do sistema aberto, o card so pode usar o que fica acima dele.
+  const acimaDoTeclado = keyboardTop === null ? Infinity : keyboardTop - topInset - 16;
+  if (docked) {
+    // Dentro do modal o conteudo abaixo rola; o card pode ocupar mais da
+    // tela, sem esconder o componente que ele esta apresentando.
+    const utilizavel = Math.min(windowHeight, keyboardTop ?? windowHeight) - topInset - bottomInset - 24;
+    return Math.max(0, Math.min(460, utilizavel * 0.55));
+  }
+  const region = tutorialCardRegion(step);
+  if (region === "radarTop") return Math.min(260, windowHeight * 0.32);
+  if (region === "lineTop")
+    return Math.max(0, Math.min(frameHeight * 0.48 - topInset - 16, acimaDoTeclado));
+  if (region === "top" && step === "stopDetails")
+    return Math.max(0, frameHeight * 0.26 - topInset - 16);
+  if (region === "top") {
+    // Reporte: o card fica no topo para nao cobrir a pilha de controles do
+    // mapa (bandeira, localizacao e linhas, cerca de 220px a partir da base).
+    return Math.max(0, Math.min(460, frameHeight - topInset - 228, acimaDoTeclado));
+  }
+  // Base: o bottom ja sobe acima dos teclados virtual e do sistema.
+  return Math.max(0, Math.min(460, frameHeight - bottom - topInset - 8));
 }

@@ -12,7 +12,7 @@ m._compile(
   }).outputText,
   filename,
 );
-const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom, tutorialCardRegion, tutorialStepRoute } =
+const { readProgress, writeProgress, transition, scheduleExample, KEY, EMPTY, virtualKeyboardHeight, tutorialCardBottom, tutorialCardMaxHeight, tutorialCardRegion, tutorialStepRoute } =
   m.exports;
 test("persistence keeps independent flags and uses its own key", async () => {
   let saved;
@@ -193,7 +193,7 @@ test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () 
   const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
   assert.equal(transition("journeyDone", "next"), "scheduledIntro");
   assert.equal(transition("scheduledIntro", "back"), "journeyDone");
-  const ordem = ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+  const ordem = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
   ordem.forEach((step, i) => {
     assert.equal(chapterOf(step), 7);
     assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
@@ -219,4 +219,45 @@ test("chapter seven steps route to their screens and report card stays clear of 
   assert.equal(tutorialStepRoute("scheduledIntro"), null);
   assert.equal(tutorialCardRegion("reportIntro"), "top");
   assert.equal(tutorialCardRegion("reportHow"), "top");
+  assert.equal(tutorialCardRegion("reportFields"), "top");
+});
+
+test("card cresce para caber o texto sem cobrir teclado nem controles", () => {
+  const base = { docked: false, frameHeight: 800, windowHeight: 800, topInset: 24, bottomInset: 16, bottom: 98, keyboardTop: null };
+  // Reporte no topo: nao herda mais a faixa de 26% da folha da parada.
+  assert.equal(tutorialCardMaxHeight("reportIntro", base), 460);
+  assert.equal(tutorialCardMaxHeight("reportHow", base), 460);
+  assert.equal(tutorialCardMaxHeight("stopDetails", base), 800 * 0.26 - 40);
+  // Base e docked sobem do teto antigo de 340.
+  assert.equal(tutorialCardMaxHeight("scheduledHow", base), 460);
+  assert.equal(tutorialCardMaxHeight("voiceOptions", { ...base, docked: true }), 404.8);
+  // Tela menor: usa o espaco real, sem passar da pilha de controles.
+  const pequena = { ...base, frameHeight: 560, windowHeight: 560 };
+  assert.equal(tutorialCardMaxHeight("reportIntro", pequena), 560 - 24 - 228);
+  assert.ok(tutorialCardMaxHeight("welcome", pequena) < 460);
+  assert.ok(tutorialCardMaxHeight("voiceOptions", { ...pequena, docked: true }) > 0);
+  // Teclado do sistema aberto limita o card ao que fica acima dele.
+  assert.equal(tutorialCardMaxHeight("reportHow", { ...base, keyboardTop: 420 }), 420 - 24 - 16);
+  assert.ok(tutorialCardMaxHeight("voiceOptions", { ...base, docked: true, keyboardTop: 420 }) <= 420 - 24 - 16);
+  // Teclado virtual: o bottom ja subiu, entao o teto encolhe junto.
+  assert.equal(tutorialCardMaxHeight("search", { ...base, bottom: 284 }), 460);
+  assert.equal(tutorialCardMaxHeight("search", { ...base, frameHeight: 640, windowHeight: 640, bottom: 284 }), 640 - 284 - 24 - 8);
+  // Topo do Radar mantem o contrato de reserva com o painel da parada.
+  assert.equal(tutorialCardMaxHeight("radarStop", base), 256);
+});
+
+test("passos do Radar Programado abrem o modal e guiam de dentro dele", () => {
+  const { chapter7ModalHost, chapter7AutoOpenStep } = m.exports;
+  assert.equal(chapter7ModalHost("scheduledIntro"), "scheduled");
+  assert.equal(chapter7ModalHost("scheduledList"), "scheduled");
+  assert.equal(chapter7ModalHost("scheduledHow"), "scheduled");
+  assert.equal(chapter7ModalHost("routinesIntro"), null);
+  assert.equal(chapter7AutoOpenStep("scheduledIntro"), false);
+  assert.equal(chapter7AutoOpenStep("scheduledList"), true);
+  assert.equal(chapter7AutoOpenStep("scheduledHow"), true);
+  assert.equal(chapter7AutoOpenStep("reportIntro"), false);
+  assert.equal(chapter7ModalHost("reportHow"), "report");
+  assert.equal(chapter7ModalHost("reportFields"), "report");
+  assert.equal(chapter7AutoOpenStep("reportHow"), true);
+  assert.equal(chapter7AutoOpenStep("reportFields"), true);
 });

@@ -662,7 +662,7 @@ test("fixed root cards ignore moving spotlight geometry and content measurements
     assert.equal(cards[0].props.style.bottom, cards[1].props.style.bottom);
     const scroll = nodes(cards[0]).find(n => n.type === "ScrollView");
     assert.equal(typeof scroll.props.onContentSizeChange, "function");
-    assert.ok(cards[0].props.style.maxHeight > 0 && cards[0].props.style.maxHeight <= 340);
+    assert.ok(cards[0].props.style.maxHeight > 0 && cards[0].props.style.maxHeight <= 460);
   }
 });
 
@@ -855,7 +855,7 @@ test('fixed line guidance stays outside control scrolling and reuses all tutoria
     const tree = render(overlay, state, {inLineModal: true, docked: true});
     assert.equal(nodes(tree).some(n => n.props?.style?.position === 'absolute'), false);
     const scroll = nodes(tree).find(n => n.type === 'ScrollView');
-    assert.equal(nodes(tree).find(n => n.type === 'AnimatedView').props.style.maxHeight, 331.2);
+    assert.equal(nodes(tree).find(n => n.type === 'AnimatedView').props.style.maxHeight, 404.8);
     assert.equal(scroll.props.scrollEnabled, true);
     for (const label of ['Voltar', 'Pular', 'Encerrar tutorial']) nodes(tree).find(n => n.type === 'Pressable' && n.props.accessibilityLabel === label).props.onPress();
     nodes(tree).find(n => n.type === 'Pressable' && text(n).trim() === 'Continuar').props.onPress();
@@ -918,7 +918,7 @@ test('all Radar hosts have local focus and fixed guidance without external mask'
     const tree = render(overlay, tutorial({step: host === 'stopPicker' ? 'radarStop' : 'voiceChoice', chapter: 5, radarHost: host}), {host, docked: host !== 'root'});
     assert.equal(nodes(tree).some(n => n.props?.pointerEvents === 'none'), false);
     const guide = nodes(tree).find(n => n.type === 'AnimatedView');
-    assert.equal(guide.props.style.maxHeight, host === 'root' ? 256 : 331.2);
+    assert.equal(guide.props.style.maxHeight, host === 'root' ? 256 : 404.8);
     if (host !== 'root') assert.equal(nodes(tree).some(n => n.props?.style?.position === 'absolute'), false);
   }
 });
@@ -1047,4 +1047,44 @@ test('overflow indicator exposes long explanations while title and navigation st
   const next = nodes(tree).find(n => n.type === 'Pressable' && text(n).trim() === 'Continuar');
   assert.ok(title); assert.ok(next);
   assert.equal(nodes(body).includes(title), false); assert.equal(nodes(body).includes(next), false);
+});
+
+test('chapter seven card lives inside the scheduled modal while it hosts the guide', () => {
+  const state = tutorial({step: 'scheduledList', chapter: 7, chapter7Host: 'scheduled', advance: () => {}});
+  // Com o modal aberto, o card da raiz some e o docked guia de dentro.
+  assert.equal(render(overlay, state), null);
+  const docked = render(overlay, state, {host: 'scheduled', docked: true});
+  assert.match(text(docked), /Suas programações, num lugar só/);
+  assert.equal(steps.CHAPTER7_STEPS.length, 11);
+  assert.equal(steps.tutorialPresentation('scheduledList', false).progress, 1);
+  assert.equal(nodes(docked).some(n => n.props?.style?.position === 'absolute'), false);
+  // Fechou o modal na mao: card volta para a raiz com botao de reabrir.
+  const root = render(overlay, {...state, chapter7Host: 'root'});
+  assert.match(text(root), /Abrir Radar Programado/);
+  // A tela real hospeda o card docked e destaca lista e rodape em sequencia.
+  const tela = fs.readFileSync(path.resolve(__dirname, '../mapaComponents/radarProgramado.tsx'), 'utf8');
+  assert.match(tela, /<TutorialOverlay host="scheduled" docked \/>/);
+  assert.match(tela, /enabled=\{tutorial\.step === 'scheduledList'\}/);
+  assert.match(tela, /enabled=\{tutorial\.step === 'scheduledHow'\}/);
+  assert.match(tela, /chapter7AutoOpenStep\(passoTutorial\)/);
+});
+
+test('chapter seven report steps guide from inside the real form', () => {
+  const state = tutorial({step: 'reportFields', chapter: 7, chapter7Host: 'report', advance: () => {}});
+  assert.equal(render(overlay, state), null);
+  const docked = render(overlay, state, {host: 'report', docked: true});
+  assert.match(text(docked), /Título, descrição e enviar/);
+  assert.equal(nodes(docked).some(n => n.props?.style?.position === 'absolute'), false);
+  // Fechou o formulario na mao: card volta para a raiz com botao de reabrir.
+  const root = render(overlay, {...state, chapter7Host: 'root'});
+  assert.match(text(root), /Abrir formulário/);
+  // Bandeira abre o formulario ao entrar no passo e o formulario hospeda
+  // o card, destacando tipos e depois titulo/descricao/enviar.
+  const botao = fs.readFileSync(path.resolve(__dirname, '../BotaoReporteFlutuante.tsx'), 'utf8');
+  assert.match(botao, /chapter7AutoOpenStep\(passoTutorial\)/);
+  assert.match(botao, /cartaoTutorial=\{<TutorialOverlay host="report" docked \/>\}/);
+  const form = fs.readFileSync(path.resolve(__dirname, '../FormularioReporte.tsx'), 'utf8');
+  assert.match(form, /setChapter7Host\('report'\)/);
+  assert.match(form, /enabled=\{tutorial\.step === 'reportHow'\}/);
+  assert.match(form, /enabled=\{tutorial\.step === 'reportFields'\}/);
 });

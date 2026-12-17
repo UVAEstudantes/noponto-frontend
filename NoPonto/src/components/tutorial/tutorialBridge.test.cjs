@@ -1127,7 +1127,7 @@ test("chapter six connects after Radar, preserves context and completes only its
       assert.equal(h.value.mapRequest, null); assert.equal(h.value.lineId, "chosen");
     }
     assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6]);
-    for (const expected of ["scheduledIntro", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"]) {
+    for (const expected of ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"]) {
       h.value.advance("next"); await h.flush(); assert.equal(h.value.step, expected);
     }
     assert.deepEqual(Array.from(h.value.progress.chapters), [2, 4, 6, 7]);
@@ -1162,10 +1162,12 @@ test("chapter seven waits for each tab before showing its step", async () => {
   const h = providerHarness({seen: true, chapters: [1,2,3,4,5,6]}, {}, {delayedRoute: true});
   try {
     await h.flush(); h.value.replay(7); h.arrive(); await h.flush();
-    for (let i = 0; i < 3; i++) { h.value.advance("next"); await h.flush(); }
+    for (let i = 0; i < 4; i++) { h.value.advance("next"); await h.flush(); }
     assert.equal(h.value.step, "reportHow"); assert.equal(h.route, "/");
     h.value.advance("next"); await h.flush();
-    assert.equal(h.value.step, "reportHow"); assert.equal(h.value.pendingStep, "routinesIntro");
+    assert.equal(h.value.step, "reportFields"); assert.equal(h.route, "/");
+    h.value.advance("next"); await h.flush();
+    assert.equal(h.value.step, "reportFields"); assert.equal(h.value.pendingStep, "routinesIntro");
     h.arrive(); await h.flush();
     assert.equal(h.value.step, "routinesIntro"); assert.equal(h.route, "/favoritos");
     h.value.advance("next"); await h.flush(); assert.equal(h.value.step, "routinesFeedback");

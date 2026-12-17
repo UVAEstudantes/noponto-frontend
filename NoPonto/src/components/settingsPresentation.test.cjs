@@ -39,7 +39,8 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
     const {GatewayFooter}=load('./GatewayStatus.tsx',{
       react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Linking:{openURL:async url=>opened.push(url)},Alert:{alert:assert.fail}},
       'react-native-svg':{__esModule:true,default:'Svg',Path:'Path'},'@expo/vector-icons':{Ionicons:'Icon'},
-      './HealthToast':{},'../services/gateway':{gateway:{subscribe(){},snapshot:()=>state}},'../hooks/useTema':{useTema:()=>({cores:{...palette,textoSecundario:color}})},
+      './HealthToast':{},'../services/avisosApi':{versaoAtualApp:()=>'9.8.7-beta'},'../services/gateway':{gateway:{subscribe(){},snapshot:()=>state}},'../hooks/useTema':{useTema:()=>({cores:{...palette,textoSecundario:color},temaAtual:'claro'})},
+      '../../assets/images/iconDarkMode.png':1,'../../assets/images/iconLigthMode.png':2,
     });
     const tree=h.render(()=>GatewayFooter()),link=nodes(tree,'Pressable')[0];
     assert.equal(link.props.accessibilityRole,'link'); await link.props.onPress();
@@ -47,7 +48,7 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
     const svg=nodes(tree,'Svg')[0]; assert.equal(svg.props.width,24); assert.equal(svg.props.fill,color);
     assert.equal(tree.props.style.paddingBottom,0);
     const copy=nodes(tree,'Text').map(n=>React.Children.toArray(n.props.children).join('')).join(' ');
-    assert.match(copy,/NoPonto™ · Beta \(Em Desenvolvimento\)/);
+    assert.match(copy,/NoPonto™ · Beta 9\.8\.7 \(Em Desenvolvimento\)/);
     assert.ok(copy.includes(state.status==='offline'?'Indisponível':state.active===0?'zrok · Principal':'ngrok · Reserva'));
   }
 });

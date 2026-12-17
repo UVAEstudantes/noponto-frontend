@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
@@ -118,12 +117,6 @@ export default function PerfilTela() {
         >
           Editar perfil
         </BotaoDemo>
-        {!pronto && !erro && (
-          <ActivityIndicator
-            accessibilityLabel="Carregando perfil local"
-            color="#B48200"
-          />
-        )}
         {!!erro && !draft && (
           <View style={{ gap: 8 }}>
             <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
@@ -153,7 +146,17 @@ export default function PerfilTela() {
             Seus favoritos reais, salvos neste aparelho
           </Text>
           {favoritos.status === "carregando" ? (
-            <ActivityIndicator color="#B48200" />
+            <View accessibilityLabel="Carregando linhas favoritas" style={{ gap: 10, paddingVertical: 6 }}>
+              {[0, 1].map((i) => (
+                <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <View style={{ width: 46, height: 28, borderRadius: 10, backgroundColor: cores.fundoSecundario }} />
+                  <View style={{ flex: 1, gap: 6 }}>
+                    <View style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6, backgroundColor: cores.fundoSecundario }} />
+                    <View style={{ width: "40%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+                  </View>
+                </View>
+              ))}
+            </View>
           ) : favoritos.status === "erro" ? (
             <>
               <Text style={secundario}>{favoritos.erro}</Text>

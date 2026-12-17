@@ -2,6 +2,7 @@ import { GatewayMonitor } from '../src/components/GatewayStatus';
 import { AvisosApp } from '../src/components/AvisosApp';
 import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
+import { ReportesPendentes } from '../src/components/ReportesPendentes';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -118,6 +119,7 @@ const ConteudoLayout = () => {
       <AvisosApp ready={!opening && !carregandoTema} />
       <AvisoPrevioRadar ready={!opening && !carregandoTema} />
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} />
+      <ReportesPendentes ready={!opening && !carregandoTema} />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />
