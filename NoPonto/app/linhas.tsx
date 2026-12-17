@@ -1406,10 +1406,13 @@ const Linhas = () => {
                     carregando={carregandoBusca} termo={busca} erro={erroBusca}
                     onLimpar={() => { alterarBusca(""); setOpcoesBusca([]); }}
                     favoritos={{ ids: new Set(favoritos.linhas.map((item) => item.linhaId)),
-                      disabled: favoritos.status !== "pronto", onToggle: ({ linha }) => favoritos.alternar({
-                        linhaId: linha.id, codigo: linha.codigo, nome: linha.nome, modalId: linha.modalId,
-                        modal: categoriaLinhaV2({ modal: linha.modal ?? "", tipoRota: linha.tipoRota ?? "" }),
-                      }) }}
+                      disabled: favoritos.status !== "pronto", onToggle: ({ linha }) =>
+                        favoritos.linhas.some((item) => item.linhaId === linha.id)
+                          ? favoritos.removerComDesfazer(linha.id)
+                          : favoritos.alternar({
+                            linhaId: linha.id, codigo: linha.codigo, nome: linha.nome, modalId: linha.modalId,
+                            modal: categoriaLinhaV2({ modal: linha.modal ?? "", tipoRota: linha.tipoRota ?? "" }),
+                          }) }}
                     onSelect={selecionarLinha}
                     maxHeight={260} />
                 )}

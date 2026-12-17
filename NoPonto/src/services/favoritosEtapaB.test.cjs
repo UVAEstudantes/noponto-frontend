@@ -172,6 +172,10 @@ test("estrela da busca é irmã da área de seleção; consumidor sem favoritos 
     "@/src/hooks/useTema": { useTema: () => ({ temaAtual: "claro", cores: {} }) },
     "@/src/constants/modaisMapa": { identidadeModalMapa: () => ({ Icon: "Icon", cor: "#123456", texto: "#123456" }) },
     "@/src/components/botaoFavorito": { __esModule: true, default: "BotaoFavorito" },
+    "@/src/components/ui/Skeleton": { __esModule: true, default: "Skeleton" },
+    "@/src/components/demo/InterfaceDemo": { useMovimentoReduzido: () => false },
+    "@/src/components/ui/PressablePadrao": { __esModule: true, default: "PressablePadrao" },
+    "@/src/services/searchContext": { formatarDistanciaParada: () => "", rotuloTipoBusca: () => "" },
   });
   const item = { linha: { id: "linha", nome: "Linha", modal: "BRT", tipoRota: "regular" }, displayName: "10" };
   let selecionadas = 0; let favoritas = 0;

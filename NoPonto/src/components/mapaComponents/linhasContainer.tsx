@@ -837,7 +837,7 @@ function LinhasContainer({
                 </Pressable>
                 <TutorialTarget kind="line" clipRef={listRef} enabled={tutorial.step === "lineFavorite" && tutorial.lineId === favorita.linhaId}>
                 <BotaoFavorito favorita nome={favorita.nome} disabled={favoritos.status !== "pronto"}
-                  onPress={() => favoritos.remover(favorita.linhaId)} />
+                  onPress={() => favoritos.removerComDesfazer(favorita.linhaId)} />
                 </TutorialTarget>
               </TutorialTarget>;
             })}
@@ -865,8 +865,10 @@ function LinhasContainer({
                 linha={linha}
                 favorita={favoritos.linhas.some((item) => item.linhaId === linha.linhaId)}
                 favoritosProntos={favoritos.status === "pronto"}
-                aoToggleFavorita={() => favoritos.alternar({ linhaId: linha.linhaId, codigo: linha.linhaCodigo,
-                  nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal })}
+                aoToggleFavorita={() => favoritos.linhas.some((item) => item.linhaId === linha.linhaId)
+                  ? favoritos.removerComDesfazer(linha.linhaId)
+                  : favoritos.alternar({ linhaId: linha.linhaId, codigo: linha.linhaCodigo,
+                    nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal })}
                 isLast={index === linhasSelecionadas.length - 1}
                 aoRemover={() => confirmarRemocao(linha)}
                 aoToggleAtiva={() => aoToggleAtiva(linha.linhaId)}
@@ -1062,7 +1064,7 @@ function LinhasContainer({
         descricao={`A linha ${remocao?.linhaCodigo ?? ""} será removida da sua lista. Você poderá adicioná-la novamente depois.`}
         onCancelar={() => setRemocao(null)} onConfirmar={() => {
           if (!remocao) return;
-          if (remocao.favorita) favoritos.remover(remocao.linhaId); else aoRemoverLinha(remocao.linhaId);
+          if (remocao.favorita) favoritos.removerComDesfazer(remocao.linhaId); else aoRemoverLinha(remocao.linhaId);
           setLinhaConfigId(null); tutorial.setLineModalOpen(false); setRemocao(null);
         }}/>
     </>
