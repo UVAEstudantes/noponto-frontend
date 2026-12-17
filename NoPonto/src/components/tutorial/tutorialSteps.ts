@@ -58,6 +58,7 @@ export type Step =
   | "scheduledHow"
   | "reportIntro"
   | "reportHow"
+  | "reportFields"
   | "routinesIntro"
   | "routinesFeedback"
   | "profileIntro"
@@ -300,12 +301,13 @@ export function tutorialPresentation(
     scheduledList: {title: "Suas programações, num lugar só", description: "Aqui ficam as programações que você criar, com horário, parada, linhas e o próximo alerta. O interruptor de cada uma pausa ou reativa sem apagar nada.", progress: 1},
     scheduledHow: {title: "Programe e esqueça", description: "Para criar, abra uma parada no mapa e toque em Nova programação: escolha as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de silenciar só daquela vez. Criar agora é opcional.", progress: 2},
     reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 3},
-    reportHow: {title: "Problema, sugestão ou outro assunto", description: "Escolha o tipo, dê um título e descreva. Também dá para abrir pelo menu Mais, em Reportar problema. Nenhum dado pessoal é pedido.", progress: 4},
-    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Esta tela é uma prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada. Ainda são exemplos ilustrativos, sem viagens calculadas.", progress: 5},
-    routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 6},
-    profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 7},
-    profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 8},
-    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 9},
+    reportHow: {title: "Problema, sugestão ou outro assunto", description: "Este é o formulário de verdade, aberto do mesmo jeito que pelo botão de bandeira. Primeiro escolha o tipo: problema, sugestão de melhoria ou outro assunto.", progress: 4},
+    reportFields: {title: "Título, descrição e enviar", description: "Dê um título curto e descreva o que aconteceu. Nenhum dado pessoal é pedido e a versão do app vai junto automaticamente. Também dá para abrir pelo menu Mais, em Reportar problema. Enviar é opcional.", progress: 5},
+    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Esta tela é uma prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada. Ainda são exemplos ilustrativos, sem viagens calculadas.", progress: 6},
+    routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 7},
+    profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 8},
+    profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 9},
+    chapter7Done: {title: "Agora sim, tutorial completo!", description: "Você conhece o mapa, as linhas, o Radar, o Radar Programado e como falar com a gente. Boa viagem!", progress: 10},
     welcome: {
       title: "Seu transporte, sem complicação.",
       description: "Acompanhe ônibus, BRT e trens em um só lugar.",
@@ -469,7 +471,7 @@ export function tutorialPresentation(
   }[step];
 }
 
-export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
 // Passos do capitulo 7 que acontecem dentro de um modal real: o componente
 // abre sozinho ao entrar no passo e o card guia de dentro dele, no padrao
 // dos hosts do capitulo 5. A introducao de cada assunto fica fora do modal,
@@ -477,12 +479,12 @@ export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduled
 export type Chapter7Host = "root" | "scheduled" | "report";
 export function chapter7ModalHost(step: Step): Exclude<Chapter7Host, "root"> | null {
   if (step === "scheduledIntro" || step === "scheduledList" || step === "scheduledHow") return "scheduled";
-  if (step === "reportIntro" || step === "reportHow") return "report";
+  if (step === "reportIntro" || step === "reportHow" || step === "reportFields") return "report";
   return null;
 }
 // Passos que abrem o modal automaticamente, sem depender de um botao no card.
 export function chapter7AutoOpenStep(step: Step): boolean {
-  return step === "scheduledList" || step === "scheduledHow";
+  return step === "scheduledList" || step === "scheduledHow" || step === "reportHow" || step === "reportFields";
 }
 // Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
@@ -561,7 +563,7 @@ export function lineModalStep(step: Step) {
 
 // Non-Radar guides use an explicit region, independent of target geometry.
 export function tutorialCardRegion(step: Step): "bottom" | "top" | "lineTop" | "radarTop" | null {
-  if (step === "stopDetails" || step === "reportIntro" || step === "reportHow") return "top";
+  if (step === "stopDetails" || step === "reportIntro" || step === "reportHow" || step === "reportFields") return "top";
   if (linePanelStep(step)) return "lineTop";
   if (step && chapterOf(step) === 5) return "radarTop";
   return step ? "bottom" : null;

@@ -193,7 +193,7 @@ test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () 
   const { chapterOf, tutorialStepRoute, tutorialPresentation } = m.exports;
   assert.equal(transition("journeyDone", "next"), "scheduledIntro");
   assert.equal(transition("scheduledIntro", "back"), "journeyDone");
-  const ordem = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
+  const ordem = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
   ordem.forEach((step, i) => {
     assert.equal(chapterOf(step), 7);
     assert.equal(transition(step, "next"), ordem[i + 1] ?? null);
@@ -219,6 +219,7 @@ test("chapter seven steps route to their screens and report card stays clear of 
   assert.equal(tutorialStepRoute("scheduledIntro"), null);
   assert.equal(tutorialCardRegion("reportIntro"), "top");
   assert.equal(tutorialCardRegion("reportHow"), "top");
+  assert.equal(tutorialCardRegion("reportFields"), "top");
 });
 
 test("card cresce para caber o texto sem cobrir teclado nem controles", () => {
@@ -255,4 +256,8 @@ test("passos do Radar Programado abrem o modal e guiam de dentro dele", () => {
   assert.equal(chapter7AutoOpenStep("scheduledList"), true);
   assert.equal(chapter7AutoOpenStep("scheduledHow"), true);
   assert.equal(chapter7AutoOpenStep("reportIntro"), false);
+  assert.equal(chapter7ModalHost("reportHow"), "report");
+  assert.equal(chapter7ModalHost("reportFields"), "report");
+  assert.equal(chapter7AutoOpenStep("reportHow"), true);
+  assert.equal(chapter7AutoOpenStep("reportFields"), true);
 });

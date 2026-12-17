@@ -153,6 +153,7 @@ export default function TutorialOverlay({
     scheduledHow: CalendarClock,
     reportIntro: Flag,
     reportHow: Flag,
+    reportFields: Flag,
     routinesIntro: Repeat2,
     routinesFeedback: Lightbulb,
     profileIntro: UserRound,
@@ -358,7 +359,7 @@ export default function TutorialOverlay({
           {t.step === "journeyDone" && secondary("Rever tutoriais", t.openTutorials)}
           {t.step === "scheduledIntro" && secondary("Agora não", t.end)}
           {host === "root" && (t.step === "scheduledList" || t.step === "scheduledHow") && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
-          {t.step === "reportHow" && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
+          {host === "root" && (t.step === "reportHow" || t.step === "reportFields") && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
           {(t.pendingStep === "routinesIntro" || t.pendingStep === "routinesFeedback") && t.pathname !== "/favoritos" && secondary("Abrir Rotinas", t.openRoutines)}
           {(t.pendingStep === "profileIntro" || t.pendingStep === "profileFeedback") && t.pathname !== "/perfil" && secondary("Abrir Perfil", t.openProfile)}
           {t.step === "routinesFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Rotinas: o que pode melhorar", contexto: "tutorial-rotinas"}))}
@@ -503,6 +504,7 @@ export default function TutorialOverlay({
         contexto={reporte?.contexto ?? "tutorial"}
         tipoInicial={reporte?.tipo ?? "problema"}
         tituloInicial={reporte?.titulo ?? ""}
+        cartaoTutorial={<TutorialOverlay host="report" docked />}
       />
     </View>
   );

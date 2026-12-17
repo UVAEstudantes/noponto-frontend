@@ -1055,7 +1055,7 @@ test('chapter seven card lives inside the scheduled modal while it hosts the gui
   assert.equal(render(overlay, state), null);
   const docked = render(overlay, state, {host: 'scheduled', docked: true});
   assert.match(text(docked), /Suas programações, num lugar só/);
-  assert.equal(steps.CHAPTER7_STEPS.length, 10);
+  assert.equal(steps.CHAPTER7_STEPS.length, 11);
   assert.equal(steps.tutorialPresentation('scheduledList', false).progress, 1);
   assert.equal(nodes(docked).some(n => n.props?.style?.position === 'absolute'), false);
   // Fechou o modal na mao: card volta para a raiz com botao de reabrir.
@@ -1067,4 +1067,24 @@ test('chapter seven card lives inside the scheduled modal while it hosts the gui
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledList'\}/);
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledHow'\}/);
   assert.match(tela, /chapter7AutoOpenStep\(passoTutorial\)/);
+});
+
+test('chapter seven report steps guide from inside the real form', () => {
+  const state = tutorial({step: 'reportFields', chapter: 7, chapter7Host: 'report', advance: () => {}});
+  assert.equal(render(overlay, state), null);
+  const docked = render(overlay, state, {host: 'report', docked: true});
+  assert.match(text(docked), /Título, descrição e enviar/);
+  assert.equal(nodes(docked).some(n => n.props?.style?.position === 'absolute'), false);
+  // Fechou o formulario na mao: card volta para a raiz com botao de reabrir.
+  const root = render(overlay, {...state, chapter7Host: 'root'});
+  assert.match(text(root), /Abrir formulário/);
+  // Bandeira abre o formulario ao entrar no passo e o formulario hospeda
+  // o card, destacando tipos e depois titulo/descricao/enviar.
+  const botao = fs.readFileSync(path.resolve(__dirname, '../BotaoReporteFlutuante.tsx'), 'utf8');
+  assert.match(botao, /chapter7AutoOpenStep\(passoTutorial\)/);
+  assert.match(botao, /cartaoTutorial=\{<TutorialOverlay host="report" docked \/>\}/);
+  const form = fs.readFileSync(path.resolve(__dirname, '../FormularioReporte.tsx'), 'utf8');
+  assert.match(form, /setChapter7Host\('report'\)/);
+  assert.match(form, /enabled=\{tutorial\.step === 'reportHow'\}/);
+  assert.match(form, /enabled=\{tutorial\.step === 'reportFields'\}/);
 });

@@ -9,6 +9,7 @@ import { usePathname } from 'expo-router';
 import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
 import { useTutorial } from './tutorial/TutorialProvider';
+import { chapter7ModalHost } from './tutorial/tutorialSteps';
 
 type Estado = 'editando' | 'sucesso' | 'erro';
 
@@ -28,10 +29,15 @@ export function FormularioReporte({
   contexto = 'configuracoes',
   tipoInicial = 'problema',
   tituloInicial = '',
+  cartaoTutorial,
 }: {
   visivel: boolean;
   aoFechar: () => void;
   contexto?: string;
+  // Card do tutorial renderizado dentro do modal nos passos de reporte.
+  // Vem por prop para nao criar ciclo de import com o TutorialOverlay,
+  // que tambem abre este formulario.
+  cartaoTutorial?: React.ReactNode;
   // Preenchimento inicial opcional, usado pelo tutorial para pedir opiniao
   // sobre uma tela ja como sugestao de melhoria.
   tipoInicial?: TipoReporte;
@@ -64,6 +70,31 @@ export function FormularioReporte({
     if (visivel) { setTipo(tipoInicial); setTitulo(tituloInicial); }
   }, [visivel, tipoInicial, tituloInicial]);
   const [erro, setErro] = useState('');
+  // Tutorial capitulo 7: com o formulario aberto nos passos de reporte, o
+  // card guia de dentro do modal em vez de ficar coberto por ele. Vale
+  // para qualquer instancia (bandeira, recuperacao do card); o formulario
+  // de opiniao das Rotinas/Perfil nao entra, pois o passo e outro.
+  const tutorialReporte = chapter7ModalHost(tutorial.step) === 'report';
+  const hospedandoTutorial = useRef(false);
+  const aoFecharRef = useRef(aoFechar);
+  aoFecharRef.current = aoFechar;
+  useEffect(() => {
+    if (!visivel || !tutorialReporte) return;
+    hospedandoTutorial.current = true;
+    tutorial.setChapter7Host('report');
+  }, [visivel, tutorialReporte, tutorial.setChapter7Host]);
+  useEffect(() => {
+    if (visivel || !hospedandoTutorial.current) return;
+    hospedandoTutorial.current = false;
+    tutorial.setChapter7Host('root');
+  }, [visivel, tutorial.setChapter7Host]);
+  // Sair dos passos de reporte fecha o formulario que o tutorial abriu.
+  useEffect(() => {
+    if (!hospedandoTutorial.current || tutorialReporte) return;
+    hospedandoTutorial.current = false;
+    tutorial.setChapter7Host('root');
+    aoFecharRef.current();
+  }, [tutorialReporte, tutorial.setChapter7Host]);
 
   const fechar = () => {
     setTipo(tipoInicial);
@@ -104,12 +135,15 @@ export function FormularioReporte({
   };
 
   return (
-    <Modal visible={visivel} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>
+    <Modal visible={visivel} transparent animationType={tutorialReporte ? 'none' : 'slide'} statusBarTranslucent navigationBarTranslucent onRequestClose={fechar}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.raiz}>
       <View
         style={[styles.fundo, { paddingBottom: recuoTeclado }]}
         onLayout={e => { if (recuoTeclado === 0) alturaFundo.current = e.nativeEvent.layout.height; }}
       >
+        {visivel && tutorialReporte && cartaoTutorial && <View style={{ paddingHorizontal: 14, paddingTop: insets.top + 8, paddingBottom: 8, flexShrink: 1 }}>
+          {cartaoTutorial}
+        </View>}
         <View
           accessibilityViewIsModal
           style={[styles.cartao, { backgroundColor: cores.fundoCard, borderColor: cores.borda }]}
@@ -192,6 +226,7 @@ export function FormularioReporte({
                   );
                 })}
               </TutorialTarget>
+              <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem} style={{ gap: 10 }}>
               <Text style={[styles.rotulo, { color: cores.textoPrimario }]}>Título</Text>
               <TextInput
                 accessibilityLabel="Título do reporte"
@@ -243,6 +278,7 @@ export function FormularioReporte({
               >
                 <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </Pressable>
+              </TutorialTarget>
             </>
           )}
           </ScrollView>
