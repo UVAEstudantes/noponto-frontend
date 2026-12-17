@@ -1330,12 +1330,26 @@ function showPoi(payload){
   refreshIcons();
 }
 
-// Atribuicao compacta nasce recolhida: o MapLibre pode abrir expandida e
-// so recolher no primeiro movimento do mapa.
+// Atribuicao compacta nasce recolhida nos dois temas. O MapLibre reabre
+// expandida quando a atribuicao da fonte chega (sourcedata), depois do
+// recolhimento no load - era o que acontecia no tema claro. Quem manda no
+// texto visivel e a classe propria atrib-aberta, alternada so pelo toque
+// no icone; o CSS esconde o texto sem ela, aconteca o que acontecer com
+// a classe do MapLibre. Trocar de estilo recolhe de novo.
 function recolherAtribuicao(){
   if(!document.querySelector)return;
   var atrib=document.querySelector('.maplibregl-ctrl-attrib');
-  if(atrib&&atrib.classList)atrib.classList.remove('maplibregl-compact-show');
+  if(!atrib||!atrib.classList)return;
+  atrib.classList.remove('maplibregl-compact-show');
+  atrib.classList.remove('atrib-aberta');
+  var botao=atrib.querySelector?atrib.querySelector('.maplibregl-ctrl-attrib-button'):null;
+  if(botao&&botao.addEventListener&&!botao.dataset.atribPreparada){
+    botao.dataset.atribPreparada='1';
+    botao.addEventListener('click',function(){
+      atrib.classList.toggle('atrib-aberta');
+      atrib.classList.remove('maplibregl-compact-show');
+    });
+  }
 }
 
 function aplicarEstiloBase(){
