@@ -67,7 +67,25 @@ export default function SearchSections({ recentes, resultados, carregando = fals
     <ScrollView style={{ maxHeight }} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
       {section("Buscas recentes", recentes, true)}
       {section("Resultados", resultados)}
-      {carregando && <Text style={{ padding: 12, color: cores.textoSecundario, fontSize: 12 }}>Buscando…</Text>}
+      {carregando && !resultados.length ? (
+        // Skeleton no formato das linhas de resultado; recentes ja
+        // conhecidos continuam visiveis acima, sem travar a busca.
+        <View accessibilityLabel="Buscando linhas">
+          {[0, 1, 2].map((linha) => (
+            <View key={linha} style={{ flexDirection: "row", alignItems: "center", gap: 11,
+              paddingHorizontal: 14, paddingVertical: 10,
+              borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
+              <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: cores.fundoSecundario }} />
+              <View style={{ flex: 1, gap: 6 }}>
+                <View style={{ width: linha === 1 ? "52%" : "68%", height: 15, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+                <View style={{ width: "42%", height: 11, borderRadius: 5, backgroundColor: cores.fundoSecundario }} />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : carregando ? (
+        <Text style={{ padding: 12, color: cores.textoSecundario, fontSize: 12 }}>Buscando…</Text>
+      ) : null}
     </ScrollView>
   </Animated.View>;
 }
