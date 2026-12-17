@@ -425,8 +425,17 @@ internal object RadarAvisoPrevioNativo {
         .filter { item ->
           // Ocorrencia que ja comecou nao precisa mais do ack; sem
           // instante legivel, vale 1 hora a partir da apresentacao.
+          // Sem java.time: o modulo nao assume API 26+.
           val inicio = runCatching {
-            java.time.Instant.parse(item.optString("ocorrenciaUtc")).toEpochMilli()
+            val texto = item.optString("ocorrenciaUtc")
+            listOf("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX")
+              .firstNotNullOfOrNull { padrao ->
+                runCatching {
+                  val formato = java.text.SimpleDateFormat(padrao, java.util.Locale.US)
+                  formato.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                  formato.parse(texto)?.time
+                }.getOrNull()
+              }
           }.getOrNull()
           if (inicio != null) inicio > agora
           else agora - item.optLong("emMs") < 60 * 60_000L
