@@ -6,8 +6,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
 import type { EntradaPreviaNotificacaoRadar } from '../../services/previaNotificacaoRadar';
-import { metadataParadaRadar } from '../../services/radarParadaMetadata';
 import { linhasParadaProgramacao, contextosLinhaProgramacao, type LinhaParadaProgramacao } from '../../services/radarProgramacoesSelecao';
+import {
+  assinarSnapshotProgramacoes,
+  carregarSnapshotProgramacoes,
+  salvarSnapshotProgramacoes,
+  snapshotProgramacoesEmMemoria,
+  type SnapshotProgramacoesRadar,
+} from '../../services/radarProgramacoesCache';
+import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
@@ -44,13 +51,17 @@ export default function RadarProgramado({
   const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
-  const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>([]);
+  // Ultimo dado conhecido entra ja no primeiro render: abrir a lista nao
+  // espera rede nem mostra skeleton quando ja se sabe o que ha nela.
+  const [snapshotInicial] = useState(snapshotProgramacoesEmMemoria);
+  const [aberto, abrir] = useState(false), [lista, listar] = useState<RadarProgramacao[]>(snapshotInicial?.lista ?? []);
+  const [listaConhecida, conhecerLista] = useState(snapshotInicial != null);
   const [draft, editar] = useState<RadarProgramacao | null>(null);
   const [erro, falhar] = useState(''), [busy, ocupar] = useState(false), [excluir, confirmar] = useState<RadarProgramacao | null>(null);
   const lock = useRef(false);
   const [todas, mostrarTodas] = useState(false), [expandida, expandir] = useState<string | null>(null);
-  const [nomesParadas, guardarParadas] = useState<Record<string,string>>({});
-  const [nomesLinhas, guardarNomesLinhas] = useState<Record<string,string>>({});
+  const [nomesParadas, guardarParadas] = useState<Record<string,string>>(snapshotInicial?.nomesParadas ?? {});
+  const [nomesLinhas, guardarNomesLinhas] = useState<Record<string,string>>(snapshotInicial?.nomesLinhas ?? {});
   const [linhasParada, guardarLinhas] = useState<LinhaParadaProgramacao[]>([]);
   const [opcoes, guardarOpcoes] = useState<Sentidos>([]);
   const [tentativaLinhas, tentarLinhas] = useState(0), [carregandoLinhas, carregarLinhas] = useState(false);
@@ -84,8 +95,15 @@ export default function RadarProgramado({
   const passoTutorial = tutorial.step;
   const tutorialProgramado = chapter7ModalHost(passoTutorial) === 'scheduled';
   const listaEmAndamento = useRef(false);
-  const paradasRef = useRef<Record<string, string>>({});
-  const linhasCarregadasRef = useRef<Record<string, boolean>>({});
+  const listaRef = useRef(lista);
+  listaRef.current = lista;
+  const snapshotAplicadoRef = useRef(snapshotInicial?.atualizadoEm ?? 0);
+  const excluidosRef = useRef(new Set<string>());
+  const nomesParadasRef = useRef(nomesParadas);
+  nomesParadasRef.current = nomesParadas;
+  const nomesLinhasRef = useRef(nomesLinhas);
+  nomesLinhasRef.current = nomesLinhas;
+  const paradasRef = useRef<Record<string, string>>({ ...snapshotInicial?.nomesParadas });
   const opcoesRef = useRef<Sentidos>([]);
   const sentidosEmAndamento = useRef<Record<string, Promise<Sentidos>>>({});
   const linhaVersao = useRef<Record<string, number>>({});
@@ -105,7 +123,6 @@ export default function RadarProgramado({
     void linhasParadaProgramacao(paradaId).then(l => {
       if (!alive) return;
       guardarLinhas(l);
-      linhasCarregadasRef.current[paradaId] = true;
       guardarNomesLinhas(old => ({...old,...Object.fromEntries(l.map(v => [v.linhaId,`${v.codigo} · ${v.nome}`]))}));
     })
       .catch(() => { if (alive) falhar('Não foi possível consultar as linhas desta parada. Toque em atualizar linhas para tentar.'); })
@@ -121,7 +138,7 @@ export default function RadarProgramado({
     return assinarAberturaRadarProgramado(() => {
       const pedido = consumirPedidoAberturaRadarProgramado();
       if (!pedido) return;
-      editar(null); abrir(true); carregarLista(true);
+      editar(null); abrir(true);
       if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
     });
   }, [atenderAbertura]);
@@ -132,7 +149,7 @@ export default function RadarProgramado({
   useEffect(() => {
     if (!atenderAbertura || chapter7AutoOpenHost(passoTutorial) !== 'scheduled' || aberto) return;
     hospedandoTutorial.current = true;
-    editar(null); abrir(true); carregarLista(true);
+    editar(null); abrir(true);
     // aberto fora das dependencias: fechar na mao nao reabre sozinho.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atenderAbertura, passoTutorial]);
@@ -163,42 +180,58 @@ export default function RadarProgramado({
     paradasRef.current[id] = nome;
     guardarParadas(old => ({...old,[id]:nome}));
   }
-  async function atualizar() {
-    const values = await api.requisitarProgramacoes<RadarProgramacao[]>('GET');
+  // Aplica o snapshot sem desfazer o que a tela ja fez: salvamento
+  // otimista pendente, interruptor em andamento e exclusao em voo vencem
+  // um dado de rede que ainda nao os conhece.
+  function aplicarSnapshot(snapshot: SnapshotProgramacoesRadar) {
+    if (snapshot.atualizadoEm < snapshotAplicadoRef.current) return;
+    if (snapshot.atualizadoEm === snapshotAplicadoRef.current && listaConhecida) return;
+    snapshotAplicadoRef.current = snapshot.atualizadoEm;
+    conhecerLista(true);
     const pendentes = pendentesRef.current;
-    listar(pendentes.size
-      ? [...values.map(v => pendentes.get(v.id) ?? v),
-         ...[...pendentes.values()].filter(item => !values.some(v => v.id === item.id))]
-      : values);
-    // Agrupa nomes de paradas e linhas: uma atualizacao de estado no fim,
-    // em vez de redesenhar a lista a cada parada consultada.
-    const paradasNovas: Record<string, string> = {};
-    const linhasNovas: Record<string, string> = {};
-    await Promise.all([...new Set(values.map(p => p.configuracao.paradaId))].map(async id => {
-      const faltaParada = !paradasRef.current[id], faltaLinhas = !linhasCarregadasRef.current[id];
-      if (!faltaParada && !faltaLinhas) return;
-      const [stop, lines] = await Promise.allSettled([
-        faltaParada ? metadataParadaRadar(id) : Promise.resolve(null),
-        faltaLinhas ? linhasParadaProgramacao(id) : Promise.resolve(null),
-      ]);
-      if (stop.status === 'fulfilled' && stop.value) {
-        paradasRef.current[id] = stop.value.nome;
-        paradasNovas[id] = stop.value.nome;
-      }
-      if (lines.status === 'fulfilled' && Array.isArray(lines.value)) {
-        linhasCarregadasRef.current[id] = true;
-        Object.assign(linhasNovas, Object.fromEntries(lines.value.map(l => [l.linhaId, `${l.codigo} · ${l.nome}`])));
-      }
-    }));
-    if (Object.keys(paradasNovas).length) guardarParadas(old => ({...old, ...paradasNovas}));
-    if (Object.keys(linhasNovas).length) guardarNomesLinhas(old => ({...old, ...linhasNovas}));
+    const locais = new Map(listaRef.current.map(item => [item.id, item]));
+    const values = snapshot.lista.filter(item => !excluidosRef.current.has(item.id));
+    listar([
+      ...values.map(v => pendentes.get(v.id)
+        ?? (alternandoRef.current.has(v.id) ? locais.get(v.id) ?? v : v)),
+      ...[...pendentes.values()].filter(item => !values.some(v => v.id === item.id)),
+    ]);
+    paradasRef.current = { ...paradasRef.current, ...snapshot.nomesParadas };
+    guardarParadas(old => ({ ...old, ...snapshot.nomesParadas }));
+    guardarNomesLinhas(old => ({ ...old, ...snapshot.nomesLinhas }));
   }
-  async function sincronizar(reconciliar = true) {
+  // Cache de disco e pre-carga chegam por assinatura: a tela montada
+  // recebe a lista pronta mesmo antes de ser aberta.
+  useEffect(() => {
+    const desassinar = assinarSnapshotProgramacoes(aplicarSnapshot);
+    void carregarSnapshotProgramacoes().then(snapshot => {
+      if (snapshot) aplicarSnapshot(snapshot);
+    });
+    return desassinar;
+    // aplicarSnapshot usa apenas refs e setters estaveis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function atualizar(forcar = false) {
+    aplicarSnapshot(await atualizarProgramacoesRadar({ forcar }));
+  }
+  // Mutacao confirmada no servidor mas sem conseguir reler a lista: o
+  // cache passa a refletir a tela, para a proxima abertura nao reverter.
+  async function persistirListaLocal() {
+    const snapshot = await salvarSnapshotProgramacoes({
+      atualizadoEm: Date.now(),
+      lista: listaRef.current.filter(item => !item.id.startsWith('local:')),
+      nomesParadas: nomesParadasRef.current,
+      nomesLinhas: nomesLinhasRef.current,
+    });
+    snapshotAplicadoRef.current = snapshot.atualizadoEm;
+    conhecerLista(true);
+  }
+  async function sincronizar(reconciliar = true, forcar = false) {
     if (listaEmAndamento.current) return;
     listaEmAndamento.current = true; carregarLista(true); falhar('');
     try {
       if (reconciliar) await api.reconciliar();
-      await atualizar();
+      await atualizar(forcar);
     } catch (e) {
       falhar(mensagemProgramacao(e));
     } finally {
@@ -213,7 +246,7 @@ export default function RadarProgramado({
       if ((e as {code?:string}).code === 'push_pendente') estadoPush('pendente');
       if ((e as {code?:string}).code === 'permissao_negada') estadoPush('inicial');
       if ((e as { code?: string }).code === 'revisao_desatualizada') {
-        try { await atualizar(); if (draft?.id) editar(await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${draft.id}`)); } catch { /* mantém rascunho em falha de rede */ }
+        try { await atualizar(true); if (draft?.id) editar(await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${draft.id}`)); } catch { /* mantém rascunho em falha de rede */ }
       }
     } finally { lock.current = false; ocupar(false); }
   }
@@ -232,8 +265,8 @@ export default function RadarProgramado({
     const sub = AppState.addEventListener('change', state => { if (state === 'active') void sincronizar(true); });
     // Silenciou pelo toast/push com a lista aberta: recarrega para o
     // proximo alerta ja mostrar a ocorrencia seguinte.
-    const subSilencio = assinarOcorrenciaSilenciada(() => void sincronizar(false));
-    const subAntecipacao = assinarOcorrenciaAntecipada(() => void sincronizar(false));
+    const subSilencio = assinarOcorrenciaSilenciada(() => void sincronizar(false, true));
+    const subAntecipacao = assinarOcorrenciaAntecipada(() => void sincronizar(false, true));
     return () => { alive = false; sub.remove(); subSilencio(); subAntecipacao(); };
   }, [aberto]);
   // Toast local da tela (o global fica atras do modal): erro em vermelho,
@@ -289,7 +322,7 @@ export default function RadarProgramado({
           await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
         }
       }
-      void atualizar().catch(() => { /* lista local ja reflete */ });
+      void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
       listar(old => old.map(item => item.id === p.id ? p : item));
@@ -482,7 +515,7 @@ export default function RadarProgramado({
       await executar(async () => {
         await prepararPush();
         await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
-        editar(null); confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada'); void atualizar().catch(() => {});
+        editar(null); confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada'); void atualizar(true).catch(() => persistirListaLocal());
       });
       return;
     }
@@ -509,7 +542,7 @@ export default function RadarProgramado({
         await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
           rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
         limparPendente(otimista.id);
-        void atualizar().catch(() => { /* card otimista segue na lista */ });
+        void atualizar(true).catch(() => persistirListaLocal());
       } catch (e) {
         limparPendente(otimista.id);
         listar(old => anterior
@@ -526,14 +559,17 @@ export default function RadarProgramado({
   // Excluir otimista: some da lista e fecha na hora; erro reinsere.
   function excluirOtimista(alvo: RadarProgramacao) {
     const indice = lista.findIndex(p => p.id === alvo.id);
+    excluidosRef.current.add(alvo.id);
     confirmar(null); editar(null); abrirMenu(null);
     listar(old => old.filter(item => item.id !== alvo.id));
     confirmarSucesso('Programação excluída');
     void (async () => {
       try {
         await api.requisitarProgramacoes('DELETE', `/${alvo.id}?revisaoEsperada=${alvo.revisao}`);
-        void atualizar().catch(() => {});
+        void atualizar(true).catch(() => persistirListaLocal())
+          .finally(() => excluidosRef.current.delete(alvo.id));
       } catch (e) {
+        excluidosRef.current.delete(alvo.id);
         listar(old => {
           if (old.some(item => item.id === alvo.id)) return old;
           const copia = [...old];
@@ -581,7 +617,7 @@ export default function RadarProgramado({
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
-    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => { abrir(true); carregarLista(true); }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
+    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => abrir(true)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
       <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
       <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
     </Pressable></TutorialTarget>}
@@ -590,7 +626,7 @@ export default function RadarProgramado({
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>
           {iconButton('Voltar do Radar Programado',ArrowLeft,back)}
           <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{...txt,fontSize:23,fontWeight:'800'}}>{draft ? 'Programar Radar' : 'Radar Programado'}</Text><Text style={muted}>{draft ? 'Configure horário, parada e linhas' : 'Alertas automáticos na sua parada'}</Text></View>
-          {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false), cores.textoSecundario, busy || carregandoLista)}</View>}
+          {!draft && <View style={{flexDirection:'row',alignItems:'center'}}><Volume2 size={20} color={cores.textoSecundario} />{iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false, true), cores.textoSecundario, busy || carregandoLista)}</View>}
         </View>
         {tutorialProgramado && <View style={{paddingHorizontal:14}}><TutorialOverlay host="scheduled" docked /></View>}
         <ScrollView ref={rolagem} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:8,paddingBottom:24,gap:16}}>
@@ -614,7 +650,7 @@ export default function RadarProgramado({
                 <Text style={{...muted,fontSize:12}}>{ativas.length} {ativas.length === 1 ? 'ativa' : 'ativas'}</Text>
               </View>;
             })()}
-            {!lista.length && (carregandoLista || busy) && <View accessibilityLabel="Carregando programações" style={{gap:16}}>
+            {!lista.length && !listaConhecida && (carregandoLista || busy) && <View accessibilityLabel="Carregando programações" style={{gap:16}}>
               {[0,1].map(i => <View key={i} style={{...surface,overflow:'hidden'}}>
                 <View style={{padding:16,gap:10}}>
                   <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
@@ -638,7 +674,7 @@ export default function RadarProgramado({
                 <View style={{height:39,paddingHorizontal:16,justifyContent:'center'}}>{bloco({width:'48%',height:12,borderRadius:5})}</View>
               </View>)}
             </View>}
-            {!lista.length && !carregandoLista && !busy && <View style={{...surface,padding:26,alignItems:'center',gap:12}}><CalendarClock size={38} color={destaque}/><Text style={{...txt,fontSize:18,fontWeight:'800'}}>Seu Radar, na sua rotina</Text><Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa e programe quando deseja acompanhar seu embarque.</Text></View>}
+            {!lista.length && (listaConhecida || (!carregandoLista && !busy)) && <View style={{...surface,padding:26,alignItems:'center',gap:12}}><CalendarClock size={38} color={destaque}/><Text style={{...txt,fontSize:18,fontWeight:'800'}}>Seu Radar, na sua rotina</Text><Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa e programe quando deseja acompanhar seu embarque.</Text></View>}
             {cards.map(card => <CardProgramacao
               key={card.programacao.id}
               programacao={card.programacao}

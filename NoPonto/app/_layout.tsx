@@ -141,7 +141,7 @@ const ConteudoLayout = () => {
       <GatewayMonitor ready={!opening && !carregandoTema} />
       <AvisosApp ready={!opening && !carregandoTema} />
       <AvisoPrevioRadar ready={!opening && !carregandoTema} />
-      <RadarProgramadoGlobal ready={!opening && !carregandoTema} />
+      <RadarProgramadoGlobal ready={!opening && !carregandoTema} mapaPronto={mapReady} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
       <ToastAcaoHost />
       {opening &&

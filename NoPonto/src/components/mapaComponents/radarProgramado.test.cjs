@@ -36,6 +36,17 @@ function montar(theme='claro',list=[],custom={}) {
   './repeticao':repeticao,
   './seletores':seletores,
  });
+ const snapshotCache=custom.snapshot ?? null;
+ const cacheMock={
+  snapshotProgramacoesEmMemoria:()=>snapshotCache,
+  carregarSnapshotProgramacoes:async()=>snapshotCache,
+  assinarSnapshotProgramacoes:()=>()=>{},
+  salvarSnapshotProgramacoes:async snapshot=>snapshot,
+ };
+ const preloadMock={atualizarProgramacoesRadar:custom.atualizarProgramacoes ?? (async()=>{
+  const listaAtual=await api.requisitarProgramacoes('GET');
+  return {atualizadoEm:Date.now(),lista:listaAtual,nomesParadas:{original:'Parada original'},nomesLinhas:{L:'838 · Linha sugerida'}};
+ })};
  const cardProgramacao=h.carregar('../components/mapaComponents/radarProgramado/CardProgramacao.tsx',{
   'react-native':Object.fromEntries(['View','Text','Pressable','Switch'].map(n=>[n,n])),
   'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreVertical','Pencil','Star','Trash2'].map(n=>[n,n])),
@@ -55,6 +66,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarRemotoAndroid':{radarRemotoAndroid:api},
   '../../services/pushEnrollment':{garantirEnrollmentsPush:async opcoes=>{calls.push({garantirPush:opcoes});return true;}},
   '../../services/radarProgramacoes':programacoes,
+  '../../services/radarProgramacoesCache':cacheMock,
+  '../../services/radarProgramacoesPreload':preloadMock,
   '../../services/radarAvisoPrevio':avisoPrevio,
   './radarProgramado/CardProgramacao':cardProgramacao,
   '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
@@ -135,6 +148,26 @@ test('tela inicial mostra skeleton enquanto carrega programacoes',async()=>{
  d.resolve([]);await m.settle();
  assert.equal(m.find('Carregando programações'),undefined);
  assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
+});
+test('cache local abre a lista na hora sem skeleton e atualiza em segundo plano',async()=>{
+ const snapshot={atualizadoEm:Date.now(),lista:[saved],nomesParadas:{original:'Parada original'},nomesLinhas:{L:'838 · Linha sugerida'}};
+ const m=montar('claro',[],{snapshot}),d=adiada();
+ m.api.requisitarProgramacoes=async()=>d.promise;
+ m.tap('Abrir Radar Programado');
+ // Antes de qualquer resposta de rede, o card conhecido ja esta na tela.
+ assert.match(text(m.h.output),/Trabalho/);
+ assert.equal(m.find('Carregando programações'),undefined);
+ d.resolve([]);await m.settle();
+ assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
+});
+test('cache vazio conhecido abre direto no estado vazio sem skeleton',async()=>{
+ const snapshot={atualizadoEm:Date.now(),lista:[],nomesParadas:{},nomesLinhas:{}};
+ const m=montar('claro',[],{snapshot}),d=adiada();
+ m.api.requisitarProgramacoes=async()=>d.promise;
+ m.tap('Abrir Radar Programado');
+ assert.equal(m.find('Carregando programações'),undefined);
+ assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
+ d.resolve([]);await m.settle();
 });
 test('prepara notificacoes automaticamente ao abrir sem exigir toque',async()=>{
  const m=montar('claro',[],{pushConfirmado:false,preparar:async()=>{}});
