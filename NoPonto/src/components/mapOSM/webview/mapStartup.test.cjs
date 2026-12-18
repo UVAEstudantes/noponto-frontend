@@ -75,10 +75,11 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   c.window.onload();
   assert.equal(options.container, 'map');
   assert.equal(options.style, expectedStyle);
-  // Limites razoaveis para a regiao metropolitana do Rio.
-  assert.equal(options.minZoom, 10);
+  // Sem limite rigido: navegar para fora do Rio e permitido; o destaque
+  // vem da mascara cinza, nao de travar o pan/zoom.
+  assert.equal(options.minZoom, 8);
   assert.equal(options.maxZoom, 19);
-  assert.deepEqual(JSON.parse(JSON.stringify(options.maxBounds)), [[-44.2, -23.5], [-42.5, -22.2]]);
+  assert.equal('maxBounds' in options, false);
   assert.equal(typeof handlers.load, 'function');
   assert.equal(typeof handlers['style.load'], 'function');
   // External layers/animation loops are separate from MapLibre's load lifecycle.
@@ -135,6 +136,49 @@ test('credito do mapa: acima da NavBar na principal, separacao em Linhas, lado o
     build(false, '[native code]', {posicaoCreditoMapa: 'separacao-infos'}),
     undefined, 'bottom-left');
   assert.equal(linhas.classesCorpo.has('credito-acima-navbar'), false);
+});
+
+test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {
+  const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
+  const regra = css.match(/\.maplibregl-ctrl-attrib\{([^}]*)\}/)[1];
+  assert.match(regra, /font-size:9px/);
+  assert.match(regra, /white-space:nowrap/);
+  assert.match(regra, /background:rgba\(255,255,255,\.78\)/);
+  assert.match(css, /\.maplibregl-ctrl-attrib a\{color:inherit;text-decoration:none\}/);
+  assert.match(css, /#map\.dark-mode \.maplibregl-ctrl-attrib\{background:rgba\(15,23,42,\.72\)/);
+});
+
+test('destaque do Rio: mascara cinza fora do contorno, abaixo das linhas, pintura por tema', () => {
+  const {c} = assertStartup(build());
+  const fontes = {}, camadas = [], pinturas = [];
+  c.map.getSource = id => fontes[id];
+  c.map.addSource = (id, fonte) => { fontes[id] = fonte; };
+  c.map.getLayer = id => camadas.some(camada => camada.id === id) || id === 'lines-solid';
+  c.map.addLayer = (camada, antesDe) => camadas.push({...camada, antesDe});
+  c.map.setPaintProperty = (id, prop, valor) => pinturas.push([id, prop, valor]);
+  c.ensureDestaqueRio();
+  // Mascara e o mundo com um buraco no contorno aproximado da regiao.
+  const aneis = JSON.parse(JSON.stringify(fontes['rio-destaque'].data.geometry.coordinates));
+  assert.equal(aneis.length, 2);
+  assert.deepEqual(aneis[0][0], [-180, -85]);
+  assert.ok(aneis[1].length >= 12);
+  assert.deepEqual(aneis[1][0], aneis[1].at(-1), 'contorno fechado');
+  const mascara = camadas.find(camada => camada.id === 'rio-mascara');
+  const contorno = camadas.find(camada => camada.id === 'rio-contorno');
+  assert.equal(mascara.type, 'fill');
+  assert.equal(mascara.antesDe, 'lines-solid', 'abaixo das linhas do app');
+  assert.equal(contorno.type, 'line');
+  assert.equal(contorno.antesDe, 'lines-solid');
+  // Claro: cinza dessaturado; escuro: veu escuro com contorno ambar.
+  assert.equal(mascara.paint['fill-color'], '#64748b');
+  c.setDark(true);
+  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#0f172a'));
+  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-contorno' && prop === 'line-color' && valor === '#FFC107'));
+  c.setDark(false);
+  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#64748b'));
+  // Recriar nao duplica source nem camadas (troca de estilo reaproveita).
+  c.ensureDestaqueRio();
+  assert.equal(camadas.filter(camada => camada.id === 'rio-mascara').length, 1);
 });
 
 test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por camada', () => {
