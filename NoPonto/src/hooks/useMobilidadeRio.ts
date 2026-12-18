@@ -55,12 +55,17 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
   const consumerGuard = useRef(new GpsSnapshotGuard('consumer_gps_guard'));
   const lastPresenceDiagnostic = useRef(0);
   const codigosVisiveisRef = useRef(new Set<string>());
+  const veiculosRef = useRef<VeiculoTempoReal[]>([]);
+  useEffect(() => { veiculosRef.current = veiculos; }, [veiculos]);
   useEffect(()=>{
     if (!enabled) return;
     const expirar = () => {
       if (AppState.currentState === 'background' || AppState.currentState === 'inactive') return;
       const now = Date.now();
-      if (ROAD_PRESENCE_ENABLED) setPresenceNow(now);
+      // Sem veiculos nao ha idade para atualizar: tickar presenceNow so
+      // re-renderizaria a tela raiz a cada segundo.
+      if (ROAD_PRESENCE_ENABLED && veiculosRef.current.length > 0)
+        setPresenceNow(now);
       setVeiculos(prev => {
         const recentes = reconciliarSnapshotsRodoviarios(prev, [], {enabled:true,now,
           retentionMs:ROAD_PRESENCE_ENABLED ? RETENTION_MS : LEGACY_RETENTION_MS});
@@ -121,7 +126,8 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       const evidence = presenceEvidence.current.get(v.idVisual);
       if (evidence && evidence.lineCode !== v.linha) presenceEvidence.current.delete(v.idVisual);
     }
-    if (ROAD_PRESENCE_ENABLED) setPresenceNow(Date.now());
+    if (ROAD_PRESENCE_ENABLED && (listaVeiculos.length > 0 || veiculosRef.current.length > 0))
+      setPresenceNow(Date.now());
 
     setVeiculos((prev) => {
       const next = reconciliarSnapshotsRodoviarios(prev, listaVeiculos,

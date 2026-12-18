@@ -291,6 +291,17 @@ const Home = () => {
     setBuscaAberta(false);
     Keyboard.dismiss();
   }, []);
+  // Callbacks estaveis para o memo da BuscaMapa nao ser anulado a cada
+  // tick de GPS/snapshot/relogio que re-renderiza esta tela.
+  const interagirTutorial = tutorial.interact;
+  const aoDigitarBusca = useCallback((value: string) => {
+    setBusca(value);
+    interagirTutorial();
+  }, [interagirTutorial]);
+  const aoFocarBusca = useCallback(() => {
+    setBuscaAberta(true);
+    interagirTutorial();
+  }, [interagirTutorial]);
 
   useEffect(() => {
     const subscription = Keyboard.addListener("keyboardDidHide", () => {
@@ -746,12 +757,14 @@ const Home = () => {
     encerrarNativeProbe, liberarNativeProbe,
     consultaDetalhe.foreground, paradaSelecionadaId]);
   const radar = { ...radarConsultado, previaNotificacao: acompanhamento.previa };
-  const idsLinhasDetalhe = new Set(contextoDetalhe?.vinculos.map((item) => item.linhaId) ?? []);
-  const linhasNaParada: LinhaParadaInfo[] = radarLines.filter((item) => item.ativa
-    && idsLinhasDetalhe.has(item.linhaId)).map((item) => ({
-      linhaId: item.linhaId, codigo: item.linhaCodigo, nomeExibicao: item.nomeExibicao,
-      cor: item.cor, ativa: item.ativa,
-    }));
+  const linhasNaParada = useMemo<LinhaParadaInfo[]>(() => {
+    const idsLinhasDetalhe = new Set(contextoDetalhe?.vinculos.map((item) => item.linhaId) ?? []);
+    return radarLines.filter((item) => item.ativa
+      && idsLinhasDetalhe.has(item.linhaId)).map((item) => ({
+        linhaId: item.linhaId, codigo: item.linhaCodigo, nomeExibicao: item.nomeExibicao,
+        cor: item.cor, ativa: item.ativa,
+      }));
+  }, [radarLines, contextoDetalhe]);
 
   const sentidosPorLinha = useMemo(() => {
     const mapa: Record<string, { ida?: string; volta?: string }> = {};
@@ -980,18 +993,27 @@ const Home = () => {
     );
   }, [railVehicles, ferroviariasVisiveis, itinerariosPorId]);
 
-  const contextoTrens = paradaSelecionada && linhasSelecionadasFiltradas.some(l => l.modal === 'trem' && l.ativa)
+  const contextoTrens = useMemo(() => paradaSelecionada && linhasSelecionadasFiltradas.some(l => l.modal === 'trem' && l.ativa)
     ? paradaDetalhadaRadar(paradaSelecionada, linhasSelecionadasFiltradas.map(l => l.modal === 'trem' ? { ...l, modoSentido: 'ambos' as const } : l),
-      viewMode === 'favoritos' ? 'todos' : normalModal, itinerariosPorId, estruturasRealtimePorVersao) : null;
+      viewMode === 'favoritos' ? 'todos' : normalModal, itinerariosPorId, estruturasRealtimePorVersao) : null,
+  [paradaSelecionada, linhasSelecionadasFiltradas, viewMode, normalModal, itinerariosPorId, estruturasRealtimePorVersao]);
   const contextoFicha = contextoTrens ?? contextoDetalhe;
-  const eventosFicha = contextoTrens ? eventosValidosRadar(consultaDetalhe.eventosRecebidos, contextoTrens,
-    consultaDetalhe.recebidoEm ?? Date.now(), consultaDetalhe.agora) : consultaDetalhe.eventos;
-  const chegadasParada = chegadasDoRadar(eventosFicha, contextoFicha,
+  // Granularidade de 1s: agora muda em ms a cada render e anularia os memos.
+  const segundoConsulta = Math.ceil(consultaDetalhe.agora / 1000);
+  const eventosFicha = useMemo(() => contextoTrens ? eventosValidosRadar(consultaDetalhe.eventosRecebidos, contextoTrens,
+    consultaDetalhe.recebidoEm ?? consultaDetalhe.agora, consultaDetalhe.agora) : consultaDetalhe.eventos,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [contextoTrens, consultaDetalhe.eventosRecebidos, consultaDetalhe.recebidoEm, segundoConsulta, consultaDetalhe.eventos]);
+  const metadadosRadar = radarConsultado.metadados;
+  const chegadasParada = useMemo(() => chegadasDoRadar(eventosFicha, contextoFicha,
     linhasSelecionadasFiltradas, consultaDetalhe.recebidoEm, consultaDetalhe.agora,
     veiculos, railVehiclesVisiveis).map((item) => ({ ...item,
       plataforma: item.plataforma ?? (paradaSelecionada
-        ? radar.metadados[paradaSelecionada.paradaId]?.plataforma : null),
-    }));
+        ? metadadosRadar[paradaSelecionada.paradaId]?.plataforma : null),
+    })),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [eventosFicha, contextoFicha, linhasSelecionadasFiltradas, consultaDetalhe.recebidoEm,
+    segundoConsulta, veiculos, railVehiclesVisiveis, paradaSelecionada, metadadosRadar]);
   const focarEventoRadar = (evento: EventoParadaDto) => {
     const referencia = localizarVeiculoDoEvento(evento, veiculos, railVehiclesVisiveis);
     if (referencia) {
@@ -1064,9 +1086,9 @@ const Home = () => {
         posicaoCreditoMapa={preferenciaLateralidade === "canhoto" ? "acima-navbar-direita" : "acima-navbar"}
       />
 
-      <BuscaMapa value={busca} onChangeText={(value) => { setBusca(value); tutorial.interact(); }} onClose={fecharBusca}
+      <BuscaMapa value={busca} onChangeText={aoDigitarBusca} onClose={fecharBusca}
         onConfirm={confirmarBusca}
-        active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={() => { setBuscaAberta(true); tutorial.interact(); }}
+        active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={aoFocarBusca}
         modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
