@@ -431,7 +431,12 @@ const ParadaSheet = ({
       else if ((destino === "expandida") !== expandido) runOnJS(onToggleExpandir)();
     });
 
-  const hasLinhas = linhas.length > 0;
+  // Chips mostram so o codigo: o mesmo codigo vindo de sentidos/padroes
+  // diferentes e um chip so, nao texto repetido na folha.
+  const linhasUnicas = [...new globalThis.Map(linhas.map(l => [
+    l.codigo.trim().toLocaleUpperCase('pt-BR') || l.linhaId, l,
+  ])).values()];
+  const hasLinhas = linhasUnicas.length > 0;
   const hasChegadas = passengerRows.length > 0;
   const atualizadoLabel = textoFrescorConsulta(
     statusConsulta, atualizadoEm ?? null, physicalNow, semConexao,
@@ -577,7 +582,7 @@ const ParadaSheet = ({
                     gap: 8,
                   }}
                 >
-                  {linhas.map((l) => {
+                  {linhasUnicas.map((l) => {
                     const fundo = misturar(l.cor, cores.fundoCard, 0.12);
                     const borda = misturar(l.cor, cores.fundoCard, 0.35);
                     return (
@@ -780,8 +785,28 @@ const ParadaSheet = ({
                   const confiancaLabel = formatConfianca(c.confianca);
                   const horarioLabel =
                     c.etaSeg == null ? 'Sem previsão' : c.horarioPrevistoLocal ?? formatEta(c.etaSeg);
-                  const etaLabel = textoEtaOperacional(c.operationalStatus, c.eventType, c.etaSeg,
-                    c.horarioPrevistoLocal, c.modal === "trem" || c.tipoRota === "trem");
+                  // O texto operacional completo repetia o horario/ETA do
+                  // rotulo principal; aqui fica so o tipo de evento, e sem
+                  // ETA nao ha segunda frase dizendo a mesma coisa.
+                  const etaLabel = c.etaSeg == null ? ''
+                    : textoEtaOperacional(c.operationalStatus, c.eventType, c.etaSeg,
+                      c.horarioPrevistoLocal, c.modal === "trem" || c.tipoRota === "trem")
+                      .replace(/\s+(?:em|às)\s+.+$/, '');
+                  // Destino pode vir como "Terminal :: Plataforma": a parte
+                  // depois do separador ja aparece nos metadados e truncava
+                  // o nome util na primeira linha.
+                  const destinoLimpo = c.destino?.split('::')[0].trim() || undefined;
+                  const normalizar = (valor: string) => valor.trim().replace(/\s+/g, ' ')
+                    .toLocaleLowerCase('pt-BR');
+                  const metadados = [c.lineName, c.trainCode && `Trem ${c.trainCode}`, c.tipoServico,
+                    c.plataforma && `Plataforma ${c.plataforma}`]
+                    .filter((parte): parte is string => Boolean(parte))
+                    .filter((parte, indice, partes) => {
+                      const texto = normalizar(parte);
+                      if (texto === normalizar(c.codigo)) return false;
+                      if (destinoLimpo && texto.includes(normalizar(destinoLimpo))) return false;
+                      return partes.findIndex(outra => normalizar(outra) === texto) === indice;
+                    });
                   const isAssinada = c.assinada !== false;
                   const itemOpacity = isAssinada ? 1 : 0.55;
                   const isRealtime = c.qualidade === "Ao vivo";
@@ -809,7 +834,7 @@ const ParadaSheet = ({
                     badge: (c.modal ?? physicalModal) === 'trem' || (c.modal ?? physicalModal) === 'metro'
                       ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
                       : <BusFront size={19} color={indicadorCor}/>,
-                    title:c.codigo,titleColor:textoPrimario,subtitle:c.destino??undefined,
+                    title:c.codigo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
                     metadata:<><Text
                           style={{
                             fontSize: 12,
@@ -817,9 +842,7 @@ const ParadaSheet = ({
                             marginTop: 2,
                           }}
                         >
-                          {[c.lineName, c.trainCode && `Trem ${c.trainCode}`, c.tipoServico,
-                            c.plataforma && `Plataforma ${c.plataforma}`]
-                            .filter(Boolean).join(" · ")}
+                          {metadados.join(" · ")}
                         </Text>
                         <View
                           style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
@@ -872,7 +895,7 @@ const ParadaSheet = ({
                             {etaLabel}
                           </Text>
                         )}
-                        {c.distanciaMetros != null && (
+                        {!itemExpandido && c.distanciaMetros != null && (
                           <Text
                             style={{
                               fontSize: 12,
@@ -891,7 +914,7 @@ const ParadaSheet = ({
                               marginTop: 2,
                             }}
                           >
-                            Não disponível no mapa
+                            Sem posição no mapa
                           </Text>
                         )}
                         {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
@@ -904,7 +927,7 @@ const ParadaSheet = ({
                             {[
                               ...(c.distanciaMetros != null ? [{ Icon: MapPin,
                                 value: `${Math.round(c.distanciaMetros)} m`, label: "Distância" }] : []),
-                              ...(c.etaSeg != null ? [{ Icon: Clock3, value: formatEta(c.etaSeg),
+                              ...(c.etaSeg != null && c.horarioPrevistoLocal ? [{ Icon: Clock3, value: formatEta(c.etaSeg),
                                 label: c.eventType === "DEPARTURE" ? "Saída" : "Chegada" }] : []),
                             ].map((metric) => <View key={metric.label} style={{ flex: 1, alignItems: "center",
                               paddingVertical: 8, borderRadius: 10, backgroundColor: cores.fundoCard }}>

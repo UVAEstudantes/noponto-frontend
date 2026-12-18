@@ -22,7 +22,7 @@ export function renderTerminalPresenceSection(vehicles:TerminalRadarVehicle[],no
    dark:!!options.dark,first:options.first??index===0,sheet:!!options.sheet,opacity:delayed?.65:1,
    badge:options.sheet?<BusFront size={19} color={accent}/>:<Text numberOfLines={1} style={{color:textoSobreCor(accent),fontSize:16,fontWeight:'800'}}>{v.code}</Text>,
    title:options.sheet?v.code:state,subtitle:options.sheet?state:v.directionName?`Sentido ${v.directionName.split('::')[0].trim()}`:undefined,subtitleLines:1,
-   metadata:options.sheet&&v.directionName?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:3}}>Sentido {v.directionName.split('::')[0].trim()}</Text>:undefined,expanded:options.sheet?expanded:undefined,
+   metadata:options.sheet&&v.directionName?<Text numberOfLines={2} style={{fontSize:10,color:cores.textoSecundario,marginTop:3}}>Sentido {v.directionName.split('::')[0].trim()}</Text>:undefined,expanded:options.sheet?expanded:undefined,
    trailing:<View style={{alignItems:'flex-end',maxWidth:110}}>
     {estimate&&<Text style={{fontSize:12,fontWeight:'700',color:cores.textoPrimario}}>Chega em {estimate[0]}–{estimate[1]} min</Text>}
     {estimate&&<Text style={{fontSize:10,color:cores.textoSecundario}}>Estimativa GPS</Text>}
