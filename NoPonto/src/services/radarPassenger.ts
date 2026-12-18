@@ -10,13 +10,18 @@ const forecastSeconds=(a:PassengerArrival,now:number)=>{const dated=a.estimatedA
 /** Passenger priority only. No geometry, invented distance or departure ETA. */
 export function passengerRadar<T extends PassengerArrival>(physical:readonly TerminalRadarVehicle[],arrivals:readonly T[],stopId:string|undefined,now:number,limit=Infinity):PassengerRow<T>[]{
  const live=new Map<string,Extract<PassengerRow<T>,{kind:'physical'}>>();
- for(const v of physical)if(now>=v.physicalAt&&now-v.physicalAt<=RADAR_PHYSICAL_MAX_MS&&now<=v.validUntil)live.set(identity(v.code||v.lineId,v.order),{kind:'physical',vehicle:v});
+ for(const v of physical)if(now>=v.physicalAt&&now-v.physicalAt<=RADAR_PHYSICAL_MAX_MS&&now<=v.validUntil){
+  const row:Extract<PassengerRow<T>,{kind:'physical'}>={kind:'physical',vehicle:v};
+  // Codigo e linhaId: a chegada pode trazer um ou outro conforme a fonte.
+  live.set(identity(v.code||v.lineId,v.order),row);
+  if(v.lineId)live.set(identity(v.lineId,v.order),row);
+ }
  const operational:PassengerRow<T>[]=[],eventIds=new Set<string>(),semIdentidade=new Set<string>();
  for(const [index,a] of arrivals.entries()){
   const eventId=a.eventId??a.id??'unidentified:'+index;if(eventIds.has(eventId))continue;eventIds.add(eventId);
   const order=a.ordem??a.codigoVeiculo??a.vehicleId;
   const codigo=(a.codigo??a.codigoLinha??a.linhaId??'').trim().toUpperCase();
-  const key=order?identity(codigo,order):undefined,prior=key?live.get(key):undefined;
+  const key=order?identity(codigo,order):undefined,prior=key?(live.get(key)??(a.linhaId?live.get(identity(a.linhaId,order!)):undefined)):undefined;
   // Dois eventos indistinguiveis na tela (mesma linha pelo codigo, tipo,
   // destino e previsao; mesmo veiculo ou mesma banda de distancia) sao
   // card duplicado, venham de padroes diferentes ou nao. Veiculos
@@ -29,7 +34,7 @@ export function passengerRadar<T extends PassengerArrival>(physical:readonly Ter
    if(semIdentidade.has(chave))continue;semIdentidade.add(chave);}
   if(prior){const seconds=forecastSeconds(a,now),valid=Number.isFinite(seconds)&&seconds>=0;
    if(prior.vehicle.state==='No terminal'||!valid){if(valid){prior.arrival??=a;prior.relatedArrivals=[...prior.relatedArrivals??[],a];}continue;}
-   live.delete(key!);
+   for(const [k,v] of live)if(v===prior)live.delete(k);
   }
   operational.push({kind:'arrival',arrival:a});
  }
