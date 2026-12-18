@@ -50,6 +50,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       onStopPress,
       railVehicles = EMPTY_RAIL,
       physicalVehicles = EMPTY_PHYSICAL,
+      posicaoCreditoMapa = "separacao-infos",
       onReady,
       onTerminalVehiclesChange,
     },
@@ -342,6 +343,15 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     }, [mapReady, mapGeneration, tutorialRequest]);
     useEffect(() => () => injectWebViewCommand(webViewRef, 'if(window.setTutorialVehicle) window.setTutorialVehicle(null);true;'), []);
 
+    // Posicao inicial do credito entra no HTML; mudanca depois (troca de
+    // lateralidade) move o controle por comando, sem recarregar o mapa.
+    const posicaoCreditoInicialRef = useRef(posicaoCreditoMapa);
+    useEffect(() => {
+      if (!mapReady) return;
+      injectWebViewCommand(webViewRef,
+        `if(window.setPosicaoCreditoMapa) window.setPosicaoCreditoMapa(${JSON.stringify(posicaoCreditoMapa)});`);
+    }, [mapReady, mapGeneration, posicaoCreditoMapa]);
+
     // HTML final memoizado: só recria quando a âncora inicial muda.
     const mapHTML = useMemo(
       () =>
@@ -349,6 +359,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           latInicial,
           lngInicial,
           escuroInicial: escuroInicialRef.current,
+          posicaoCreditoMapa: posicaoCreditoInicialRef.current,
         }),
       [latInicial, lngInicial],
     );

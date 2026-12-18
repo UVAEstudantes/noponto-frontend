@@ -18,6 +18,7 @@ export function buildMapHtml(params: {
   latInicial: number;
   lngInicial: number;
   escuroInicial?: boolean;
+  posicaoCreditoMapa?: "acima-navbar" | "acima-navbar-direita" | "separacao-infos";
 }) {
   const script = buildMapWebViewScript({
     ...params,

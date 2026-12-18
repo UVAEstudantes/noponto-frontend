@@ -1319,6 +1319,7 @@ const Linhas = () => {
           location={location}
           linhasParaMostrar={dadosParaMapa}
           darkMode={temaAtual === "escuro"}
+          posicaoCreditoMapa="separacao-infos"
           onStopPress={(parada) => {
             if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
               setParadaManualId(parada.paradaId);

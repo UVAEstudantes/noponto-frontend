@@ -112,6 +112,10 @@ export interface MapaOSMProps {
   onStopPress?: (parada: Parada) => void;
   railVehicles?: RailVehicleForMap[];
   physicalVehicles?: PhysicalVehicle[];
+  // Onde o credito OSM/CARTO fica na parte inferior do mapa: na tela
+  // principal logo acima da NavBar; em Linhas junto a separacao com o
+  // painel de infos. Padrao: junto a borda inferior do mapa.
+  posicaoCreditoMapa?: "acima-navbar" | "acima-navbar-direita" | "separacao-infos";
 }
 
 export interface MapaOSMRef {
