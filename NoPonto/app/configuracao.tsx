@@ -291,10 +291,13 @@ const Configuracao = () => {
             { chave: "rotulos", titulo: "Nomes de ruas e bairros", descricao: "Rótulos do mapa nos dois temas." },
             { chave: "pontosInteresse", titulo: "Pontos de interesse", descricao: "Lugares como parques, escolas e hospitais." },
           ] as const).map((item) => (
-            <View key={item.chave} className="mt-4 flex-row items-center">
+            <PressablePadrao key={item.chave} accessibilityRole="switch" accessibilityLabel={item.titulo}
+              accessibilityState={{ checked: preferenciasMapa[item.chave] }}
+              onPress={() => atualizarMapa({ [item.chave]: !preferenciasMapa[item.chave] })}
+              className="mt-4 flex-row items-center" style={{ minHeight: 48 }}>
               <View className="flex-1 pr-3"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>{item.titulo}</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>{item.descricao}</Text></View>
-              <Switch value={preferenciasMapa[item.chave]} onValueChange={(valor) => atualizarMapa({ [item.chave]: valor })} accessibilityLabel={item.titulo} />
-            </View>
+              <View pointerEvents="none"><Switch value={preferenciasMapa[item.chave]} /></View>
+            </PressablePadrao>
           ))}
           <View className="mt-5" style={{ borderTopWidth: 1, borderTopColor: cores.bordaSuave, paddingTop: 16 }}>
             <Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Créditos do mapa</Text>
