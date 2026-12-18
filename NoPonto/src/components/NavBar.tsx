@@ -57,7 +57,7 @@ export function NavBarIndicator({
     else
       Animated.timing(x, {
         toValue: target,
-        duration: 200,
+        duration: 120,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }).start();
@@ -107,6 +107,19 @@ export default function NavBar() {
   // Selecao otimista: o indicador responde no toque, sem esperar a rota
   // trocar e a tela destino renderizar.
   const [rotaOtimista, setRotaOtimista] = useState<TabRoute | null>(null);
+  // Navegacao dispara no toque (onPressIn); o onPress seguinte do mesmo
+  // gesto nao navega de novo. TalkBack, que pode so disparar onPress,
+  // continua navegando pelo caminho de reserva.
+  const ultimaNavegacao = useRef<{ href: TabRoute; em: number } | null>(null);
+  const navegarPara = (href: TabRoute) => {
+    if (routeMatches(href, pathname)) return;
+    const agora = Date.now();
+    if (ultimaNavegacao.current?.href === href
+      && agora - ultimaNavegacao.current.em < 1000) return;
+    ultimaNavegacao.current = { href, em: agora };
+    setRotaOtimista(href);
+    router.navigate(href);
+  };
   useEffect(() => {
     if (rotaOtimista && routeMatches(rotaOtimista, pathname)) setRotaOtimista(null);
   }, [rotaOtimista, pathname]);
@@ -182,10 +195,10 @@ export default function NavBar() {
               style={{ width: width / 5 }}
             >
               <Pressable
-                onPressIn={() => { if (!routeMatches(tab.href, pathname)) setRotaOtimista(tab.href); }}
+                onPressIn={() => navegarPara(tab.href)}
                 onPress={() => {
                   if (central) setMapFeedback((value) => value + 1);
-                  if (!routeMatches(tab.href, pathname)) router.navigate(tab.href);
+                  navegarPara(tab.href);
                 }}
                 accessibilityRole="tab"
                 accessibilityLabel={`Ir para ${tab.label}`}

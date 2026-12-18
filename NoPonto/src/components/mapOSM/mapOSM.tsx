@@ -8,7 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AppState, DeviceEventEmitter, View } from "react-native";
+import { AppState, DeviceEventEmitter, Linking, View } from "react-native";
 import { useIsFocused } from "@react-navigation/native";
 import { WebView } from "react-native-webview";
 import { MapaOSMProps, MapaOSMRef } from "./types";
@@ -372,6 +372,20 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         ref={webViewRef}
         originWhitelist={["*"]}
         source={source}
+        // Links do credito OSM/CARTO (exigidos com link pelos termos)
+        // abrem no navegador externo; navegar dentro da WebView
+        // substituiria o mapa pela pagina do provedor sem volta.
+        // So navegacao do frame principal passa aqui, tiles e CDN nao.
+        onShouldStartLoadWithRequest={(request) => {
+          if (/^https?:\/\//i.test(request.url)) {
+            void Linking.openURL(request.url).catch(() => {});
+            return false;
+          }
+          return true;
+        }}
+        onOpenWindow={(event) => {
+          void Linking.openURL(event.nativeEvent.targetUrl).catch(() => {});
+        }}
         onLoadStart={() => { latestTutorialMeasurement.current = null; setMapReady(false); if (tutorialRequest) onTutorialEvent?.({ type: 'tutorial_vehicle', requestId: tutorialRequest.requestId, status: 'unavailable' }); }}
         style={{ flex: 1, backgroundColor: darkMode ? "#1a1a1a" : "#f0f0f0" }}
         javaScriptEnabled={true}

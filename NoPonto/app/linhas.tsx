@@ -536,8 +536,11 @@ const Linhas = () => {
   // A casca pode ser pre-carregada fora de foco; mapa, permissao de
   // localizacao e sugestoes so entram no primeiro foco, para o pre-load
   // nao pedir permissao nem montar a segunda WebView em segundo plano.
-  const [jaFocou, setJaFocou] = useState(false);
+  const [jaFocouEstado, setJaFocou] = useState(false);
   useEffect(() => { if (isFocused) setJaFocou(true); }, [isFocused]);
+  // Derivado no render: a WebView monta no mesmo commit do primeiro
+  // foco, sem esperar o efeito acima rodar e renderizar de novo.
+  const jaFocou = jaFocouEstado || isFocused;
   const [location, setLocation] = useState<LocationObject | null>(null);
   const [locationGranted, setLocationGranted] = useState(false);
 

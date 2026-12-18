@@ -133,8 +133,8 @@ test('antecipar nativo so confirma com status de sucesso do backend', () => {
   // 200 do antecipar assinado passa pela leitura do status; o 200 do
   // silenciar segue confirmando direto.
   assert.match(receiver, /status == 200 && acao == AcaoAvisoPrevio\.ANTECIPAR/);
-  assert.match(receiver, /"ativada", "ja_ativada" -> ResultadoAcao\.CONFIRMADO/);
-  assert.match(receiver, /"sessao_ja_ativa" -> ResultadoAcao\.SESSAO_JA_ATIVA/);
+  assert.match(receiver, /"ativada", "ja_ativada" -> ResultadoRemoto\(ResultadoAcao\.CONFIRMADO/);
+  assert.match(receiver, /"sessao_ja_ativa" -> ResultadoRemoto\(ResultadoAcao\.SESSAO_JA_ATIVA/);
   for (const status of ['pulada', 'cedo_demais', 'expirada',
     'ocorrencia_invalida', 'credencial_invalida']) {
     assert.match(receiver, new RegExp(`"${status}"`));
@@ -196,4 +196,33 @@ test('ack de apresentacao evita toast duplicado do que ja foi postado', () => {
   assert.match(toast, /obterAvisosApresentados/);
   assert.match(toast, /interpretarApresentadas\(salvoApresentadas, agora\)/);
   assert.match(toast, /new Set\(\[\.\.\.jaAvisadas\.current, \.\.\.apresentadas\.current\]\)/);
+});
+
+test('pendente do receiver e tentado com app aberto, nao so na carga', () => {
+  const android = ler('./radarRemotoAndroid.ts');
+  // Voltar a primeiro plano e checagem periodica em primeiro plano
+  // disparam o retry autenticado; guarda evita execucao duplicada.
+  assert.match(android, /estado === 'active'\) \{[\s\S]*?sincronizarSilenciarNativo\(true\)/);
+  assert.match(android, /setInterval\(\(\) => \{\s*\n\s*if \(AppState\.currentState === 'active'\) void sincronizarSilenciarNativo\(\);/);
+  assert.match(android, /sincronizandoSilenciarNativo/);
+  // Credencial invalida mantem o pendente para tentar apos revalidar.
+  assert.match(android, /resultado\.status !== 'credencial_invalida'/);
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // Recusa mostra o motivo, 401/400 tentam a proxima origem e a leitura
+  // tem folga para o caminho pesado do antecipar.
+  assert.match(receiver, /fun falhaAntecipar/);
+  assert.match(receiver, /ocorrência silenciada/);
+  assert.match(receiver, /conexao\.readTimeout = 15_000/);
+  assert.doesNotMatch(receiver, /status == 401 \|\| status == 400 -> Resultado/);
+  assert.match(receiver, /codigo=\$\{codigo/);
+});
+
+test('heads-up ocupa a altura disponivel sem cortar a base do texto', () => {
+  for (const nome of ['radar_aviso_previo_heads_up.xml', 'radar_notification_heads_up.xml']) {
+    const layout = ler(`${modulo}/res/layout/${nome}`);
+    assert.match(layout, /android:minHeight="44dp"/);
+    assert.match(layout, /android:paddingTop="8dp"/);
+    assert.match(layout, /android:paddingBottom="8dp"/);
+    assert.doesNotMatch(layout, /includeFontPadding/);
+  }
 });
