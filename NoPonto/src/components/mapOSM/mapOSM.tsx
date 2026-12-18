@@ -200,6 +200,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         // Posicoes chegam pelo delta realtime logo em seguida; repetir
         // aqui duplicava o snapshot completo a cada troca estrutural.
         linhas: structuralCacheRef.current.linhas,
+        posicoesViaDelta: true,
         darkMode: temaMapaRef.current.darkMode,
         showTraffic,
         estiloMapa: temaMapaRef.current.preferenciasMapa.estilo,

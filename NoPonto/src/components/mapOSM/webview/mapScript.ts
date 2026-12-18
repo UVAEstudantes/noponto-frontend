@@ -1339,6 +1339,7 @@ function restaurarCamadas(){
   if(lastPoiLine)setPoiLine(lastPoiLine.coords,lastPoiLine.color);
   setTraffic(trafficVisivel);
   setLineOpacity(isDark);
+  lastAccuracySignature='';
   if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
   if(Object.keys(railRuns).length){updateRailVehicles(Date.now());startRailAnimation()}
   aplicarPersonalizacaoMapa();
@@ -1579,11 +1580,11 @@ function setLineOpacity(dark){
 
 var lastAccuracySignature='';
 function desenharPrecisaoUsuario(lat,lng,accuracy){
-  var signature=[lat.toFixed(6),lng.toFixed(6),Math.round(accuracy||0)].join('|');
-  if(signature===lastAccuracySignature&&map&&map.getSource&&map.getSource('user-accuracy'))return;
-  lastAccuracySignature=signature;
   lastAccuracy={lat:lat,lng:lng,accuracy:accuracy};
   if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
+  var signature=[lat.toFixed(6),lng.toFixed(6),Math.round(accuracy||0)].join('|');
+  if(signature===lastAccuracySignature)return;
+  lastAccuracySignature=signature;
   var features=[];
   if(accuracy>12){
     var raio=Math.min(accuracy,250),pontos=[];
@@ -1997,10 +1998,12 @@ window.updateMap=function(data){
     (data.linhas||[]).forEach(function(linha){
       var lineKey=linha.structureKey||((linha.modal||'')+':'+linha.nome);
       var cache={};
+      // So preserva o cache quando o host avisa que as posicoes vem
+      // pelo delta; lista vazia explicita continua removendo veiculos.
       var posicoesEstruturais=linha.posicoes&&linha.posicoes.length?linha.posicoes
-        :Object.keys(previousRealtimePositions[lineKey]||{}).map(function(k){
+        :data.posicoesViaDelta?Object.keys(previousRealtimePositions[lineKey]||{}).map(function(k){
           return previousRealtimePositions[lineKey][k];
-        });
+        }):[];
       linha.posicoes=posicoesEstruturais;
       posicoesEstruturais.forEach(function(p,idx){
         var rawId=p.id||p.codigo||p.ordem;
