@@ -138,6 +138,14 @@ test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por c
   assert.equal(visibilidades.poi_park, 'none');
 });
 
+test('theme command switches base style without structural update', () => {
+  const {c, styles} = assertStartup(build());
+  c.window.updateTemaMapa({darkMode: true, estiloMapa: 'padrao', rotulosMapa: true, pontosInteresseMapa: true});
+  assert.deepEqual(styles, ['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json']);
+  c.window.updateTemaMapa({darkMode: false, estiloMapa: 'minimalista', rotulosMapa: false, pontosInteresseMapa: true});
+  assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json');
+});
+
 test('pause stops internal loops and resume restarts them', () => {
   const {c} = assertStartup(build());
   let drStarts = 0, railStarts = 0;

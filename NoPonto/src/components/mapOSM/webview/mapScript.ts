@@ -1756,6 +1756,22 @@ window.fitToCoordinates=function(coords){
   runInternal(function(){map.fitBounds(bounds,{padding:50,duration:800})},'fit-coordinates');
 };
 
+// Troca de tema/personalização sem reprocessar linhas e veículos.
+window.updateTemaMapa=function(data){
+  if(!data)return;
+  setPersonalizacaoMapa(data);
+  if(lastMapData){
+    lastMapData.darkMode=Boolean(data.darkMode);
+    lastMapData.estiloMapa=data.estiloMapa;
+    lastMapData.rotulosMapa=data.rotulosMapa;
+    lastMapData.pontosInteresseMapa=data.pontosInteresseMapa;
+  }
+  if(!map||!mapReady){isDark=Boolean(data.darkMode);return}
+  setDark(Boolean(data.darkMode));
+  aplicarPersonalizacaoMapa();
+  setLineOpacity(Boolean(data.darkMode));
+};
+
 window.updateMap=function(data){
   unified838Active=data.unified838===true;unifiedCodes=Array.isArray(data.unifiedCodes)?data.unifiedCodes:(unified838Active?['838']:[]);
   if(!map||!mapReady){window.pendingData=data;return}

@@ -1,7 +1,7 @@
 import { useTema } from "@/src/hooks/useTema";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { PreferenciaLateralidade } from "@/src/services/storage";
-import React, { useEffect } from "react";
+import React, { memo, useEffect } from "react";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import PressablePadrao from "../ui/PressablePadrao";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,7 +11,7 @@ import { BotaoReporteFlutuante } from "../BotaoReporteFlutuante";
 interface MapControlsProps {
   lateralidade: PreferenciaLateralidade;
   modalAtivo?: string | null;
-  location: any;
+  temLocalizacao: boolean;
   onRequestLocation?: () => Promise<void>;
   mapRef: React.RefObject<any>;
   onOpenLines: () => void;
@@ -19,7 +19,7 @@ interface MapControlsProps {
   radarBottom?: number | null;
 }
 
-export default function MapControls({ lateralidade, modalAtivo, location, mapRef,
+function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
   onOpenLines, onRequestLocation, disabled = false, radarBottom }: MapControlsProps) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
@@ -40,7 +40,7 @@ export default function MapControls({ lateralidade, modalAtivo, location, mapRef
         alignItems: lado === "right" ? "flex-end" : "flex-start",
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
       <BotaoReporteFlutuante />
-      <LocalButton location={location} mapRef={mapRef} onRequestLocation={onRequestLocation} />
+      <LocalButton temLocalizacao={temLocalizacao} mapRef={mapRef} onRequestLocation={onRequestLocation} />
       <PressablePadrao onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}
         style={{ width: 48, height: 48, borderRadius: 999,
@@ -52,3 +52,6 @@ export default function MapControls({ lateralidade, modalAtivo, location, mapRef
     </Animated.View>
   );
 }
+
+// Memoizado com props estaveis; cores do tema chegam por contexto na hora.
+export default memo(MapControls);

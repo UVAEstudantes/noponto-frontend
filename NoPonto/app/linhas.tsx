@@ -1556,7 +1556,7 @@ const Linhas = () => {
           localButtonStyle,
         ]}
       >
-        <LocalButton location={location} mapRef={mapRef} />
+        <LocalButton temLocalizacao={Boolean(location?.coords)} mapRef={mapRef} />
       </Animated.View>
 
       {/* [TECLADO] teclado virtual; o tipo muda conforme o modal selecionado */}

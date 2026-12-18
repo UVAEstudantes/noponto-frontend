@@ -1029,6 +1029,7 @@ const Home = () => {
     }
   }, [tutorial.step, tutorialLine, paradaSelecionada, tutorial.stopClosed]);
 
+  const abrirLinhasMapa = useCallback(() => { adicionarLinhaPendenteRef.current = false; setContainerAberto(true); }, []);
   const onMapaPronto = useCallback(() => { setInitialMapReady(true); reportStartupReady?.(); }, [reportStartupReady]);
   const eventoTutorialMapaRef = useRef(tutorial.onMapEvent);
   eventoTutorialMapaRef.current = tutorial.onMapEvent;
@@ -1132,10 +1133,10 @@ const Home = () => {
         radarBottom={radarControlsBottom}
         lateralidade={preferenciaLateralidade}
         modalAtivo={viewMode === "favoritos" ? "favoritos" : modalSelecionadoNome}
-        location={location}
+        temLocalizacao={Boolean(location?.coords)}
         onRequestLocation={solicitarLocalizacao}
         mapRef={mapRef}
-        onOpenLines={() => { adicionarLinhaPendenteRef.current = false; setContainerAberto(true); }}
+        onOpenLines={abrirLinhasMapa}
         disabled={Boolean(paradaSelecionada) || containerAberto || buscaAberta}
       />
       <LinhasContainer

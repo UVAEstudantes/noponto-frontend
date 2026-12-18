@@ -1,21 +1,21 @@
 import { LocateFixed } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
-import React, { useRef } from "react";
+import React, { memo, useRef } from "react";
 import PressablePadrao from "../ui/PressablePadrao";
 
-export default function LocalButton({
-  location,
+function LocalButton({
+  temLocalizacao,
   mapRef,
   onRequestLocation,
 }: {
   onRequestLocation?: () => Promise<void>;
-  location: any;
+  temLocalizacao: boolean;
   mapRef: React.RefObject<any>;
 }) {
   const { cores } = useTema();
   const pendingLocation = useRef<Promise<void> | null>(null);
   function locationUser() {
-    if (location?.coords && mapRef.current?.centerOnUser) {
+    if (temLocalizacao && mapRef.current?.centerOnUser) {
       mapRef.current.centerOnUser();
       return;
     }
@@ -29,18 +29,7 @@ export default function LocalButton({
     }
     if (mapRef.current?.centerOnUser) {
       mapRef.current.centerOnUser();
-      return;
     }
-    if (location?.coords && mapRef.current?.animateToRegion)
-      mapRef.current.animateToRegion(
-        {
-          latitude: location.coords.latitude,
-          longitude: location.coords.longitude,
-          latitudeDelta: 0.005,
-          longitudeDelta: 0.005,
-        },
-        1000,
-      );
   }
   return (
     <PressablePadrao
@@ -65,3 +54,6 @@ export default function LocalButton({
     </PressablePadrao>
   );
 }
+
+// Memoizado: o fix de GPS nao re-renderiza o botao; o tema chega por contexto.
+export default memo(LocalButton);
