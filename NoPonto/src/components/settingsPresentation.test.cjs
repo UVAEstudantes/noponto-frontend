@@ -54,10 +54,10 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
 });
 
 test('tutorial starts collapsed and replay actions preserve progress through repeated expansion', () => {
-  const h=hooks(), calls=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
+  const h=hooks(), calls=[], opened=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
   const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
   const {default:Settings}=load('../../app/configuracao.tsx',{
-    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch'},
+    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch',Linking:{openURL:async url=>opened.push(url)}},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
     '@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
@@ -82,6 +82,12 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   assert.deepEqual(calls,[[],[1],[5,'5C']]);
   const texts=nodes(tree,'Text').map(n=>String(n.props.children)).join(' ');
   assert.doesNotMatch(texts,/Concluído|concluídos|✓/);
+  assert.match(texts,/Créditos do mapa/);
+  assert.match(texts,/© OpenStreetMap contributors/);
+  assert.match(texts,/© CARTO/);
+  buttons.find(n=>n.props.accessibilityLabel==='Abrir créditos e licença do OpenStreetMap').props.onPress();
+  buttons.find(n=>n.props.accessibilityLabel==='Abrir créditos da CARTO').props.onPress();
+  assert.deepEqual(opened,['https://www.openstreetmap.org/copyright','https://carto.com/attribution/']);
   toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before);
   toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before+10);
   assert.deepEqual(progress,{seen:true,chapters:[1,5],radarSections:['5A']});

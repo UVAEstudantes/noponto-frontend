@@ -85,8 +85,10 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   assert.deepEqual(messages, ['map_ready']);
   // Atribuicao visivel e bussola presentes, sem zoom. Sem customAttribution:
   // a fonte do estilo CARTO ja credita OSM e CARTO, repetir duplicava o texto.
+  // compact:false: os termos do CARTO exigem credito legivel no proprio mapa,
+  // nao recolhido atras do icone.
   assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', 'top-left'], ['compass', 'top-right']]);
-  assert.equal(controls[0][2].compact, true);
+  assert.equal(controls[0][2].compact, false);
   assert.equal('customAttribution' in controls[0][2], false);
   return {c, handlers, canvas, styles, element};
 }
