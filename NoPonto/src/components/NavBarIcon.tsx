@@ -74,7 +74,7 @@ export default function NavBarIcon({
     else
       Animated.timing(progress, {
         toValue: active ? 1 : 0,
-        duration: 180,
+        duration: 120,
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }).start();
