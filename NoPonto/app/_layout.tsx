@@ -11,7 +11,7 @@ import { ProvedorTema } from "@/src/context/ProvedorTema";
 import { ProvedorIndicadores } from "@/src/context/ProvedorIndicadores";
 import { useTema } from "@/src/hooks/useTema";
 import { StatusBar } from "expo-status-bar";
-import { Tabs, usePathname } from "expo-router";
+import { router, Tabs, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import * as NavigationBar from "expo-navigation-bar";
@@ -19,7 +19,7 @@ import StartupOverlay, {
   StartupPendingOverlay,
 } from "@/src/components/startup/StartupOverlay";
 import { StartupContext } from "@/src/components/startup/StartupContext";
-import { Platform, View } from "react-native";
+import { InteractionManager, Platform, View } from "react-native";
 import Constants from "expo-constants";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Provider as PaperProvider } from "react-native-paper";
@@ -80,6 +80,17 @@ const ConteudoLayout = () => {
   }, [opening, temaAtual]);
 
   useEffect(() => { tutorial.setReady(!opening && !carregandoTema); }, [opening, carregandoTema, tutorial.setReady]);
+  // Linhas e a aba pesada: pre-carrega a casca depois da abertura e fora de
+  // interacao, para o toque nao pagar a primeira montagem. O mapa e a
+  // localizacao dela so montam no primeiro foco (ver app/linhas.tsx).
+  useEffect(() => {
+    if (opening || carregandoTema) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tarefa = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => router.prefetch("/linhas"), 900);
+    });
+    return () => { tarefa.cancel(); if (timer) clearTimeout(timer); };
+  }, [opening, carregandoTema]);
 
   return (
     <View
@@ -100,20 +111,23 @@ const ConteudoLayout = () => {
               backBehavior="history"
               screenOptions={{
                 headerShown: false,
-                animation: "fade",
+                animation: "none",
                 sceneStyle: { backgroundColor: cores.fundoApp },
               }}
             >
-              {/* Mapa e Linhas nao congelam: a arvore congelada nao processa
-                  o blur e quebraria a pausa dos loops do mapa e o gating de
-                  foco da localizacao unificada. Neles quem pausa e o
-                  setMapAtivo do MapaOSM. As demais abas congelam fora de
-                  foco, com o estado preservado. */}
+              {/* Sem fade: a tela destino aparece no toque, sem cross-fade
+                  segurando as duas cenas. Perfil, Rotinas e Configuracoes
+                  sao leves e montam ja na abertura (lazy:false) atras da
+                  tela inicial, congeladas fora de foco; a primeira visita
+                  nao monta nada. Mapa e Linhas nao congelam: a arvore
+                  congelada nao processa o blur e quebraria a pausa dos
+                  loops do mapa e o gating de foco da localizacao
+                  unificada. Neles quem pausa e o setMapAtivo do MapaOSM. */}
               <Tabs.Screen name="index" />
-              <Tabs.Screen name="perfil" options={{ freezeOnBlur: true }} />
-              <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true }} />
+              <Tabs.Screen name="perfil" options={{ freezeOnBlur: true, lazy: false }} />
+              <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true, lazy: false }} />
               <Tabs.Screen name="linhas" />
-              <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true }} />
+              <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true, lazy: false }} />
             </Tabs>
 
             <NavBar />

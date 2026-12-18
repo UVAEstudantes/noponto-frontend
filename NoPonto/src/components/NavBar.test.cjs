@@ -420,3 +420,13 @@ test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduz
     );
   }
 });
+
+test("troca de aba sem fade, telas leves pre-montadas e Linhas pre-carregada sem mapa", () => {
+  const layout = fs.readFileSync(path.resolve(__dirname, "../../app/_layout.tsx"), "utf8");
+  assert.match(layout, /animation: "none"/);
+  assert.equal((layout.match(/lazy: false/g) ?? []).length, 3);
+  assert.match(layout, /router\.prefetch\("\/linhas"\)/);
+  const linhas = fs.readFileSync(path.resolve(__dirname, "../../app/linhas.tsx"), "utf8");
+  assert.match(linhas, /jaFocou \? \(\s*<MapaOSM/);
+  assert.match(linhas, /if \(!jaFocou\) return;/);
+});

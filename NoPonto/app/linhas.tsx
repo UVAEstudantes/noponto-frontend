@@ -531,17 +531,24 @@ const Linhas = () => {
   const { itinerariosPorId, estadosItinerarios, garantirItinerario, getVeiculosPorCodigo } =
     useMobilidadeRio({ enabled: isFocused });
   const tutorial = useTutorial();
-  const tutorialActiveAtMount = React.useRef(Boolean(tutorial.step));
+  const tutorialRef = React.useRef(tutorial);
+  tutorialRef.current = tutorial;
+  // A casca pode ser pre-carregada fora de foco; mapa, permissao de
+  // localizacao e sugestoes so entram no primeiro foco, para o pre-load
+  // nao pedir permissao nem montar a segunda WebView em segundo plano.
+  const [jaFocou, setJaFocou] = useState(false);
+  useEffect(() => { if (isFocused) setJaFocou(true); }, [isFocused]);
   const [location, setLocation] = useState<LocationObject | null>(null);
   const [locationGranted, setLocationGranted] = useState(false);
 
   useEffect(() => {
+    if (!jaFocou) return;
     (async () => {
-      const { granted } = await (tutorialActiveAtMount.current ? getForegroundPermissionsAsync() : requestForegroundPermissionsAsync());
+      const { granted } = await (tutorialRef.current.step ? getForegroundPermissionsAsync() : requestForegroundPermissionsAsync());
       setLocationGranted(granted);
       if (granted) setLocation(await getCurrentPositionAsync());
     })();
-  }, []);
+  }, [jaFocou]);
 
   useUserLocationWatch(isFocused && locationGranted, setLocation);
 
@@ -610,6 +617,7 @@ const Linhas = () => {
   );
   const categoriaBusca = normalizarModal(modal) ?? "onibus";
   useEffect(() => {
+    if (!jaFocou) return;
     let active = true;
     setBusca("");
     setOpcoesBusca([]);
@@ -617,7 +625,7 @@ const Linhas = () => {
       if (active) setSugestoesBusca(items);
     });
     return () => { active = false; };
-  }, [categoriaBusca]);
+  }, [categoriaBusca, jaFocou]);
 
   useEffect(() => {
     if (buscaFocada) carregarHistoricoBusca().then(setHistoricoBusca);
@@ -1305,7 +1313,7 @@ const Linhas = () => {
 
   return (
     <View style={{ flex: 1, backgroundColor: cores.fundoApp }}>
-      {
+      {jaFocou ? (
         <MapaOSM
           ref={mapRef}
           location={location}
@@ -1316,7 +1324,11 @@ const Linhas = () => {
               setParadaManualId(parada.paradaId);
           }}
         />
-      }
+      ) : (
+        <View accessibilityLabel="Carregando mapa" style={{ flex: 1, backgroundColor: cores.fundoApp, alignItems: "center", justifyContent: "center" }}>
+          <Skeleton style={{ width: "72%", height: 18, borderRadius: 9 }} />
+        </View>
+      )}
 
       {/* Painel POI selecionado */}
       {poiSelecionado && (
