@@ -16,7 +16,7 @@ import { buildMapHtml } from "./webview/mapHtml";
 import { useUnifiedLocation } from '@/src/services/unifiedLocation';
 import { createHybridComposer } from '@/src/services/hybridContext';
 import {GPS_POLICY} from '@/src/services/gpsPresentationPolicy';
-import { adaptarRailParaMapa } from "@/src/services/veiculosMapa";
+import { MapRealtimeDeltaBuilder, compactarLinhaEstrutural } from "@/src/services/mapRealtimeDelta";
 import { useIndicadores } from "@/src/context/ProvedorIndicadores";
 import { estilosEfetivos } from "@/src/constants/indicadores";
 import { roadPresenceWebViewProbe, traceRoadNativePayload, traceRoadWebViewResult } from '@/src/services/roadPresenceDiagnostics';
@@ -25,11 +25,6 @@ import { carregarPreferenciasMapa } from "@/src/services/storage";
 
 const EMPTY_RAIL:NonNullable<MapaOSMProps['railVehicles']>=[];
 const EMPTY_PHYSICAL:NonNullable<MapaOSMProps['physicalVehicles']>=[];
-function publicPosition(p:NonNullable<MapaOSMProps['linhasParaMostrar'][number]['posicoes']>[number]){
-  const {terminalPresence,presencaIdadeSegundos,...publicFields}=p;void terminalPresence;void presencaIdadeSegundos;
-  return publicFields;
-}
-
 // Wrapper único para comandos JS injetados no runtime do MapLibre.
 function injectWebViewCommand(
   webViewRef: React.RefObject<WebView | null>,
@@ -93,11 +88,8 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     const nativeFrameRef = useRef<View>(null);
     const { preferencias } = useIndicadores();
     const estilosVeiculos = useMemo(() => estilosEfetivos(preferencias), [preferencias]);
-    const diagnosticsRef = useRef({ fullUpdates: 0, realtimeUpdates: 0, fullChars: 0, realtimeChars: 0 });
-    const railVehiclesForMap = useMemo(
-      () => railVehicles.map(adaptarRailParaMapa),
-      [railVehicles],
-    );
+    const diagnosticsRef = useRef({ fullUpdates: 0, realtimeUpdates: 0, realtimeSkipped: 0, fullChars: 0, realtimeChars: 0 });
+    const realtimeDeltaRef = useRef(new MapRealtimeDeltaBuilder());
     const structureSignature = linhasParaMostrar.map((linha) => linha.structureKey
       ?? `${linha.nome}:${linha.cor}:${linha.modoSentido}:${linha.mostrarParadas}`).join("|");
     const structuralCacheRef = useRef<{ signature: string; linhas: typeof linhasParaMostrar }>({
@@ -111,14 +103,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       });
       structuralCacheRef.current = {
         signature: structureSignature,
-        linhas: linhasParaMostrar.map((linha) => ({ ...linha, posicoes: [] })),
+        linhas: linhasParaMostrar.map(compactarLinhaEstrutural),
       };
     }
-    const realtimeLines = useMemo(() => linhasParaMostrar.map((linha) => ({
-      structureKey: linha.structureKey, nome: linha.nome, modal: linha.modal,
-      posicoes: (linha.posicoes ?? []).map(publicPosition),
-    })), [linhasParaMostrar]);
-
     useEffect(() => {
       const diagnostics = diagnosticsRef.current;
       if (__DEV__) console.log("[MapaOSM] mount");
@@ -210,11 +197,10 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         heading: location?.coords?.heading ?? null,
         accuracy: location?.coords?.accuracy ?? null,
         // Hydrating geometry/theme must not send a transient empty GPS snapshot.
-        linhas: structuralCacheRef.current.linhas.map((linha) => ({
-          ...linha,
-          posicoes: (linhasParaMostrar.find((atual) => atual.nome === linha.nome
-            && atual.modal === linha.modal && atual.linhaId === linha.linhaId)?.posicoes ?? []).map(publicPosition),
-        })),
+        // Posicoes chegam pelo delta realtime logo em seguida; repetir
+        // aqui duplicava o snapshot completo a cada troca estrutural.
+        linhas: structuralCacheRef.current.linhas,
+        posicoesViaDelta: true,
         darkMode: temaMapaRef.current.darkMode,
         showTraffic,
         estiloMapa: temaMapaRef.current.preferenciasMapa.estilo,
@@ -260,15 +246,21 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         `if(window.updateTemaMapa) window.updateTemaMapa(${JSON.stringify(data)});`);
     }, [mapReady, mapGeneration, darkMode, preferenciasMapa]);
 
-    const lastRealtimeMessage=useRef('');
     useEffect(() => {
-      traceRoadNativePayload(realtimeLines,mapReady);
+      traceRoadNativePayload(linhasParaMostrar,mapReady);
       if (!mapReady) return;
-      const data = { linhas: realtimeLines, railVehicles: railVehiclesForMap, unifiedCodes: unified.snapshots.filter(s => s.enabled).map(s => s.lineCode) };
-      const serialized = JSON.stringify(data);
-      const signature=`${mapGeneration}|${serialized}`;
-      if(lastRealtimeMessage.current===signature)return;
-      lastRealtimeMessage.current=signature;
+      const delta = realtimeDeltaRef.current.build({
+        geracao: mapGeneration,
+        estrutura: `${structureSignature}|${showTraffic ? 1 : 0}`,
+        linhas: linhasParaMostrar,
+        railVehicles,
+        unifiedCodes: unified.snapshots.filter(s => s.enabled).map(s => s.lineCode),
+      });
+      if (!delta) {
+        diagnosticsRef.current.realtimeSkipped++;
+        return;
+      }
+      const serialized = JSON.stringify(delta);
       diagnosticsRef.current.realtimeUpdates++;
       diagnosticsRef.current.realtimeChars += serialized.length;
       if (__DEV__ && diagnosticsRef.current.realtimeUpdates % 25 === 0) {
@@ -278,15 +270,27 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         `if(window.updateRealtime) window.updateRealtime(${serialized});`);
       const probe=roadPresenceWebViewProbe();
       if(probe)injectWebViewCommand(webViewRef,probe);
-    }, [mapReady, mapGeneration, realtimeLines, railVehiclesForMap,unified.snapshots]);
+    }, [mapReady, mapGeneration, structureSignature, showTraffic, linhasParaMostrar, railVehicles, unified.snapshots]);
 
+    const lastPhysicalSignature = useRef('');
     useEffect(() => {
       if (!mapReady) return;
+      const serialized = JSON.stringify(physicalVehicles);
+      let hash = 2166136261;
+      for (let i = 0; i < serialized.length; i++) {
+        hash ^= serialized.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const signature = `${mapGeneration}|${serialized.length}|${hash >>> 0}`;
+      if (lastPhysicalSignature.current === signature) return;
+      lastPhysicalSignature.current = signature;
       injectWebViewCommand(webViewRef,
-        `if(window.updatePhysicalPresence) window.updatePhysicalPresence(${JSON.stringify(physicalVehicles)});`);
+        `if(window.updatePhysicalPresence) window.updatePhysicalPresence(${serialized});`);
     }, [mapReady, mapGeneration, physicalVehicles]);
 
     // Update "leve" e frequente: posição do usuário + heading/acurácia.
+    // O mesmo fix nao atravessa de novo a cada render da tela.
+    const lastUserSignature = useRef('');
     useEffect(() => {
       if (!mapReady || !location?.coords) return;
 
@@ -297,6 +301,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         heading: location.coords.heading ?? null,
         accuracy: location.coords.accuracy ?? null,
       };
+      const signature = `${mapGeneration}|${JSON.stringify(data)}`;
+      if (lastUserSignature.current === signature) return;
+      lastUserSignature.current = signature;
 
       injectWebViewCommand(
         webViewRef,

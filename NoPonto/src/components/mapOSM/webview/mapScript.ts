@@ -105,6 +105,7 @@ var userRender=null,userTarget=null,userTargetAt=0,userLastFrame=0,userHeading=n
 var railRuns={},railMarkers={},railHeadings={},railAnimation=null,railLastFrame=0,railLastUiTick=0,railSourceHasFeatures=false;
 var activeRailPopup=null,activeRailPopupIdentity=null,activeRailPopupSignature=null;
 var lastMapData=null;
+var realtimePositionsByLine={},railGeometriesByPattern={},railPreparedByPattern={};
 ${TUTORIAL_MAP_BRIDGE}
 var realtimeMetric={updates:0,snapshot:0,created:0,updated:0,removed:0};
 ${codigoRenderizadorIndicadores}
@@ -166,6 +167,9 @@ function railVisual(run){
 }
 function applyRailMarkerVisual(el,run){
   var visual=railVisual(run);
+  var signature=visual.status+'|'+visual.color+'|'+visual.opacity;
+  if(el.getAttribute&&el.getAttribute('data-rail-visual')===signature)return;
+  if(el.setAttribute)el.setAttribute('data-rail-visual',signature);
   el.classList.remove('rail-status-live','rail-status-estimated','rail-status-scheduled');
   el.classList.add('rail-status-'+visual.status.toLowerCase());
   el.style.opacity=visual.opacity;
@@ -226,9 +230,30 @@ function railHeadingAtDistance(g,distance){
 
 function applyRailHeading(marker,key,run,distance){
   var heading=railHeadingAtDistance(run&&run._geometry,distance);
-  if(typeof heading==='number'&&isFinite(heading))railHeadings[key]=heading;
-  else heading=railHeadings[key];
+  if(typeof heading==='number'&&isFinite(heading)){
+    var previous=railHeadings[key];
+    if(typeof previous==='number'&&Math.abs((heading-previous+540)%360-180)<0.5)return;
+    railHeadings[key]=heading;
+  }else heading=railHeadings[key];
   if(typeof heading==='number')setHeading(marker,heading);
+}
+function railRunMoving(run,now){
+  if(!run)return false;
+  if(typeof run._visualBlendUntil==='number'&&now<run._visualBlendUntil)return true;
+  if(run.state!=='InSegment'||now>Date.parse(run.freshUntilUtc))return false;
+  var reference=Date.parse(run.referenceTimeUtc),target=Date.parse(run.targetTimeUtc);
+  return isFinite(reference)&&isFinite(target)&&now>=reference&&now<target
+    &&Math.abs(run.targetDistanceMetres-run.distanceAtReferenceMetres)>0.5;
+}
+function nextRailWake(now){
+  var next=Infinity;
+  Object.keys(railRuns).forEach(function(key){
+    var run=railRuns[key];
+    [Date.parse(run.referenceTimeUtc),Date.parse(run.freshUntilUtc)].forEach(function(at){
+      if(isFinite(at)&&at>now)next=Math.min(next,at);
+    });
+  });
+  return next;
 }
 
 function railDistanceNow(run,now){
@@ -253,18 +278,43 @@ function railDistanceNow(run,now){
   return authoritative;
 }
 
-function setRailRuns(values){
-  var next={};
+function railGeometryFingerprint(coords){
+  var meio=coords[Math.floor(coords.length/2)]||[];
+  return [coords.length,(coords[0]||[]).join(','),meio.join(','),
+    (coords[coords.length-1]||[]).join(',')].join('|');
+}
+function preparedRailGeometry(padraoVersaoId,coords){
+  var fingerprint=railGeometryFingerprint(coords);
+  var cached=railPreparedByPattern[padraoVersaoId];
+  if(cached&&cached.fingerprint===fingerprint)return cached.prepared;
+  var prepared=prepareRailGeometry(coords);
+  railPreparedByPattern[padraoVersaoId]={fingerprint:fingerprint,prepared:prepared};
+  return prepared;
+}
+function setRailRuns(values,delta){
+  var next=delta?Object.assign({},railRuns):{};
   var receivedAt=Date.now();
+  if(delta&&delta.railGeometrias){
+    Object.keys(delta.railGeometrias).forEach(function(padrao){
+      railGeometriesByPattern[padrao]=delta.railGeometrias[padrao];
+    });
+  }
+  if(delta&&Array.isArray(delta.railRemovidos)){
+    delta.railRemovidos.forEach(function(identity){
+      delete next[identity];delete next['rail:'+identity];
+    });
+  }
   (values||[]).forEach(function(run){
-    var coords=run.geometry&&run.geometry.coordinates;
+    var coords=(run.geometry&&run.geometry.coordinates)||railGeometriesByPattern[run.padraoVersaoId];
     var identity=run.idVisual||run.railVehicleId||run.railRunId;
     if(!identity||!Array.isArray(coords)||coords.length<2)return;
-    var prepared=prepareRailGeometry(coords),previous=railRuns[identity];
+    if(run.geometry&&run.geometry.coordinates)railGeometriesByPattern[run.padraoVersaoId]=coords;
+    var prepared=preparedRailGeometry(run.padraoVersaoId,coords),previous=railRuns[identity];
     if(prepared.total>0&&run.targetDistanceMetres>prepared.total*1.05){
       console.warn('[Rail] backend distance exceeds frontend geometry length',identity,run.targetDistanceMetres,prepared.total);
     }
-    var nextRun={...run,_geometry:prepared};
+    var nextRun=Object.assign({},run,{_geometry:prepared});
+    delete nextRun.geometry;delete nextRun.raw;
     if(previous&&previous.padraoVersaoId===run.padraoVersaoId){
       var rendered=railDistanceNow(previous,receivedAt);
       nextRun._lastDistance=rendered;
@@ -275,21 +325,35 @@ function setRailRuns(values){
     next[identity]=nextRun;
   });
   railRuns=next;
+  var padroesEmUso={};
+  Object.keys(railRuns).forEach(function(key){padroesEmUso[railRuns[key].padraoVersaoId]=true});
+  Object.keys(railGeometriesByPattern).forEach(function(padrao){
+    if(!padroesEmUso[padrao]){delete railGeometriesByPattern[padrao];delete railPreparedByPattern[padrao]}
+  });
   if(Object.keys(next).length)startRailAnimation();
   else{if(railAnimation)cancelAnimationFrame(railAnimation);railAnimation=null;updateRailVehicles(receivedAt);}
 }
 
+var railSourceSignature='',railWakeTimer=null;
 function updateRailVehicles(now){
-  var source=map&&map.getSource('rail-vehicles');if(!source||!source.setData)return;
-  var features=[];
+  var source=map&&map.getSource('rail-vehicles');if(!source||!source.setData)return false;
+  var features=[],moving=false,sourceParts=[];
   Object.keys(railRuns).forEach(function(key){
     var run=railRuns[key],distance=railDistanceNow(run,now),coord=railCoordinateAtDistance(run._geometry,distance);
     if(!coord)return;
-    var marker=railMarkers[key];
+    if(railRunMoving(run,now))moving=true;
+    var marker=railMarkers[key],coordChanged=true;
     if(!marker){marker=new maplibregl.Marker({element:railMarkerElement(run,key),anchor:'center'}).setLngLat(coord).addTo(map);railMarkers[key]=marker;if(tutorialNativeHighlight())tutorialSchedule()}
-    else{marker.setLngLat(coord);applyRailMarkerVisual(marker.getElement(),run)}
+    else{
+      var previous=marker._lastCoord;
+      coordChanged=!previous||Math.hypot((coord[0]-previous[0])*111320*Math.cos(coord[1]*Math.PI/180),(coord[1]-previous[1])*111320)>0.5;
+      if(coordChanged)marker.setLngLat(coord);
+      applyRailMarkerVisual(marker.getElement(),run);
+    }
+    marker._lastCoord=coord;
     applyRailHeading(marker,key,run,distance);
-    if(activeRailPopupIdentity===key)openRailPopup(run,coord);
+    if(activeRailPopupIdentity===key&&(coordChanged||now-railLastUiTick>=1000))openRailPopup(run,coord);
+    sourceParts.push(key+':'+coord[0].toFixed(6)+','+coord[1].toFixed(6)+':'+run.state+':'+(now>Date.parse(run.freshUntilUtc)));
     features.push({type:'Feature',id:key,geometry:{type:'Point',coordinates:coord},properties:{
       railRunId:key,trainCode:run.trainCode||'',destination:run.destination||'',state:run.state,
       trainType:run.trainType||'',platform:run.platform||'',statusFonte:run.statusFonte||'Indisponível',
@@ -304,10 +368,13 @@ function updateRailVehicles(now){
     document.querySelectorAll('[data-rail-departure]').forEach(function(el){var at=Date.parse(el.getAttribute('data-rail-departure')),s=Math.max(0,Math.ceil((at-now)/1000));el.textContent=s===0?'Saindo agora':'Saída em '+Math.max(1,Math.ceil(s/60))+' min'});
     railLastUiTick=now;
   }
-  if(features.length||railSourceHasFeatures){
+  var signature=sourceParts.join('|');
+  if((features.length||railSourceHasFeatures)&&signature!==railSourceSignature){
+    railSourceSignature=signature;
     source.setData({type:'FeatureCollection',features:features});
     railSourceHasFeatures=features.length>0;
   }
+  return moving;
 }
 
 function openRailPopup(run,coord){
@@ -368,9 +435,21 @@ function railElapsed(value){var seconds=Math.max(0,Math.floor((Date.now()-Date.p
 
 function startRailAnimation(){
   if(!mapaAtivo||railAnimation||!Object.keys(railRuns).length)return;
+  if(railWakeTimer){clearTimeout(railWakeTimer);railWakeTimer=null}
   function frame(ts){
-    if(ts-railLastFrame>=75){updateRailVehicles(Date.now());railLastFrame=ts}
-    railAnimation=requestAnimationFrame(frame);
+    railAnimation=null;
+    if(!mapaAtivo||!Object.keys(railRuns).length)return;
+    if(ts-railLastFrame<75){railAnimation=requestAnimationFrame(frame);return}
+    railLastFrame=ts;
+    var now=Date.now(),moving=updateRailVehicles(now);
+    if(moving){railAnimation=requestAnimationFrame(frame);return}
+    // Trem parado/programado nao redesenha: acorda no proximo marco ou
+    // quando um delta novo chamar startRailAnimation.
+    var wake=nextRailWake(now);
+    if(isFinite(wake)){
+      railWakeTimer=setTimeout(function(){railWakeTimer=null;startRailAnimation()},
+        Math.max(250,Math.min(wake-now,60000)));
+    }
   }
   railAnimation=requestAnimationFrame(frame);
 }
@@ -628,15 +707,44 @@ function roadProjectionMetres(speed,age,duration,cap){
   var taper=Math.min(50,cap),free=Math.max(0,cap-taper);
   return travelled<=free?travelled:free+taper*(1-Math.exp(-(travelled-free)/Math.max(1,taper)));
 }
+var drWakeTimer=null;
+function drVehicleActive(key,dr,now){
+  if(!dr)return false;
+  if(dr.visualAhead)return true;
+  if(dr.backendUnified&&dr.backendMotionEligible&&now<dr.projectionUntil
+    &&now<dr.backendValidUntil)return true;
+  if(dr.alternative||dr.visualCorrectionAt===dr.gpsTimestamp)return false;
+  if(!dr.lineCoords||dr.posicaoNaRota==null||!dr.velocidade||dr.velocidade<1||animFrames[key])return false;
+  var until=dr.gpsTimestamp===null?now:dr.gpsTimestamp+(dr.backendUnified
+    ?Math.max(0,dr.projectionUntil-dr.gpsTimestamp)
+    :Math.min(120000,Math.max(90000,roadMotionHorizonMs)));
+  return now<until&&(dr.projectedMetres||0)<(dr.projectionMaxMetres||gpsPolicy.maxProjectionMetres);
+}
+function scheduleDrWake(now){
+  if(drWakeTimer||!mapaAtivo)return;
+  var next=Infinity;
+  Object.keys(drState).forEach(function(key){
+    var dr=drState[key];
+    if(!dr.backendUnified)return;
+    [dr.backendValidUntil,dr.gpsTimestamp+gpsPolicy.publicMs+1].forEach(function(at){
+      if(isFinite(at)&&at>now)next=Math.min(next,at);
+    });
+  });
+  if(!isFinite(next))return;
+  drWakeTimer=setTimeout(function(){drWakeTimer=null;startDR()},
+    Math.max(250,Math.min(next-now,60000)));
+}
 function startDR(){
   if(!mapaAtivo||drInterval)return;
+  if(drWakeTimer){clearTimeout(drWakeTimer);drWakeTimer=null}
   var lastTick=Date.now();
   drInterval=setInterval(function(){
     var tickStarted=performance.now();
     var now=Date.now(),from=lastTick;lastTick=now;
     Object.keys(drState).forEach(function(key){
       var dr=drState[key];
-      dr.marker.getElement().style.opacity=gpsMarkerOpacity(dr.alternative?Date.parse(dr.alternative.physicalAt):dr.gpsTimestamp);
+      var opacity=gpsMarkerOpacity(dr.alternative?Date.parse(dr.alternative.physicalAt):dr.gpsTimestamp);
+      if(dr._opacity!==opacity){dr._opacity=opacity;dr.marker.getElement().style.opacity=opacity}
       if(dr.visualAhead){
         var estimate=dr.gpsPosition,canReconcile=dr.backendUnified?dr.backendMotionEligible:dr.velocidade>2;
         var reconcileUntil=dr.projectionUntil||dr.gpsTimestamp+Math.min(120000,Math.max(90000,roadMotionHorizonMs));
@@ -698,6 +806,10 @@ function startDR(){
     });
     if(movementDiagnostics){window.__r28WebPerformance=window.__r28WebPerformance||{ticks:0,maxTickMs:0};window.__r28WebPerformance.ticks++;window.__r28WebPerformance.maxTickMs=Math.max(window.__r28WebPerformance.maxTickMs,performance.now()-tickStarted);}
     reportRoadMovement(now);
+    var anyActive=Object.keys(drState).some(function(key){return drVehicleActive(key,drState[key],now)});
+    if(!anyActive){
+      clearInterval(drInterval);drInterval=null;scheduleDrWake(now);
+    }
   },100);
 }
 
@@ -949,30 +1061,30 @@ function updateTimeAgo(){
     var el=els[i];
     var ts=Number(el.getAttribute('data-ts'));
     if(!ts)continue;
-    el.textContent=formatElapsed(ts);
+    var elapsed=formatElapsed(ts);if(el.textContent!==elapsed)el.textContent=elapsed;
     var root=el.closest&&el.closest('.popup-card');
     if(root){
       var age=Date.now()-ts,warning=root.querySelector('.gps-warning');
-      if(warning)warning.textContent=age>=gpsPolicy.attenuatedMs?'\u00daltima posi\u00e7\u00e3o conhecida':age>=gpsPolicy.delayedMs?'GPS atrasado':'';
+      if(warning){var warningText=age>=gpsPolicy.attenuatedMs?'\u00daltima posi\u00e7\u00e3o conhecida':age>=gpsPolicy.delayedMs?'GPS atrasado':'';if(warning.textContent!==warningText)warning.textContent=warningText}
       var freshness=root.querySelector('.gps-freshness');
       if(freshness){
         var d=drState[freshness.getAttribute('data-key')],uncertain=freshness.getAttribute('data-uncertain')==='true'||d&&d.visualUncertain;
         var unknown=freshness.getAttribute('data-route-unknown')==='true';
         var q=gpsFreshness(ts,Date.now(),uncertain||unknown),estimated=d&&(d.projectedMetres>1||d.visualAhead);
         var description='Frescor temporal do GPS: '+q.label+(uncertain?' \u00b7 Localiza\u00e7\u00e3o incerta':'')+(unknown?' \u00b7 Trajeto n\u00e3o confirmado':'')+(estimated?' \u00b7 Posi\u00e7\u00e3o estimada':'')+'. '+gpsFreshnessHelp;
-        if(freshness.style)freshness.style.color=q.color;
+        if(freshness.style&&freshness.style.color!==q.color)freshness.style.color=q.color;
         if(freshness.setAttribute){freshness.setAttribute('aria-label',description);freshness.setAttribute('title',description);}
-        var help=freshness.querySelector('.gps-freshness-help');if(help)help.innerHTML=gpsFreshnessPanel(q,ts,uncertain||unknown);
+        var help=freshness.querySelector('.gps-freshness-help');if(help&&freshness.open)help.innerHTML=gpsFreshnessPanel(q,ts,uncertain||unknown);
         if(freshness.getAttribute('data-icon')!==q.icon){freshness.querySelector('summary').innerHTML=gpsSignalHtml(q.icon);if(freshness.setAttribute)freshness.setAttribute('data-icon',q.icon);refreshIcons();}
       }
       var speed=root.querySelector('[data-speed-label]');
-      if(speed&&age>=gpsPolicy.currentSpeedMs)speed.textContent='\u00daltima velocidade'+(speed.getAttribute&&speed.getAttribute('data-speed-estimated')==='true'?' estimada':'');
+      if(speed&&age>=gpsPolicy.currentSpeedMs){var speedText='\u00daltima velocidade'+(speed.getAttribute&&speed.getAttribute('data-speed-estimated')==='true'?' estimada':'');if(speed.textContent!==speedText)speed.textContent=speedText}
     }
   }
   Object.keys(physicalMarkers).forEach(function(key){
     var marker=physicalMarkers[key];if(!Number.isFinite(marker._physicalAt))return;
     if(Date.now()-marker._physicalAt>gpsPolicy.publicMs){if(marker._physicalPopup)marker._physicalPopup.remove();marker.remove();delete physicalMarkers[key];if(tutorialNativeHighlight())tutorialSchedule();}
-    else marker.getElement().style.opacity=gpsMarkerOpacity(marker._physicalAt);
+    else{var physicalOpacity=gpsMarkerOpacity(marker._physicalAt);if(marker._opacity!==physicalOpacity){marker._opacity=physicalOpacity;marker.getElement().style.opacity=physicalOpacity}}
   });
 }
 
@@ -1154,13 +1266,19 @@ function ensureLayers(){
   }
 }
 
-// Destaque da regiao metropolitana do Rio sem travar a navegacao: uma
-// mascara cinza cobre tudo fora do contorno aproximado da regiao e o
-// contorno marca a area atendida. Dentro, a leitura fica intacta; fora,
-// o mapa continua navegavel, so perde o foco. A mascara entra abaixo
-// das linhas do app e acima do estilo base (rotulos de fora apagam
-// junto). Opacidade cai com o zoom para explorar fora seguir legivel.
-var contornoRio=[[-44.08,-22.92],[-44.02,-22.72],[-43.88,-22.58],[-43.62,-22.5],[-43.38,-22.42],[-43.12,-22.5],[-42.92,-22.42],[-42.68,-22.52],[-42.52,-22.72],[-42.68,-22.95],[-42.95,-23.02],[-43.12,-22.96],[-43.22,-23.02],[-43.48,-23.04],[-43.68,-23.06],[-43.8,-22.98],[-43.95,-22.94],[-44.08,-22.92]];
+// Destaque do estado do Rio de Janeiro sem travar a navegacao: uma
+// mascara cobre tudo fora do contorno do estado e a linha marca o
+// limite. Dentro, a leitura fica intacta; fora, o mapa continua
+// navegavel, so perde o foco. A mascara entra abaixo das linhas do
+// app e acima do estilo base (rotulos de fora apagam junto).
+// Opacidade cai com o zoom para explorar fora seguir legivel.
+// Contorno: IBGE, Malha Municipal Digital 2025 (RJ_UF_2025),
+// simplificado com Douglas-Peucker (continente 750 m, ilhas de
+// 1 km2 ou mais 500 m). Licenca compativel com CC BY 4.0. E o
+// tracado de terra firme: a agua das baias fica fora do poligono,
+// como na malha oficial.
+var contornoRio=[[-44.3174,-22.8400],[-44.2965,-22.8279],[-44.2834,-22.8362],[-44.2677,-22.8292],[-44.2613,-22.8063],[-44.2401,-22.7927],[-44.2565,-22.7875],[-44.2571,-22.7663],[-44.2270,-22.7337],[-44.1990,-22.7353],[-44.2037,-22.7174],[-44.1761,-22.7057],[-44.1614,-22.6783],[-44.2074,-22.6120],[-44.2194,-22.6175],[-44.2264,-22.6046],[-44.2534,-22.6125],[-44.2687,-22.5988],[-44.2857,-22.6097],[-44.2954,-22.5985],[-44.3450,-22.5878],[-44.3560,-22.6149],[-44.3599,-22.5931],[-44.3704,-22.5897],[-44.3599,-22.5810],[-44.3920,-22.5724],[-44.4097,-22.5884],[-44.4018,-22.6067],[-44.4315,-22.5987],[-44.4649,-22.6160],[-44.4848,-22.6039],[-44.5086,-22.6409],[-44.5156,-22.6301],[-44.5350,-22.6381],[-44.5263,-22.6193],[-44.5503,-22.6038],[-44.5641,-22.6120],[-44.5741,-22.6017],[-44.5837,-22.6262],[-44.6021,-22.6078],[-44.6108,-22.6174],[-44.6230,-22.6051],[-44.6402,-22.6081],[-44.6444,-22.5556],[-44.6615,-22.5509],[-44.6774,-22.5615],[-44.6710,-22.5367],[-44.6989,-22.5115],[-44.7162,-22.5142],[-44.7113,-22.4963],[-44.7250,-22.4838],[-44.7177,-22.4674],[-44.7339,-22.4329],[-44.7553,-22.4153],[-44.8093,-22.4063],[-44.8021,-22.3923],[-44.7447,-22.3756],[-44.7254,-22.3589],[-44.6607,-22.3805],[-44.6220,-22.3319],[-44.5887,-22.3203],[-44.5636,-22.3332],[-44.5457,-22.3236],[-44.5457,-22.3321],[-44.5326,-22.3307],[-44.5136,-22.3086],[-44.4599,-22.2800],[-44.4571,-22.2576],[-44.4332,-22.2514],[-44.3948,-22.2589],[-44.3876,-22.2725],[-44.3620,-22.2520],[-44.3239,-22.2537],[-44.3223,-22.2611],[-44.2915,-22.2431],[-44.2635,-22.2434],[-44.2606,-22.2679],[-44.2498,-22.2604],[-44.2352,-22.2664],[-44.1773,-22.2266],[-44.1636,-22.2331],[-44.1484,-22.2126],[-44.1417,-22.2204],[-44.1214,-22.2090],[-44.1233,-22.1877],[-44.1038,-22.1841],[-44.1004,-22.1731],[-44.0872,-22.1846],[-44.0695,-22.1628],[-44.0266,-22.1510],[-44.0044,-22.1626],[-43.9649,-22.1394],[-43.8797,-22.1140],[-43.8792,-22.0995],[-43.8424,-22.0996],[-43.7657,-22.0622],[-43.7604,-22.0814],[-43.7341,-22.0971],[-43.6913,-22.0709],[-43.6721,-22.0903],[-43.6464,-22.0649],[-43.6129,-22.0823],[-43.5857,-22.0515],[-43.5840,-22.0711],[-43.5611,-22.0884],[-43.5124,-22.0592],[-43.5038,-22.0752],[-43.4482,-22.0671],[-43.3483,-22.0021],[-43.3397,-22.0104],[-43.3199,-22.0056],[-43.3022,-22.0210],[-43.2455,-22.0066],[-43.2215,-22.0338],[-43.2013,-22.0258],[-43.2029,-22.0374],[-43.1696,-22.0218],[-43.1536,-22.0330],[-43.1285,-22.0293],[-43.1334,-22.0584],[-43.1547,-22.0775],[-43.1356,-22.1099],[-43.1168,-22.0851],[-43.0631,-22.0880],[-43.0332,-22.0659],[-43.0392,-22.0446],[-42.9898,-22.0342],[-42.9690,-22.0149],[-42.9000,-21.9848],[-42.8814,-21.9593],[-42.7878,-21.9296],[-42.3736,-21.7458],[-42.3335,-21.7458],[-42.2694,-21.7170],[-42.2738,-21.6774],[-42.2834,-21.6810],[-42.3013,-21.6549],[-42.3401,-21.6620],[-42.3480,-21.6418],[-42.3696,-21.6401],[-42.3555,-21.6250],[-42.3691,-21.6195],[-42.3463,-21.5830],[-42.3248,-21.5694],[-42.3304,-21.5598],[-42.3094,-21.5515],[-42.3063,-21.5291],[-42.2856,-21.5281],[-42.2546,-21.4870],[-42.2710,-21.4661],[-42.2921,-21.4592],[-42.2753,-21.4042],[-42.2375,-21.4022],[-42.2520,-21.3872],[-42.2300,-21.3665],[-42.2368,-21.3452],[-42.2242,-21.3378],[-42.2380,-21.3195],[-42.2286,-21.2821],[-42.1897,-21.2505],[-42.1881,-21.2304],[-42.2029,-21.2204],[-42.1944,-21.2017],[-42.2081,-21.1782],[-42.1706,-21.1286],[-42.1640,-21.1011],[-42.1402,-21.1035],[-42.1011,-21.0342],[-42.0799,-21.0351],[-42.0848,-21.0230],[-42.1414,-20.9926],[-42.1510,-20.9740],[-42.1380,-20.9600],[-42.1153,-20.9590],[-42.0938,-20.9356],[-42.0659,-20.9390],[-42.0231,-20.9251],[-41.9762,-20.9358],[-41.9798,-20.9229],[-41.9667,-20.9170],[-41.9544,-20.8653],[-41.9267,-20.8388],[-41.9356,-20.8277],[-41.9287,-20.7943],[-41.9012,-20.7962],[-41.8747,-20.7659],[-41.8522,-20.7638],[-41.8244,-20.7883],[-41.8279,-20.7971],[-41.8058,-20.7975],[-41.8139,-20.8055],[-41.7817,-20.7976],[-41.7551,-20.8068],[-41.7397,-20.8180],[-41.7413,-20.8729],[-41.7274,-20.8638],[-41.7118,-20.8690],[-41.7263,-20.8924],[-41.7224,-20.9233],[-41.7374,-20.9308],[-41.7174,-20.9530],[-41.7100,-20.9910],[-41.7214,-21.0020],[-41.7145,-21.0154],[-41.7252,-21.0331],[-41.7162,-21.0471],[-41.7232,-21.0556],[-41.7293,-21.0496],[-41.7328,-21.0661],[-41.7216,-21.0733],[-41.7363,-21.1014],[-41.7052,-21.1095],[-41.7171,-21.1253],[-41.7049,-21.1278],[-41.6942,-21.1154],[-41.6784,-21.1335],[-41.6632,-21.1247],[-41.6541,-21.1422],[-41.6126,-21.1570],[-41.5867,-21.1495],[-41.5646,-21.1837],[-41.5561,-21.1724],[-41.5483,-21.1833],[-41.5171,-21.1877],[-41.5116,-21.1758],[-41.4983,-21.1851],[-41.4865,-21.1799],[-41.4717,-21.2027],[-41.4462,-21.2155],[-41.3766,-21.1958],[-41.3258,-21.2186],[-41.3162,-21.2135],[-41.2973,-21.2351],[-41.2608,-21.2368],[-41.2414,-21.2204],[-41.1906,-21.2488],[-41.1830,-21.2361],[-41.1559,-21.2451],[-41.1363,-21.2269],[-41.0920,-21.2182],[-41.0413,-21.2549],[-41.0249,-21.2458],[-41.0047,-21.2511],[-40.9958,-21.2862],[-40.9792,-21.2800],[-40.9808,-21.2891],[-40.9593,-21.3029],[-40.9614,-21.3608],[-41.0573,-21.4789],[-41.0733,-21.5168],[-41.0477,-21.5866],[-41.0649,-21.5527],[-41.0502,-21.6157],[-41.0123,-21.6210],[-41.0245,-21.7251],[-40.9752,-21.9410],[-40.9875,-22.0061],[-41.2115,-22.1357],[-41.4938,-22.2154],[-41.6744,-22.2913],[-41.7647,-22.3538],[-41.7771,-22.3707],[-41.7656,-22.3770],[-41.7679,-22.3909],[-41.8391,-22.4326],[-41.8614,-22.4770],[-41.8933,-22.4885],[-41.9325,-22.5375],[-41.9437,-22.5280],[-41.9624,-22.5352],[-41.9978,-22.6093],[-41.9880,-22.7104],[-41.9759,-22.7284],[-41.9548,-22.7317],[-41.9259,-22.7703],[-41.9106,-22.7684],[-41.8978,-22.7493],[-41.8859,-22.7544],[-41.8724,-22.7374],[-41.8736,-22.7541],[-41.8638,-22.7550],[-41.8780,-22.7758],[-41.8887,-22.7707],[-41.8812,-22.7843],[-41.9080,-22.7782],[-41.9218,-22.7871],[-41.9282,-22.8145],[-41.9403,-22.8094],[-41.9708,-22.8234],[-41.9865,-22.8533],[-41.9798,-22.8736],[-42.0287,-22.8984],[-42.0337,-22.9452],[-42.0227,-22.9464],[-42.0224,-22.9609],[-42.0019,-22.9499],[-42.0095,-22.9600],[-41.9948,-22.9619],[-42.0199,-22.9714],[-42.0079,-22.9833],[-42.0128,-22.9974],[-42.0379,-22.9672],[-42.0739,-22.9555],[-42.3613,-22.9355],[-42.6047,-22.9338],[-42.6745,-22.9437],[-42.6900,-22.9621],[-42.7331,-22.9565],[-42.9177,-22.9749],[-43.0047,-22.9697],[-43.0517,-22.9818],[-43.0519,-22.9636],[-43.1104,-22.9536],[-43.1174,-22.9367],[-43.1353,-22.9380],[-43.1214,-22.9223],[-43.1119,-22.9353],[-43.0986,-22.9316],[-43.0958,-22.9155],[-43.1376,-22.9033],[-43.1246,-22.8946],[-43.1346,-22.8816],[-43.1144,-22.8813],[-43.1252,-22.8723],[-43.1138,-22.8645],[-43.1117,-22.8775],[-43.0971,-22.8281],[-43.0651,-22.8029],[-43.0815,-22.7894],[-43.0688,-22.7699],[-43.0262,-22.7435],[-43.0326,-22.6938],[-43.0846,-22.6770],[-43.1277,-22.7150],[-43.1518,-22.7080],[-43.2130,-22.7266],[-43.2193,-22.7390],[-43.2646,-22.7600],[-43.2786,-22.7805],[-43.2669,-22.8235],[-43.2432,-22.8423],[-43.2324,-22.8692],[-43.2014,-22.8715],[-43.2160,-22.8863],[-43.2108,-22.8976],[-43.1791,-22.8923],[-43.1615,-22.9053],[-43.1804,-22.9479],[-43.1700,-22.9523],[-43.1522,-22.9386],[-43.1502,-22.9509],[-43.1853,-22.9742],[-43.1901,-22.9907],[-43.2267,-22.9885],[-43.2408,-23.0004],[-43.2747,-23.0023],[-43.2864,-23.0164],[-43.3576,-23.0111],[-43.4456,-23.0229],[-43.5344,-23.0503],[-43.5518,-23.0762],[-43.5646,-23.0755],[-43.5725,-23.0731],[-43.5624,-23.0532],[-43.6229,-23.0079],[-43.6532,-23.0028],[-43.6743,-22.9803],[-43.6895,-22.9919],[-43.7968,-22.9165],[-43.8494,-22.9316],[-43.8543,-22.9188],[-43.8374,-22.9040],[-43.8568,-22.9019],[-43.9103,-22.9310],[-43.9509,-22.9270],[-44.0059,-22.9421],[-44.0429,-22.9845],[-44.0559,-22.9808],[-44.0398,-22.9508],[-44.0538,-22.9423],[-44.0793,-22.9567],[-44.0826,-22.9930],[-44.0961,-22.9956],[-44.1136,-23.0234],[-44.1526,-23.0410],[-44.1710,-23.0330],[-44.1722,-23.0473],[-44.1857,-23.0529],[-44.1952,-23.0543],[-44.2014,-23.0383],[-44.2376,-23.0565],[-44.2504,-23.0486],[-44.2212,-23.0140],[-44.2494,-22.9978],[-44.2734,-23.0040],[-44.2938,-23.0253],[-44.3065,-23.0236],[-44.3013,-23.0022],[-44.3474,-23.0304],[-44.3585,-23.0237],[-44.3536,-22.9970],[-44.3277,-22.9951],[-44.3295,-22.9834],[-44.3175,-22.9854],[-44.2999,-22.9587],[-44.3189,-22.9565],[-44.3330,-22.9677],[-44.3341,-22.9468],[-44.3198,-22.9360],[-44.3399,-22.9222],[-44.3534,-22.9312],[-44.3607,-22.9235],[-44.3740,-22.9428],[-44.3495,-22.9458],[-44.3769,-22.9699],[-44.3852,-22.9721],[-44.3778,-22.9581],[-44.3958,-22.9477],[-44.3972,-22.9555],[-44.4143,-22.9541],[-44.4122,-22.9409],[-44.4347,-22.9633],[-44.4412,-22.9922],[-44.4248,-22.9976],[-44.4435,-23.0064],[-44.4405,-23.0205],[-44.4306,-23.0201],[-44.4414,-23.0266],[-44.4775,-23.0058],[-44.5035,-23.0298],[-44.5305,-23.0271],[-44.5963,-23.0640],[-44.5962,-23.0451],[-44.6686,-23.0542],[-44.6910,-23.0828],[-44.6990,-23.1204],[-44.6883,-23.1264],[-44.6991,-23.1307],[-44.6930,-23.1464],[-44.7075,-23.1635],[-44.6983,-23.1745],[-44.7161,-23.1824],[-44.7065,-23.1855],[-44.7211,-23.1980],[-44.7103,-23.2110],[-44.7136,-23.2336],[-44.6948,-23.2326],[-44.6683,-23.2054],[-44.6591,-23.2081],[-44.6435,-23.1852],[-44.6437,-23.1964],[-44.6160,-23.2038],[-44.6251,-23.2224],[-44.6410,-23.2192],[-44.6370,-23.2106],[-44.6514,-23.2222],[-44.6627,-23.2140],[-44.6640,-23.2280],[-44.6548,-23.2271],[-44.6730,-23.2306],[-44.6924,-23.2525],[-44.6692,-23.2503],[-44.6520,-23.2350],[-44.6134,-23.2336],[-44.6573,-23.2922],[-44.6480,-23.3019],[-44.6375,-23.3012],[-44.6462,-23.2898],[-44.5992,-23.2365],[-44.5603,-23.2264],[-44.5834,-23.2680],[-44.5478,-23.2743],[-44.5380,-23.2667],[-44.5029,-23.2931],[-44.5095,-23.3010],[-44.5289,-23.2868],[-44.5403,-23.3047],[-44.5558,-23.3036],[-44.5854,-23.3596],[-44.6069,-23.3667],[-44.6068,-23.3479],[-44.6182,-23.3516],[-44.6241,-23.3391],[-44.6344,-23.3523],[-44.6289,-23.3374],[-44.6401,-23.3310],[-44.6630,-23.3391],[-44.6598,-23.3474],[-44.6752,-23.3359],[-44.6862,-23.3520],[-44.7012,-23.3402],[-44.7159,-23.3452],[-44.7321,-23.3589],[-44.7281,-23.3689],[-44.7772,-23.3385],[-44.7784,-23.3150],[-44.8071,-23.2835],[-44.8267,-23.2916],[-44.8364,-23.2558],[-44.8706,-23.2496],[-44.8860,-23.2358],[-44.8747,-23.1847],[-44.8211,-23.1560],[-44.8088,-23.0995],[-44.8188,-23.0915],[-44.8148,-23.0677],[-44.7928,-23.0103],[-44.8025,-22.9988],[-44.7913,-22.9815],[-44.7553,-22.9803],[-44.7437,-22.9471],[-44.7132,-22.9298],[-44.6877,-22.9368],[-44.6736,-22.9180],[-44.6590,-22.9279],[-44.6073,-22.8852],[-44.5998,-22.8908],[-44.5757,-22.8780],[-44.5437,-22.8849],[-44.4954,-22.8470],[-44.4787,-22.8509],[-44.4662,-22.8854],[-44.4376,-22.8731],[-44.4182,-22.8481],[-44.3742,-22.8581],[-44.3253,-22.8378],[-44.3229,-22.8498],[-44.3174,-22.8400]];
+var contornoIlhasRio=[[[-44.1285,-23.1829],[-44.1247,-23.1746],[-44.1400,-23.1670],[-44.1638,-23.1744],[-44.1709,-23.1848],[-44.1847,-23.1798],[-44.1900,-23.1889],[-44.1818,-23.1941],[-44.1964,-23.2037],[-44.2070,-23.1925],[-44.2532,-23.2055],[-44.2581,-23.2021],[-44.2507,-23.1967],[-44.2535,-23.1893],[-44.2709,-23.1972],[-44.2700,-23.1808],[-44.2990,-23.1773],[-44.3161,-23.1840],[-44.3334,-23.2236],[-44.3481,-23.2270],[-44.3398,-23.2192],[-44.3512,-23.2169],[-44.3406,-23.1825],[-44.3574,-23.1916],[-44.3620,-23.1788],[-44.3717,-23.1837],[-44.3786,-23.1750],[-44.3400,-23.1535],[-44.3254,-23.1544],[-44.3201,-23.1437],[-44.3277,-23.1380],[-44.3110,-23.1376],[-44.3113,-23.1277],[-44.2952,-23.1140],[-44.2973,-23.1314],[-44.2829,-23.1366],[-44.2723,-23.1224],[-44.2755,-23.1172],[-44.2499,-23.1100],[-44.2485,-23.1023],[-44.2592,-23.0987],[-44.2377,-23.0928],[-44.2351,-23.0828],[-44.2408,-23.0810],[-44.2316,-23.0753],[-44.2336,-23.0906],[-44.2163,-23.0898],[-44.2092,-23.0923],[-44.2108,-23.0988],[-44.1899,-23.1027],[-44.2177,-23.1092],[-44.2063,-23.1081],[-44.1973,-23.1217],[-44.1704,-23.1179],[-44.1644,-23.1419],[-44.1480,-23.1249],[-44.1264,-23.1198],[-44.1243,-23.1249],[-44.1405,-23.1389],[-44.1327,-23.1454],[-44.1407,-23.1574],[-44.1145,-23.1481],[-44.1170,-23.1546],[-44.1075,-23.1649],[-44.0907,-23.1675],[-44.1158,-23.1852],[-44.1318,-23.1875],[-44.1285,-23.1829]],[[-44.0025,-23.0739],[-43.9917,-23.0576],[-43.9844,-23.0596],[-43.9737,-23.0455],[-43.9544,-23.0409],[-43.9334,-23.0572],[-43.8995,-23.0688],[-43.8823,-23.0670],[-43.8768,-23.0566],[-43.8810,-23.0421],[-43.9129,-23.0209],[-43.8547,-23.0500],[-43.8063,-23.0613],[-43.7130,-23.0541],[-43.6143,-23.0310],[-43.5660,-23.0561],[-43.5678,-23.0631],[-43.5868,-23.0533],[-43.6304,-23.0503],[-43.7837,-23.0627],[-43.9346,-23.0831],[-43.9880,-23.1024],[-44.0080,-23.0940],[-44.0120,-23.0794],[-44.0025,-23.0739]],[[-43.1850,-22.8332],[-43.1911,-22.8203],[-43.2102,-22.8157],[-43.2418,-22.8339],[-43.2656,-22.8107],[-43.2564,-22.7972],[-43.2339,-22.7916],[-43.2285,-22.7836],[-43.1918,-22.7965],[-43.1894,-22.7832],[-43.1723,-22.7756],[-43.1703,-22.7829],[-43.1575,-22.7786],[-43.1563,-22.7862],[-43.1784,-22.8022],[-43.1750,-22.8197],[-43.1639,-22.8229],[-43.1702,-22.8312],[-43.1755,-22.8238],[-43.1850,-22.8332]],[[-43.9076,-22.9527],[-43.9123,-22.9351],[-43.8688,-22.9247],[-43.8781,-22.9397],[-43.8731,-22.9480],[-43.8859,-22.9480],[-43.8971,-22.9587],[-43.9070,-22.9587],[-43.9076,-22.9527]],[[-42.0121,-22.9987],[-42.0059,-23.0028],[-42.0019,-22.9913],[-41.9777,-22.9782],[-41.9746,-22.9922],[-41.9851,-23.0048],[-41.9981,-23.0062],[-42.0007,-23.0167],[-42.0121,-22.9987]],[[-44.3854,-23.0383],[-44.3749,-23.0312],[-44.3717,-23.0400],[-44.3472,-23.0389],[-44.3514,-23.0595],[-44.3456,-23.0687],[-44.3513,-23.0637],[-44.3625,-23.0716],[-44.3538,-23.0643],[-44.3594,-23.0497],[-44.3918,-23.0450],[-44.3854,-23.0383]],[[-41.0426,-21.5876],[-41.0178,-21.6140],[-41.0459,-21.6162],[-41.0484,-21.5891],[-41.0426,-21.5876]],[[-43.2190,-22.8699],[-43.2361,-22.8614],[-43.2423,-22.8370],[-43.2234,-22.8395],[-43.2217,-22.8487],[-43.2249,-22.8416],[-43.2324,-22.8472],[-43.2238,-22.8583],[-43.2084,-22.8584],[-43.2195,-22.8618],[-43.2141,-22.8670],[-43.2190,-22.8699]],[[-44.6154,-23.2193],[-44.5946,-23.2019],[-44.5846,-23.2037],[-44.6026,-23.2224],[-44.6212,-23.2233],[-44.6154,-23.2193]],[[-43.9376,-22.9997],[-43.9175,-22.9886],[-43.9349,-23.0153],[-43.9376,-22.9997]],[[-44.0526,-23.0038],[-44.0297,-22.9960],[-44.0297,-23.0073],[-44.0381,-23.0117],[-44.0526,-23.0038]],[[-43.5793,-23.0454],[-43.6023,-23.0390],[-43.6040,-23.0291],[-43.5793,-23.0454]],[[-44.6949,-23.1564],[-44.6834,-23.1508],[-44.6811,-23.1571],[-44.6917,-23.1697],[-44.6949,-23.1564]],[[-41.7105,-22.4105],[-41.7022,-22.4052],[-41.7003,-22.4198],[-41.7105,-22.4105]],[[-43.1072,-22.7688],[-43.1144,-22.7675],[-43.1056,-22.7487],[-43.1072,-22.7688]],[[-41.9472,-22.8673],[-41.9350,-22.8644],[-41.9446,-22.8759],[-41.9472,-22.8673]],[[-44.5016,-23.0482],[-44.4813,-23.0407],[-44.4917,-23.0525],[-44.5029,-23.0552],[-44.5016,-23.0482]]];
 function pinturaDestaqueRio(){
   return isDark
     ? {mascara:'#0f172a',opacidade:['interpolate',['linear'],['zoom'],8,0.55,12,0.45,16,0.32],contorno:'#FFC107',contornoOpacidade:0.45}
@@ -1184,7 +1302,7 @@ function ensureDestaqueRio(){
     map.addSource('rio-destaque',{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[
       [[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]],
       contornoRio
-    ]}}});
+    ].concat(contornoIlhasRio)}}});
   }
   var pintura=pinturaDestaqueRio();
   var antesDasLinhas=map.getLayer&&map.getLayer(linesSolidLayerId)?linesSolidLayerId:undefined;
@@ -1221,8 +1339,9 @@ function restaurarCamadas(){
   if(lastPoiLine)setPoiLine(lastPoiLine.coords,lastPoiLine.color);
   setTraffic(trafficVisivel);
   setLineOpacity(isDark);
+  lastAccuracySignature='';
   if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
-  if(Object.keys(railRuns).length)updateRailVehicles(Date.now());
+  if(Object.keys(railRuns).length){updateRailVehicles(Date.now());startRailAnimation()}
   aplicarPersonalizacaoMapa();
 }
 
@@ -1459,9 +1578,13 @@ function setLineOpacity(dark){
   }
 }
 
+var lastAccuracySignature='';
 function desenharPrecisaoUsuario(lat,lng,accuracy){
   lastAccuracy={lat:lat,lng:lng,accuracy:accuracy};
   if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
+  var signature=[lat.toFixed(6),lng.toFixed(6),Math.round(accuracy||0)].join('|');
+  if(signature===lastAccuracySignature)return;
+  lastAccuracySignature=signature;
   var features=[];
   if(accuracy>12){
     var raio=Math.min(accuracy,250),pontos=[];
@@ -1473,11 +1596,15 @@ function desenharPrecisaoUsuario(lat,lng,accuracy){
   }
   map.getSource('user-accuracy').setData({type:'FeatureCollection',features:features});
 }
+var lastUserHeadingSignature='';
 function aplicarRumoUsuario(){
   var arrow=document.querySelector('.user-arrow');
   if(!arrow)return;
-  if(userHeading===null){arrow.style.display='none';return;}
   var bearing=(map&&map.getBearing)?map.getBearing():0;
+  var signature=userHeading===null?'none':Math.round(userHeading-bearing);
+  if(signature===lastUserHeadingSignature)return;
+  lastUserHeadingSignature=signature;
+  if(userHeading===null){arrow.style.display='none';return;}
   arrow.style.display='block';
   arrow.style.setProperty('--h',(userHeading-bearing)+'deg');
 }
@@ -1519,7 +1646,7 @@ function userFrame(ts){
     }
   }
   var dist=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320);
-  if(idade<10||dist>0.5)userAnimationFrame=requestAnimationFrame(userFrame);
+  if(dist>0.5||(velocidade>=1&&idade<1.2))userAnimationFrame=requestAnimationFrame(userFrame);
   else userLastFrame=0;
 }
 function updateUser(data){
@@ -1758,6 +1885,8 @@ window.setMapAtivo=function(ativo){
   mapaAtivo=proximo;
   if(!mapaAtivo){
     if(drInterval){clearInterval(drInterval);drInterval=null}
+    if(drWakeTimer){clearTimeout(drWakeTimer);drWakeTimer=null}
+    if(railWakeTimer){clearTimeout(railWakeTimer);railWakeTimer=null}
     if(timeAgoInterval){clearInterval(timeAgoInterval);timeAgoInterval=null}
     if(railAnimation){cancelAnimationFrame(railAnimation);railAnimation=null}
     if(userAnimationFrame!==null){cancelAnimationFrame(userAnimationFrame);userAnimationFrame=null}
@@ -1853,9 +1982,37 @@ window.updateMap=function(data){
   unified838Active=data.unified838===true;unifiedCodes=Array.isArray(data.unifiedCodes)?data.unifiedCodes:(unified838Active?['838']:[]);
   if(!map||!mapReady){window.pendingData=data;return}
   var structuralUpdate=!data.realtimeOnly;
+  var deltaUpdate=Boolean(data.delta);
+  var changedVehicleKeys={};
+  (data.changedVehicleKeys||[]).forEach(function(key){changedVehicleKeys[key]=true});
   movementDiagnostics=Boolean(data.movementDiagnostics);motionTraceOrders=(data.movementTraceOrders||[]).slice(0,8);
   if(!lastMovementReport)lastMovementReport=Date.now();
-  if(structuralUpdate)lastMapData=data;
+  if(structuralUpdate){
+    // Nao reter posicoes dentro do snapshot estrutural: elas vivem no
+    // cache realtime e seriam duplicadas a cada linha.
+    lastMapData=Object.assign({},data,{linhas:(data.linhas||[]).map(function(linha){
+      var copia=Object.assign({},linha);delete copia.posicoes;return copia;
+    })});
+    var previousRealtimePositions=realtimePositionsByLine;
+    realtimePositionsByLine={};
+    (data.linhas||[]).forEach(function(linha){
+      var lineKey=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      var cache={};
+      // So preserva o cache quando o host avisa que as posicoes vem
+      // pelo delta; lista vazia explicita continua removendo veiculos.
+      var posicoesEstruturais=linha.posicoes&&linha.posicoes.length?linha.posicoes
+        :data.posicoesViaDelta?Object.keys(previousRealtimePositions[lineKey]||{}).map(function(k){
+          return previousRealtimePositions[lineKey][k];
+        }):[];
+      linha.posicoes=posicoesEstruturais;
+      posicoesEstruturais.forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
+        cache[(linha.modal||'m')+':'+linha.nome+':'+vid]=p;
+      });
+      realtimePositionsByLine[lineKey]=cache;
+    });
+  }
 
   setPersonalizacaoMapa(data);
   setDark(Boolean(data.darkMode));
@@ -1864,10 +2021,18 @@ window.updateMap=function(data){
   setLineOpacity(Boolean(data.darkMode));
 
   if(data.userLocation)updateUser(data);
-  setRailRuns(data.railVehicles||[]);
+  if(structuralUpdate||!deltaUpdate||(data.railVehicles&&data.railVehicles.length)
+    ||(data.railRemovidos&&data.railRemovidos.length)
+    ||(data.railGeometrias&&Object.keys(data.railGeometrias).length)){
+    setRailRuns(data.railVehicles||[],deltaUpdate?data:null);
+  }
 
   var lineFeatures=[];
-  vehicleIndexByOrder={};
+  if(!deltaUpdate)vehicleIndexByOrder={};
+  else (data.removedVehicleKeys||[]).forEach(function(key){
+    var vid=key.split(':').pop();
+    if(vehicleIndexByOrder[vid]===key)delete vehicleIndexByOrder[vid];
+  });
 
   if(!Array.isArray(data.linhas)||data.linhas.length===0){
     if(structuralUpdate)setLinesData(lineFeatures);
@@ -1887,9 +2052,19 @@ window.updateMap=function(data){
   }
 
   var visibleKeys={};
-  var createdNow=0,updatedNow=0,removedNow=0,snapshotNow=0;
+  if(deltaUpdate){
+    Object.keys(vehicleMarkers).forEach(function(key){visibleKeys[key]=true});
+    (data.removedVehicleKeys||[]).forEach(function(key){delete visibleKeys[key]});
+  }
+  var createdNow=0,updatedNow=0,removedNow=0,snapshotNow=0,popupAbertoAlterado=false;
 
   data.linhas.forEach(function(linha){
+    if(deltaUpdate){
+      var prefixo=(linha.modal||'m')+':'+linha.nome+':';
+      var linhaAlterada=Object.keys(changedVehicleKeys).some(function(key){return key.indexOf(prefixo)===0})
+        ||(data.removedVehicleKeys||[]).some(function(key){return key.indexOf(prefixo)===0});
+      if(!linhaAlterada)return;
+    }
     var color=linha.cor||(data.darkMode?'#4FC3F7':'#2196F3');
     var modo=linha.modoSentido||'ambos';
 
@@ -1926,6 +2101,7 @@ window.updateMap=function(data){
       var rawId=p.id||p.codigo||p.ordem;
       var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
       var vKey=(linha.modal||'m')+':'+linha.nome+':'+vid;
+      if(deltaUpdate&&!changedVehicleKeys[vKey])return;
       visibleKeys[vKey]=true;
       snapshotNow++;
       vehicleIndexByOrder[vid]=vKey;
@@ -2007,7 +2183,7 @@ window.updateMap=function(data){
 
       if(popup){
         setPopupHTMLPreservingDetails(popup,buildPopup(linha,p,vid,heading));
-        if(popup.isOpen&&popup.isOpen())refreshIcons();
+        if(popup.isOpen&&popup.isOpen())popupAbertoAlterado=true;
       }
     });
   });
@@ -2025,8 +2201,11 @@ window.updateMap=function(data){
     }
   });
 
-  refreshIcons();
-  if(window.updatePhysicalPresence)window.updatePhysicalPresence(lastPhysicalPresence);
+  if(createdNow>0||popupAbertoAlterado||!deltaUpdate)refreshIcons();
+  if(mapaAtivo)startDR();
+  if(window.updatePhysicalPresence&&(!deltaUpdate||createdNow>0||updatedNow>0||removedNow>0)){
+    window.updatePhysicalPresence(lastPhysicalPresence);
+  }
   if(tutorialNativeHighlight())tutorialSchedule();
   if(!structuralUpdate){
     realtimeMetric.updates++;realtimeMetric.snapshot=snapshotNow;
@@ -2041,14 +2220,52 @@ window.updateMap=function(data){
 window.updateRealtime=function(data){
   var updateStarted=performance.now();
   if(!lastMapData){return}
-  var updates={};
-  (data.linhas||[]).forEach(function(linha){updates[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=linha.posicoes||[]});
-  var linhas=(lastMapData.linhas||[]).map(function(linha){
-    var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
-    return Object.assign({},linha,{posicoes:updates[key]||[]});
-  });
-  window.updateMap(Object.assign({},lastMapData,{linhas:linhas,
-    railVehicles:data.railVehicles||[],realtimeOnly:true,unified838:data.unified838===true,unifiedCodes:data.unifiedCodes||[]}));
+  if(data.delta){
+    var changedVehicleKeys=[],removedVehicleKeys=[];
+    (data.linhas||[]).forEach(function(linhaDelta){
+      var lineKey=linhaDelta.structureKey||((linhaDelta.modal||'')+':'+linhaDelta.nome);
+      var cache=realtimePositionsByLine[lineKey]||{};
+      (linhaDelta.posicoes||[]).forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linhaDelta.nome+'-'+idx;
+        var vKey=(linhaDelta.modal||'m')+':'+linhaDelta.nome+':'+vid;
+        cache[vKey]=p;changedVehicleKeys.push(vKey);
+      });
+      (linhaDelta.removidos||[]).forEach(function(vKey){
+        delete cache[vKey];removedVehicleKeys.push(vKey);
+      });
+      realtimePositionsByLine[lineKey]=cache;
+    });
+    var linhasDelta=(lastMapData.linhas||[]).map(function(linha){
+      var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      var cache=realtimePositionsByLine[key]||{};
+      return Object.assign({},linha,{posicoes:Object.keys(cache).map(function(k){return cache[k]})});
+    });
+    window.updateMap(Object.assign({},lastMapData,{linhas:linhasDelta,
+      railVehicles:data.railVehicles||[],railRemovidos:data.railRemovidos||[],
+      railGeometrias:data.railGeometrias||{},realtimeOnly:true,delta:true,
+      changedVehicleKeys:changedVehicleKeys,removedVehicleKeys:removedVehicleKeys,
+      unifiedCodes:data.unifiedCodes||lastMapData.unifiedCodes||[]}));
+  }else{
+    var updates={};
+    (data.linhas||[]).forEach(function(linha){updates[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=linha.posicoes||[]});
+    realtimePositionsByLine={};
+    (data.linhas||[]).forEach(function(linha){
+      var cache={};
+      (linha.posicoes||[]).forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
+        cache[(linha.modal||'m')+':'+linha.nome+':'+vid]=p;
+      });
+      realtimePositionsByLine[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=cache;
+    });
+    var linhas=(lastMapData.linhas||[]).map(function(linha){
+      var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      return Object.assign({},linha,{posicoes:updates[key]||[]});
+    });
+    window.updateMap(Object.assign({},lastMapData,{linhas:linhas,
+      railVehicles:data.railVehicles||[],realtimeOnly:true,unified838:data.unified838===true,unifiedCodes:data.unifiedCodes||[]}));
+  }
   if(movementDiagnostics){window.__r28WebPerformance=window.__r28WebPerformance||{ticks:0,maxTickMs:0};window.__r28WebPerformance.updates=(window.__r28WebPerformance.updates||0)+1;window.__r28WebPerformance.maxUpdateMs=Math.max(window.__r28WebPerformance.maxUpdateMs||0,performance.now()-updateStarted);}
 };
 

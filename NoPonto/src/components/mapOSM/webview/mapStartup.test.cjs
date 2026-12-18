@@ -169,12 +169,22 @@ test('destaque do Rio: mascara cinza fora do contorno, abaixo das linhas, pintur
   c.map.addLayer = (camada, antesDe) => camadas.push({...camada, antesDe});
   c.map.setPaintProperty = (id, prop, valor) => pinturas.push([id, prop, valor]);
   c.ensureDestaqueRio();
-  // Mascara e o mundo com um buraco no contorno aproximado da regiao.
+  // Mascara e o mundo com buracos no contorno real do estado (IBGE
+  // 2025 simplificado): continente mais as ilhas de 1 km2 ou mais.
   const aneis = JSON.parse(JSON.stringify(fontes['rio-destaque'].data.geometry.coordinates));
-  assert.equal(aneis.length, 2);
+  assert.equal(aneis.length, 19, 'mundo + continente + 17 ilhas');
   assert.deepEqual(aneis[0][0], [-180, -85]);
-  assert.ok(aneis[1].length >= 12);
-  assert.deepEqual(aneis[1][0], aneis[1].at(-1), 'contorno fechado');
+  assert.equal(aneis[1].length, 528, 'continente simplificado a 750 m');
+  for (const anel of aneis.slice(1)) {
+    assert.deepEqual(anel[0], anel.at(-1), 'anel fechado');
+    for (let i = 0; i < anel.length; i++) {
+      const [lng, lat] = anel[i];
+      // Limites do estado na malha bruta, com folga da simplificacao.
+      assert.ok(lng >= -44.9 && lng <= -40.95, `lng fora do estado: ${lng}`);
+      assert.ok(lat >= -23.38 && lat <= -20.75, `lat fora do estado: ${lat}`);
+      if (i > 0) assert.notDeepEqual(anel[i], anel[i - 1], 'sem ponto duplicado seguido');
+    }
+  }
   const mascara = camadas.find(camada => camada.id === 'rio-mascara');
   const contorno = camadas.find(camada => camada.id === 'rio-contorno');
   assert.equal(mascara.type, 'fill');
@@ -258,4 +268,25 @@ test('CDN failure shows visible error instead of blank map', () => {
   vm.runInContext(script, c);
   c.window.onload();
   assert.equal(element.hidden, false);
+});
+
+test('idle: trem parado e veiculo sem projecao nao mantem loops', () => {
+  const {c} = assertStartup(build());
+  const now = Date.now();
+  assert.equal(c.railRunMoving({
+    state: 'Dwell', freshUntilUtc: new Date(now + 60000).toISOString(),
+    referenceTimeUtc: new Date(now - 1000).toISOString(),
+    targetTimeUtc: new Date(now + 60000).toISOString(),
+    distanceAtReferenceMetres: 100, targetDistanceMetres: 100,
+  }, now), false);
+  assert.equal(c.railRunMoving({
+    state: 'InSegment', freshUntilUtc: new Date(now + 60000).toISOString(),
+    referenceTimeUtc: new Date(now - 1000).toISOString(),
+    targetTimeUtc: new Date(now + 60000).toISOString(),
+    distanceAtReferenceMetres: 100, targetDistanceMetres: 900,
+  }, now), true);
+  assert.equal(c.drVehicleActive('k', {
+    lineCoords: [[-22.9, -43.2], [-22.91, -43.21]], posicaoNaRota: 0.5,
+    velocidade: 0, gpsTimestamp: now,
+  }, now), false);
 });

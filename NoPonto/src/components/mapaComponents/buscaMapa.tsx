@@ -286,7 +286,9 @@ interface BuscaMapaProps {
   onConfirm?: () => void;
 }
 
-export default function BuscaMapa({ value, onChangeText, onClose, onFocus, active, focusRequest = 0,
+// Memoizado: os ticks de GPS/snapshot/relogio da tela raiz nao podem
+// re-renderizar a busca (teclado, voz, placeholder) com props iguais.
+export default memo(function BuscaMapa({ value, onChangeText, onClose, onFocus, active, focusRequest = 0,
   modais, modalSelecionadoId, onSelecionarModal, onMenuAbertoChange,
   placeholder = "Buscar linha, parada ou destino", placeholderSuggestions = [],
   onConfirm,
@@ -820,4 +822,4 @@ export default function BuscaMapa({ value, onChangeText, onClose, onFocus, activ
       </Animated.View>}
     </View>
   );
-}
+});

@@ -36,7 +36,7 @@ function runtime(hidden = false) {
   vm.runInContext(source.slice(center,source.indexOf('window.fitToCoordinates',center)),c);
   const handlers=source.indexOf("// Gesto do usuario sempre vence");
   vm.runInContext(source.slice(handlers,source.indexOf("map.on('rotate'",handlers)),c);
-  vm.runInContext(source.slice(source.indexOf('function desenharPrecisaoUsuario'),source.indexOf('\nfunction focusOnVehicle',source.indexOf('function updateUser(data){'))),c);
+  vm.runInContext(source.slice(source.indexOf('var lastAccuracySignature'),source.indexOf('\nfunction focusOnVehicle',source.indexOf('function updateUser(data){'))),c);
   const now=Date.now();
   const tick=()=>{for(let i=0;i<31;i++){clock+=16;const pending=[...frames.values()];frames.clear();pending.forEach(fn=>fn(clock));}};
   return {c, frames, centers, flights, camera, tick, stops:()=>stops,

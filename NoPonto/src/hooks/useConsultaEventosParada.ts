@@ -5,6 +5,7 @@ import { buscarEventosParada, type EventoParadaDto } from "../services/eventosPa
 import { chaveContextoRadar, eventosValidosRadar, type ParadaRadar } from "../services/radarParada";
 
 export const INTERVALO_RADAR_MS = 30000;
+const SEM_EVENTOS: EventoParadaDto[] = [];
 export type StatusConsultaParada = "indisponivel" | "carregando" | "atualizando" | "sucesso" | "erro" | "pausado";
 interface Consulta {
   chave: string;
@@ -85,8 +86,20 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
   const statusConsulta: StatusConsultaParada = !chave ? "indisponivel"
     : !enabled || !foreground ? "pausado" : carregando ? temResposta ? "atualizando" : "carregando"
     : erro ? "erro" : "sucesso";
-  const eventosRecebidos = resposta?.eventos ?? [];
-  const eventos = enabled && foreground ? eventosValidosRadar(eventosRecebidos, parada, recebidoEm, agoraEfetivo) : [];
+  const eventosRecebidos = resposta?.eventos ?? SEM_EVENTOS;
+  const recebidoEmConsulta = resposta?.recebidoEm ?? null;
+  // Memoizado em granularidade de 1s, nao pelo Date.now() de cada render:
+  // ticks de GPS/snapshot dentro do mesmo segundo reutilizam eventos e
+  // eventosPorId. O calculo usa o instante exato, para a expiracao no
+  // limite do contrato nao atrasar. A dependencia e a chave (parada +
+  // vinculos), nao o objeto parada, cuja identidade muda a cada tick de
+  // GPS no modo automatico.
+  const segundoAtual = Math.ceil(agoraEfetivo / 1000);
+  const eventos = useMemo(() => enabled && foreground
+    ? eventosValidosRadar(eventosRecebidos, parada, recebidoEm, agoraEfetivo)
+    : SEM_EVENTOS,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [enabled, foreground, eventosRecebidos, chave, recebidoEmConsulta, segundoAtual]);
   // Derivado só dos eventos válidos do contexto atual; não existe mapa mutável de consulta antiga.
   const eventosPorId = useMemo(() => new Map(eventos.map((evento) => [evento.eventId, evento])), [eventos]);
   const atualizar = useCallback(() => atualizarRef.current(), []);

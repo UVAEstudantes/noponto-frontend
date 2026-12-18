@@ -982,13 +982,15 @@ const Linhas = () => {
         },
       ],
     };
+    // Sem location nas dependencias: a distancia daqui nao e exibida nesta
+    // tela, e depender do GPS recriava o contexto (e as chegadas) a cada 1s.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     paradaAtual,
     linhaSelecionada,
     sentidoSelecionado,
     padraoVersaoSelecionado,
     padraoSelecionado,
-    location,
   ]);
 
   const consultaChegada = useConsultaEventosParada(
@@ -1068,6 +1070,7 @@ const Linhas = () => {
     getVeiculosPorCodigo,
   ]);
 
+  const segundoChegada = Math.ceil(consultaChegada.agora / 1000);
   const chegadas = useMemo(
     () =>
       paradaRadar
@@ -1081,8 +1084,10 @@ const Linhas = () => {
             [],
           )
         : [],
+    // Granularidade de 1s: agora muda em ms a cada render e anularia o memo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [paradaRadar, consultaChegada.eventos, consultaChegada.recebidoEm,
-      consultaChegada.agora, linhasRadar, veiculos],
+      segundoChegada, linhasRadar, veiculos],
   );
 
   // A próxima viagem é o próximo veículo distinto, não outra etapa do mesmo.
