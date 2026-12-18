@@ -441,3 +441,13 @@ test("botoes do mapa remontam na troca de tema para nao ficar no tema antigo", (
     assert.match(fonte, /key=\{temaAtual\}/, arquivo);
   }
 });
+
+test("contexto do tutorial nao re-renderiza consumidores na troca de rota", () => {
+  const provider = fs.readFileSync(path.resolve(__dirname, "tutorial/TutorialProvider.tsx"), "utf8");
+  assert.match(provider, /return useMemo\(\(\) => \(\{/);
+  assert.doesNotMatch(provider, /^\s+pathname,$/m);
+  assert.doesNotMatch(provider, /inLines:/);
+  const layout = fs.readFileSync(path.resolve(__dirname, "../../app/_layout.tsx"), "utf8");
+  assert.match(layout, /<RegistraRotaDiagnostico \/>/);
+  assert.equal((layout.match(/usePathname\(\)/g) ?? []).length, 1);
+});

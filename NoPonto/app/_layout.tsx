@@ -35,6 +35,13 @@ const startupSession = globalThis as typeof globalThis & {
   noPontoStartupStarted?: boolean;
 };
 
+// Folha isolada: so ela re-renderiza na troca de rota para o diagnostico,
+// sem arrastar Tabs, NavBar e hosts globais junto.
+const RegistraRotaDiagnostico = () => {
+  const rotaAtual = usePathname();
+  return null;
+};
+
 const ConteudoLayout = () => {
   const tutorial = useTutorial();
   const {
@@ -50,15 +57,10 @@ const ConteudoLayout = () => {
   const completeOpening = useCallback(() => {
     setOpening(false);
   }, []);
-  const rotaAtual = usePathname();
   useEffect(() => { instalarCapturaErrosDiagnostico(); }, []);
   // Canal e botoes do aviso previo registrados sempre na abertura, sem
   // depender do Radar remoto estar habilitado.
   useEffect(() => { void registrarCanalECategoriaAvisoPrevio(); }, []);
-  useEffect(() => {
-    const funcionalidade = funcionalidadeDaRota(rotaAtual);
-    if (funcionalidade) registrarEventoDiagnostico(`tela: ${funcionalidade}`);
-  }, [rotaAtual]);
   useEffect(() => {
     startupSession.noPontoStartupStarted = true;
     // Reconcilia a sessao manual e, em seguida, registra o token nos
@@ -134,6 +136,7 @@ const ConteudoLayout = () => {
           </>
         )}
       </StartupContext.Provider>
+      <RegistraRotaDiagnostico />
       <TutorialOverlay />
       <GatewayMonitor ready={!opening && !carregandoTema} />
       <AvisosApp ready={!opening && !carregandoTema} />
