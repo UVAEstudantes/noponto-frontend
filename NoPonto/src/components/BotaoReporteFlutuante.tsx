@@ -11,7 +11,7 @@ import { chapter7AutoOpenHost } from './tutorial/tutorialSteps';
 // Botao de reporte no mesmo padrao circular da pilha de controles do mapa:
 // estilo direto e cores do tema, igual ao botao de linhas do mapControls.
 function BotaoReporteFlutuanteBase() {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
   const tutorial = useTutorial();
   const [aberto, setAberto] = useState(false);
   const passoTutorial = tutorial.step;
@@ -25,6 +25,7 @@ function BotaoReporteFlutuanteBase() {
     <>
       <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportIntro' || tutorial.step === 'reportHow' || tutorial.step === 'reportFields'} style={{ borderRadius: 999 }}>
       <PressablePadrao
+        key={temaAtual}
         accessibilityRole="button"
         accessibilityLabel="Reportar problema ou sugerir melhoria"
         hitSlop={8}

@@ -12,7 +12,7 @@ function LocalButton({
   temLocalizacao: boolean;
   mapRef: React.RefObject<any>;
 }) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
   const pendingLocation = useRef<Promise<void> | null>(null);
   function locationUser() {
     if (temLocalizacao && mapRef.current?.centerOnUser) {
@@ -33,6 +33,7 @@ function LocalButton({
   }
   return (
     <PressablePadrao
+      key={temaAtual}
       onPress={locationUser}
       accessibilityRole="button"
       accessibilityLabel="Centralizar mapa na sua localização"

@@ -21,7 +21,7 @@ interface MapControlsProps {
 
 function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
   onOpenLines, onRequestLocation, disabled = false, radarBottom }: MapControlsProps) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
   const insets = useSafeAreaInsets();
   const lado = lateralidade === "canhoto" ? "left" : "right";
   const { Icon: IconeLinhas } = identidadeModalMapa(modalAtivo);
@@ -41,7 +41,7 @@ function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
       <BotaoReporteFlutuante />
       <LocalButton temLocalizacao={temLocalizacao} mapRef={mapRef} onRequestLocation={onRequestLocation} />
-      <PressablePadrao onPress={onOpenLines} accessibilityRole="button"
+      <PressablePadrao key={temaAtual} onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}
         style={{ width: 48, height: 48, borderRadius: 999,
           alignItems: "center", justifyContent: "center",

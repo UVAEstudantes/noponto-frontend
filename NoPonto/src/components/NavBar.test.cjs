@@ -430,3 +430,14 @@ test("troca de aba sem fade, telas leves pre-montadas e Linhas pre-carregada sem
   assert.match(linhas, /jaFocou \? \(\s*<MapaOSM/);
   assert.match(linhas, /if \(!jaFocou\) return;/);
 });
+
+test("botoes do mapa remontam na troca de tema para nao ficar no tema antigo", () => {
+  for (const arquivo of [
+    "src/components/BotaoReporteFlutuante.tsx",
+    "src/components/mapaComponents/localButton.tsx",
+    "src/components/mapaComponents/mapControls.tsx",
+  ]) {
+    const fonte = fs.readFileSync(path.resolve(__dirname, "../..", arquivo), "utf8");
+    assert.match(fonte, /key=\{temaAtual\}/, arquivo);
+  }
+});
