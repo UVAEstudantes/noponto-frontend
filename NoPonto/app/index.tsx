@@ -449,6 +449,7 @@ const Home = () => {
       if (!linha?.id) { selecionandoBuscaRef.current = false; return; }
       if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && linhasSelecionadas.length >= MAX_LINHAS) {
         selecionandoBuscaRef.current = false;
+        fecharBusca();
         mostrarToast({ titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
       }
       const linhaCodigo = linha.codigo || linha.nome;

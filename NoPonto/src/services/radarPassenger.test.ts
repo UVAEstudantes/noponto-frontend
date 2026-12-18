@@ -78,3 +78,17 @@ test('eventos identicos sem identidade de veiculo nao duplicam na tela',()=>{
   {...semOrdem,id:'um',ordem:'A1'},{...semOrdem,id:'dois',ordem:'A2'},
  ],'next',now).length,2);
 });
+
+test('mesmo veiculo e previsao de padroes diferentes nao duplica card',()=>{
+ const a={id:'884-a',linhaId:'884-ida',codigo:'884',ordem:'A1',eventType:'ARRIVAL',destino:'Terminal :: Plataforma 1',etaSeg:600,distanciaMetros:3000};
+ assert.deepEqual(keys(passengerRadar([],[a,{...a,id:'884-b',linhaId:'884-volta',destino:'Terminal',distanciaMetros:3040}],'next',now)),['884-a']);
+});
+test('sem ordem, mesmo codigo com distancia vizinha nao duplica',()=>{
+ const a={id:'884-a',linhaId:'884-ida',codigo:'884',eventType:'ARRIVAL',destino:'Terminal',etaSeg:600,distanciaMetros:3000};
+ assert.deepEqual(keys(passengerRadar([],[a,{...a,id:'884-b',linhaId:'884-volta',distanciaMetros:3040}],'next',now)),['884-a']);
+});
+test('presenca fisica casa com chegada pelo codigo mesmo com linhaId divergente',()=>{
+ const v=bus('A1',{code:'884',lineId:'884-ida',state:'A caminho',distanceToStopMetres:100});
+ const a={id:'op',linhaId:'884-volta',codigo:'884',ordem:'A1',etaSeg:120,distanciaMetros:100};
+ assert.deepEqual(keys(passengerRadar([v],[a],'next',now)),['op']);
+});

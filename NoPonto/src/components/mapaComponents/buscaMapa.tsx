@@ -66,7 +66,7 @@ const CampoPesquisa = memo(function CampoPesquisa({ store, inputRef, cores, plac
 }) {
   const value = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   return <TextInput ref={inputRef} accessibilityLabel="Buscar linhas ou destinos"
-    style={{ flex: 1, minWidth: 0, fontSize: 13, color: cores.textoPrimario,
+    style={{ flex: 1, minWidth: 0, height: 44, fontSize: 13, color: cores.textoPrimario,
       ...SEM_CAMADA_INTERNA, borderRadius: 0, outlineWidth: 0,
       paddingVertical: 0, paddingHorizontal: 0 }}
     underlineColorAndroid="transparent" placeholder={placeholder}
@@ -729,14 +729,16 @@ export default memo(function BuscaMapa({ value, onChangeText, onClose, onFocus, 
         <Pressable onPress={() => setMenuAberto((aberto) => !aberto)}
           accessibilityRole="button" accessibilityLabel={`Filtrar por modal: ${nomeSelecionado}`}
           accessibilityState={{ expanded: menuAberto }}
-          style={{ width: 104, height: 30, flexShrink: 0, borderRadius: 11,
+          style={{ width: 104, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 104, height: 30, borderRadius: 11,
             borderWidth: 1, borderColor: `${selecionado.cor}${escuro ? "66" : "55"}`,
             backgroundColor: `${selecionado.cor}${escuro ? "20" : "0C"}`,
             flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 }}>
-          <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: selecionado.cor }} />
-          <IconSelecionado size={14} color={corSeletor} />
-          <Text numberOfLines={1} style={{ color: corSeletor, fontSize: 12, fontWeight: "600" }}>{nomeSelecionado}</Text>
-          <ChevronDown size={13} color={corSeletor} style={{ transform: [{ rotate: menuAberto ? "180deg" : "0deg" }] }} />
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: selecionado.cor }} />
+            <IconSelecionado size={14} color={corSeletor} />
+            <Text numberOfLines={1} style={{ color: corSeletor, fontSize: 12, fontWeight: "600" }}>{nomeSelecionado}</Text>
+            <ChevronDown size={13} color={corSeletor} style={{ transform: [{ rotate: menuAberto ? "180deg" : "0deg" }] }} />
+          </View>
         </Pressable>
         </TutorialTarget>
       </TutorialTarget>

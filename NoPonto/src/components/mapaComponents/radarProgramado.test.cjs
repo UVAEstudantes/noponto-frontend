@@ -137,8 +137,12 @@ for (const operation of ['Editar','Duplicar']) test(`${operation} preserva parad
  assert.equal(sent.body.configuracao.paradaId,'original');assert.equal(sent.body.revisaoEsperada,operation==='Editar'?7:0);assert.equal(sent.suffix,operation==='Editar'?'/saved':'');
  assert.deepEqual(sent.body.configuracao.contextos,saved.configuracao.contextos);assert.deepEqual(sent.body.dias,[1,2,3,4,5]);
 });
-test('sem parada manual impede criar com parada automatica',async()=>{
- const m=montar();m.entry.paradaAberta=null;await m.open();m.tap('Nova programação');assert.match(text(m.h.output),/Abra uma parada no mapa/);assert.equal(m.find('Salvar programação'),undefined);
+test('sem parada oferece escolher parada no mapa em vez de banner',async()=>{
+ const m=montar();m.entry.paradaAberta=null;await m.open();
+ assert.equal(m.find('Nova programação'),undefined);
+ assert.match(text(m.h.output),/escolha primeiro a parada/);
+ m.tap('Escolher parada no mapa');
+ assert.equal(m.find('Salvar programação'),undefined);
 });
 test('tela inicial mostra skeleton enquanto carrega programacoes',async()=>{
  const m=montar(),d=adiada();m.api.requisitarProgramacoes=async()=>d.promise;

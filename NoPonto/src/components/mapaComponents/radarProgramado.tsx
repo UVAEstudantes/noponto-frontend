@@ -41,11 +41,13 @@ export default function RadarProgramado({
   sugeridas = [],
   mostrarEntrada = true,
   atenderAbertura = false,
+  onEscolherParada,
 }: {
   entrada?: EntradaRadarProgramado;
   sugeridas?: string[];
   mostrarEntrada?: boolean;
   atenderAbertura?: boolean;
+  onEscolherParada?: () => void;
 }) {
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
@@ -285,9 +287,15 @@ export default function RadarProgramado({
   function abrirRascunho(value: RadarProgramacao) {
     mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); definirToast(null); editar(value);
   }
+  // Sem parada aberta nao ha o que programar: fecha e leva ao mapa para
+  // escolher a parada, em vez de so mostrar um aviso no topo da lista.
+  function escolherParada() {
+    abrir(false);
+    onEscolherParada?.();
+  }
   function novo() {
     const stop = entrada.paradaAberta;
-    if (!stop) { falhar('Abra uma parada no mapa para criar sua programação.'); return; }
+    if (!stop) { escolherParada(); return; }
     registrarParada(stop.paradaId, stop.nome);
     let fuso = ''; try { fuso = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch {}
     if (!fuso) { falhar('Não foi possível identificar o fuso do aparelho. Ajuste data e hora nas configurações Android.'); return; }
@@ -322,11 +330,12 @@ export default function RadarProgramado({
           await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
         }
       }
+      confirmarSucesso(ativa ? 'Programação ativada' : 'Programação desativada');
       void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
       listar(old => old.map(item => item.id === p.id ? p : item));
-      definirToast(null);
+      mostrarToast(mensagemProgramacao(e));
       falhar(mensagemProgramacao(e));
       if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
       if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
@@ -549,7 +558,7 @@ export default function RadarProgramado({
           ? old.map(item => item.id === otimista.id ? anterior : item)
           : old.filter(item => item.id !== otimista.id));
         guardarRascunhoErro(rascunho);
-        definirToast(null);
+        mostrarToast(mensagemProgramacao(e));
         falhar(mensagemProgramacao(e));
         if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
         if ((e as { code?: string }).code === 'permissao_negada') estadoPush('inicial');
@@ -576,7 +585,7 @@ export default function RadarProgramado({
           copia.splice(Math.max(0, indice), 0, alvo);
           return copia;
         });
-        definirToast(null);
+        mostrarToast(mensagemProgramacao(e));
         falhar(mensagemProgramacao(e));
       }
     })();
@@ -591,7 +600,7 @@ export default function RadarProgramado({
   const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = busy) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:44, minHeight:44, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
   const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} onPress={action}
-    android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ minHeight:52, borderRadius:16, backgroundColor:'#FFC107', alignItems:'center', justifyContent:'center', flexDirection:'row', gap:8, paddingHorizontal:20, opacity:busy ? .6 : 1 }}>{busy ? <ActivityIndicator color="#302600"/> : <>{label === 'Salvar programação' ? <Check size={19} color="#302600"/> : <Plus size={19} color="#302600"/>}<Text style={{color:'#302600',fontSize:16,fontWeight:'800'}}>{label}</Text></>}</Pressable>;
+    android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ height:52, minHeight:52, borderRadius:16, backgroundColor:'#FFC107', alignItems:'center', justifyContent:'center', flexDirection:'row', gap:8, paddingHorizontal:20, opacity:busy ? .6 : 1 }}>{busy ? <ActivityIndicator color="#302600"/> : <>{label === 'Salvar programação' ? <Check size={19} color="#302600"/> : <Plus size={19} color="#302600"/>}<Text style={{color:'#302600',fontSize:16,fontWeight:'800'}}>{label}</Text></>}</Pressable>;
   const sectionTitle = (title: string, detail?: string) => <View style={{gap:3,marginBottom:12}}><Text style={{...txt,fontSize:16,fontWeight:'800'}}>{title}</Text>{detail && <Text style={muted}>{detail}</Text>}</View>;
   const action = (label: string, Icon: LucideIcon, onPress: () => void, destructive = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={onPress} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:10,minHeight:44,borderRadius:12,backgroundColor:'transparent'}}><Icon size={17} color={destructive ? cores.perigo : cores.textoSecundario}/><Text style={{...txt,fontSize:13,color:destructive ? cores.perigo : cores.textoPrimario}}>{label}</Text></Pressable>;
   const suggested = new Set(sugeridas);
@@ -645,7 +654,7 @@ export default function RadarProgramado({
               return <View style={{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:2}}>
                 <View style={{width:7,height:7,borderRadius:4,backgroundColor:destaque}} />
                 <Text numberOfLines={1} style={{...muted,flex:1,color:cores.textoPrimario,fontWeight:'600'}}>
-                  {proxima && quando ? `Próximo alerta: ${quando} · ${proxima.nome}` : 'Nenhum alerta ativo'}
+                  {proxima && quando ? `Próximo alerta: ${quando} · ${proxima.nome}` : ativas.length ? 'Programação ativa · próximo alerta a confirmar' : 'Nenhuma programação ativa'}
                 </Text>
                 <Text style={{...muted,fontSize:12}}>{ativas.length} {ativas.length === 1 ? 'ativa' : 'ativas'}</Text>
               </View>;
@@ -741,15 +750,17 @@ export default function RadarProgramado({
             <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
             {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Desativar programação" accessibilityState={{disabled:busy || draft.estado !== 'ativa'}} disabled={busy || draft.estado !== 'ativa'} onPress={() => {
+              {draft.estado === 'ativa' || draft.estado === 'pausada' ? <Pressable accessibilityRole="button" accessibilityLabel={draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'} accessibilityState={{disabled:busy}} disabled={busy} onPress={() => {
                 const original = lista.find(p => p.id === draft.id) ?? draft;
                 editar(null);
-                confirmarSucesso('Programação desativada');
-                void alternarEstado(original, false);
-              }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy || draft.estado !== 'ativa' ? .45 : 1}}>
+                void alternarEstado(original, draft.estado !== 'ativa');
+              }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
                 <Power size={20} color={cores.textoSecundario} />
-                <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Programação desativada'}</Text>
-              </Pressable>
+                <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'}</Text>
+              </Pressable> : <View style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:.6}}>
+                <Power size={20} color={cores.textoSecundario} />
+                <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'erro' ? 'Programação com erro' : 'Programação encerrada'}</Text>
+              </View>}
               <View style={{height:1,backgroundColor:cores.bordaSuave,marginHorizontal:12}} />
               <Pressable accessibilityRole="button" accessibilityLabel="Excluir programação" accessibilityState={{disabled:busy}} disabled={busy} onPress={() => confirmar(lista.find(p => p.id === draft.id) ?? draft)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
                 <Trash2 size={20} color={cores.perigo} />
@@ -762,13 +773,13 @@ export default function RadarProgramado({
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}
           </View>
         </ScrollView>
-        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{atenderAbertura && !entrada.paradaAberta
-          ? <Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa para criar uma nova programação.</Text>
+        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:24,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,gap:10}}>{!entrada.paradaAberta
+          ? <><Text style={{...muted,textAlign:'center'}}>Para criar, escolha primeiro a parada que você quer acompanhar.</Text>{primary('Escolher parada no mapa',escolherParada)}</>
           : primary('Nova programação',novo)}</View></TutorialTarget>}
-        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
+        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:24,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
-        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,top:70,zIndex:10,elevation:10,padding:14,borderRadius:16,borderWidth:1,borderColor:toast.sucesso ? cores.sucesso : cores.perigo,backgroundColor:cores.fundoPainel,shadowColor:cores.sombra,shadowOpacity:0.18,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={18} color={cores.sucesso}/>}<Text style={{flex:1,color:toast.sucesso ? cores.sucesso : cores.perigo,fontSize:13,fontWeight:'700',lineHeight:18}}>{toast.mensagem}</Text></View>}
+        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:104,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.sucesso ? cores.sucesso : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={20} color="#FFFFFF"/>}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
       </SafeAreaView>
       <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
     </Modal>

@@ -1,5 +1,6 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
+import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
@@ -541,6 +542,7 @@ const Linhas = () => {
   // Derivado no render: a WebView monta no mesmo commit do primeiro
   // foco, sem esperar o efeito acima rodar e renderizar de novo.
   const jaFocou = jaFocouEstado || isFocused;
+  const [mapaPronto, setMapaPronto] = useState(false);
   const [location, setLocation] = useState<LocationObject | null>(null);
   const [locationGranted, setLocationGranted] = useState(false);
 
@@ -577,7 +579,7 @@ const Linhas = () => {
   const abrirTeclado = useCallback(() => {
     if (modoTeclado === "noponto") setTecladoAberto(true);
   }, [modoTeclado]);
-  const fecharTeclado = useCallback(() => setTecladoAberto(false), []);
+  const fecharTeclado = useCallback(() => { setTecladoAberto(false); Keyboard.dismiss(); }, []);
 
   // ─── Modal de transporte ──────────────────────────────────────────────────
 
@@ -1328,6 +1330,7 @@ const Linhas = () => {
           linhasParaMostrar={dadosParaMapa}
           darkMode={temaAtual === "escuro"}
           posicaoCreditoMapa="separacao-infos"
+          onReady={() => setMapaPronto(true)}
           onStopPress={(parada) => {
             if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
               setParadaManualId(parada.paradaId);
@@ -1336,6 +1339,12 @@ const Linhas = () => {
       ) : (
         <View accessibilityLabel="Carregando mapa" style={{ flex: 1, backgroundColor: cores.fundoApp, alignItems: "center", justifyContent: "center" }}>
           <Skeleton style={{ width: "72%", height: 18, borderRadius: 9 }} />
+        </View>
+      )}
+      {jaFocou && !mapaPronto && (
+        <View pointerEvents="none" accessibilityLabel="Carregando mapa" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: cores.fundoApp, alignItems: "center", paddingTop: 120, gap: 14 }}>
+          <Skeleton style={{ width: "72%", height: 18, borderRadius: 9 }} />
+          <Skeleton style={{ width: "52%", height: 14, borderRadius: 7 }} />
         </View>
       )}
 
@@ -1411,7 +1420,7 @@ const Linhas = () => {
           keyboardShouldPersistTaps="handled"
           data={[{ key: "content" }]}
           keyExtractor={(i) => i.key}
-          contentContainerStyle={{ paddingBottom: tecladoAberto ? 320 + insets.bottom : 100 }} // [TECLADO]
+          contentContainerStyle={{ paddingBottom: tecladoAberto ? 320 + insets.bottom : ALTURA_NAVBAR + insets.bottom + 24 }} // [TECLADO]
           renderItem={() => (
             <>
               {/* Busca */}

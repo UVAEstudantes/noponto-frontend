@@ -439,7 +439,7 @@ function startRailAnimation(){
   function frame(ts){
     railAnimation=null;
     if(!mapaAtivo||!Object.keys(railRuns).length)return;
-    if(ts-railLastFrame<75){railAnimation=requestAnimationFrame(frame);return}
+    if(ts-railLastFrame<75){railWakeTimer=setTimeout(function(){railWakeTimer=null;startRailAnimation()},75-(ts-railLastFrame));return}
     railLastFrame=ts;
     var now=Date.now(),moving=updateRailVehicles(now);
     if(moving){railAnimation=requestAnimationFrame(frame);return}
@@ -810,7 +810,7 @@ function startDR(){
     if(!anyActive){
       clearInterval(drInterval);drInterval=null;scheduleDrWake(now);
     }
-  },100);
+  },200);
 }
 
 var routeMetricsCache=new WeakMap();
@@ -1335,6 +1335,7 @@ function ensureCamadasExtras(){
 function restaurarCamadas(){
   if(!map||!mapReady)return;
   ensureCamadasExtras();
+  aplicarPinturaDestaqueRio();
   setLinesData(lastLineFeatures);
   if(lastPoiLine)setPoiLine(lastPoiLine.coords,lastPoiLine.color);
   setTraffic(trafficVisivel);
@@ -1514,11 +1515,12 @@ function showPoi(payload){
 }
 
 function aplicarEstiloBase(){
-  if(!map||!mapReady||!map.setStyle)return;
+  if(!map||!mapReady||!map.setStyle)return false;
   var url=isDark?urlEstiloEscuro:(estiloMapa==='minimalista'?urlEstiloClaroMinimalista:urlEstiloClaro);
-  if(url===baseStyleAtual)return;
+  if(url===baseStyleAtual)return false;
   baseStyleAtual=url;
   map.setStyle(url,{diff:false});
+  return true;
 }
 
 // Camadas do estilo base: rotulos tem grupo proprio no CARTO e pontos de
@@ -1559,8 +1561,9 @@ function setDark(dark){
   isDark=!!dark;
   if(isDark){el.classList.add('dark-mode');el.classList.remove('light-mode');document.body.style.background='#1a1a1a';document.body.classList.add('mapa-escuro')}
   else{el.classList.remove('dark-mode');el.classList.add('light-mode');document.body.style.background='#f0f0f0';document.body.classList.remove('mapa-escuro')}
-  aplicarEstiloBase();
-  aplicarPinturaDestaqueRio();
+  // Trocou o estilo: a mascara so pinta no style.load, sobre os tiles
+  // novos. Pintar antes deixava metade do mapa acinzentada na troca.
+  if(!aplicarEstiloBase())aplicarPinturaDestaqueRio();
 }
 
 function setTraffic(show){
@@ -1767,6 +1770,7 @@ window.onload=function(){
     minZoom:8,
     maxZoom:19,
     maxPitch:0,
+    fadeDuration:0,
     attributionControl:false
   });
   map.on('style.load',restaurarCamadas);
@@ -1856,11 +1860,11 @@ window.onload=function(){
     map.on('moveend',function(){
       var interno=internalMove;internalMove=false;
       if(interno){agendarParadasFollow();return;}
-      vooUsuario=false;animacaoExterna=false;updateStopMarkers();
+      vooUsuario=false;animacaoExterna=false;agendarParadasUsuario();
     });
     map.on('zoomend',function(){
       var interno=internalMove;internalMove=false;registrarZoomFollow();
-      if(interno)agendarParadasFollow();else updateStopMarkers();
+      if(interno)agendarParadasFollow();else agendarParadasUsuario();
     });
     map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola()});
 
@@ -1922,6 +1926,13 @@ function agendarParadasFollow(){
   timerParadas=setTimeout(function(){
     timerParadas=null;ultimoUpdateParadas=Date.now();updateStopMarkers();
   },600-(agora-ultimoUpdateParadas));
+}
+var timerParadasUsuario=null;
+function agendarParadasUsuario(){
+  if(timerParadasUsuario)clearTimeout(timerParadasUsuario);
+  timerParadasUsuario=setTimeout(function(){
+    timerParadasUsuario=null;ultimoUpdateParadas=Date.now();updateStopMarkers();
+  },120);
 }
 function registrarZoomFollow(){
   if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;

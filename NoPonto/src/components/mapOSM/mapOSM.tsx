@@ -232,7 +232,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     // inteiro nos dois mapas e a interface esperava atras disso.
     const ultimoTemaMapa = useRef('');
     useEffect(() => {
-      if (!mapReady) return;
+      // So o mapa visivel troca de estilo: o outro aplica ao focar, sem
+      // dois setStyle e recargas de tiles competindo fora de tela.
+      if (!mapReady || !focused || !foreground) return;
       const data = {
         darkMode,
         estiloMapa: preferenciasMapa.estilo,
@@ -244,7 +246,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       ultimoTemaMapa.current = chave;
       injectWebViewCommand(webViewRef,
         `if(window.updateTemaMapa) window.updateTemaMapa(${JSON.stringify(data)});`);
-    }, [mapReady, mapGeneration, darkMode, preferenciasMapa]);
+    }, [mapReady, mapGeneration, darkMode, preferenciasMapa, focused, foreground]);
 
     useEffect(() => {
       traceRoadNativePayload(linhasParaMostrar,mapReady);

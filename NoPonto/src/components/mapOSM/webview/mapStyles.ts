@@ -42,10 +42,12 @@ export const MAP_WEBVIEW_STYLES = `
        sublinhado chamativo e longe dos botoes, mas legivel sem esforco
        nos dois temas e sem esconder atras de toque ou de outro elemento. */
     .maplibregl-ctrl-attrib{max-width:calc(100vw - 112px);font-size:7.2px;line-height:1.25;letter-spacing:0;white-space:nowrap;padding:1px 4px;border-radius:999px;background:rgba(255,255,255,.78);color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,.12)}
-    .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
+    .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none;position:relative}
+    .maplibregl-ctrl-attrib a:after{content:'';position:absolute;inset:-19px -2px}
     #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.72);color:#e2e8f0}
-    .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
-    .maplibregl-ctrl-group button{width:40px;height:40px}
+    .maplibregl-ctrl-group{border-radius:999px;overflow:visible;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
+    .maplibregl-ctrl-group button{width:40px;height:40px;position:relative;border-radius:999px}
+    .maplibregl-ctrl-group button:after{content:'';position:absolute;inset:-4px}
     #map.dark-mode .maplibregl-ctrl-group{background:#1b1f24}
     #map.dark-mode .maplibregl-ctrl-compass .maplibregl-ctrl-icon{filter:invert(1)}
     #mapa-erro{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;background:#f0f0f0;color:#0f172a;font-family:system-ui,sans-serif}
@@ -79,8 +81,8 @@ export const MAP_WEBVIEW_STYLES = `
     .vehicle-art{position:absolute;display:block;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
 
     /* Area de toque maior que o desenho: o marcador continua pequeno no
-       mapa, mas o dedo acerta uma caixa invisivel de 44px ao redor dele. */
-    .stop-marker{width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+       mapa, mas o dedo acerta uma caixa invisivel de 48px ao redor dele. */
+    .stop-marker{width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     .stop-train .stop-pin{width:14px;height:14px;border:2px solid #fff;box-shadow:0 0 0 3px var(--stop-color)}
     .train-marker.rail-status-estimated .vehicle-art{filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
     .train-marker.rail-selected .bus-inner{outline:2px solid rgba(255,255,255,.9);outline-offset:2px;border-radius:12px}
@@ -89,8 +91,7 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-rail-primary{font-size:13px;font-weight:700;color:#1f2937}
     .stop-pin{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid rgba(255,255,255,.85);box-shadow:0 1px 4px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;position:relative;transform:scale(var(--stop-scale,1));transform-origin:50% 50%;transition:transform .12s ease,opacity .12s ease}
     .stop-core{width:4px;height:4px;border-radius:50%;background:var(--stop-color,#2196F3)}
-    .stop-pin:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;border:1px solid var(--stop-color,#2196F3);transform:translate(-50%,-50%);opacity:.25;animation:stopPulse 3.2s ease-out infinite}
-    @keyframes stopPulse{0%{transform:translate(-50%,-50%) scale(.5);opacity:.2}70%{transform:translate(-50%,-50%) scale(1.35);opacity:0}100%{opacity:0}}
+    .stop-pin:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;border:1px solid var(--stop-color,#2196F3);transform:translate(-50%,-50%);opacity:.25}
     @keyframes iconPulse{0%{transform:translate(-50%,-50%) scale(.8);opacity:.5}70%{transform:translate(-50%,-50%) scale(1.9);opacity:0}100%{opacity:0}}
 
     .popup-card{display:flex;flex-direction:column;gap:10px}
@@ -132,8 +133,8 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-chevron{font-size:26px;color:var(--popup-fg);line-height:1}
 
     .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-    /* Toque de 44px sem aumentar o icone visivel do ponto de interesse. */
-    .poi-marker:before{content:'';position:absolute;inset:-8px;border-radius:16px}
+    /* Toque de 48px sem aumentar o icone visivel do ponto de interesse. */
+    .poi-marker:before{content:'';position:absolute;inset:-10px;border-radius:16px}
     .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35;animation:iconPulse 2.4s ease-out infinite}
     .poi-marker svg{width:16px;height:16px;stroke:var(--c,#f59e0b);stroke-width:2;fill:none}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}

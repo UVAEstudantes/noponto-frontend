@@ -138,15 +138,15 @@ test('credito do mapa: acima da NavBar na principal, separacao em Linhas, lado o
   assert.equal(linhas.classesCorpo.has('credito-acima-navbar'), false);
 });
 
-test('paradas: toque de 44px sem aumentar o marcador visivel', () => {
+test('paradas: toque de 48px sem aumentar o marcador visivel', () => {
   const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
   const marcador = css.match(/\.stop-marker\{([^}]*)}/)[1];
-  assert.match(marcador, /width:44px;height:44px/);
+  assert.match(marcador, /width:48px;height:48px/);
   assert.match(marcador, /align-items:center;justify-content:center/);
   // O desenho continua o pin pequeno de sempre; so a caixa de toque cresce.
   assert.match(css, /\.stop-pin\{width:11px;height:11px/);
   assert.match(css, /\.stop-train \.stop-pin\{width:14px;height:14px/);
-  assert.match(css, /\.poi-marker:before\{[^}]*inset:-8px/);
+  assert.match(css, /\.poi-marker:before\{[^}]*inset:-10px/);
 });
 
 test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {
@@ -156,7 +156,7 @@ test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () =>
   assert.match(regra, /font-size:7\.2px/);
   assert.match(regra, /white-space:nowrap/);
   assert.match(regra, /background:rgba\(255,255,255,\.78\)/);
-  assert.match(css, /\.maplibregl-ctrl-attrib a\{color:inherit;text-decoration:none\}/);
+  assert.match(css, /\.maplibregl-ctrl-attrib a\{color:inherit;text-decoration:none;position:relative\}/);
   assert.match(css, /#map\.dark-mode \.maplibregl-ctrl-attrib\{background:rgba\(15,23,42,\.72\)/);
 });
 
@@ -194,9 +194,12 @@ test('destaque do Rio: mascara cinza fora do contorno, abaixo das linhas, pintur
   // Claro: cinza dessaturado; escuro: veu escuro com contorno ambar.
   assert.equal(mascara.paint['fill-color'], '#64748b');
   c.setDark(true);
+  // A mascara so repinta no style.load, sobre os tiles novos.
+  c.restaurarCamadas();
   assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#0f172a'));
   assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-contorno' && prop === 'line-color' && valor === '#FFC107'));
   c.setDark(false);
+  c.restaurarCamadas();
   assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#64748b'));
   // Recriar nao duplica source nem camadas (troca de estilo reaproveita).
   c.ensureDestaqueRio();
