@@ -450,11 +450,26 @@ void (async () => {
 })();
 
 AppState.addEventListener('change', estado => {
-  if (estado === 'active') void consumirAberturaNativa();
+  if (estado === 'active') {
+    void consumirAberturaNativa();
+    // Pendente do receiver (Antecipar/Silenciar que falhou na
+    // notificacao) tambem e tentado ao abrir/voltar ao app, nao so na
+    // carga do modulo: sem isso, "abra o app" nao disparava o retry
+    // com o processo ja vivo.
+    void sincronizarSilenciarNativo(true);
+  }
 });
 
-async function sincronizarSilenciarNativo(): Promise<void> {
-  if (!nativeV1) return;
+let sincronizandoSilenciarNativo = false;
+let ultimaSincronizacaoSilenciarNativo = 0;
+async function sincronizarSilenciarNativo(forcar = false): Promise<void> {
+  if (!nativeV1 || sincronizandoSilenciarNativo) return;
+  const agora = Date.now();
+  // Periodico e espacado; voltar ao app forca, mas sem martelar em
+  // alternancias rapidas de primeiro plano.
+  if (agora - ultimaSincronizacaoSilenciarNativo < (forcar ? 5_000 : 20_000)) return;
+  sincronizandoSilenciarNativo = true;
+  ultimaSincronizacaoSilenciarNativo = agora;
   try {
     const { requireNativeModule } = await import('expo-modules-core');
     const nativo = requireNativeModule<ModuloSilenciarNativo>('RadarNativeNotification');
@@ -488,7 +503,12 @@ async function sincronizarSilenciarNativo(): Promise<void> {
         if (antecipar) {
           const resultado = await radarRemotoAndroid
             .anteciparOcorrenciaProgramacao(programacaoId, ocorrenciaUtc);
-          await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+          // Credencial invalida pode se resolver com a revalidacao do
+          // app aberto; manter o pendente para a proxima tentativa
+          // dentro da validade. Os demais status sao definitivos.
+          if (resultado.status !== 'credencial_invalida') {
+            await nativo.limparSilenciarPendente(programacaoId, ocorrenciaUtc);
+          }
           if (resultado.antecipada) notificarOcorrenciaAntecipada(programacaoId);
           // Status fora do sucesso (sessao_ja_ativa, pulada, expirada)
           // tambem limpa o pendente: a ocorrencia nao foi consumida e o
@@ -511,10 +531,19 @@ async function sincronizarSilenciarNativo(): Promise<void> {
     }
   } catch {
     diagnosticarRadar('aviso-previo.silenciar-nativo', 'indisponivel');
+  } finally {
+    sincronizandoSilenciarNativo = false;
   }
 }
 
-void sincronizarSilenciarNativo();
+void sincronizarSilenciarNativo(true);
+// Com o app aberto em primeiro plano nao ha transicao de AppState
+// quando o botao da notificacao falha: a checagem periodica barata
+// (leitura do pendente nativo) faz o retry autenticado acontecer em
+// segundos, sem esperar fechar e reabrir o app.
+setInterval(() => {
+  if (AppState.currentState === 'active') void sincronizarSilenciarNativo();
+}, 20_000);
 
 // Expo Android also emits this event when getDevicePushTokenAsync reads an
 // unchanged token. Re-enqueuing reconciliation on every read creates a loop.

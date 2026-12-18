@@ -530,8 +530,13 @@ internal object RadarAvisoPrevioNativo {
   // mesmo se vierem com sessaoId, e a notificacao fica com os botoes.
   enum class ResultadoAcao { CONFIRMADO, FALHA, SESSAO_JA_ATIVA, RECUSADO }
 
+  // Codigo de recusa do corpo (status do antecipar ou code do erro),
+  // para a notificacao de falha dizer o motivo em vez de culpar a
+  // conexao por qualquer recusa de negocio.
+  data class ResultadoRemoto(val resultado: ResultadoAcao, val codigo: String? = null)
+
   fun executarRemoto(context: Context, acao: AcaoAvisoPrevio, programacaoId: String,
-    ocorrenciaUtc: String, token: String): ResultadoAcao {
+    ocorrenciaUtc: String, token: String): ResultadoRemoto {
     for (origem in origens(context)) {
       val resultado = runCatching {
         chamarOrigem(origem, acao, programacaoId, ocorrenciaUtc, token)
@@ -540,19 +545,22 @@ internal object RadarAvisoPrevioNativo {
       // backend; so falha transitoria (null) tenta a proxima.
       if (resultado != null) return resultado
     }
-    return ResultadoAcao.FALHA
+    return ResultadoRemoto(ResultadoAcao.FALHA)
   }
 
   // Null significa falha transitoria desta origem (rede, 5xx, 429):
   // vale tentar a proxima origem sincronizada.
   private fun chamarOrigem(origem: String, acao: AcaoAvisoPrevio, programacaoId: String,
-    ocorrenciaUtc: String, token: String): ResultadoAcao? {
+    ocorrenciaUtc: String, token: String): ResultadoRemoto? {
     val url = URL("$origem/radar/programacoes/$programacaoId/${acao.sufixoRota}")
     val conexao = url.openConnection() as HttpURLConnection
     try {
       conexao.requestMethod = "POST"
       conexao.connectTimeout = 8_000
-      conexao.readTimeout = 8_000
+      // Antecipar e o caminho pesado (lock, remapeamento, Redis) e o
+      // homeserver pode demorar no primeiro toque; 8s estourava e a
+      // falha parecia permanente.
+      conexao.readTimeout = 15_000
       conexao.doOutput = true
       conexao.setRequestProperty("Content-Type", "application/json")
       val host = url.host.lowercase()
@@ -569,14 +577,17 @@ internal object RadarAvisoPrevioNativo {
         (if (status in 200..299) conexao.inputStream else conexao.errorStream)
           ?.bufferedReader()?.use { it.readText() } ?: ""
       }.getOrDefault("")
-      Log.i(TAG, "aviso_previo_${acao.chavePendente} status=$status")
+      val codigo = codigoResposta(texto)
+      Log.i(TAG, "aviso_previo_${acao.chavePendente} status=$status codigo=${codigo ?: "-"}")
       return when {
         status == 200 && acao == AcaoAvisoPrevio.ANTECIPAR ->
           resultadoAntecipar(texto)
-        status == 200 -> ResultadoAcao.CONFIRMADO
+        status == 200 -> ResultadoRemoto(ResultadoAcao.CONFIRMADO)
         status == 404 && texto.contains("programacao_inexistente") ->
-          ResultadoAcao.CONFIRMADO
-        status == 401 || status == 400 -> ResultadoAcao.FALHA
+          ResultadoRemoto(ResultadoAcao.CONFIRMADO)
+        // 401/400 podem ser de uma origem sincronizada velha apontando
+        // para outro backend; tenta a proxima antes de desistir. Se
+        // todas recusarem, executarRemoto devolve FALHA.
         else -> null
       }
     } finally {
@@ -588,22 +599,51 @@ internal object RadarAvisoPrevioNativo {
   // e da interpretacao no JS (radarAvisoPrevio.ts). Sem status, vale a
   // inferencia antiga (sessao criada ou booleano); 200 sem nada disso
   // nao confirma e cai no pendente para o JS resolver com a credencial.
-  private fun resultadoAntecipar(texto: String): ResultadoAcao {
+  private fun resultadoAntecipar(texto: String): ResultadoRemoto {
     val corpo = runCatching { JSONObject(texto) }.getOrNull()
-      ?: return ResultadoAcao.RECUSADO
-    return when (corpo.optString("status")) {
-      "ativada", "ja_ativada" -> ResultadoAcao.CONFIRMADO
-      "sessao_ja_ativa" -> ResultadoAcao.SESSAO_JA_ATIVA
+      ?: return ResultadoRemoto(ResultadoAcao.RECUSADO)
+    val status = corpo.optString("status")
+    return when (status) {
+      "ativada", "ja_ativada" -> ResultadoRemoto(ResultadoAcao.CONFIRMADO, status)
+      "sessao_ja_ativa" -> ResultadoRemoto(ResultadoAcao.SESSAO_JA_ATIVA, status)
       "pulada", "cedo_demais", "expirada", "ocorrencia_invalida",
-      "credencial_invalida" -> ResultadoAcao.RECUSADO
+      "credencial_invalida" -> ResultadoRemoto(ResultadoAcao.RECUSADO, status)
       "" -> if (corpo.optString("sessaoId").isNotEmpty()
         || corpo.optBoolean("antecipada") || corpo.optBoolean("ativada")) {
-        ResultadoAcao.CONFIRMADO
+        ResultadoRemoto(ResultadoAcao.CONFIRMADO)
       } else {
-        ResultadoAcao.RECUSADO
+        ResultadoRemoto(ResultadoAcao.RECUSADO)
       }
-      else -> ResultadoAcao.RECUSADO
+      else -> ResultadoRemoto(ResultadoAcao.RECUSADO, codigoSeguro(status))
     }
+  }
+
+  // Status/code do corpo para log e mensagem, so no vocabulario
+  // conhecido (minusculas e underscore): nunca ecoa texto arbitrario
+  // do servidor na notificacao nem no log.
+  private fun codigoSeguro(valor: String?): String? =
+    valor?.trim()?.takeIf { it.matches(Regex("[a-z_]{1,40}")) }
+
+  private fun codigoResposta(texto: String): String? {
+    val corpo = runCatching { JSONObject(texto) }.getOrNull() ?: return null
+    return codigoSeguro(corpo.optString("status"))
+      ?: codigoSeguro(corpo.optString("code"))
+  }
+
+  // Mensagem de falha por motivo: recusa de negocio nao e falha de
+  // conexao e nao deve mandar conferir a rede.
+  fun falhaAntecipar(codigo: String?): Pair<String, String> = when (codigo) {
+    "pulada" -> "ocorrência silenciada" to
+      "Essa ocorrência foi silenciada, então não foi antecipada. Ela não começa no horário normal."
+    "cedo_demais" -> "ainda é cedo" to
+      "Ainda é cedo para antecipar essa ocorrência. Toque em Antecipar de novo mais perto do horário."
+    "expirada" -> "ocorrência encerrada" to
+      "Essa ocorrência já encerrou, então não dá mais para antecipar."
+    "ocorrencia_invalida" -> "programação alterada" to
+      "Essa programação mudou desde o aviso, então a ocorrência não foi antecipada. Abra o app para conferir."
+    "credencial_invalida" -> "abra o app" to
+      "Não foi possível antecipar agora. Abra o app para revalidar e toque em Antecipar de novo."
+    else -> AcaoAvisoPrevio.ANTECIPAR.destaqueFalha to AcaoAvisoPrevio.ANTECIPAR.mensagemFalha
   }
 }
 
@@ -638,7 +678,8 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
     val pendente = goAsync()
     Thread {
       try {
-        when (RadarAvisoPrevioNativo.executarRemoto(context, acao, programacaoId, ocorrenciaUtc, token)) {
+        val remoto = RadarAvisoPrevioNativo.executarRemoto(context, acao, programacaoId, ocorrenciaUtc, token)
+        when (remoto.resultado) {
           RadarAvisoPrevioNativo.ResultadoAcao.CONFIRMADO -> {
             RadarAvisoPrevioNativo.removerPendente(context, programacaoId, ocorrenciaUtc)
             RadarAvisoPrevioNativo.cancelar(context, rotulo)
@@ -660,10 +701,17 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
           RadarAvisoPrevioNativo.ResultadoAcao.FALHA,
           RadarAvisoPrevioNativo.ResultadoAcao.RECUSADO -> {
             RadarAvisoPrevioNativo.registrarPendente(context, programacaoId, ocorrenciaUtc, rotulo, acao)
+            // Recusa com motivo conhecido mostra o motivo; sem motivo,
+            // segue a mensagem de conexao da acao.
+            val falha = if (acao == RadarAvisoPrevioNativo.AcaoAvisoPrevio.ANTECIPAR) {
+              RadarAvisoPrevioNativo.falhaAntecipar(remoto.codigo)
+            } else null
             RadarAvisoPrevioNativo.mostrarFalha(
               context, titulo, nome, hora, programacaoId, ocorrenciaUtc,
-              tokenSilenciar, tokenAntecipar, rotulo, acao)
-            Log.w(TAG, "aviso_previo_${acao.chavePendente}=falha_pendente")
+              tokenSilenciar, tokenAntecipar, rotulo, acao,
+              destaqueFalha = falha?.first,
+              mensagemFalha = falha?.second ?: acao.mensagemFalha)
+            Log.w(TAG, "aviso_previo_${acao.chavePendente}=falha_pendente codigo=${remoto.codigo ?: "-"}")
           }
         }
       } catch (error: Exception) {
