@@ -96,7 +96,7 @@ export function chegadasDoRadar(eventos: readonly EventoParadaDto[], parada: Par
 
 export function textoEtaOperacional(status: string | null | undefined, eventType: "ARRIVAL" | "DEPARTURE",
   etaSeconds: number | null, horarioPrevistoLocal?: string | null, isRail = false): string {
-  if (etaSeconds == null) return "Sem previsão";
+  if (etaSeconds == null) return "";
   const minutos = Math.max(0, Math.ceil(etaSeconds / 60));
   const eta = `${minutos} min`;
   if (status === "Scheduled") return eventType === "DEPARTURE"

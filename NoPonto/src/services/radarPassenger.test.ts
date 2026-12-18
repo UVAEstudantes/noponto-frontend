@@ -69,3 +69,12 @@ test('unknown or incompatible route distances never promote a remote arrival ove
 });
 
 test('distinct operational passages remain in full radar even when they share a vehicle identity',()=>{const a={id:'first-service',linhaId:'884',ordem:'same-bus',etaSeg:6000,distanciaMetros:10000},b={...a,id:'later-service',etaSeg:9240,distanciaMetros:14000};assert.deepEqual(keys(passengerRadar([],[b,a,a],'next',now)),['first-service','later-service']);});
+
+test('eventos identicos sem identidade de veiculo nao duplicam na tela',()=>{
+ const semOrdem={id:'884-a',linhaId:'884',codigo:'884',eventType:'ARRIVAL',destino:'Terminal Campo Grande',etaSeg:600,distanciaMetros:3000};
+ assert.deepEqual(keys(passengerRadar([],[semOrdem,{...semOrdem,id:'884-b'}],'next',now)),['884-a']);
+ // Com ordem conhecida sao veiculos diferentes e os dois ficam.
+ assert.equal(passengerRadar([],[
+  {...semOrdem,id:'um',ordem:'A1'},{...semOrdem,id:'dois',ordem:'A2'},
+ ],'next',now).length,2);
+});

@@ -1,7 +1,7 @@
 import type {TerminalRadarVehicle} from './terminalTracking';
 export const RADAR_PHYSICAL_MAX_MS=300000;
 export type PassengerArrival={id?:string;eventId?:string;linhaId?:string;codigo?:string;codigoLinha?:string;paradaId?:string;
- ordem?:string|null;codigoVeiculo?:string|null;vehicleId?:string|null;etaSeg?:number|null;secondsUntilEvent?:number|null;estimatedAt?:string|null;scheduledAt?:string|null;distanciaMetros?:number|null;distanciaRestanteMetros?:number|null};
+ ordem?:string|null;codigoVeiculo?:string|null;vehicleId?:string|null;eventType?:string;destino?:string|null;horarioPrevistoLocal?:string|null;etaSeg?:number|null;secondsUntilEvent?:number|null;estimatedAt?:string|null;scheduledAt?:string|null;distanciaMetros?:number|null;distanciaRestanteMetros?:number|null};
 export type PassengerRow<T>={kind:'physical';vehicle:TerminalRadarVehicle;arrival?:T;relatedArrivals?:T[]}|{kind:'arrival';arrival:T};
 const identity=(line:string|undefined,order:string)=>line+':'+order.trim().toUpperCase();
 const distance=(d:number|null|undefined)=>d!=null&&Number.isFinite(d)&&d>=0?d:undefined;
@@ -11,10 +11,19 @@ const forecastSeconds=(a:PassengerArrival,now:number)=>{const dated=a.estimatedA
 export function passengerRadar<T extends PassengerArrival>(physical:readonly TerminalRadarVehicle[],arrivals:readonly T[],stopId:string|undefined,now:number,limit=Infinity):PassengerRow<T>[]{
  const live=new Map<string,Extract<PassengerRow<T>,{kind:'physical'}>>();
  for(const v of physical)if(now>=v.physicalAt&&now-v.physicalAt<=RADAR_PHYSICAL_MAX_MS&&now<=v.validUntil)live.set(identity(v.lineId,v.order),{kind:'physical',vehicle:v});
- const operational:PassengerRow<T>[]=[],eventIds=new Set<string>();
+ const operational:PassengerRow<T>[]=[],eventIds=new Set<string>(),semIdentidade=new Set<string>();
  for(const [index,a] of arrivals.entries()){
   const eventId=a.eventId??a.id??'unidentified:'+index;if(eventIds.has(eventId))continue;eventIds.add(eventId);
   const order=a.ordem??a.codigoVeiculo??a.vehicleId,key=order?identity(a.linhaId,order):undefined,prior=key?live.get(key):undefined;
+  // Sem identidade de veiculo, dois eventos com a mesma linha, tipo,
+  // destino, previsao e distancia sao indistinguiveis na tela: mostrar
+  // os dois e texto duplicado. Com ordem conhecida, passagens distintas
+  // da mesma linha continuam aparecendo.
+  if(!order){const segundos=forecastSeconds(a,now);
+   const chave=[a.linhaId??a.codigoLinha??a.codigo??'',a.eventType??'',(a.destino??'').trim().toLocaleLowerCase('pt-BR'),
+    Number.isFinite(segundos)?Math.round(segundos/60):'sem-previsao',a.horarioPrevistoLocal??'',
+    distance(a.distanciaRestanteMetros??a.distanciaMetros)??''].join('|');
+   if(semIdentidade.has(chave))continue;semIdentidade.add(chave);}
   if(prior){const seconds=forecastSeconds(a,now),valid=Number.isFinite(seconds)&&seconds>=0;
    if(prior.vehicle.state==='No terminal'||!valid){if(valid){prior.arrival??=a;prior.relatedArrivals=[...prior.relatedArrivals??[],a];}continue;}
    live.delete(key!);

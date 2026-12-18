@@ -609,7 +609,7 @@ export default function RadarProgramado({
       paradaNome: nomesParadas[p.configuracao.paradaId]
         ?? (entrada.paradaAberta?.paradaId === p.configuracao.paradaId ? entrada.paradaAberta.nome : null)
         ?? `Parada ${p.configuracao.paradaId}`,
-      linhas: p.configuracao.linhasSelecionadas.map(id => ({
+      linhas: [...new Set(p.configuracao.linhasSelecionadas)].map(id => ({
         id,
         nome: nomes.get(id) ?? id,
         prioritaria: p.configuracao.linhasPrioritarias.includes(id),

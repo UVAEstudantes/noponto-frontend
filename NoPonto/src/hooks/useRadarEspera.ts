@@ -72,9 +72,14 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
   if (!remotoHabilitado && situacao.estado === 'encerrado' && !situacao.solicitando) ancoragemSessao.current = null;
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
   const escritas = useRef(Promise.resolve());
-  const disponiveis = entrada.linhas.filter(l => l.ativa && (entrada.modal === 'todos' || l.modal === entrada.modal)
-    && entrada.parada?.vinculos.some(v => v.linhaId === l.linhaId));
-  const selecionadasDisponiveis = (monitoradas ?? disponiveis.map(l => l.linhaId))
+  // A mesma linha pode vir repetida por sentido/padrao: disponiveis e
+  // selecionadas sao conjuntos de linhas, nao de vinculos, senao o resumo
+  // diz "2 linhas" mostrando o mesmo codigo duas vezes.
+  const disponiveis = [...new Map(entrada.linhas.filter(l => l.ativa
+    && (entrada.modal === 'todos' || l.modal === entrada.modal)
+    && entrada.parada?.vinculos.some(v => v.linhaId === l.linhaId))
+    .map(l => [l.linhaId, l])).values()];
+  const selecionadasDisponiveis = [...new Set(monitoradas ?? disponiveis.map(l => l.linhaId))]
     .filter(id => disponiveis.some(l => l.linhaId === id));
   // Uma sessão restaurada pode ter linhas de outro modal; não deixe esses IDs
   // incompatíveis esvaziarem a configuração atual ao alternar Ônibus ↔ BRT.
@@ -237,7 +242,10 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     podeSolicitarAtivacao,
     podeReativarRemoto: remotoHabilitado && carregado && !!remoto && configuracaoPreservada,
     destinos: Object.fromEntries(disponiveis.map(l => [l.linhaId,
-      [...new Set(entrada.parada?.vinculos.filter(v => v.linhaId === l.linhaId).map(v => v.destino))].join(' · ')])),
+      [...new Map((entrada.parada?.vinculos.filter(v => v.linhaId === l.linhaId) ?? [])
+        .map(v => v.destino.trim().replace(/\s+/g, ' '))
+        .filter(Boolean)
+        .map(destino => [destino.toLocaleLowerCase('pt-BR'), destino])).values()].join(' · ')])),
     aplicarConfiguracao(selecionadas: string[], prioritarias: string[], janelaMinutos: number, direcoes?: string[]) {
       if (!carregado || mudouAutomaticamente || !entrada.parada) return null;
       // Toques repetidos não podem reaplicar o rascunho enquanto a operação

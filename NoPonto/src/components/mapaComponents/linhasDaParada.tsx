@@ -9,11 +9,18 @@ import { useTema } from "@/src/hooks/useTema";
 type Linha = { linhaId: string; codigo: string; nome: string; modalId?: string; sentidoId: string; sentido: string };
 export function agruparLinhas(linhas: Linha[]) {
   const grupos = new Map<string, Linha & { sentidos: string[] }>();
+  const normalizar = (valor: string) => valor.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
   for (const linha of linhas) {
-    const grupo = grupos.get(linha.linhaId) ?? { ...linha, sentidos: [] };
-    const sentido = linha.sentido.trim();
-    if (sentido && !grupo.sentidos.some(nome => nome.toLocaleLowerCase() === sentido.toLocaleLowerCase())) grupo.sentidos.push(sentido);
-    grupos.set(linha.linhaId, grupo);
+    // A mesma linha pode vir com IDs diferentes por sentido/padrao: para
+    // quem le, codigo + nome + modal iguais sao uma linha so, e o
+    // contador nao pode dizer "2 linhas" mostrando o mesmo codigo duas vezes.
+    const chave = linha.codigo.trim()
+      ? [linha.modalId ?? '', normalizar(linha.codigo), normalizar(linha.nome)].join('|')
+      : linha.linhaId;
+    const grupo = grupos.get(chave) ?? { ...linha, sentidos: [] };
+    const sentido = linha.sentido.trim().replace(/\s+/g, ' ');
+    if (sentido && !grupo.sentidos.some(nome => normalizar(nome) === normalizar(sentido))) grupo.sentidos.push(sentido);
+    grupos.set(chave, grupo);
   }
   return [...grupos.values()];
 }

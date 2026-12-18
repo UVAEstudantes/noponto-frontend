@@ -40,6 +40,9 @@ test("apresentação ferroviária preserva estado, identidade e origem/destino f
   assert.equal(textoEtaOperacional("Live", "DEPARTURE", 300), "Previsão atualizada de partida em 5 min");
   assert.equal(textoEtaOperacional("Unknown", "ARRIVAL", 30), "Chegada estimada em 1 min");
   assert.equal(textoEtaOperacional(null, "ARRIVAL", 30, null, true), "Chegada estimada em 1 min");
+  // Sem ETA, o card ja mostra "Sem previsão" uma vez; o texto operacional
+  // nao repete a mesma frase embaixo.
+  assert.equal(textoEtaOperacional("Live", "ARRIVAL", null), "");
 });
 test("foco ferroviário depende do ExpectedRun renderizado, sem aproximação por linha", () => {
   const rail = [{ railVehicleId: "rv-1", railRunId: "run-1", platformLabel: "2" }] as RailVehicleForMap[];
