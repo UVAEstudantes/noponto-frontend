@@ -85,8 +85,10 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   assert.deepEqual(messages, ['map_ready']);
   // Atribuicao visivel e bussola presentes, sem zoom. Sem customAttribution:
   // a fonte do estilo CARTO ja credita OSM e CARTO, repetir duplicava o texto.
+  // compact:false: os termos do CARTO exigem credito legivel no proprio mapa,
+  // nao recolhido atras do icone.
   assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', 'top-left'], ['compass', 'top-right']]);
-  assert.equal(controls[0][2].compact, true);
+  assert.equal(controls[0][2].compact, false);
   assert.equal('customAttribution' in controls[0][2], false);
   return {c, handlers, canvas, styles, element};
 }
@@ -134,6 +136,14 @@ test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por c
   c.aplicarPersonalizacaoMapa();
   assert.equal(visibilidades.road_label, 'visible');
   assert.equal(visibilidades.poi_park, 'none');
+});
+
+test('theme command switches base style without structural update', () => {
+  const {c, styles} = assertStartup(build());
+  c.window.updateTemaMapa({darkMode: true, estiloMapa: 'padrao', rotulosMapa: true, pontosInteresseMapa: true});
+  assert.deepEqual(styles, ['https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json']);
+  c.window.updateTemaMapa({darkMode: false, estiloMapa: 'minimalista', rotulosMapa: false, pontosInteresseMapa: true});
+  assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json');
 });
 
 test('pause stops internal loops and resume restarts them', () => {

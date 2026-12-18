@@ -1167,7 +1167,6 @@ function restaurarCamadas(){
   if(lastAccuracy)desenharPrecisaoUsuario(lastAccuracy.lat,lastAccuracy.lng,lastAccuracy.accuracy);
   if(Object.keys(railRuns).length)updateRailVehicles(Date.now());
   aplicarPersonalizacaoMapa();
-  recolherAtribuicao();
 }
 
 function setLinesData(features){
@@ -1336,28 +1335,6 @@ function showPoi(payload){
   }
 
   refreshIcons();
-}
-
-// Atribuicao compacta nasce recolhida nos dois temas. O MapLibre reabre
-// expandida quando a atribuicao da fonte chega (sourcedata), depois do
-// recolhimento no load - era o que acontecia no tema claro. Quem manda no
-// texto visivel e a classe propria atrib-aberta, alternada so pelo toque
-// no icone; o CSS esconde o texto sem ela, aconteca o que acontecer com
-// a classe do MapLibre. Trocar de estilo recolhe de novo.
-function recolherAtribuicao(){
-  if(!document.querySelector)return;
-  var atrib=document.querySelector('.maplibregl-ctrl-attrib');
-  if(!atrib||!atrib.classList)return;
-  atrib.classList.remove('maplibregl-compact-show');
-  atrib.classList.remove('atrib-aberta');
-  var botao=atrib.querySelector?atrib.querySelector('.maplibregl-ctrl-attrib-button'):null;
-  if(botao&&botao.addEventListener&&!botao.dataset.atribPreparada){
-    botao.dataset.atribPreparada='1';
-    botao.addEventListener('click',function(){
-      atrib.classList.toggle('atrib-aberta');
-      atrib.classList.remove('maplibregl-compact-show');
-    });
-  }
 }
 
 function aplicarEstiloBase(){
@@ -1597,11 +1574,11 @@ window.onload=function(){
     ensureCamadasExtras();
     // Sem customAttribution: a fonte dos estilos CARTO (claro e escuro) ja
     // credita OpenStreetMap e CARTO; repetir aqui duplicava o texto.
-    // Compacta: so o icone no canto, texto abre ao tocar (licenca respeitada
-    // sem letras soltas sobre o mapa).
+    // Os termos do CARTO exigem o credito visivel no proprio mapa, legivel
+    // e sem ficar atras de toque: compact:false mantem a linha curta aberta
+    // no canto. Os creditos completos tambem ficam em Configuracoes > Mapa.
     if(map.addControl&&maplibregl.AttributionControl){
-      map.addControl(new maplibregl.AttributionControl({compact:true}),'top-left');
-      recolherAtribuicao();
+      map.addControl(new maplibregl.AttributionControl({compact:false}),'top-left');
     }
     if(map.addControl&&maplibregl.NavigationControl){
       map.addControl(new maplibregl.NavigationControl({showZoom:false,showCompass:true,visualizePitch:false}),'top-right');
@@ -1777,6 +1754,22 @@ window.fitToCoordinates=function(coords){
   var bounds=boundsFromCoords(coords);
   if(!bounds)return;
   runInternal(function(){map.fitBounds(bounds,{padding:50,duration:800})},'fit-coordinates');
+};
+
+// Troca de tema/personalização sem reprocessar linhas e veículos.
+window.updateTemaMapa=function(data){
+  if(!data)return;
+  setPersonalizacaoMapa(data);
+  if(lastMapData){
+    lastMapData.darkMode=Boolean(data.darkMode);
+    lastMapData.estiloMapa=data.estiloMapa;
+    lastMapData.rotulosMapa=data.rotulosMapa;
+    lastMapData.pontosInteresseMapa=data.pontosInteresseMapa;
+  }
+  if(!map||!mapReady){isDark=Boolean(data.darkMode);return}
+  setDark(Boolean(data.darkMode));
+  aplicarPersonalizacaoMapa();
+  setLineOpacity(Boolean(data.darkMode));
 };
 
 window.updateMap=function(data){

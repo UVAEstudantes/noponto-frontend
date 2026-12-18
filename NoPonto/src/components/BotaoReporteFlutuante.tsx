@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useState } from 'react';
 import PressablePadrao from './ui/PressablePadrao';
 import { Flag } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
@@ -10,8 +10,8 @@ import { chapter7AutoOpenHost } from './tutorial/tutorialSteps';
 
 // Botao de reporte no mesmo padrao circular da pilha de controles do mapa:
 // estilo direto e cores do tema, igual ao botao de linhas do mapControls.
-export function BotaoReporteFlutuante() {
-  const { cores } = useTema();
+function BotaoReporteFlutuanteBase() {
+  const { cores, temaAtual } = useTema();
   const tutorial = useTutorial();
   const [aberto, setAberto] = useState(false);
   const passoTutorial = tutorial.step;
@@ -25,6 +25,7 @@ export function BotaoReporteFlutuante() {
     <>
       <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportIntro' || tutorial.step === 'reportHow' || tutorial.step === 'reportFields'} style={{ borderRadius: 999 }}>
       <PressablePadrao
+        key={temaAtual}
         accessibilityRole="button"
         accessibilityLabel="Reportar problema ou sugerir melhoria"
         hitSlop={8}
@@ -52,3 +53,6 @@ export function BotaoReporteFlutuante() {
     </>
   );
 }
+
+// Memoizado: re-render do mapa nao arrasta o botao; tema chega por contexto.
+export const BotaoReporteFlutuante = memo(BotaoReporteFlutuanteBase);

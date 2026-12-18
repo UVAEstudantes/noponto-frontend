@@ -3,7 +3,7 @@ import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState } from "react";
-import { ScrollView, Switch, Text, View } from "react-native";
+import { Linking, ScrollView, Switch, Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
@@ -296,6 +296,24 @@ const Configuracao = () => {
               <Switch value={preferenciasMapa[item.chave]} onValueChange={(valor) => atualizarMapa({ [item.chave]: valor })} accessibilityLabel={item.titulo} />
             </View>
           ))}
+          <View className="mt-5" style={{ borderTopWidth: 1, borderTopColor: cores.bordaSuave, paddingTop: 16 }}>
+            <Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Créditos do mapa</Text>
+            <Text className="mt-1 text-sm" style={{ color: cores.textoSecundario }}>Mapa base da CARTO sobre dados do OpenStreetMap. A linha curta no canto do mapa é exigida pelos termos da CARTO.</Text>
+            {([
+              { titulo: "© OpenStreetMap contributors", descricao: "Dados sob a Open Database License (ODbL).", url: "https://www.openstreetmap.org/copyright", rotulo: "Abrir créditos e licença do OpenStreetMap" },
+              { titulo: "© CARTO", descricao: "Estilos Voyager, Positron e Dark Matter.", url: "https://carto.com/attribution/", rotulo: "Abrir créditos da CARTO" },
+            ] as const).map((credito) => (
+              <PressablePadrao key={credito.url} accessibilityRole="link" accessibilityLabel={credito.rotulo}
+                onPress={() => { void Linking.openURL(credito.url).catch(() => mostrarToast({ titulo: "Não foi possível abrir o link", descricao: "Tente novamente em instantes." })); }}
+                style={{ minHeight: 48, marginTop: 8, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <View className="flex-1">
+                  <Text className="text-sm font-semibold" style={{ color: cores.textoPrimario, textDecorationLine: "underline" }}>{credito.titulo}</Text>
+                  <Text className="text-sm" style={{ color: cores.textoSecundario }}>{credito.descricao}</Text>
+                </View>
+                <ArrowRight size={16} color={cores.iconeSecundario} />
+              </PressablePadrao>
+            ))}
+          </View>
         </View>
 
         <View style={{ marginTop: 24, gap: 8 }}>

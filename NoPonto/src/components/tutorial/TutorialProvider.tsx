@@ -259,6 +259,10 @@ function useController() {
   const [routeAvailable, setRouteAvailable] = useState(false);
   const [exampleRequest, setExampleRequest] = useState(0);
   const pathname = usePathname();
+  // Rota atual so para leitura interna: fora do valor do contexto, para a
+  // troca de aba nao re-renderizar todos os consumidores do tutorial.
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
   const writes = useRef(Promise.resolve());
   const save = useCallback((patch: Partial<typeof EMPTY>) => {
     progressRef.current = { ...progressRef.current, ...patch };
@@ -400,14 +404,14 @@ function useController() {
       }
 
       const route = next === "lineTab" ? "/linhas" : tutorialStepRoute(next) ?? "/";
-      if (next && route !== pathname) {
+      if (next && route !== pathnameRef.current) {
         setPendingStep(next);
         router.navigate(route);
         return;
       }
       setStep(next);
     },
-    [step, resumeVehicles, finishChapter, pathname, save],
+    [step, resumeVehicles, finishChapter, save],
   );
   const start = useCallback(() => {
     router.navigate("/");
@@ -453,7 +457,7 @@ function useController() {
   }, []);
   const complete = useCallback(() => {
       if (step === "chapter7Done") save({presentationFinished: true, ...([1,2,3,4,5,6,7].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})});
-      if (pathname !== "/") router.navigate("/");
+      if (pathnameRef.current !== "/") router.navigate("/");
       setFilterTarget(null);
       setPendingStep(null);
       setStep(null);
@@ -467,12 +471,22 @@ function useController() {
       setLineTargetState(null);
       setLineModalOpen(false);
       setChapter7Host("root");
-  }, [step, save, pathname]);
-  return {
+  }, [step, save]);
+  const openTutorials = useCallback(() => { complete(); router.navigate("/configuracao"); }, [complete]);
+  const openLines = useCallback(() => router.navigate("/linhas"), []);
+  const openRoutines = useCallback(() => router.navigate("/favoritos"), []);
+  const openProfile = useCallback(() => router.navigate("/perfil"), []);
+  const useExample = useCallback(() => {
+    setExampleRequest((v) => v + 1);
+    interact();
+  }, [interact]);
+  // Valor memoizado e sem pathname: trocar de aba nao re-renderiza Mapa e
+  // Linhas inteiras pelo contexto do tutorial.
+  return useMemo(() => ({
     radarDraftPending, setRadarDraftPending,
     filterTarget, setFilterTarget, selectedFilter,
     filterSelected,
-    openTutorials: () => { complete(); router.navigate("/configuracao"); },
+    openTutorials,
     radarHost, setRadarHost, setRadarTarget,
     chapter7Host, setChapter7Host,
     reducedMotion,
@@ -482,12 +496,10 @@ function useController() {
     lineFavoritesView: lineContext?.favorites === true,
     setLineModalOpen,
     setLineTarget,
-    inLines: pathname === "/linhas",
-    openLines: () => router.navigate("/linhas"),
-    pathname,
+    openLines,
     pendingStep,
-    openRoutines: () => router.navigate("/favoritos"),
-    openProfile: () => router.navigate("/perfil"),
+    openRoutines,
+    openProfile,
     setStopTarget,
     stopSelected,
     stopClosed,
@@ -522,17 +534,35 @@ function useController() {
     advance,
     start,
     end,
-    useExample: () => {
-      setExampleRequest((v) => v + 1);
-      interact();
-    },
+    useExample,
     complete,
-  };
+  }), [
+    radarDraftPending, filterTarget, selectedFilter, filterSelected,
+    openTutorials, radarHost, setRadarTarget, chapter7Host, reducedMotion,
+    geometryVersion, invalidateTargets, lineModalOpen, lineContext,
+    setLineTarget, openLines, pendingStep, openRoutines, openProfile,
+    step, lineId, setLineContext, resultsTarget, mapRequest, onMapEvent,
+    vehicleInfo, progress, searching, routeAvailable, replay, ready,
+    initialLocation, hydrated, initialLocationResolved, target, example,
+    exampleLine, exampleRequest, interact, advance, start, end, useExample,
+    complete,
+  ]);
 }
 const Context = createContext<ReturnType<typeof useController> | null>(null);
+// Rota em contexto separado: so o overlay consome, sem re-renderizar os
+// demais consumidores do tutorial a cada troca de aba.
+const RotaContext = createContext("/");
 export function TutorialProvider({ children }: React.PropsWithChildren) {
   const value = useController();
-  return <Context.Provider value={value}>{children}</Context.Provider>;
+  const pathname = usePathname();
+  return (
+    <Context.Provider value={value}>
+      <RotaContext.Provider value={pathname}>{children}</RotaContext.Provider>
+    </Context.Provider>
+  );
+}
+export function useRotaTutorial() {
+  return useContext(RotaContext);
 }
 export function useTutorial() {
   const value = useContext(Context);

@@ -32,7 +32,7 @@ import { solicitarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevi
 import type { TipoReporte } from "@/src/services/reportes";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTema } from "@/src/hooks/useTema";
-import { useTutorial } from "./TutorialProvider";
+import { useRotaTutorial, useTutorial } from "./TutorialProvider";
 import {
   CHAPTER7_STEPS,
   radarSection,
@@ -52,6 +52,7 @@ export default function TutorialOverlay({
   docked = false,
 }: { inLineModal?: boolean; host?: "root" | "radar" | "stopPicker" | "confirmation" | "scheduled" | "report"; docked?: boolean } = {}) {
   const t = useTutorial();
+  const pathname = useRotaTutorial();
   const { cores, temaAtual } = useTema();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -360,8 +361,8 @@ export default function TutorialOverlay({
           {t.step === "scheduledIntro" && secondary("Agora não", t.end)}
           {host === "root" && (t.step === "scheduledList" || t.step === "scheduledHow") && secondary("Abrir Radar Programado", () => solicitarAberturaRadarProgramado(null))}
           {host === "root" && (t.step === "reportHow" || t.step === "reportFields") && secondary("Abrir formulário", () => setReporte({tipo: "problema", titulo: "", contexto: "tutorial-reporte"}))}
-          {(t.pendingStep === "routinesIntro" || t.pendingStep === "routinesFeedback") && t.pathname !== "/favoritos" && secondary("Abrir Rotinas", t.openRoutines)}
-          {(t.pendingStep === "profileIntro" || t.pendingStep === "profileFeedback") && t.pathname !== "/perfil" && secondary("Abrir Perfil", t.openProfile)}
+          {(t.pendingStep === "routinesIntro" || t.pendingStep === "routinesFeedback") && pathname !== "/favoritos" && secondary("Abrir Rotinas", t.openRoutines)}
+          {(t.pendingStep === "profileIntro" || t.pendingStep === "profileFeedback") && pathname !== "/perfil" && secondary("Abrir Perfil", t.openProfile)}
           {t.step === "routinesFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Rotinas: o que pode melhorar", contexto: "tutorial-rotinas"}))}
           {t.step === "profileFeedback" && secondary("Dar minha opinião", () => setReporte({tipo: "sugestao", titulo: "Perfil: o que pode melhorar", contexto: "tutorial-perfil"}))}
           {t.step === "chapter7Done" && secondary("Rever tutoriais", t.openTutorials)}
@@ -411,7 +412,7 @@ export default function TutorialOverlay({
           {["done", "vehiclesDone", "stopsDone", "linesDone"].includes(step) &&
             secondary("Encerrar por enquanto", t.end)}
           {t.step === "lineTab" &&
-            !t.inLines &&
+            pathname !== "/linhas" &&
             secondary("Abrir Linhas", t.openLines)}
           {search && t.example && (
             <Pressable

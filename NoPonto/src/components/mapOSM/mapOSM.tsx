@@ -190,7 +190,13 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         `if(window.updateIndicatorStyles) window.updateIndicatorStyles(${serialized});`);
     }, [mapReady, mapGeneration, estilosVeiculos]);
 
-    // Update "pesado": linhas/tema/tráfego/estilo. Mantido separado do update de usuário.
+    // Tema e personalizacao atuais para o update estrutural, sem virar
+    // dependencia dele: trocar tema nao pode reenviar geometria e veiculos.
+    const temaMapaRef = useRef({ darkMode, preferenciasMapa });
+    temaMapaRef.current = { darkMode, preferenciasMapa };
+
+    // Update "pesado": linhas/tráfego. Mantido separado do update de usuário
+    // e do comando leve de tema abaixo.
     useEffect(() => {
       if (!mapReady) return;
 
@@ -208,11 +214,11 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           posicoes: (linhasParaMostrar.find((atual) => atual.nome === linha.nome
             && atual.modal === linha.modal && atual.linhaId === linha.linhaId)?.posicoes ?? []).map(publicPosition),
         })),
-        darkMode,
+        darkMode: temaMapaRef.current.darkMode,
         showTraffic,
-        estiloMapa: preferenciasMapa.estilo,
-        rotulosMapa: preferenciasMapa.rotulos,
-        pontosInteresseMapa: preferenciasMapa.pontosInteresse,
+        estiloMapa: temaMapaRef.current.preferenciasMapa.estilo,
+        rotulosMapa: temaMapaRef.current.preferenciasMapa.rotulos,
+        pontosInteresseMapa: temaMapaRef.current.preferenciasMapa.pontosInteresse,
         railVehicles: [],
         movementDiagnostics: false,
         unifiedCodes: unified.snapshots.filter(s => s.enabled).map(s => s.lineCode),
@@ -231,10 +237,27 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       mapReady,
       mapGeneration,
       structureSignature,
-      darkMode,
       showTraffic,
-      preferenciasMapa,
     ]);
+
+    // Comando leve de tema/personalização: só estilo base e camadas de
+    // rótulos/POIs. Antes a troca de tema reenviava o update estrutural
+    // inteiro nos dois mapas e a interface esperava atras disso.
+    const ultimoTemaMapa = useRef('');
+    useEffect(() => {
+      if (!mapReady) return;
+      const data = {
+        darkMode,
+        estiloMapa: preferenciasMapa.estilo,
+        rotulosMapa: preferenciasMapa.rotulos,
+        pontosInteresseMapa: preferenciasMapa.pontosInteresse,
+      };
+      const chave = `${mapGeneration}|${JSON.stringify(data)}`;
+      if (ultimoTemaMapa.current === chave) return;
+      ultimoTemaMapa.current = chave;
+      injectWebViewCommand(webViewRef,
+        `if(window.updateTemaMapa) window.updateTemaMapa(${JSON.stringify(data)});`);
+    }, [mapReady, mapGeneration, darkMode, preferenciasMapa]);
 
     const lastRealtimeMessage=useRef('');
     useEffect(() => {
