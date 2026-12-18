@@ -105,6 +105,7 @@ var userRender=null,userTarget=null,userTargetAt=0,userLastFrame=0,userHeading=n
 var railRuns={},railMarkers={},railHeadings={},railAnimation=null,railLastFrame=0,railLastUiTick=0,railSourceHasFeatures=false;
 var activeRailPopup=null,activeRailPopupIdentity=null,activeRailPopupSignature=null;
 var lastMapData=null;
+var realtimePositionsByLine={},railGeometriesByPattern={},railPreparedByPattern={};
 ${TUTORIAL_MAP_BRIDGE}
 var realtimeMetric={updates:0,snapshot:0,created:0,updated:0,removed:0};
 ${codigoRenderizadorIndicadores}
@@ -253,18 +254,43 @@ function railDistanceNow(run,now){
   return authoritative;
 }
 
-function setRailRuns(values){
-  var next={};
+function railGeometryFingerprint(coords){
+  var meio=coords[Math.floor(coords.length/2)]||[];
+  return [coords.length,(coords[0]||[]).join(','),meio.join(','),
+    (coords[coords.length-1]||[]).join(',')].join('|');
+}
+function preparedRailGeometry(padraoVersaoId,coords){
+  var fingerprint=railGeometryFingerprint(coords);
+  var cached=railPreparedByPattern[padraoVersaoId];
+  if(cached&&cached.fingerprint===fingerprint)return cached.prepared;
+  var prepared=prepareRailGeometry(coords);
+  railPreparedByPattern[padraoVersaoId]={fingerprint:fingerprint,prepared:prepared};
+  return prepared;
+}
+function setRailRuns(values,delta){
+  var next=delta?Object.assign({},railRuns):{};
   var receivedAt=Date.now();
+  if(delta&&delta.railGeometrias){
+    Object.keys(delta.railGeometrias).forEach(function(padrao){
+      railGeometriesByPattern[padrao]=delta.railGeometrias[padrao];
+    });
+  }
+  if(delta&&Array.isArray(delta.railRemovidos)){
+    delta.railRemovidos.forEach(function(identity){
+      delete next[identity];delete next['rail:'+identity];
+    });
+  }
   (values||[]).forEach(function(run){
-    var coords=run.geometry&&run.geometry.coordinates;
+    var coords=(run.geometry&&run.geometry.coordinates)||railGeometriesByPattern[run.padraoVersaoId];
     var identity=run.idVisual||run.railVehicleId||run.railRunId;
     if(!identity||!Array.isArray(coords)||coords.length<2)return;
-    var prepared=prepareRailGeometry(coords),previous=railRuns[identity];
+    if(run.geometry&&run.geometry.coordinates)railGeometriesByPattern[run.padraoVersaoId]=coords;
+    var prepared=preparedRailGeometry(run.padraoVersaoId,coords),previous=railRuns[identity];
     if(prepared.total>0&&run.targetDistanceMetres>prepared.total*1.05){
       console.warn('[Rail] backend distance exceeds frontend geometry length',identity,run.targetDistanceMetres,prepared.total);
     }
-    var nextRun={...run,_geometry:prepared};
+    var nextRun=Object.assign({},run,{_geometry:prepared});
+    delete nextRun.geometry;delete nextRun.raw;
     if(previous&&previous.padraoVersaoId===run.padraoVersaoId){
       var rendered=railDistanceNow(previous,receivedAt);
       nextRun._lastDistance=rendered;
@@ -275,6 +301,11 @@ function setRailRuns(values){
     next[identity]=nextRun;
   });
   railRuns=next;
+  var padroesEmUso={};
+  Object.keys(railRuns).forEach(function(key){padroesEmUso[railRuns[key].padraoVersaoId]=true});
+  Object.keys(railGeometriesByPattern).forEach(function(padrao){
+    if(!padroesEmUso[padrao]){delete railGeometriesByPattern[padrao];delete railPreparedByPattern[padrao]}
+  });
   if(Object.keys(next).length)startRailAnimation();
   else{if(railAnimation)cancelAnimationFrame(railAnimation);railAnimation=null;updateRailVehicles(receivedAt);}
 }
@@ -1853,9 +1884,35 @@ window.updateMap=function(data){
   unified838Active=data.unified838===true;unifiedCodes=Array.isArray(data.unifiedCodes)?data.unifiedCodes:(unified838Active?['838']:[]);
   if(!map||!mapReady){window.pendingData=data;return}
   var structuralUpdate=!data.realtimeOnly;
+  var deltaUpdate=Boolean(data.delta);
+  var changedVehicleKeys={};
+  (data.changedVehicleKeys||[]).forEach(function(key){changedVehicleKeys[key]=true});
   movementDiagnostics=Boolean(data.movementDiagnostics);motionTraceOrders=(data.movementTraceOrders||[]).slice(0,8);
   if(!lastMovementReport)lastMovementReport=Date.now();
-  if(structuralUpdate)lastMapData=data;
+  if(structuralUpdate){
+    // Nao reter posicoes dentro do snapshot estrutural: elas vivem no
+    // cache realtime e seriam duplicadas a cada linha.
+    lastMapData=Object.assign({},data,{linhas:(data.linhas||[]).map(function(linha){
+      var copia=Object.assign({},linha);delete copia.posicoes;return copia;
+    })});
+    var previousRealtimePositions=realtimePositionsByLine;
+    realtimePositionsByLine={};
+    (data.linhas||[]).forEach(function(linha){
+      var lineKey=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      var cache={};
+      var posicoesEstruturais=linha.posicoes&&linha.posicoes.length?linha.posicoes
+        :Object.keys(previousRealtimePositions[lineKey]||{}).map(function(k){
+          return previousRealtimePositions[lineKey][k];
+        });
+      linha.posicoes=posicoesEstruturais;
+      posicoesEstruturais.forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
+        cache[(linha.modal||'m')+':'+linha.nome+':'+vid]=p;
+      });
+      realtimePositionsByLine[lineKey]=cache;
+    });
+  }
 
   setPersonalizacaoMapa(data);
   setDark(Boolean(data.darkMode));
@@ -1864,10 +1921,18 @@ window.updateMap=function(data){
   setLineOpacity(Boolean(data.darkMode));
 
   if(data.userLocation)updateUser(data);
-  setRailRuns(data.railVehicles||[]);
+  if(structuralUpdate||!deltaUpdate||(data.railVehicles&&data.railVehicles.length)
+    ||(data.railRemovidos&&data.railRemovidos.length)
+    ||(data.railGeometrias&&Object.keys(data.railGeometrias).length)){
+    setRailRuns(data.railVehicles||[],deltaUpdate?data:null);
+  }
 
   var lineFeatures=[];
-  vehicleIndexByOrder={};
+  if(!deltaUpdate)vehicleIndexByOrder={};
+  else (data.removedVehicleKeys||[]).forEach(function(key){
+    var vid=key.split(':').pop();
+    if(vehicleIndexByOrder[vid]===key)delete vehicleIndexByOrder[vid];
+  });
 
   if(!Array.isArray(data.linhas)||data.linhas.length===0){
     if(structuralUpdate)setLinesData(lineFeatures);
@@ -1887,9 +1952,19 @@ window.updateMap=function(data){
   }
 
   var visibleKeys={};
-  var createdNow=0,updatedNow=0,removedNow=0,snapshotNow=0;
+  if(deltaUpdate){
+    Object.keys(vehicleMarkers).forEach(function(key){visibleKeys[key]=true});
+    (data.removedVehicleKeys||[]).forEach(function(key){delete visibleKeys[key]});
+  }
+  var createdNow=0,updatedNow=0,removedNow=0,snapshotNow=0,popupAbertoAlterado=false;
 
   data.linhas.forEach(function(linha){
+    if(deltaUpdate){
+      var prefixo=(linha.modal||'m')+':'+linha.nome+':';
+      var linhaAlterada=Object.keys(changedVehicleKeys).some(function(key){return key.indexOf(prefixo)===0})
+        ||(data.removedVehicleKeys||[]).some(function(key){return key.indexOf(prefixo)===0});
+      if(!linhaAlterada)return;
+    }
     var color=linha.cor||(data.darkMode?'#4FC3F7':'#2196F3');
     var modo=linha.modoSentido||'ambos';
 
@@ -1926,6 +2001,7 @@ window.updateMap=function(data){
       var rawId=p.id||p.codigo||p.ordem;
       var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
       var vKey=(linha.modal||'m')+':'+linha.nome+':'+vid;
+      if(deltaUpdate&&!changedVehicleKeys[vKey])return;
       visibleKeys[vKey]=true;
       snapshotNow++;
       vehicleIndexByOrder[vid]=vKey;
@@ -2007,7 +2083,7 @@ window.updateMap=function(data){
 
       if(popup){
         setPopupHTMLPreservingDetails(popup,buildPopup(linha,p,vid,heading));
-        if(popup.isOpen&&popup.isOpen())refreshIcons();
+        if(popup.isOpen&&popup.isOpen())popupAbertoAlterado=true;
       }
     });
   });
@@ -2025,8 +2101,10 @@ window.updateMap=function(data){
     }
   });
 
-  refreshIcons();
-  if(window.updatePhysicalPresence)window.updatePhysicalPresence(lastPhysicalPresence);
+  if(createdNow>0||popupAbertoAlterado||!deltaUpdate)refreshIcons();
+  if(window.updatePhysicalPresence&&(!deltaUpdate||createdNow>0||updatedNow>0||removedNow>0)){
+    window.updatePhysicalPresence(lastPhysicalPresence);
+  }
   if(tutorialNativeHighlight())tutorialSchedule();
   if(!structuralUpdate){
     realtimeMetric.updates++;realtimeMetric.snapshot=snapshotNow;
@@ -2041,14 +2119,52 @@ window.updateMap=function(data){
 window.updateRealtime=function(data){
   var updateStarted=performance.now();
   if(!lastMapData){return}
-  var updates={};
-  (data.linhas||[]).forEach(function(linha){updates[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=linha.posicoes||[]});
-  var linhas=(lastMapData.linhas||[]).map(function(linha){
-    var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
-    return Object.assign({},linha,{posicoes:updates[key]||[]});
-  });
-  window.updateMap(Object.assign({},lastMapData,{linhas:linhas,
-    railVehicles:data.railVehicles||[],realtimeOnly:true,unified838:data.unified838===true,unifiedCodes:data.unifiedCodes||[]}));
+  if(data.delta){
+    var changedVehicleKeys=[],removedVehicleKeys=[];
+    (data.linhas||[]).forEach(function(linhaDelta){
+      var lineKey=linhaDelta.structureKey||((linhaDelta.modal||'')+':'+linhaDelta.nome);
+      var cache=realtimePositionsByLine[lineKey]||{};
+      (linhaDelta.posicoes||[]).forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linhaDelta.nome+'-'+idx;
+        var vKey=(linhaDelta.modal||'m')+':'+linhaDelta.nome+':'+vid;
+        cache[vKey]=p;changedVehicleKeys.push(vKey);
+      });
+      (linhaDelta.removidos||[]).forEach(function(vKey){
+        delete cache[vKey];removedVehicleKeys.push(vKey);
+      });
+      realtimePositionsByLine[lineKey]=cache;
+    });
+    var linhasDelta=(lastMapData.linhas||[]).map(function(linha){
+      var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      var cache=realtimePositionsByLine[key]||{};
+      return Object.assign({},linha,{posicoes:Object.keys(cache).map(function(k){return cache[k]})});
+    });
+    window.updateMap(Object.assign({},lastMapData,{linhas:linhasDelta,
+      railVehicles:data.railVehicles||[],railRemovidos:data.railRemovidos||[],
+      railGeometrias:data.railGeometrias||{},realtimeOnly:true,delta:true,
+      changedVehicleKeys:changedVehicleKeys,removedVehicleKeys:removedVehicleKeys,
+      unifiedCodes:data.unifiedCodes||lastMapData.unifiedCodes||[]}));
+  }else{
+    var updates={};
+    (data.linhas||[]).forEach(function(linha){updates[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=linha.posicoes||[]});
+    realtimePositionsByLine={};
+    (data.linhas||[]).forEach(function(linha){
+      var cache={};
+      (linha.posicoes||[]).forEach(function(p,idx){
+        var rawId=p.id||p.codigo||p.ordem;
+        var vid=rawId?String(rawId).trim():linha.nome+'-'+idx;
+        cache[(linha.modal||'m')+':'+linha.nome+':'+vid]=p;
+      });
+      realtimePositionsByLine[linha.structureKey||((linha.modal||'')+':'+linha.nome)]=cache;
+    });
+    var linhas=(lastMapData.linhas||[]).map(function(linha){
+      var key=linha.structureKey||((linha.modal||'')+':'+linha.nome);
+      return Object.assign({},linha,{posicoes:updates[key]||[]});
+    });
+    window.updateMap(Object.assign({},lastMapData,{linhas:linhas,
+      railVehicles:data.railVehicles||[],realtimeOnly:true,unified838:data.unified838===true,unifiedCodes:data.unifiedCodes||[]}));
+  }
   if(movementDiagnostics){window.__r28WebPerformance=window.__r28WebPerformance||{ticks:0,maxTickMs:0};window.__r28WebPerformance.updates=(window.__r28WebPerformance.updates||0)+1;window.__r28WebPerformance.maxUpdateMs=Math.max(window.__r28WebPerformance.maxUpdateMs||0,performance.now()-updateStarted);}
 };
 
