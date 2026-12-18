@@ -128,7 +128,7 @@ const ConteudoLayout = () => {
               <Tabs.Screen name="index" />
               <Tabs.Screen name="perfil" options={{ freezeOnBlur: true, lazy: false }} />
               <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true, lazy: false }} />
-              <Tabs.Screen name="linhas" />
+              <Tabs.Screen name="linhas" options={{ lazy: false }} />
               <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true, lazy: false }} />
             </Tabs>
 
