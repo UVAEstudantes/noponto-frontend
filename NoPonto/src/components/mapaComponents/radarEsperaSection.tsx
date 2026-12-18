@@ -180,7 +180,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   };
   const texto = { color: cores.textoPrimario };
   const secundario = { color: cores.textoSecundario, fontSize: 12 };
-  const toque = { minWidth: 44, minHeight: 44, alignItems: 'center' as const, justifyContent: 'center' as const };
+  const toque = { minWidth: 48, minHeight: 48, alignItems: 'center' as const, justifyContent: 'center' as const };
   const botaoMinuto = (desabilitado: boolean) => ({ ...toque, width: 44, height: 44, borderRadius: 22,
     backgroundColor: cores.fundoSecundario, opacity: desabilitado ? 0.45 : 1 });
   const card = { padding: 16, borderRadius: 16, backgroundColor: cores.fundoCard, gap: 10 };
@@ -220,7 +220,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
           <TutorialTarget kind="radar" enabled={["radarLines", "notificationLines"].includes(tutorial.step ?? "")} dimmed={tutorialRadar && !["radarLines", "notificationLines"].includes(tutorial.step ?? "")} reveal clipRef={scrollRef} style={card}>
             <Text style={{ ...texto, fontWeight: '700' }}>Linhas no Radar</Text>
             <Text style={secundario}>Selecione as linhas para acompanhar. Marque a estrela para destacar uma linha como prioritária.</Text>
-            {c.modoRemoto && <Text style={secundario}>Limite do experimento: 20 linhas por sessão.</Text>}
+            {c.modoRemoto && selecionadas.length >= 15 && <Text style={secundario}>{selecionadas.length} de 20 linhas selecionadas. Esse é o limite por acompanhamento.</Text>}
             <View style={{ padding: 10, borderRadius: 8, backgroundColor: cores.fundoSecundario }}>
               <Text style={{ ...texto, fontSize: 12 }}>A prioridade destaca a linha, sem esconder uma chegada mais próxima.</Text>
             </View>
@@ -275,7 +275,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   accessibilityLabel={`Acompanhar sentido ${item.nome}`} accessibilityState={{ checked: marcado, disabled: !edicaoHabilitada }}
                   disabled={!edicaoHabilitada} onPress={() => setSentidos(marcado
                     ? sentidos.filter(chave => chave !== item.chave) : [...sentidos, item.chave])}
-                  style={{ minHeight: 44, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center',
+                  style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center',
                     backgroundColor: marcado ? cores.fundoPrimario : cores.fundoSecundario, opacity: edicaoHabilitada ? 1 : 0.5 }}>
                   <Text style={{ color: marcado ? cores.textoSobrePrimario : cores.textoPrimario, fontWeight: '600' }}>{item.nome}</Text>
                 </Pressable>;
@@ -300,7 +300,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                 onPress={() => setJanela(janela + 1)} style={botaoMinuto(maisDesabilitado)}><Text style={{ ...texto, fontSize: 20 }}>+</Text></Pressable>
             </View>
           </TutorialTarget>
-          {remoto && <RadarProgramado entrada={c.entradaProgramacao} sugeridas={c.selecionadas}/>}
+          {remoto && <RadarProgramado entrada={c.entradaProgramacao} sugeridas={c.selecionadas} onEscolherParada={() => setAberta(false)}/>}
           <RadarAvisosPorVoz tutorialScrollRef={scrollRef} />
           <TutorialTarget kind="radar" enabled={tutorial.step === "notificationBackground"} reveal clipRef={scrollRef}>
           <Text accessibilityLiveRegion="polite" style={secundario}>{c.modoRemoto
@@ -323,7 +323,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             <Text style={texto}>Retomar</Text>
           </Pressable>}
         </ScrollView>
-        <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 10), gap: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: Math.max(insets.bottom, 20), gap: 6, backgroundColor: cores.fundoPainel, borderTopWidth: 1, borderColor: cores.borda }}>
           {aviso && aviso !== avisoFechado && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8,
             borderRadius: 10, borderWidth: 1, borderColor: cores.perigo, backgroundColor: cores.fundoCard,
             paddingLeft: 10, paddingRight: 4, paddingVertical: 4 }}>
@@ -337,7 +337,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
           <Pressable accessibilityRole="button" accessibilityLabel={rotuloAcao}
             accessibilityState={{ disabled: !podeSalvar, busy: mostrarProgressoAcao }}
             disabled={!podeSalvar} onPress={salvar}
-            style={{ minHeight: 48, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+            style={{ height: 52, minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
               borderRadius: 12, backgroundColor: cores.fundoPrimario, opacity: podeSalvar ? 1 : 0.5 }}>
             {mostrarProgressoAcao && <ActivityIndicator size="small" color={cores.textoSobrePrimario} />}
             <Text style={{ color: cores.textoSobrePrimario, fontWeight: '700' }}>{mostrarProgressoAcao ? rotuloCarregando : rotuloAcao}</Text>

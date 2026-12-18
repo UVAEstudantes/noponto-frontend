@@ -136,7 +136,7 @@ function CardProgramacao({
               {ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
           </View>
-          <Switch
+          <View style={{ minHeight: 48, justifyContent: 'center' }}><Switch
             accessibilityLabel={`${ativa ? 'Desativar' : 'Ativar'} programação ${p.nome}`}
             accessibilityState={{ checked: ativa, disabled: ocupado || alternando || !alternavel }}
             value={ativa}
@@ -144,14 +144,14 @@ function CardProgramacao({
             onValueChange={valor => { hapticConfirmacao(); onAlternar(p, valor); }}
             trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
             thumbColor={cores.fundoPainel}
-          />
+          /></View>
           <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel={`Ações de ${p.nome}`}
             accessibilityState={{ expanded: menuAberto }}
             onPress={() => onMenu(p.id)}
             android_ripple={{ color: 'rgba(128,128,128,.15)' }}
-            style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}
+            style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: cores.fundoSecundario }}
           >
             <MoreVertical size={22} color={cores.textoSecundario} />
           </PressablePadrao>

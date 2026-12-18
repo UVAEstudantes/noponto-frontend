@@ -52,7 +52,7 @@ test('tema dinamico preserva rascunho e usa superficies escuras areas seguras e 
  assert.ok(ns.some(n=>n.props?.style?.paddingBottom===32));
  assert.equal(ns.find(n=>n.type==='StatusBar').props.barStyle,t==='escuro'?'light-content':'dark-content');
  assert.equal(m.botao('Priorizar linha 838').props.accessibilityState.checked,true);
- assert.equal(m.botao('Priorizar linha 838').props.style.minWidth,44);
+ assert.equal(m.botao('Priorizar linha 838').props.style.minWidth,48);
  if(t==='escuro')assert.equal(ns.some(n=>n.props?.style?.backgroundColor==='#FFFFFF'),false);
  }
  assert.deepEqual(m.chamadas,[]);m.botao('Encerrar acompanhamento').props.onPress();m.render();assert.deepEqual(m.chamadas,[['encerrar']]);
