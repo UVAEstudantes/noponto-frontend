@@ -152,7 +152,8 @@ test('paradas: toque de 44px sem aumentar o marcador visivel', () => {
 test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {
   const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
   const regra = css.match(/\.maplibregl-ctrl-attrib\{([^}]*)\}/)[1];
-  assert.match(regra, /font-size:9px/);
+  // 20% menor que os 9px anteriores, ainda em uma linha legivel.
+  assert.match(regra, /font-size:7\.2px/);
   assert.match(regra, /white-space:nowrap/);
   assert.match(regra, /background:rgba\(255,255,255,\.78\)/);
   assert.match(css, /\.maplibregl-ctrl-attrib a\{color:inherit;text-decoration:none\}/);

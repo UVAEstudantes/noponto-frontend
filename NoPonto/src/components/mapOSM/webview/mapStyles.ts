@@ -41,7 +41,7 @@ export const MAP_WEBVIEW_STYLES = `
     /* Credito exigido visivel no mapa: encolhido, uma linha so, sem
        sublinhado chamativo e longe dos botoes, mas legivel sem esforco
        nos dois temas e sem esconder atras de toque ou de outro elemento. */
-    .maplibregl-ctrl-attrib{max-width:calc(100vw - 112px);font-size:9px;line-height:1.25;letter-spacing:-.1px;white-space:nowrap;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.78);color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+    .maplibregl-ctrl-attrib{max-width:calc(100vw - 112px);font-size:7.2px;line-height:1.25;letter-spacing:0;white-space:nowrap;padding:1px 4px;border-radius:999px;background:rgba(255,255,255,.78);color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,.12)}
     .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
     #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.72);color:#e2e8f0}
     .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
