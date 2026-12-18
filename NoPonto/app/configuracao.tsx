@@ -298,7 +298,7 @@ const Configuracao = () => {
           ))}
           <View className="mt-5" style={{ borderTopWidth: 1, borderTopColor: cores.bordaSuave, paddingTop: 16 }}>
             <Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>Créditos do mapa</Text>
-            <Text className="mt-1 text-sm" style={{ color: cores.textoSecundario }}>Mapa base da CARTO sobre dados do OpenStreetMap. A linha curta no canto do mapa é exigida pelos termos da CARTO.</Text>
+            <Text className="mt-1 text-sm" style={{ color: cores.textoSecundario }}>Mapa base da CARTO sobre dados do OpenStreetMap. A linha curta na parte inferior do mapa é exigida pelos termos da CARTO.</Text>
             {([
               { titulo: "© OpenStreetMap contributors", descricao: "Dados sob a Open Database License (ODbL).", url: "https://www.openstreetmap.org/copyright", rotulo: "Abrir créditos e licença do OpenStreetMap" },
               { titulo: "© CARTO", descricao: "Estilos Voyager, Positron e Dark Matter.", url: "https://carto.com/attribution/", rotulo: "Abrir créditos da CARTO" },

@@ -1061,6 +1061,7 @@ const Home = () => {
         physicalVehicles={physicalVehiclesVisible}
         darkMode={temaAtual === "escuro"}
         onStopPress={onParadaMapaPress}
+        posicaoCreditoMapa={preferenciaLateralidade === "canhoto" ? "acima-navbar-direita" : "acima-navbar"}
       />
 
       <BuscaMapa value={busca} onChangeText={(value) => { setBusca(value); tutorial.interact(); }} onClose={fecharBusca}

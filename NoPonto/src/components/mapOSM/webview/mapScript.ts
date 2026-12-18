@@ -14,12 +14,17 @@ export function buildMapWebViewScript(params: {
   latInicial: number;
   lngInicial: number;
   escuroInicial?: boolean;
+  posicaoCreditoMapa?: "acima-navbar" | "acima-navbar-direita" | "separacao-infos";
   urlEstiloClaro?: string;
   urlEstiloClaroMinimalista?: string;
   urlEstiloEscuro?: string;
 }) {
   const { latInicial, lngInicial } = params;
   const escuroInicial = params.escuroInicial === true;
+  const creditoAcimaNavbar =
+    params.posicaoCreditoMapa === "acima-navbar" ||
+    params.posicaoCreditoMapa === "acima-navbar-direita";
+  const creditoLadoDireito = params.posicaoCreditoMapa === "acima-navbar-direita";
   const urlEstiloClaro =
     params.urlEstiloClaro ??
     "https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json";
@@ -42,6 +47,11 @@ var urlEstiloClaro='${urlEstiloClaro}',urlEstiloClaroMinimalista='${urlEstiloCla
 // CARTO so tem Dark Matter); rotulos e pontos de interesse valem nos dois.
 var estiloMapa='padrao',rotulosMapa=true,pontosInteresseMapa=true;
 var isDark=${escuroInicial ? "true" : "false"};
+// Posicao do credito na parte inferior: acima da NavBar na tela principal,
+// junto a borda inferior (separacao com o painel) em Linhas.
+var creditoAcimaNavbar=${creditoAcimaNavbar ? "true" : "false"};
+var creditoLadoDireito=${creditoLadoDireito ? "true" : "false"};
+var controleCredito=null;
 var baseStyleAtual=isDark?urlEstiloEscuro:urlEstiloClaro;
 // Ultimos dados das camadas proprias: setStyle apaga sources/layers do app,
 // entao guardamos para restaurar no style.load. Markers sao DOM e sobrevivem.
@@ -1545,6 +1555,25 @@ function esconderErroMapa(){
   if(el)el.hidden=true;
 }
 
+// (Re)posiciona o credito OSM/CARTO na parte inferior do mapa. Na tela
+// principal ele fica logo acima da NavBar, do lado oposto aos botoes
+// (modo canhoto inverte o lado); em Linhas, junto a separacao com o
+// painel de infos. Trocar a lateralidade move o credito sem recarregar.
+function posicionarCreditoMapa(){
+  if(document.body&&document.body.classList){
+    document.body.classList.toggle('credito-acima-navbar',creditoAcimaNavbar);
+  }
+  if(!map||!map.addControl||!maplibregl.AttributionControl)return;
+  if(controleCredito&&map.removeControl)map.removeControl(controleCredito);
+  controleCredito=new maplibregl.AttributionControl({compact:false});
+  map.addControl(controleCredito,creditoLadoDireito?'bottom-right':'bottom-left');
+}
+window.setPosicaoCreditoMapa=function(posicao){
+  creditoAcimaNavbar=typeof posicao==='string'&&posicao.indexOf('acima-navbar')===0;
+  creditoLadoDireito=posicao==='acima-navbar-direita';
+  posicionarCreditoMapa();
+};
+
 window.onload=function(){
   // CDN fora do ar: erro visivel com retry em vez de tela em branco.
   if(window.__mapaCdnFalhou||typeof maplibregl==='undefined'||!maplibregl.Map){
@@ -1575,11 +1604,11 @@ window.onload=function(){
     // Sem customAttribution: a fonte dos estilos CARTO (claro e escuro) ja
     // credita OpenStreetMap e CARTO; repetir aqui duplicava o texto.
     // Os termos do CARTO exigem o credito visivel no proprio mapa, legivel
-    // e sem ficar atras de toque: compact:false mantem a linha curta aberta
-    // no canto. Os creditos completos tambem ficam em Configuracoes > Mapa.
-    if(map.addControl&&maplibregl.AttributionControl){
-      map.addControl(new maplibregl.AttributionControl({compact:false}),'top-left');
-    }
+    // e sem ficar atras de toque nem de outro elemento: compact:false
+    // mantem a linha curta aberta na parte inferior, discreta mas legivel
+    // (acima da NavBar na principal, junto a separacao em Linhas; o
+    // deslocamento fica no CSS). Creditos completos em Configuracoes > Mapa.
+    posicionarCreditoMapa();
     if(map.addControl&&maplibregl.NavigationControl){
       map.addControl(new maplibregl.NavigationControl({showZoom:false,showCompass:true,visualizePitch:false}),'top-right');
     }

@@ -31,7 +31,7 @@ function build(production = false, opaqueBody = '[native code]', extra = {}) {
   return m.exports.buildMapWebViewScript({latInicial: -22, lngInicial: -43, ...extra});
 }
 
-function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json') {
+function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json', posicaoCredito = 'bottom-left') {
   assert.doesNotThrow(() => new vm.Script(script));
   let options;
   const handlers = {}, messages = [], controls = [], styles = [];
@@ -41,6 +41,7 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
     getCanvas: () => canvas, getSource: () => true, getLayer: () => true,
     setPaintProperty() {}, setLayoutProperty() {},
     addControl: (control, position) => controls.push([control.kind, position, control.options ?? null]),
+    removeControl: control => controls.push(['remove', control.kind]),
     getBearing: () => 0,
     setStyle: url => styles.push(url),
   };
@@ -50,11 +51,15 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
     getLngLat() {return {lng: this.value[0], lat: this.value[1]};}
     getElement() {return this.element ??= {style: {}};}
   }
+  const classesCorpo = new Set();
   const element = {style: {}, hidden: true, classList: {add() {}, remove() {}}};
   const c = {
     window: {ReactNativeWebView: {postMessage: value => messages.push(value)}},
     document: {createElement: () => ({}), getElementById: () => element,
-      querySelector: () => null, body: {style: {}, classList: {add() {}, remove() {}}}},
+      querySelector: () => null, body: {style: {}, classList: {
+        add: c => classesCorpo.add(c), remove: c => classesCorpo.delete(c),
+        toggle: (c, forcar) => { if (forcar) classesCorpo.add(c); else classesCorpo.delete(c); },
+        contains: c => classesCorpo.has(c)}}},
     maplibregl: {Map: class {constructor(value) {options = value; return map;}}, Marker,
       AttributionControl: class {constructor(options) {this.kind = 'attribution'; this.options = options;}},
       NavigationControl: class {constructor() {this.kind = 'compass';}}},
@@ -86,11 +91,12 @@ function assertStartup(script, expectedStyle = 'https://basemaps.cartocdn.com/gl
   // Atribuicao visivel e bussola presentes, sem zoom. Sem customAttribution:
   // a fonte do estilo CARTO ja credita OSM e CARTO, repetir duplicava o texto.
   // compact:false: os termos do CARTO exigem credito legivel no proprio mapa,
-  // nao recolhido atras do icone.
-  assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', 'top-left'], ['compass', 'top-right']]);
+  // nao recolhido atras do icone. Fica na parte inferior: acima da NavBar
+  // na principal, junto a separacao com o painel em Linhas.
+  assert.deepEqual(controls.map(c => c.slice(0, 2)), [['attribution', posicaoCredito], ['compass', 'top-right']]);
   assert.equal(controls[0][2].compact, false);
   assert.equal('customAttribution' in controls[0][2], false);
-  return {c, handlers, canvas, styles, element};
+  return {c, handlers, canvas, styles, element, controls, classesCorpo};
 }
 
 test('complete WebView script starts MapLibre without native function source', () => assertStartup(build()));
@@ -108,6 +114,27 @@ test('dark theme starts on CARTO Dark Matter without CSS filter', () => {
   c.setDark(true);
   assert.equal(styles.at(-1), 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json');
   assert.ok(!canvas.style.filter, 'sem filtro CSS no canvas');
+});
+
+test('credito do mapa: acima da NavBar na principal, separacao em Linhas, lado oposto no canhoto', () => {
+  // Principal (destro): parte inferior esquerda, com a classe que sobe o
+  // credito para logo acima da NavBar no CSS.
+  const principal = assertStartup(
+    build(false, '[native code]', {posicaoCreditoMapa: 'acima-navbar'}),
+    undefined, 'bottom-left');
+  assert.equal(principal.classesCorpo.has('credito-acima-navbar'), true);
+  // Trocar para canhoto move o credito para a direita sem recarregar,
+  // removendo o controle anterior em vez de duplicar.
+  principal.c.window.setPosicaoCreditoMapa('acima-navbar-direita');
+  assert.deepEqual(principal.controls.slice(-2).map(c => c.slice(0, 2)),
+    [['remove', 'attribution'], ['attribution', 'bottom-right']]);
+  assert.equal(principal.classesCorpo.has('credito-acima-navbar'), true);
+  // Linhas: junto a borda inferior do mapa (separacao com o painel),
+  // sem o deslocamento da NavBar.
+  const linhas = assertStartup(
+    build(false, '[native code]', {posicaoCreditoMapa: 'separacao-infos'}),
+    undefined, 'bottom-left');
+  assert.equal(linhas.classesCorpo.has('credito-acima-navbar'), false);
 });
 
 test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por camada', () => {
