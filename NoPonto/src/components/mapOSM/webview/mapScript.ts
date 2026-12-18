@@ -1154,9 +1154,56 @@ function ensureLayers(){
   }
 }
 
+// Destaque da regiao metropolitana do Rio sem travar a navegacao: uma
+// mascara cinza cobre tudo fora do contorno aproximado da regiao e o
+// contorno marca a area atendida. Dentro, a leitura fica intacta; fora,
+// o mapa continua navegavel, so perde o foco. A mascara entra abaixo
+// das linhas do app e acima do estilo base (rotulos de fora apagam
+// junto). Opacidade cai com o zoom para explorar fora seguir legivel.
+var contornoRio=[[-44.08,-22.92],[-44.02,-22.72],[-43.88,-22.58],[-43.62,-22.5],[-43.38,-22.42],[-43.12,-22.5],[-42.92,-22.42],[-42.68,-22.52],[-42.52,-22.72],[-42.68,-22.95],[-42.95,-23.02],[-43.12,-22.96],[-43.22,-23.02],[-43.48,-23.04],[-43.68,-23.06],[-43.8,-22.98],[-43.95,-22.94],[-44.08,-22.92]];
+function pinturaDestaqueRio(){
+  return isDark
+    ? {mascara:'#0f172a',opacidade:['interpolate',['linear'],['zoom'],8,0.55,12,0.45,16,0.32],contorno:'#FFC107',contornoOpacidade:0.45}
+    : {mascara:'#64748b',opacidade:['interpolate',['linear'],['zoom'],8,0.42,12,0.34,16,0.22],contorno:'#b45309',contornoOpacidade:0.5};
+}
+function aplicarPinturaDestaqueRio(){
+  if(!map||!map.getLayer||!map.setPaintProperty)return;
+  var pintura=pinturaDestaqueRio();
+  if(map.getLayer('rio-mascara')){
+    map.setPaintProperty('rio-mascara','fill-color',pintura.mascara);
+    map.setPaintProperty('rio-mascara','fill-opacity',pintura.opacidade);
+  }
+  if(map.getLayer('rio-contorno')){
+    map.setPaintProperty('rio-contorno','line-color',pintura.contorno);
+    map.setPaintProperty('rio-contorno','line-opacity',pintura.contornoOpacidade);
+  }
+}
+function ensureDestaqueRio(){
+  if(!map||!map.getSource||!map.addSource||!map.addLayer)return;
+  if(!map.getSource('rio-destaque')){
+    map.addSource('rio-destaque',{type:'geojson',data:{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[
+      [[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]],
+      contornoRio
+    ]}}});
+  }
+  var pintura=pinturaDestaqueRio();
+  var antesDasLinhas=map.getLayer&&map.getLayer(linesSolidLayerId)?linesSolidLayerId:undefined;
+  if(!map.getLayer('rio-mascara')){
+    map.addLayer({id:'rio-mascara',type:'fill',source:'rio-destaque',paint:{'fill-color':pintura.mascara,'fill-opacity':pintura.opacidade}},antesDasLinhas);
+  }
+  if(!map.getLayer('rio-contorno')){
+    map.addLayer({id:'rio-contorno',type:'line',source:'rio-destaque',paint:{
+      'line-color':pintura.contorno,
+      'line-opacity':pintura.contornoOpacidade,
+      'line-width':['interpolate',['linear'],['zoom'],8,1,14,2]
+    }},antesDasLinhas);
+  }
+}
+
 function ensureCamadasExtras(){
   ensureLayers();
   if(!map)return;
+  ensureDestaqueRio();
   if(!map.getSource('rail-vehicles'))map.addSource('rail-vehicles',{type:'geojson',data:emptyGeo()});
   if(!map.getLayer('rail-vehicles-layer'))map.addLayer({id:'rail-vehicles-layer',type:'circle',source:'rail-vehicles',paint:{
     'circle-radius':16,'circle-opacity':0
@@ -1394,6 +1441,7 @@ function setDark(dark){
   if(isDark){el.classList.add('dark-mode');el.classList.remove('light-mode');document.body.style.background='#1a1a1a';document.body.classList.add('mapa-escuro')}
   else{el.classList.remove('dark-mode');el.classList.add('light-mode');document.body.style.background='#f0f0f0';document.body.classList.remove('mapa-escuro')}
   aplicarEstiloBase();
+  aplicarPinturaDestaqueRio();
 }
 
 function setTraffic(show){
@@ -1587,10 +1635,10 @@ window.onload=function(){
     style:baseStyleAtual,
     center:[${lngInicial},${latInicial}],
     zoom:15,
-    // Limites da regiao metropolitana do Rio: sem pan/zoom para o vazio.
-    minZoom:10,
+    // Sem limite rigido de navegacao: o Rio ganha destaque pela mascara
+    // cinza fora do contorno, e o resto do mapa segue exploravel.
+    minZoom:8,
     maxZoom:19,
-    maxBounds:[[-44.2,-23.5],[-42.5,-22.2]],
     maxPitch:0,
     attributionControl:false
   });
