@@ -137,6 +137,16 @@ test('credito do mapa: acima da NavBar na principal, separacao em Linhas, lado o
   assert.equal(linhas.classesCorpo.has('credito-acima-navbar'), false);
 });
 
+test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {
+  const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
+  const regra = css.match(/\.maplibregl-ctrl-attrib\{([^}]*)\}/)[1];
+  assert.match(regra, /font-size:9px/);
+  assert.match(regra, /white-space:nowrap/);
+  assert.match(regra, /background:rgba\(255,255,255,\.78\)/);
+  assert.match(css, /\.maplibregl-ctrl-attrib a\{color:inherit;text-decoration:none\}/);
+  assert.match(css, /#map\.dark-mode \.maplibregl-ctrl-attrib\{background:rgba\(15,23,42,\.72\)/);
+});
+
 test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por camada', () => {
   const {c, styles} = assertStartup(build());
   // Minimalista troca o claro para Positron; escuro segue Dark Matter.

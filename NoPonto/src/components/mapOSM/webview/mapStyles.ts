@@ -31,18 +31,19 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 64px);right:12px}
     /* Credito na parte inferior, discreto mas legivel: em Linhas fica junto
        a borda inferior do mapa, que e a separacao com o painel de infos. */
-    .maplibregl-ctrl-bottom-left{left:12px;bottom:8px}
-    .maplibregl-ctrl-bottom-right{right:12px;bottom:8px}
+    .maplibregl-ctrl-bottom-left{left:8px;bottom:6px}
+    .maplibregl-ctrl-bottom-right{right:8px;bottom:6px}
     /* Na tela principal o mapa passa por baixo da NavBar (58px + safe
        area): o credito sobe para logo acima dela, entre a NavBar e os
        botoes da tela, sem ficar por baixo de nenhum dos dois. */
     body.credito-acima-navbar .maplibregl-ctrl-bottom-left,
-    body.credito-acima-navbar .maplibregl-ctrl-bottom-right{bottom:calc(env(safe-area-inset-bottom,0px) + 66px)}
-    /* Credito exigido visivel no mapa: uma linha curta e legivel,
-       sem icone recolhido e sem esconder atras de toque ou de outro elemento. */
-    .maplibregl-ctrl-attrib{max-width:calc(100vw - 96px);font-size:10px;line-height:1.3;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.92);color:#1e293b;box-shadow:0 1px 4px rgba(0,0,0,.14)}
-    .maplibregl-ctrl-attrib a{color:inherit;text-decoration:underline;text-underline-offset:2px}
-    #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.9);color:#e2e8f0}
+    body.credito-acima-navbar .maplibregl-ctrl-bottom-right{bottom:calc(env(safe-area-inset-bottom,0px) + 62px)}
+    /* Credito exigido visivel no mapa: encolhido, uma linha so, sem
+       sublinhado chamativo e longe dos botoes, mas legivel sem esforco
+       nos dois temas e sem esconder atras de toque ou de outro elemento. */
+    .maplibregl-ctrl-attrib{max-width:calc(100vw - 112px);font-size:9px;line-height:1.25;letter-spacing:-.1px;white-space:nowrap;padding:1px 5px;border-radius:999px;background:rgba(255,255,255,.78);color:#1e293b;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+    .maplibregl-ctrl-attrib a{color:inherit;text-decoration:none}
+    #map.dark-mode .maplibregl-ctrl-attrib{background:rgba(15,23,42,.72);color:#e2e8f0}
     .maplibregl-ctrl-group{border-radius:999px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.18);transition:opacity .2s ease}
     .maplibregl-ctrl-group button{width:40px;height:40px}
     #map.dark-mode .maplibregl-ctrl-group{background:#1b1f24}
