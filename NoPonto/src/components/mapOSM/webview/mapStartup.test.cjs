@@ -259,3 +259,24 @@ test('CDN failure shows visible error instead of blank map', () => {
   c.window.onload();
   assert.equal(element.hidden, false);
 });
+
+test('idle: trem parado e veiculo sem projecao nao mantem loops', () => {
+  const {c} = assertStartup(build());
+  const now = Date.now();
+  assert.equal(c.railRunMoving({
+    state: 'Dwell', freshUntilUtc: new Date(now + 60000).toISOString(),
+    referenceTimeUtc: new Date(now - 1000).toISOString(),
+    targetTimeUtc: new Date(now + 60000).toISOString(),
+    distanceAtReferenceMetres: 100, targetDistanceMetres: 100,
+  }, now), false);
+  assert.equal(c.railRunMoving({
+    state: 'InSegment', freshUntilUtc: new Date(now + 60000).toISOString(),
+    referenceTimeUtc: new Date(now - 1000).toISOString(),
+    targetTimeUtc: new Date(now + 60000).toISOString(),
+    distanceAtReferenceMetres: 100, targetDistanceMetres: 900,
+  }, now), true);
+  assert.equal(c.drVehicleActive('k', {
+    lineCoords: [[-22.9, -43.2], [-22.91, -43.21]], posicaoNaRota: 0.5,
+    velocidade: 0, gpsTimestamp: now,
+  }, now), false);
+});
