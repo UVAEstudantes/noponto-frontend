@@ -138,6 +138,17 @@ test('credito do mapa: acima da NavBar na principal, separacao em Linhas, lado o
   assert.equal(linhas.classesCorpo.has('credito-acima-navbar'), false);
 });
 
+test('paradas: toque de 44px sem aumentar o marcador visivel', () => {
+  const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
+  const marcador = css.match(/\.stop-marker\{([^}]*)}/)[1];
+  assert.match(marcador, /width:44px;height:44px/);
+  assert.match(marcador, /align-items:center;justify-content:center/);
+  // O desenho continua o pin pequeno de sempre; so a caixa de toque cresce.
+  assert.match(css, /\.stop-pin\{width:11px;height:11px/);
+  assert.match(css, /\.stop-train \.stop-pin\{width:14px;height:14px/);
+  assert.match(css, /\.poi-marker:before\{[^}]*inset:-8px/);
+});
+
 test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {
   const css = fs.readFileSync(__dirname + '/mapStyles.ts', 'utf8');
   const regra = css.match(/\.maplibregl-ctrl-attrib\{([^}]*)\}/)[1];

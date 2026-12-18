@@ -78,7 +78,9 @@ export const MAP_WEBVIEW_STYLES = `
     body.hide-vehicle-directions .vehicle-direction{display:none}
     .vehicle-art{position:absolute;display:block;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
 
-    .stop-marker{background:transparent;border:none;opacity:var(--stop-opacity,.75)}
+    /* Area de toque maior que o desenho: o marcador continua pequeno no
+       mapa, mas o dedo acerta uma caixa invisivel de 44px ao redor dele. */
+    .stop-marker{width:44px;height:44px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     .stop-train .stop-pin{width:14px;height:14px;border:2px solid #fff;box-shadow:0 0 0 3px var(--stop-color)}
     .train-marker.rail-status-estimated .vehicle-art{filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
     .train-marker.rail-selected .bus-inner{outline:2px solid rgba(255,255,255,.9);outline-offset:2px;border-radius:12px}
@@ -129,7 +131,9 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-sub{font-size:11px;color:var(--popup-muted);margin-top:2px}
     .stop-chevron{font-size:26px;color:var(--popup-fg);line-height:1}
 
-    .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative}
+    .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    /* Toque de 44px sem aumentar o icone visivel do ponto de interesse. */
+    .poi-marker:before{content:'';position:absolute;inset:-8px;border-radius:16px}
     .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35;animation:iconPulse 2.4s ease-out infinite}
     .poi-marker svg{width:16px;height:16px;stroke:var(--c,#f59e0b);stroke-width:2;fill:none}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
