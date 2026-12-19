@@ -20,7 +20,6 @@ import StartupOverlay, {
 } from "@/src/components/startup/StartupOverlay";
 import { StartupContext } from "@/src/components/startup/StartupContext";
 import { InteractionManager, Platform, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Provider as PaperProvider } from "react-native-paper";
@@ -45,7 +44,6 @@ const RegistraRotaDiagnostico = () => {
 
 const ConteudoLayout = () => {
   const tutorial = useTutorial();
-  const insets = useSafeAreaInsets();
   const {
     temaAtual,
     cores,
@@ -106,6 +104,8 @@ const ConteudoLayout = () => {
     >
       <StatusBar
         hidden={opening}
+        translucent
+        backgroundColor="transparent"
         style={temaAtual === "escuro" ? "light" : "dark"}
       />
       <StartupContext.Provider value={reportMapReady}>
@@ -139,12 +139,6 @@ const ConteudoLayout = () => {
           </>
         )}
       </StartupContext.Provider>
-      {/* Edge-to-edge: sem esta faixa, os icones da barra de status ficam
-          sobre o tile variavel do mapa e somem em trecho claro. */}
-      {insets.top > 0 && (
-        <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0,
-          height: insets.top, backgroundColor: cores.fundoApp, opacity: 0.88, zIndex: 30 }} />
-      )}
       <RegistraRotaDiagnostico />
       <TutorialOverlay />
       <GatewayMonitor ready={!opening && !carregandoTema} />
