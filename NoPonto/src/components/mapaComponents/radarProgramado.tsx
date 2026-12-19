@@ -28,6 +28,8 @@ import { chapter7AutoOpenHost, chapter7ModalHost } from '../tutorial/tutorialSte
 import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
+import { router } from 'expo-router';
+import { solicitarEscolhaParadaProgramacao } from '../../services/escolhaParadaProgramacao';
 import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
 type SentidoOpcao = Awaited<ReturnType<typeof contextosLinhaProgramacao>>[number];
@@ -75,7 +77,6 @@ export default function RadarProgramado({
   // Consulta vinculada a parada e a tentativa: antes da resposta (inclusive
   // no primeiro render, antes do efeito) o estado e carregando, nunca vazio.
   const [consultaLinhas, definirConsultaLinhas] = useState<{ paradaId: string; tentativa: number; estado: 'carregando' | 'pronta' | 'erro' } | null>(null);
-  const [avisoParada, avisarParada] = useState('');
   const [menu, abrirMenu] = useState<string | null>(null);
   const [seletor, abrirSeletor] = useState<'hora' | 'data' | null>(null);
   const [push, estadoPush] = useState<'inicial' | 'pendente' | 'pronto'>(api.pushConfirmado ? 'pronto' : 'inicial');
@@ -328,23 +329,64 @@ export default function RadarProgramado({
     if (mostrarToast(mensagem, true, operacao)) hapticConfirmacao();
   }
   function abrirRascunho(value: RadarProgramacao) {
-    mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); avisarParada(''); limparToast(); editar(value);
+    mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); limparToast(); editar(value);
   }
-  // Sem parada aberta nao ha o que programar: fecha e leva ao mapa para
-  // escolher a parada, em vez de so mostrar um aviso no topo da lista.
-  function escolherParada() {
+  // Escolha da parada no mapa: fecha o modal sem perder o rascunho (a
+  // instancia global continua montada), navega ao mapa e aguarda a
+  // confirmacao na folha da parada. Cancelar devolve null.
+  function escolherNoMapa() {
     abrir(false);
     onEscolherParada?.();
+    router.navigate('/');
+    return solicitarEscolhaParadaProgramacao({ rotaRetorno });
+  }
+  // Sem parada aberta, criar comeca pela escolha no mapa e cai direto no
+  // formulario com a parada escolhida; cancelar volta para a lista.
+  function escolherParada() {
+    void escolherNoMapa().then(parada => {
+      if (parada) novoComParada(parada);
+      else abrir(true);
+    });
+  }
+  // Trocar a parada de um rascunho existente: linhas e sentidos eram da
+  // parada antiga, entao a selecao recomeca e as linhas recarregam para a
+  // nova. Cancelar reabre o formulario como estava.
+  function trocarParada() {
+    if (!draft) return;
+    const atual = draft;
+    void escolherNoMapa().then(parada => {
+      if (parada && parada.paradaId !== atual.configuracao.paradaId) {
+        registrarParada(parada.paradaId, parada.nome);
+        definirEntrada(old => ({ ...old, paradaAberta: parada }));
+        editar({
+          ...atual,
+          configuracao: {
+            ...atual.configuracao,
+            paradaId: parada.paradaId,
+            contextos: [],
+            linhasSelecionadas: [],
+            linhasPrioritarias: [],
+          },
+        });
+        mostrarTodas(false);
+        expandir(null);
+      }
+      abrir(true);
+    });
   }
   function novo() {
     const stop = entrada.paradaAberta;
     if (!stop) { escolherParada(); return; }
+    novoComParada(stop);
+  }
+  function novoComParada(stop: import('../../types/transporte').Parada) {
     registrarParada(stop.paradaId, stop.nome);
     let fuso = ''; try { fuso = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch {}
-    if (!fuso) { falhar('Não foi possível identificar o fuso do aparelho. Ajuste data e hora nas configurações Android.'); return; }
+    if (!fuso) { falhar('Não foi possível identificar o fuso do aparelho. Ajuste data e hora nas configurações Android.'); abrir(true); return; }
     abrirRascunho({ id: '', nome: '', fuso, horaLocal: '08:00', dataLocal: null, dias: [1,2,3,4,5], estado: 'ativa', revisao: 0,
       configuracao: { paradaId: stop.paradaId, contextos: [], linhasSelecionadas: [], linhasPrioritarias: [], antecedenciaMinutos: 5 },
       proximaExecucaoUtc: null, ultimaOcorrenciaUtc: null, ultimoResultado: null });
+    abrir(true);
   }
   async function prepararPush() {
     await api.prepararProgramacoes(); estadoPush('pronto');
@@ -745,16 +787,14 @@ export default function RadarProgramado({
           </TutorialTarget>}
           {draft && <>
             <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
-            <><Pressable accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Sobre trocar a parada`} accessibilityState={{disabled:busy}} disabled={busy} onPress={() => avisarParada(onEscolherParada
-              ? 'Para trocar, escolha outra parada no mapa e crie a programação nela. Esta programação continua nesta parada, com as linhas dela.'
-              : 'A troca de parada não está disponível aqui. Esta programação continua nesta parada, com as linhas dela.')}
+            <><Pressable accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
               android_ripple={{color:'rgba(128,128,128,.15)'}}
               style={({pressed}) => ({...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : pressed ? .72 : 1,backgroundColor:pressed ? cores.fundoSecundario : cores.fundoPainel})}>
               <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View>
-              <View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text></View>
+              <View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text><Text style={{...muted,fontSize:12}}>Toque para trocar no mapa</Text></View>
               <ChevronRight size={19} color={cores.textoSecundario} />
             </Pressable>
-            {!!avisoParada && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{...muted,color:destaque,fontWeight:'700'}}>{avisoParada}</Text>}</>
+</>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
               <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
