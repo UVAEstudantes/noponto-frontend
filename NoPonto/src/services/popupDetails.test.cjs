@@ -170,3 +170,15 @@ test('road popup shows direction and next stop without truncation', () => {
   assert.doesNotMatch(value, /line-clamp|ellipsis/);
   assert.match(nextStop, /grid-column:1\/-1/);
 });
+
+test('road popup cleans operational destination and uses a two-column stat grid', () => {
+  const r = runtime();
+  const p = { ...position('D86109'), sentidoNome: 'Terminal Magarça :: Linhas Alimentadoras', proximaParadaNome: 'Bom Repouso :: Plataforma 2' };
+  const html = r.c.buildPopup({ nome: '855', modal: 'onibus' }, p, p.id, 0);
+  assert.match(html, /Sentido: Terminal Magarça/);
+  assert.match(html, /Bom Repouso/);
+  assert.doesNotMatch(html, /::/);
+  assert.match(html, /data-stat-count="2"/);
+  const { MAP_WEBVIEW_STYLES } = load(path.join(__dirname, '../components/mapOSM/webview/mapStyles.ts'));
+  assert.match(MAP_WEBVIEW_STYLES, /\.popup-card\[data-road\] \.popup-stats\{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+});

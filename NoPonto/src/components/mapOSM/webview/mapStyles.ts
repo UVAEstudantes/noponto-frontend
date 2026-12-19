@@ -21,7 +21,15 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-card[data-road] .popup-details.open{max-height:min(30vh,190px);overflow-y:auto}
     .popup-card[data-road][data-empty-details="true"] .popup-toggle,.popup-card[data-road][data-empty-details="true"] .popup-details{display:none}
     .popup-card[data-road] .popup-stat-value{white-space:normal;overflow-wrap:break-word}
-    .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding-top:8px}
+    /* Grade do veiculo rodoviario: duas colunas reais (velocidade e
+       distancia), sem a terceira coluna vazia que o auto-fit criava ao
+       lado; a proxima parada ocupa a linha inteira abaixo. */
+    .popup-card[data-road] .popup-stats{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:0}
+    .popup-card[data-road] .popup-stats[data-stat-count="1"]{grid-template-columns:minmax(0,1fr)}
+    .popup-card[data-road] .popup-stat{padding:2px 12px}
+    .popup-card[data-road] .popup-stat:nth-child(odd){padding-left:0}
+    .popup-card[data-road] .popup-stat:nth-child(even){border-right:0}
+    .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:8px;padding:10px 0 0}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
     .popup-status[data-stale="true"]:before{background:#b7791f}
     .gps-warning{font-size:10px;color:#92400e}.gps-warning:empty{display:none}
