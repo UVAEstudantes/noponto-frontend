@@ -223,6 +223,10 @@ const Home = () => {
   const [paradaSelecionada, setParadaSelecionada] = useState<Parada | null>(
     null,
   );
+  // Card com o nome da parada no mapa. Ele e separado da folha de
+  // proximos veiculos: fechar a folha mantem o card, e o card so sai
+  // tocando no mapa ou em outra coisa, como um veiculo.
+  const [paradaCard, setParadaCard] = useState<Parada | null>(null);
   const [paradaExpandida, setParadaExpandida] = useState(false);
   // Modo de escolha da parada do Radar Programado: banner no mapa e
   // confirmacao na folha da parada; cancelar nao muda nada.
@@ -1108,6 +1112,8 @@ const Home = () => {
   const focarEventoRadar = (evento: EventoParadaDto) => {
     const referencia = localizarVeiculoDoEvento(evento, veiculos, railVehiclesVisiveis);
     if (referencia) {
+      mapRef.current?.fecharCardParada();
+      setParadaCard(null);
       setParadaSelecionada(null);
       setParadaExpandida(false);
       mapRef.current?.focarVeiculo({ ...referencia, zoom: 17 });
@@ -1117,6 +1123,7 @@ const Home = () => {
   const linhasPendentes = linhasSelecionadasFiltradas.filter((linha) => linha.ativa);
   const focarVeiculoOrigem=(vehicle:TerminalPresence)=>{
     const target=terminalVehicleFocus(vehicle,Date.now());if(!target)return;
+    mapRef.current?.fecharCardParada();setParadaCard(null);
     setParadaSelecionada(null);setParadaExpandida(false);
     mapRef.current?.focarVeiculo(target);
   };
@@ -1151,12 +1158,30 @@ const Home = () => {
   const stopTutorialRef = useRef(tutorial.stopSelected);
   stopTutorialRef.current = tutorial.stopSelected;
   const onEventoTutorialMapa = useCallback((event: TutorialMapEvent) => eventoTutorialMapaRef.current(event), []);
-  const onParadaMapaPress = useCallback((parada: Parada) => {
+  const onParadaMapaPress = useCallback((parada: Parada, abrirFolha = false) => {
     setHomonimasEscolha(null);
-    setParadaSelecionada(parada);
-    setParadaExpandida(false);
+    // Busca abre a folha direto, sem popup no mapa para manter depois.
+    setParadaCard(abrirFolha && !pedidoEscolhaParada ? null : parada);
+    if (abrirFolha || pedidoEscolhaParada || tutorial.step) {
+      setParadaSelecionada(parada);
+      setParadaExpandida(false);
+    } else {
+      setParadaSelecionada(null);
+      setParadaExpandida(false);
+    }
     if (tutorialLine?.paradas.some((item) => item.paradaId === parada.paradaId)) stopTutorialRef.current();
-  }, [tutorialLine]);
+  }, [pedidoEscolhaParada, tutorial.step, tutorialLine]);
+  const onParadaCardPress = useCallback((parada: Parada) => {
+    setHomonimasEscolha(null);
+    setParadaCard(parada);
+    setParadaSelecionada(parada);
+    setParadaExpandida(!pedidoEscolhaParada);
+  }, [pedidoEscolhaParada]);
+  const onParadaCardClose = useCallback((paradaId: string) => {
+    setParadaCard((atual) => atual?.paradaId === paradaId ? null : atual);
+    setParadaSelecionada((atual) => atual?.paradaId === paradaId ? null : atual);
+    setParadaExpandida((atual) => paradaCard?.paradaId === paradaId ? false : atual);
+  }, [paradaCard?.paradaId]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
     const indice = homonimasEscolha.indice + delta;
@@ -1192,6 +1217,8 @@ const Home = () => {
         physicalVehicles={physicalVehiclesVisible}
         darkMode={temaAtual === "escuro"}
         onStopPress={onParadaMapaPress}
+        onStopCardPress={onParadaCardPress}
+        onStopCardClose={onParadaCardClose}
         posicaoCreditoMapa={preferenciaLateralidade === "canhoto" ? "acima-navbar-direita" : "acima-navbar"}
       />
 
@@ -1256,7 +1283,7 @@ const Home = () => {
                   paradaId: parada.paradaId, nome: parada.nome,
                   latitude: parada.latitude, longitude: parada.longitude,
                   ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
-                });
+                }, true);
                 setHomonimasEscolha(pedidoEscolhaParada
                   ? paradasComMesmoNome(paradasBuscadasClassificadas, parada)
                   : null);
