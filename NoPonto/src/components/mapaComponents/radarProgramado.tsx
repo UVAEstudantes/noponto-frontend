@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Skeleton from "@/src/components/ui/Skeleton";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
@@ -873,12 +874,12 @@ export default function RadarProgramado({
                 : !!linhasParada.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} de {linhasParada.length}</Text>}</View>
               {carregandoLinhas ? <View accessibilityLabel="Carregando linhas da parada" style={{paddingTop:4}}>
                 {draft.configuracao.linhasSelecionadas.map(id => <View key={id} accessibilityLabel={`Linha selecionada ${nomeLinha(id)}`} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,minHeight:52,flexDirection:'row',alignItems:'center',gap:10}}>
-                  <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:'#FFC107',backgroundColor:'#FFC107',alignItems:'center',justifyContent:'center'}}><Check size={15} color="#302600"/></View>
+                  <CheckSelecao selecionado tamanho={22} />
                   <Text numberOfLines={2} style={{...txt,flex:1,fontWeight:'700'}}>{nomeLinha(id)}</Text>
                   {draft.configuracao.linhasPrioritarias.includes(id) && <EstrelaFavorito marcada tamanho={18} />}
                 </View>)}
                 {[0,1,2].map(i => <View key={i} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10}}>
-                  {bloco({width:22,height:22,borderRadius:7})}
+                  {bloco({width:22,height:22,borderRadius:11})}
                   <View style={{flex:1,gap:6}}>{bloco({width:44,height:15,borderRadius:6})}{bloco({width:'65%',height:11,borderRadius:5})}</View>
                   {bloco({width:20,height:20,borderRadius:10})}
                 </View>)}
@@ -887,7 +888,7 @@ export default function RadarProgramado({
               {shown.map(l => {const selected = draft.configuracao.linhasSelecionadas.includes(l.linhaId);const expanded = expandida === l.linhaId;const priority = draft.configuracao.linhasPrioritarias.includes(l.linhaId);return <View key={l.linhaId} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,backgroundColor:'transparent'}}>
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${l.codigo}`} accessibilityState={{checked:selected}} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,}}>
-                    <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:selected ? '#FFC107' : cores.borda,backgroundColor:selected ? '#FFC107' : 'transparent',alignItems:'center',justifyContent:'center'}}>{selected && <Check size={15} color="#302600"/>}</View>
+                    <CheckSelecao selecionado={selected} tamanho={22} />
                     <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
                   </Pressable>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><EstrelaFavorito marcada={priority} tamanho={20} /></Pressable>
@@ -900,7 +901,7 @@ export default function RadarProgramado({
                       {bloco({width:i ? '42%' : '34%',height:12,borderRadius:5})}
                     </View>)}
                   </View>
-                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino?.split('::')[0].trim()}`} accessibilityState={{checked}} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:18,height:18,borderRadius:9,borderWidth:1,borderColor:checked ? '#FFC107' : cores.borda,backgroundColor:checked ? '#FFC107' : 'transparent',justifyContent:'center',alignItems:'center'}}>{checked && <Check size={12} color="#302600"/>}</View><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino?.split('::')[0].trim()}</Text></Pressable>;})}</View>)}
+                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino?.split('::')[0].trim()}`} accessibilityState={{checked}} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><CheckSelecao selecionado={checked} tamanho={18} /><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino?.split('::')[0].trim()}</Text></Pressable>;})}</View>)}
               </View>;})}
               {ordered.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`} accessibilityState={{expanded:todas}} onPress={() => {transition();mostrarTodas(!todas);}} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{marginTop:10,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,}}>{todas ? <ChevronDown size={18} color={cores.textoPrimario}/> : <Plus size={18} color={cores.textoPrimario}/>}<Text style={{...txt,fontSize:14,fontWeight:'700'}}>{todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`}</Text></Pressable>}
               <Text style={{...muted,fontSize:11,marginTop:8}}>★ Marque suas linhas prioritárias. Sua seleção no mapa permanece igual.</Text>

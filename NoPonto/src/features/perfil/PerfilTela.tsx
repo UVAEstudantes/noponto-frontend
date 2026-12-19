@@ -11,6 +11,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { MessageCircle, Sparkles, Users } from "lucide-react-native";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import {
   BotaoDemo,
   CampoDemo,
@@ -299,9 +300,7 @@ export default function PerfilTela() {
                   borderColor: cores.textoPrimario,
                 }}
               >
-                <Text style={{ color: "#FFFFFF", fontSize: 20 }}>
-                  {draft.cor === cor ? "✓" : ""}
-                </Text>
+                <CheckSelecao selecionado={draft.cor === cor} tamanho={20} mostrarVazio={false} />
               </PressablePadrao>
             ))}
           </View>

@@ -7,7 +7,8 @@ import {passengerRadar} from '@/src/services/radarPassenger';
 import type { PhysicalVehicle } from "@/src/services/physicalPresenceContract";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Check, ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw, X } from "lucide-react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { hexParaRgba } from "@/src/utils/cores";
@@ -387,13 +388,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 Segue a parada elegível mais perto de você
               </Text>
             </View>
-            {!radar.manual
-              ? <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12, alignItems: "center",
-                  justifyContent: "center", backgroundColor: cores.fundoPrimario }}>
-                  <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
-                </View>
-              : <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12,
-                  borderWidth: 2, borderColor: cores.borda }} />}
+            <CheckSelecao selecionado={!radar.manual} />
           </PressablePadrao>
           {!!radar.candidatos.length && (
             <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.6, color: cores.textoSecundario,
@@ -477,13 +472,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 </View>
                 <View style={{ alignItems: "flex-end", flexShrink: 0, gap: 5 }}>
                   <Text style={{ fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}>{metros(item.distancia)}</Text>
-                  {selecionada
-                    ? <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center",
-                        justifyContent: "center", backgroundColor: cores.fundoPrimario }}>
-                        <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
-                      </View>
-                    : <View style={{ width: 24, height: 24, borderRadius: 12,
-                        borderWidth: 2, borderColor: cores.borda }} />}
+                  <CheckSelecao selecionado={selecionada} />
                 </View>
               </PressablePadrao>;
             })}

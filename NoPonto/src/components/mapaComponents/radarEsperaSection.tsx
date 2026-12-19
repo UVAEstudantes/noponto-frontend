@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
 import { ArrowLeft, Bell, Check, X } from 'lucide-react-native';
 import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
+import CheckSelecao from '@/src/components/ui/CheckSelecao';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
@@ -325,11 +326,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                     if (selecionada) setPrioritarias(prioritarias.filter(id => id !== l.linhaId));
                   }} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: 56, gap: 10, opacity: edicaoHabilitada ? 1 : 0.5 }}>
                   <View style={toque}>
-                    <View style={{ height: 22, width: 22, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center',
-                      backgroundColor: selecionada ? cores.fundoPrimario : cores.fundoSecundario,
-                      borderColor: selecionada ? cores.fundoPrimario : cores.borda }}>
-                      {selecionada && <Check size={17} strokeWidth={3} color="#FFFFFF" />}
-                    </View>
+                    <CheckSelecao selecionado={selecionada} tamanho={22} />
                   </View>
                   <View style={{ backgroundColor: fundoIdentificador(l.cor), borderRadius: 6, minWidth: 34, alignItems: 'center',
                     paddingVertical: 5, paddingHorizontal: 6 }}>

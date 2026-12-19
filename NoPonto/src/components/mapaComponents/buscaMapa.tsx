@@ -7,6 +7,7 @@ import type { ModalTransporteDto } from "@/src/types/transporte";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ArrowBigUp, Check, ChevronDown, Delete, Keyboard as KeyboardIcon, Mic, Search, X } from "lucide-react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import React, { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, AppState, BackHandler, DeviceEventEmitter, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMovimentoReduzido } from "../demo/InterfaceDemo";
@@ -175,7 +176,7 @@ const TeclaPesquisa = memo(function TeclaPesquisa({ label, accessibilityLabel, o
                 ? <View pointerEvents="none" style={{ width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 5 }}>
                     <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accentColor }} />
                     <Text allowFontScaling={false} numberOfLines={1} style={{ flexShrink: 1, textAlign: "center", color: corTexto, fontSize: compacta ? 13 : 14, fontWeight: "700" }}>{label}</Text>
-                    {selected && <Check size={13} color={accentColor} />}
+                    <CheckSelecao selecionado={selected} tamanho={15} mostrarVazio={false} />
                   </View>
                 : <Text allowFontScaling={false} style={{ textAlign: "center", color: corTexto, fontSize: textoPequeno ? 12 : compacta ? 13 : 15, fontWeight: "700" }}>{label}</Text>}
     </Pressable>
@@ -771,7 +772,7 @@ export default memo(function BuscaMapa({ value, onChangeText, onClose, onFocus, 
             </View>
             <Text style={{ ...SEM_CAMADA_INTERNA, flex: 1, fontSize: 12, fontWeight: "600",
               color: ativo ? sobreCor : cores.textoPrimario }}>{modal.nome}</Text>
-            {ativo && <Check size={14} color={sobreCor} />}
+            <CheckSelecao selecionado={ativo} tamanho={18} mostrarVazio={false} />
           </Pressable>;
         })}
       </TutorialTarget>}

@@ -1,4 +1,5 @@
-import { ArrowLeftRight, ArrowRightLeft, Check, ChevronDown, ChevronUp } from "lucide-react-native";
+import { ArrowLeftRight, ArrowRightLeft, ChevronDown, ChevronUp } from "lucide-react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import { useTema } from "@/src/hooks/useTema";
 import React from "react";
 import { Pressable, ScrollView, View, Text } from "react-native";
@@ -121,7 +122,7 @@ export default function InputBusca(props: Props) {
                   >
                     {label}
                   </Text>
-                  {selecionado && <Check size={18} color={cores.textoDestaque} />}
+                  <CheckSelecao selecionado={selecionado} tamanho={20} mostrarVazio={false} />
                 </Pressable>
               );
             })}
