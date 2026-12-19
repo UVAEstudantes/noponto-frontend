@@ -1,11 +1,11 @@
 import React, { memo } from 'react';
-import { Switch, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import Interruptor from "@/src/components/ui/Interruptor";
 import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
 import type { RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
-import { hapticConfirmacao } from '../../../utils/haptics';
 
 export interface LinhaCardProgramacao {
   id: string;
@@ -138,34 +138,18 @@ function CardProgramacao({
               {ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
           </View>
-          {/* Area tocavel propria de 48dp que sempre consome o toque:
-              switch desabilitado durante a confirmacao na rede deixava
-              o toque atravessar para o card e abrir a edicao. Alternando
-              nao bloqueia: a troca nova entra na fila do pai. */}
-          <PressablePadrao
-            accessibilityRole="switch"
-            accessibilityLabel={`${ativa ? 'Desativar' : 'Ativar'} programação ${p.nome}`}
-            accessibilityState={{ checked: ativa, disabled: ocupado || !alternavel }}
-            semRipple
-            semEscala
-            onPress={() => {
-              if (ocupado || !alternavel) return;
-              hapticConfirmacao();
-              onAlternar(p, !ativa);
-            }}
-            style={{ minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center', opacity: alternando ? 0.75 : 1 }}
-          >
-            <Switch
-              pointerEvents="none"
-              accessible={false}
-              importantForAccessibility="no-hide-descendants"
-              value={ativa}
-              disabled={ocupado || !alternavel}
-              onValueChange={() => {}}
-              trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
-              thumbColor={cores.fundoPainel}
+          {/* Interruptor desenhado, sem Switch nativo capturando o
+              toque. Alternando nao bloqueia: a troca nova entra na fila
+              do pai. Ocupado (salvando) desabilita com o visual apagado,
+              para o toque nao parecer morto sem explicacao. */}
+          <View style={{ opacity: alternando ? 0.75 : 1 }}>
+            <Interruptor
+              valor={ativa}
+              rotulo={`${ativa ? 'Desativar' : 'Ativar'} programação ${p.nome}`}
+              desabilitado={ocupado || !alternavel}
+              onAlternar={(valor) => onAlternar(p, valor)}
             />
-          </PressablePadrao>
+          </View>
           <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel={`Ações de ${p.nome}`}
