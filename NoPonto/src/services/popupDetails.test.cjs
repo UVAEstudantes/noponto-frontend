@@ -161,7 +161,7 @@ test('vehicle popup indicator stays static without a repeating pulse', () => {
 });
 
 
-test('road popup shows direction and next stop without truncation', () => {
+test('vehicle popup stats are horizontal rows without truncation', () => {
   const { MAP_WEBVIEW_STYLES } = load(path.join(__dirname, '../components/mapOSM/webview/mapStyles.ts'));
   const direction = MAP_WEBVIEW_STYLES.match(/\.popup-card\[data-road\] \.popup-sub\{([^}]+)\}/)[1];
   const value = MAP_WEBVIEW_STYLES.match(/\.popup-card\[data-road\] \.popup-stat-value\{([^}]+)\}/)[1];
@@ -169,6 +169,12 @@ test('road popup shows direction and next stop without truncation', () => {
   assert.doesNotMatch(direction, /nowrap|ellipsis/);
   assert.doesNotMatch(value, /line-clamp|ellipsis/);
   assert.match(nextStop, /grid-column:1\/-1/);
+  const stat = MAP_WEBVIEW_STYLES.match(/\n    \.popup-stat\{([^}]+)\}/)[1];
+  const icon = MAP_WEBVIEW_STYLES.match(/\.popup-stat>svg,\.popup-stat>i\{([^}]+)\}/)[1];
+  assert.match(stat, /display:grid/);
+  assert.match(stat, /grid-template-columns:20px minmax\(0,1fr\)/);
+  assert.match(icon, /grid-row:1\/3/);
+  assert.match(MAP_WEBVIEW_STYLES, /\.popup-stat\[data-field="next-station"\]\{grid-column:1\/-1/);
 });
 
 test('road popup cleans operational destination and uses a two-column stat grid', () => {

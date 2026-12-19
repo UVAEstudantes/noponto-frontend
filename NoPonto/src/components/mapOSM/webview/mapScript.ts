@@ -415,7 +415,7 @@ function openRailPopup(run,coord){
     '<div class="popup-details" id="'+railDetailsId+'"><div class="popup-stats">'+
     '<div class="popup-stat"><i data-lucide="clock-3"></i><div class="popup-stat-value">'+escapeHtml(run.isAtOriginTerminal&&typeof departure==='number'?Math.max(1,Math.ceil(departure/60))+' min':railMinutes)+'</div><div class="popup-stat-label">Tempo estimado</div></div>'+
     '<div class="popup-stat"><i data-lucide="map-pin"></i><div class="popup-stat-value">'+escapeHtml(railDistanceLabel)+'</div><div class="popup-stat-label">Distância</div></div>'+
-    '<div class="popup-stat"><i data-lucide="flag"></i><div class="popup-stat-value">'+escapeHtml(destinoPrincipal(run.nextStationName)||destination||'-')+'</div><div class="popup-stat-label">Próxima estação</div></div></div>'+
+    '<div class="popup-stat" data-field="next-station"><i data-lucide="flag"></i><div class="popup-stat-value">'+escapeHtml(destinoPrincipal(run.nextStationName)||destination||'-')+'</div><div class="popup-stat-label">Próxima estação</div></div></div>'+
     (status==='Programado'?'<div class="popup-time">Viagem prevista pela grade e ainda não confirmada em tempo real.</div>':'')+'</div></div>';
   var signature=[status,title,destination,primary,run.platformLabel||run.platform||'',run.lastRealtimeEvidenceUtc||'',run.trainCode||''].join('|');
   if(activeRailPopup&&activeRailPopupIdentity===identity){
