@@ -30,12 +30,13 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoEtaOperacional, textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
 import { hapticEncaixe } from "../../utils/haptics";
 import { alturaTotalNavBar } from "../../constants/navegacao";
+import SetaParada from "../ui/SetaParada";
 
 export interface LinhaParadaInfo {
   linhaId: string;
@@ -102,6 +103,14 @@ interface Props {
   onMonitorarRadar?: () => void;
   onConfirmarEscolhaParada?: () => void;
   onCancelarEscolhaParada?: () => void;
+  // Paradas com o mesmo nome vindas da busca, para pular entre elas
+  // sem sair da escolha.
+  navegacaoHomonimas?: {
+    indice: number;
+    total: number;
+    onAnterior: () => void;
+    onProxima: () => void;
+  };
   onAtualizar?: () => void | Promise<void>;
   nativeProbeEnabled?: boolean;
   nativeProbeReady?: boolean;
@@ -225,6 +234,7 @@ const ParadaSheet = ({
   onMonitorarRadar,
   onConfirmarEscolhaParada,
   onCancelarEscolhaParada,
+  navegacaoHomonimas,
   onAtualizar,
   nativeProbeEnabled = false,
   nativeProbeReady = false,
@@ -328,7 +338,8 @@ const ParadaSheet = ({
   // para os dois ficarem inteiros acima da NavBar, com o inset real
   // do aparelho (tres botoes pede bem mais que gesto).
   const alturaEscolhaParada = onConfirmarEscolhaParada
-    ? 196 + alturaTotalNavBar(insets.bottom) + 12
+    ? 196 + (navegacaoHomonimas && navegacaoHomonimas.total > 1 ? 56 : 0)
+      + alturaTotalNavBar(insets.bottom) + 12
     : 0;
   const COLLAPSED_H = Math.max(
     Math.min(screenH * 0.32, 260),
@@ -583,6 +594,25 @@ const ParadaSheet = ({
             </View>
 
             {onConfirmarEscolhaParada && <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>
+              {navegacaoHomonimas && navegacaoHomonimas.total > 1 && (
+                <View style={{ flexDirection: "row", alignItems: "center",
+                  justifyContent: "space-between" }}>
+                  <SetaParada direcao="anterior"
+                    ativo={navegacaoHomonimas.indice > 0}
+                    onPress={navegacaoHomonimas.onAnterior}
+                    rotulo="Parada anterior com o mesmo nome"
+                    style={{ borderRadius: 24, backgroundColor: cores.fundoSecundario }} />
+                  <Text accessibilityLiveRegion="polite"
+                    style={{ fontSize: 13, fontWeight: "700", color: cores.textoSecundario }}>
+                    {navegacaoHomonimas.indice + 1} de {navegacaoHomonimas.total} paradas com este nome
+                  </Text>
+                  <SetaParada direcao="proxima"
+                    ativo={navegacaoHomonimas.indice < navegacaoHomonimas.total - 1}
+                    onPress={navegacaoHomonimas.onProxima}
+                    rotulo="Próxima parada com o mesmo nome"
+                    style={{ borderRadius: 24, backgroundColor: cores.fundoSecundario }} />
+                </View>
+              )}
               <Pressable onPress={onConfirmarEscolhaParada} accessibilityRole="button"
                 accessibilityLabel="Usar esta parada na programação"
                 style={{ minHeight: 52, borderRadius: 16, backgroundColor: "#FFC107",
@@ -823,13 +853,12 @@ const ParadaSheet = ({
                   const confiancaLabel = formatConfianca(c.confianca);
                   const horarioLabel =
                     c.etaSeg == null ? 'Sem previsão' : c.horarioPrevistoLocal ?? formatEta(c.etaSeg);
-                  // O texto operacional completo repetia o horario/ETA do
-                  // rotulo principal; aqui fica so o tipo de evento, e sem
-                  // ETA nao ha segunda frase dizendo a mesma coisa.
-                  const etaLabel = c.etaSeg == null ? ''
-                    : textoEtaOperacional(c.operationalStatus, c.eventType, c.etaSeg,
-                      c.horarioPrevistoLocal, c.modal === "trem" || c.tipoRota === "trem")
-                      .replace(/\s+(?:em|às)\s+.+$/, '');
+                  // Coluna da direita: horario previsto, tempo restante e
+                  // distancia. Sem horario previsto o rotulo principal ja e
+                  // o tempo restante, entao ele nao se repete embaixo.
+                  const etaLabel = c.etaSeg == null || !c.horarioPrevistoLocal ? ''
+                    : c.etaSeg < 60 ? 'agora'
+                    : `em ${Math.ceil(c.etaSeg / 60)} min`;
                   // Destino pode vir como "Terminal :: Plataforma": a parte
                   // depois do separador ja aparece nos metadados e truncava
                   // o nome util na primeira linha.

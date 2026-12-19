@@ -80,6 +80,7 @@ internal object RadarAvisoPrevioNativo {
   private const val PREFERENCES = "radar_aviso_previo_nativo"
   private const val KEY_ORIGENS = "origens_api"
   private const val KEY_PENDENTES = "silenciar_pendentes"
+  private const val KEY_PARAR_PENDENTES = "parar_pendentes"
   private const val KEY_ABERTURA_PENDENTE = "abertura_pendente"
   private const val KEY_APRESENTADOS = "avisos_apresentados"
   // Extras do toque na notificacao: sem eles o launch intent so abre o
@@ -260,6 +261,7 @@ internal object RadarAvisoPrevioNativo {
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setAutoCancel(true)
+      .setShowWhen(false)
       .setOnlyAlertOnce(falha != null)
       .setContentIntent(intentAbrirApp(context, rotulo, programacaoId, ocorrenciaUtc))
     if (tokenAntecipar != null) {
@@ -486,6 +488,72 @@ internal object RadarAvisoPrevioNativo {
   fun pendentesJson(context: Context): String =
     JSONArray(lerPendentes(context)).toString()
 
+  // Parar radar que nao confirmou no backend (sem token no payload ou
+  // sem rede): o JS encerra com a credencial ao abrir, so se a sessao
+  // do backend ainda for esta. Sem o token, igual aos outros pendentes.
+  fun registrarPararPendente(context: Context, sessaoId: String) {
+    val pendentes = lerPararPendentes(context)
+      .filterNot { it.optString("sessaoId") == sessaoId }
+      .takeLast(4)
+    salvarPararPendentes(context, pendentes + JSONObject().put("sessaoId", sessaoId))
+  }
+
+  fun pararPendentesJson(context: Context): String =
+    JSONArray(lerPararPendentes(context)).toString()
+
+  fun limparPararPendente(context: Context, sessaoId: String): Boolean =
+    salvarPararPendentes(context,
+      lerPararPendentes(context).filterNot { it.optString("sessaoId") == sessaoId })
+
+  private fun lerPararPendentes(context: Context): List<JSONObject> {
+    val salvo = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(KEY_PARAR_PENDENTES, null) ?: return emptyList()
+    return runCatching {
+      val array = JSONArray(salvo)
+      (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }.getOrDefault(emptyList())
+  }
+
+  private fun salvarPararPendentes(context: Context, pendentes: List<JSONObject>): Boolean =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .edit().putString(KEY_PARAR_PENDENTES, JSONArray(pendentes).toString()).commit()
+
+  // Encerra a sessao no backend com o token assinado de parar, nas
+  // origens sincronizadas pelo JS. Confirmado so com 2xx; qualquer
+  // outra resposta ou falha de rede tenta a proxima origem e, no fim,
+  // vira pendente para o JS.
+  fun executarPararRemoto(context: Context, sessaoId: String, token: String): Boolean {
+    for (origem in origens(context)) {
+      val confirmado = runCatching { chamarParar(origem, sessaoId, token) }
+        .getOrDefault(false)
+      if (confirmado) return true
+    }
+    return false
+  }
+
+  private fun chamarParar(origem: String, sessaoId: String, token: String): Boolean {
+    val url = URL("$origem/radar/sessao/$sessaoId/parar-assinado")
+    val conexao = url.openConnection() as HttpURLConnection
+    try {
+      conexao.requestMethod = "POST"
+      conexao.connectTimeout = 8_000
+      conexao.readTimeout = 15_000
+      conexao.doOutput = true
+      conexao.setRequestProperty("Content-Type", "application/json")
+      val host = url.host.lowercase()
+      if (SUFIXOS_NGROK.any { host == it || host.endsWith(".$it") }) {
+        conexao.setRequestProperty("ngrok-skip-browser-warning", "1")
+      }
+      val corpo = JSONObject().put("token", token).toString()
+      conexao.outputStream.use { it.write(corpo.toByteArray(Charsets.UTF_8)) }
+      val status = conexao.responseCode
+      Log.i(TAG, "radar_parar status=$status")
+      return status in 200..299
+    } finally {
+      conexao.disconnect()
+    }
+  }
+
   // Limpa os pendentes da ocorrencia e dispensa a notificacao: chamado
   // pelo JS depois de confirmar uma acao com a credencial; a outra acao
   // pendente da mesma ocorrencia perde o sentido junto.
@@ -533,7 +601,8 @@ internal object RadarAvisoPrevioNativo {
   // Codigo de recusa do corpo (status do antecipar ou code do erro),
   // para a notificacao de falha dizer o motivo em vez de culpar a
   // conexao por qualquer recusa de negocio.
-  data class ResultadoRemoto(val resultado: ResultadoAcao, val codigo: String? = null)
+  data class ResultadoRemoto(val resultado: ResultadoAcao, val codigo: String? = null,
+    val sessaoId: String? = null)
 
   fun executarRemoto(context: Context, acao: AcaoAvisoPrevio, programacaoId: String,
     ocorrenciaUtc: String, token: String): ResultadoRemoto {
@@ -603,14 +672,16 @@ internal object RadarAvisoPrevioNativo {
     val corpo = runCatching { JSONObject(texto) }.getOrNull()
       ?: return ResultadoRemoto(ResultadoAcao.RECUSADO)
     val status = corpo.optString("status")
+    val sessaoId = corpo.optString("sessaoId").takeIf {
+      it.matches(Regex("[0-9a-fA-F-]{36}")) }
     return when (status) {
-      "ativada", "ja_ativada" -> ResultadoRemoto(ResultadoAcao.CONFIRMADO, status)
+      "ativada", "ja_ativada" -> ResultadoRemoto(ResultadoAcao.CONFIRMADO, status, sessaoId)
       "sessao_ja_ativa" -> ResultadoRemoto(ResultadoAcao.SESSAO_JA_ATIVA, status)
       "pulada", "cedo_demais", "expirada", "ocorrencia_invalida",
       "credencial_invalida" -> ResultadoRemoto(ResultadoAcao.RECUSADO, status)
-      "" -> if (corpo.optString("sessaoId").isNotEmpty()
+      "" -> if (sessaoId != null
         || corpo.optBoolean("antecipada") || corpo.optBoolean("ativada")) {
-        ResultadoRemoto(ResultadoAcao.CONFIRMADO)
+        ResultadoRemoto(ResultadoAcao.CONFIRMADO, sessaoId = sessaoId)
       } else {
         ResultadoRemoto(ResultadoAcao.RECUSADO)
       }
@@ -683,6 +754,14 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
           RadarAvisoPrevioNativo.ResultadoAcao.CONFIRMADO -> {
             RadarAvisoPrevioNativo.removerPendente(context, programacaoId, ocorrenciaUtc)
             RadarAvisoPrevioNativo.cancelar(context, rotulo)
+            // Antecipar e ativar: a notificacao do radar chega na
+            // hora, sem esperar o ciclo de previsao do backend.
+            if (acao == RadarAvisoPrevioNativo.AcaoAvisoPrevio.ANTECIPAR) {
+              remoto.sessaoId?.let { sessaoId ->
+                RadarNativeNotificationModule()
+                  .postarNotificacaoImediata(context, sessaoId, nome)
+              }
+            }
             Log.i(TAG, "aviso_previo_${acao.chavePendente}=confirmado")
           }
           RadarAvisoPrevioNativo.ResultadoAcao.SESSAO_JA_ATIVA -> {

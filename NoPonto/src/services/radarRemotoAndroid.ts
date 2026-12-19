@@ -251,6 +251,19 @@ export const radarRemotoAndroid = criarRadarRemoto({
     diagnosticarRadar('notificacoes.limpar', 'ok');
   },
 
+  async startLocalNotification(session) {
+    if (!nativeV1) return;
+    const { requireNativeModule } = await import('expo-modules-core');
+    const native = requireNativeModule<{
+      startRadarNotification: (id: string, presentationJson: string) => Promise<void>;
+    }>('RadarNativeNotification');
+    // Apresentacao inicial sem previsao: o push seguinte substitui no
+    // mesmo id com parada, linhas e token de parar.
+    await native.startRadarNotification(session.sessaoId, JSON.stringify({
+      paradaNome: 'acompanhando', linhas: [], maisLinhas: 0, maisPrevisoes: 0, buscando: true,
+    }));
+  },
+
   async stopLocalSession(sessionId) {
     if (!nativeV1) return;
     const { requireNativeModule } = await import('expo-modules-core');
@@ -402,6 +415,8 @@ interface ModuloSilenciarNativo {
   sincronizarOrigensRadar: (origensJson: string) => Promise<boolean>;
   obterSilenciarPendente: () => Promise<string>;
   limparSilenciarPendente: (programacaoId: string, ocorrenciaUtc: string) => Promise<boolean>;
+  obterPararPendente?: () => Promise<string>;
+  limparPararPendente?: (sessaoId: string) => Promise<boolean>;
   consumirAberturaAvisoPrevio?: () => Promise<string>;
   addListener?: (evento: string, ouvinte: () => void) => { remove: () => void };
 }
@@ -527,6 +542,29 @@ async function sincronizarSilenciarNativo(forcar = false): Promise<void> {
           antecipar ? 'aviso-previo.antecipar-pendente' : 'aviso-previo.silenciar-pendente',
           'falha',
         );
+      }
+    }
+    // Parar radar pela notificacao que nao confirmou no backend (sem
+    // token no payload ou sem rede): encerra com a credencial, mas so
+    // se a sessao do backend ainda for a que foi parada; sessao nova
+    // criada depois nao e encerrada por um pendente velho.
+    if (nativo.obterPararPendente && nativo.limparPararPendente) {
+      const pararPendentes = JSON.parse(await nativo.obterPararPendente()) as {
+        sessaoId?: unknown;
+      }[];
+      for (const pendente of Array.isArray(pararPendentes) ? pararPendentes : []) {
+        const sessaoId = pendente.sessaoId;
+        if (typeof sessaoId !== 'string' || !sessaoId) continue;
+        try {
+          await radarRemotoAndroid.reconciliar();
+          if (radarRemotoAndroid.estado.sessao?.sessaoId === sessaoId) {
+            await radarRemotoAndroid.encerrar();
+            diagnosticarRadar('radar.parar-pendente', 'confirmado');
+          }
+          await nativo.limparPararPendente(sessaoId);
+        } catch {
+          diagnosticarRadar('radar.parar-pendente', 'falha');
+        }
       }
     }
   } catch {

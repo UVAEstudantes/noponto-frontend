@@ -87,6 +87,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
 
   const [alturaPainel, setAlturaPainel] = useState(0);
   const [seletor, setSeletor] = useState(false);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
   useEffect(() => {
     if (!visivel || bloqueadoPeloTutorial || tutorialRadar || seletor) return;
     enviarAcaoPainel({ tipo: "observar", contexto: radar.contextoConsulta,
@@ -239,6 +240,12 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
         </Pressable>
       </View>
       {compactos.map((row,index)=>{
+        // Identidade so aparece quando duas passagens ficariam iguais na
+        // tela; no caso comum o card fica com linha, tempo e destino.
+        const repetida = row.kind==='arrival' && compactos.some((outra,outroIndice)=>
+          outroIndice!==index && outra.kind==='arrival'
+          && outra.arrival.codigo===row.arrival.codigo
+          && Math.ceil((outra.arrival.etaSeg??-60)/60)===Math.ceil((row.arrival.etaSeg??-60)/60));
         if(row.kind==='physical')return renderTerminalPresenceSection([row.vehicle],radar.agora,cores,onTerminalVehicle,{first:index===0,dark:escuro,accent:cor,lineColors:Object.fromEntries(linhas.map(l=>[l.linhaId,l.cor]))});
         const chegada=row.arrival;
         const evento=radar.eventos.find(e => e.eventId === chegada.id)!;
@@ -259,17 +266,34 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           gpsHaSegundos: Number.isFinite(evidenciaGps) && evidenciaGps <= radar.agora
             ? (radar.agora - evidenciaGps) / 1000 : null,
         });
+        const identidadeCurta = repetida ? identidadeVeiculoRadar({
+          identificador: chegada.ordem ? `${evento.modal === 'trem' ? 'Trem' : 'Veículo'} ${chegada.ordem}` : null,
+          horarioPrevistoLocal: chegada.horarioPrevistoLocal,
+          distanciaMetros: chegada.distanciaMetros,
+        }) : undefined;
+        const expandido = expandidoId === evento.eventId;
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
-          onPress:()=>onEvento(evento),disabled:!localizavel(evento),
+          onPress:()=>setExpandidoId(atual=>atual===evento.eventId?null:evento.eventId),expanded:expandido,
           accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{linha?.linhaCodigo??evento.codigoLinha}</Text>,
           title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
-          metadata:identidade?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidade}</Text>:undefined,
+          metadata:identidadeCurta?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidadeCurta}</Text>:undefined,
           trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
               {rotuloQualidadeEvento(evento)}
             </Text>
-          </View>
+          </View>,
+          children:expandido?<View style={{marginTop:8,paddingTop:8,borderTopWidth:1,borderColor:cores.bordaSuave}}>
+            {!!identidade&&<Text style={{fontSize:12,color:cores.textoSecundario}}>{identidade}</Text>}
+            {localizavel(evento)&&<Pressable accessibilityRole="button"
+              accessibilityLabel={`Mostrar ${evento.codigoLinha} no mapa`}
+              onPress={event=>{event?.stopPropagation?.();onEvento(evento);}}
+              style={{minHeight:44,borderRadius:10,borderWidth:1,borderColor:cores.bordaSuave,
+                flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:8,
+                backgroundColor:cores.fundoCard}}>
+              <MapPin size={15} color={cor}/><Text style={{color:cor,fontSize:12,fontWeight:'700'}}>Mostrar no mapa</Text>
+            </Pressable>}
+          </View>:undefined
         });
       })}
       {radar.estado && <Text style={{ fontSize: 12, color: cores.textoSecundario, paddingVertical: 4 }}>{radar.estado}</Text>}
@@ -313,18 +337,36 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
             {!radar.manual && <Check size={17} color={cores.iconePrimario} />}
           </Pressable>
           <ScrollView keyboardShouldPersistTaps="handled">
-            {radar.candidatos.map((item) => <Pressable key={item.parada.paradaId} accessibilityRole="button"
-              onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
-              style={{ paddingVertical: 12, borderTopWidth: 1, borderColor: cores.bordaSuave }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "600" }}>{radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}</Text>
-                <Text style={{ fontSize: 11, color: cores.textoSecundario }}>{metros(item.distancia)}</Text>
-                {radar.parada?.parada.paradaId === item.parada.paradaId && !radar.foraContexto && <Check size={16} color={cores.iconePrimario} />}
-              </View>
-              <Text style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 4 }}>{[...new Set(item.vinculos.map((vinculo) => vinculo.destino))].join(" · ")}</Text>
-              {radar.metadados[item.parada.paradaId]?.plataforma && <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 3 }}>Plataforma {radar.metadados[item.parada.paradaId].plataforma}</Text>}
-              {item.parada.codigo && <Text style={{ fontSize: 10, color: cores.textoSecundario, marginTop: 3 }}>Parada {item.parada.codigo}</Text>}
-            </Pressable>)}
+            {radar.candidatos.map((item) => {
+              const selecionada = radar.parada?.parada.paradaId === item.parada.paradaId && !radar.foraContexto;
+              // Destino operacional vem como "Terminal :: Plataforma": na
+              // lista fica so o nome util, sem codigo cru da parada.
+              const destinos = [...new Set(item.vinculos
+                .map((vinculo) => vinculo.destino?.split('::')[0].trim())
+                .filter(Boolean))];
+              const codigos = [...new Set(item.vinculos
+                .map((vinculo) => linhas.find((linha) => linha.linhaId === vinculo.linhaId)?.linhaCodigo)
+                .filter(Boolean))];
+              const plataforma = radar.metadados[item.parada.paradaId]?.plataforma;
+              return <Pressable key={item.parada.paradaId} accessibilityRole="button"
+                accessibilityState={{ selected: selecionada }}
+                accessibilityLabel={`${radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}, a ${metros(item.distancia)}${selecionada ? ', selecionada' : ''}`}
+                onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
+                style={{ paddingVertical: 12, paddingHorizontal: 10, marginTop: 6, borderRadius: 14,
+                  borderWidth: 1, borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
+                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : 'transparent' }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, color: cores.textoPrimario, fontWeight: "700" }}>{radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: cores.textoSecundario }}>{metros(item.distancia)}</Text>
+                  {selecionada && <Check size={17} color={cores.iconePrimario} />}
+                </View>
+                {!!codigos.length && <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario, marginTop: 4 }}>{codigos.join(" · ")}</Text>}
+                {!!destinos.length && <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 2 }}>
+                  {destinos.slice(0, 3).join(" · ")}{destinos.length > 3 ? ` · e mais ${destinos.length - 3}` : ''}
+                </Text>}
+                {!!plataforma && <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 3 }}>Plataforma {plataforma}</Text>}
+              </Pressable>;
+            })}
             {!radar.candidatos.length && <Text style={{ color: cores.textoSecundario, paddingVertical: 12 }}>Nenhuma parada elegível próxima.</Text>}
           </ScrollView>
         </TutorialTarget>

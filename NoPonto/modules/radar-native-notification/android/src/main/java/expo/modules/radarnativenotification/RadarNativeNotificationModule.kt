@@ -44,6 +44,9 @@ internal data class RadarPresentation(
   val lines: List<RadarLinePresentation>,
   val moreLines: Int,
   val morePredictions: Int,
+  // Apresentacao inicial da ativacao, antes da primeira previsao:
+  // vazio aqui e "buscando", nao "sem previsoes".
+  val buscando: Boolean = false,
 )
 
 internal data class RadarRemoteItem(
@@ -140,6 +143,43 @@ internal object RadarVoicePreferencesStore {
     return context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
       .edit().putString(SETTINGS, normalized.toString()).commit()
   }
+
+  // Voz falando de verdade: preferencia ligada e sem silencio. O
+  // rotulo do botao da notificacao segue este estado, nao so o
+  // silencio: quem nunca ativou a voz via "Silenciar voz" sem voz
+  // nenhuma falando.
+  fun isVoiceActive(context: Context): Boolean =
+    load(context).enabled && !isMuted(context)
+
+  // Ativar voz pela notificacao liga a preferencia, nao so tira o
+  // silencio: primeira ativacao sem nunca ter aberto o painel nasce
+  // falando no alto-falante; quem ja configurou mantem as escolhas,
+  // inclusive somente com fones.
+  fun enableFromNotification(context: Context): Boolean {
+    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    val jaConfigurou = preferences.getString(SETTINGS, null) != null
+    val atuais = load(context)
+    val novas = atuais.copy(
+      enabled = true,
+      headphonesOnly = if (jaConfigurou) atuais.headphonesOnly else false)
+    val json = JSONObject()
+      .put("enabled", novas.enabled)
+      .put("voiceId", novas.voiceId)
+      .put("announcementStyle", novas.announcementStyle)
+      .put("advanceMinutes", novas.advanceMinutes)
+      .put("announceArriving", novas.announceArriving)
+      .put("vehicleSelection", novas.vehicleSelection)
+      .put("announcementFrequency", novas.announcementFrequency)
+      .put("headphonesOnly", novas.headphonesOnly)
+      .put("soundBeforeSpeech", novas.soundBeforeSpeech)
+    return save(context, json.toString()) && setMuted(context, false)
+  }
+
+  // Preferencias salvas no nativo, para o painel reconciliar quando a
+  // voz foi ativada pela notificacao com o app fechado.
+  fun settingsJson(context: Context): String? =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(SETTINGS, null)
 
   fun load(context: Context): RadarVoicePreferences {
     val value = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(SETTINGS, null)
@@ -239,7 +279,8 @@ class RadarNativeNotificationModule : Module() {
       Log.i(LOG_TAG, "local_session_start_entry")
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       ensureChannel(context, CHANNEL_NORMAL, false)
-      val notification = buildNotification(context, parsePresentation(presentationJson), CHANNEL_NORMAL, false, sessionId)
+      val notification = buildNotification(context, parsePresentation(presentationJson), CHANNEL_NORMAL, false, sessionId,
+        showVoiceAction = true)
       requireNotificationsEnabled(context)
       Log.i(LOG_TAG, "local_session_notify_start_ms=${SystemClock.elapsedRealtime() - startedAt}")
       RadarNotificationSession.start(context, sessionId, notification)
@@ -278,6 +319,10 @@ class RadarNativeNotificationModule : Module() {
       }
       RadarVoicePlaybackService.preferencesChanged(context, RadarVoicePreferencesStore.load(context))
       true
+    }
+    AsyncFunction("getVoicePreferences") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarVoicePreferencesStore.settingsJson(context)
     }
     AsyncFunction("isVoiceMuted") {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
@@ -319,6 +364,16 @@ class RadarNativeNotificationModule : Module() {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarAvisoPrevioNativo.limparPendente(context, programacaoId, ocorrenciaUtc)
     }
+    // Parar radar que nao confirmou no backend: o JS encerra com a
+    // credencial ao abrir e limpa o registro apos confirmar.
+    AsyncFunction("obterPararPendente") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.pararPendentesJson(context)
+    }
+    AsyncFunction("limparPararPendente") { sessaoId: String ->
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.limparPararPendente(context, sessaoId)
+    }
     // Toque na notificacao nativa do aviso previo: consome a abertura
     // pendente (JSON) uma unica vez. Na abertura com o processo morto os
     // extras ainda estao no intent da activity e sao registrados aqui.
@@ -333,6 +388,23 @@ class RadarNativeNotificationModule : Module() {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarAvisoPrevioNativo.apresentadosJson(context)
     }
+  }
+
+  // Notificacao imediata da sessao recem-ativada pelo Antecipar com o
+  // processo morto, no mesmo id que o push atualiza depois. Se o push
+  // ja chegou antes, nao sobrescreve a apresentacao com previsoes.
+  internal fun postarNotificacaoImediata(context: Context, sessionId: String, paradaNome: String) {
+    if (RadarNotificationSession.isActive(context, sessionId)) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    ensureChannel(context, CHANNEL_NORMAL, false)
+    val presentation = RadarPresentation(paradaNome.take(60).ifEmpty { "acompanhando" },
+      emptyList(), 0, 0, buscando = true)
+    val notification = buildNotification(context, presentation, CHANNEL_NORMAL, false,
+      sessionId, showVoiceAction = true)
+    RadarNotificationSession.start(context, sessionId, notification)
   }
 
   fun receiveRemote(context: Context, data: Map<String, String>, effectivePriority: Int, sentTime: Long, ttlSeconds: Int) {
@@ -373,15 +445,21 @@ class RadarNativeNotificationModule : Module() {
       }
     }
     val notification = try {
+      // Alerta de novo so na transicao para o heads-up (chegando):
+      // atualizacao comum nao apita, e o peek nao fica suprimido
+      // porque a notificacao ja existia no canal normal.
+      val transicaoHeadsUp = headsUp &&
+        !RadarNotificationSession.eraHeadsUp(context, payload.sessionId)
       buildNotification(context, payload.presentation, channelId, false, payload.sessionId,
-        onlyAlertOnce = true, nativeHeadsUp = headsUp, showVoiceAction = true)
+        onlyAlertOnce = !transicaoHeadsUp, nativeHeadsUp = headsUp, showVoiceAction = true)
     } catch (error: Exception) {
       Log.e(LOG_TAG, "notification_build_exception type=${error.javaClass.simpleName}")
       return
     }
     try {
       val updated = RadarNotificationSession.updateRemote(context, payload.sessionId, payload.revision, payload.predictionVersion,
-        payload.contextKey, payload.paradaId, notification)
+        payload.contextKey, payload.paradaId, notification,
+        data["pararToken"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 }, headsUp)
       if (updated) RadarVoicePlaybackService.startIfEligible(context, payload, notification, effectivePriority, sentTime, ttlSeconds)
       if (updated) scheduleLocalRefresh(context, payload)
     } catch (error: Exception) {
@@ -580,6 +658,7 @@ class RadarNativeNotificationModule : Module() {
       .setPriority(if (headsUp || nativeHeadsUp) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
       .setAutoCancel(false)
       .setOngoing(true)
+      .setShowWhen(false)
       .setOnlyAlertOnce(onlyAlertOnce)
 
     if (headsUp) {
@@ -607,7 +686,8 @@ class RadarNativeNotificationModule : Module() {
         (0 until minOf(next.length(), 2)).mapNotNull { next.optString(it).trim().take(24).takeIf(String::isNotEmpty) })
     }
     return RadarPresentation(root.optString("paradaNome", "Parada").trim().take(60).ifEmpty { "Parada" },
-      lines, root.optInt("maisLinhas").coerceIn(0, 999), root.optInt("maisPrevisoes").coerceIn(0, 999))
+      lines, root.optInt("maisLinhas").coerceIn(0, 999), root.optInt("maisPrevisoes").coerceIn(0, 999),
+      root.optBoolean("buscando"))
   }
 
   private fun testPresentation(scenario: String) = if (scenario == "empty") {
@@ -670,7 +750,7 @@ class RadarNativeNotificationModule : Module() {
       // Recolhido nao tem altura para a linha de contexto (teto do
       // SystemUI); o detalhe aparece no expandido.
       setViewVisibility(R.id.collapsed_context, View.GONE)
-      setTextViewText(R.id.collapsed_empty, "Sem previsões válidas no momento")
+      setTextViewText(R.id.collapsed_empty, if (data.buscando) "Buscando previsões…" else "Sem previsões válidas no momento")
     }
 
   private fun headsUpView(context: Context, data: RadarPresentation) =
@@ -686,8 +766,10 @@ class RadarNativeNotificationModule : Module() {
         setTextViewText(R.id.heads_up_eta, it.eta)
         val detail = it.detail ?: nextText(it)
         setTextViewText(R.id.heads_up_next, detail)
-        // Heads-up reserves two rows; secondary vehicles remain in the expanded view.
-        setViewVisibility(R.id.heads_up_next, View.GONE)
+        // Segunda linha com os proximos horarios: preenche a altura do
+        // heads-up em vez de espremer tudo numa linha so.
+        setViewVisibility(R.id.heads_up_next,
+          if (detail.isNullOrBlank()) View.GONE else View.VISIBLE)
       }
     }
 
@@ -717,16 +799,16 @@ class RadarNativeNotificationModule : Module() {
       }
       setTextViewText(R.id.expanded_more, moreText(data) ?: "")
       setViewVisibility(R.id.expanded_more, if (moreText(data) == null) View.GONE else View.VISIBLE)
-      setTextViewText(R.id.empty_state, "Sem previsões válidas no momento")
+      setTextViewText(R.id.empty_state, if (data.buscando) "Buscando previsões…" else "Sem previsões válidas no momento")
       setOnClickPendingIntent(R.id.stop_action, stopPendingIntent(context, sessionId))
       setViewVisibility(R.id.voice_action, if (showVoiceAction) View.VISIBLE else View.GONE)
       if (showVoiceAction) {
-        val muted = RadarVoicePreferencesStore.isMuted(context)
-        val actionLabel = if (muted) "Ativar voz" else "Silenciar voz"
+        val ativa = RadarVoicePreferencesStore.isVoiceActive(context)
+        val actionLabel = if (ativa) "Silenciar voz" else "Ativar voz"
         setTextViewText(R.id.voice_action_label, actionLabel)
-        setImageViewResource(R.id.voice_action_icon, if (muted) R.drawable.radar_voice_on else R.drawable.radar_voice_mute)
+        setImageViewResource(R.id.voice_action_icon, if (ativa) R.drawable.radar_voice_mute else R.drawable.radar_voice_on)
         setContentDescription(R.id.voice_action, actionLabel)
-        setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, muted))
+        setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, !ativa))
       }
     }
 
@@ -796,6 +878,9 @@ class RadarNativeNotificationModule : Module() {
         .firstOrNull { it.id == RadarNotificationSession.NOTIFICATION_ID }?.notification
       val content = notification?.contentView
       val big = notification?.bigContentView
+      val headsUpView = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        notification?.headsUpContentView
+      } else null
       if (notification == null || big == null) {
         clearLocalRefresh()
         return
@@ -812,6 +897,7 @@ class RadarNativeNotificationModule : Module() {
         localText[line.index] = text
         content?.setTextViewText(LOCAL_COLLAPSED_ETA[line.index], text)
         big.setTextViewText(LOCAL_EXPANDED_ETA[line.index], text)
+        if (line.index == 0) headsUpView?.setTextViewText(R.id.heads_up_eta, text)
         changed = true
       }
       localHandler.removeCallbacks(localTick)
@@ -844,17 +930,17 @@ class RadarNativeNotificationModule : Module() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    internal fun refreshVoiceAction(context: Context, sessionId: String, muted: Boolean) {
+    internal fun refreshVoiceAction(context: Context, sessionId: String, ativa: Boolean) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !RadarNotificationSession.isActive(context, sessionId)) return
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val notification = manager.activeNotifications.firstOrNull { it.id == RadarNotificationSession.NOTIFICATION_ID }?.notification
         ?: return
       val expanded = notification.bigContentView ?: return
-      val actionLabel = if (muted) "Ativar voz" else "Silenciar voz"
+      val actionLabel = if (ativa) "Silenciar voz" else "Ativar voz"
       expanded.setTextViewText(R.id.voice_action_label, actionLabel)
-      expanded.setImageViewResource(R.id.voice_action_icon, if (muted) R.drawable.radar_voice_on else R.drawable.radar_voice_mute)
+      expanded.setImageViewResource(R.id.voice_action_icon, if (ativa) R.drawable.radar_voice_mute else R.drawable.radar_voice_on)
       expanded.setContentDescription(R.id.voice_action, actionLabel)
-      expanded.setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, muted))
+      expanded.setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, !ativa))
       NotificationManagerCompat.from(context).notify(RadarNotificationSession.NOTIFICATION_ID, notification)
     }
   }

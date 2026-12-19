@@ -18,6 +18,8 @@ internal object RadarNotificationSession {
   private const val KEY_PREDICTION_VERSION = "prediction_version"
   private const val KEY_CONTEXT_KEY = "context_key"
   private const val KEY_PARADA_ID = "parada_id"
+  private const val KEY_PARAR_TOKEN = "parar_token"
+  private const val KEY_HEADS_UP = "heads_up"
   const val NOTIFICATION_ID = 748200
   private const val LOG_TAG = "RadarNativeProbe"
 
@@ -51,6 +53,8 @@ internal object RadarNotificationSession {
       .remove(KEY_PREDICTION_VERSION)
       .remove(KEY_CONTEXT_KEY)
       .remove(KEY_PARADA_ID)
+      .remove(KEY_PARAR_TOKEN)
+      .remove(KEY_HEADS_UP)
       .apply()
     val manager = NotificationManagerCompat.from(context)
     listOf(748201, 748202, 748203, 748204).forEach { manager.cancel(it) }
@@ -67,8 +71,16 @@ internal object RadarNotificationSession {
     true
   }
 
+  fun eraHeadsUp(context: Context, sessionId: String) = synchronized(lock) {
+    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    preferences.getBoolean(KEY_ACTIVE, false)
+      && preferences.getString(KEY_SESSION_ID, null) == sessionId
+      && preferences.getBoolean(KEY_HEADS_UP, false)
+  }
+
   fun updateRemote(context: Context, sessionId: String, revision: Long, predictionVersion: Long,
-    contextKey: String, paradaId: String, notification: Notification) = synchronized(lock) {
+    contextKey: String, paradaId: String, notification: Notification,
+    pararToken: String? = null, headsUp: Boolean = false) = synchronized(lock) {
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     val invalidated = preferences.getStringSet(KEY_INVALIDATED_SESSIONS, emptySet()).orEmpty().toMutableSet()
     if (sessionId in invalidated) {
@@ -120,6 +132,8 @@ internal object RadarNotificationSession {
       .putLong(KEY_PREDICTION_VERSION, predictionVersion)
       .putString(KEY_CONTEXT_KEY, contextKey)
       .putString(KEY_PARADA_ID, paradaId)
+      .putBoolean(KEY_HEADS_UP, headsUp)
+      .apply { if (pararToken != null) putString(KEY_PARAR_TOKEN, pararToken) }
       .putStringSet(KEY_INVALIDATED_SESSIONS, invalidated)
       .commit()
     if (!committed) {
@@ -131,6 +145,16 @@ internal object RadarNotificationSession {
       RadarVoicePlaybackService.clearSessionState(context, sessionId)
     }
     true
+  }
+
+  // Token assinado de parar da sessao ativa, vindo do payload do push.
+  // Lido antes do stop local, que apaga o registro da sessao.
+  fun pararToken(context: Context, sessionId: String): String? = synchronized(lock) {
+    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    if (!preferences.getBoolean(KEY_ACTIVE, false)
+      || preferences.getString(KEY_SESSION_ID, null) != sessionId) return@synchronized null
+    preferences.getString(KEY_PARAR_TOKEN, null)
+      ?.takeIf { it.isNotEmpty() && it.length <= 200 }
   }
 
   fun stop(context: Context, sessionId: String? = null) = synchronized(lock) {
@@ -151,6 +175,8 @@ internal object RadarNotificationSession {
       .remove(KEY_PREDICTION_VERSION)
       .remove(KEY_CONTEXT_KEY)
       .remove(KEY_PARADA_ID)
+      .remove(KEY_PARAR_TOKEN)
+      .remove(KEY_HEADS_UP)
       .commit()
     if (!committed) return@synchronized false
     RadarVoicePlaybackService.stopForSession(context, stoppedSession)
@@ -167,15 +193,52 @@ class RadarStopReceiver : BroadcastReceiver() {
     val sessionId = intent.getStringExtra(EXTRA_SESSION_ID)
       ?.takeIf { it.isNotBlank() && it.length <= 128 } ?: return
     if (action == ACTION_STOP) {
-      RadarNotificationSession.stop(context, sessionId)
+      // Parar de verdade: some local na hora (notificacao e voz) e
+      // encerra a sessao no backend com o token assinado do payload,
+      // mesmo com o processo morto. Sem token ou sem rede, fica o
+      // pendente para o JS encerrar com a credencial ao abrir; a
+      // sessao local invalidada descarta push atrasado no caminho.
+      val token = RadarNotificationSession.pararToken(context, sessionId)
+      if (!RadarNotificationSession.stop(context, sessionId)) return
+      if (token == null) {
+        RadarAvisoPrevioNativo.registrarPararPendente(context, sessionId)
+        Log.w(TAG, "radar_parar=sem_token_pendente")
+        return
+      }
+      val pendente = goAsync()
+      Thread {
+        try {
+          if (RadarAvisoPrevioNativo.executarPararRemoto(context, sessionId, token)) {
+            RadarAvisoPrevioNativo.limparPararPendente(context, sessionId)
+            Log.i(TAG, "radar_parar=confirmado")
+          } else {
+            RadarAvisoPrevioNativo.registrarPararPendente(context, sessionId)
+            Log.w(TAG, "radar_parar=falha_pendente")
+          }
+        } catch (error: Exception) {
+          RadarAvisoPrevioNativo.registrarPararPendente(context, sessionId)
+          Log.e(TAG, "radar_parar_exception type=${error.javaClass.simpleName}")
+        } finally {
+          pendente.finish()
+        }
+      }.start()
       return
     }
     if (!RadarNotificationSession.isActive(context, sessionId)) return
-    val muted = action == ACTION_MUTE_VOICE
-    if (RadarVoicePreferencesStore.setMuted(context, muted)) {
+    // Ativar liga a preferencia inteira, nao so tira o silencio: sem
+    // isso, quem nunca ativou a voz no painel tocava em Ativar voz e
+    // nada falava. Silenciar continua sendo so o silencio da sessao,
+    // sem desligar a preferencia salva.
+    val salvou = if (action == ACTION_UNMUTE_VOICE) {
+      RadarVoicePreferencesStore.enableFromNotification(context)
+    } else {
+      RadarVoicePreferencesStore.setMuted(context, true)
+    }
+    if (salvou) {
       RadarVoicePlaybackService.preferencesChanged(context, RadarVoicePreferencesStore.load(context))
-      RadarNativeNotificationModule.refreshVoiceAction(context, sessionId, muted)
-      Log.i(TAG, "voice_muted=$muted")
+      val ativa = RadarVoicePreferencesStore.isVoiceActive(context)
+      RadarNativeNotificationModule.refreshVoiceAction(context, sessionId, ativa)
+      Log.i(TAG, "voice_active=$ativa")
     } else Log.e(TAG, "voice_mute_save_failed")
   }
 

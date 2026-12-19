@@ -3,8 +3,6 @@ import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSh
 import type { Parada } from "@/src/types/transporte";
 import {
   BusFront,
-  ChevronLeft,
-  ChevronRight,
   HistoryIcon,
   Hourglass,
   Map,
@@ -12,6 +10,7 @@ import {
 } from "lucide-react-native";
 import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import SetaParada from "@/src/components/ui/SetaParada";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -97,34 +96,14 @@ export default function Chegada({
     transform: [{ translateX: arraste.value }],
   }));
 
-  const seta = (lado: "anterior" | "proxima") => {
-    const anterior = lado === "anterior";
-    // lado = posição visual; a ação é invertida para bater com o arraste
-    // (arrastar para a direita avança, como o usuário espera).
-    const ativo = anterior ? podeProxima : podeAnterior;
-    const acao = anterior ? onProximaParada : onParadaAnterior;
-    const Icone = anterior ? ChevronLeft : ChevronRight;
-    return (
-      <PressablePadrao
-        accessibilityRole="button"
-        accessibilityLabel={
-          anterior ? "Próxima parada" : "Parada anterior"
-        }
-        disabled={!ativo}
-        onPress={acao}
-        hitSlop={{ top: 2, bottom: 2, left: 8, right: 8 }}
-        style={{
-          width: 32,
-          height: 44,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: ativo ? 1 : 0.25,
-        }}
-      >
-        <Icone size={20} color={cores.iconeSecundario} />
-      </PressablePadrao>
-    );
-  };
+  const seta = (direcao: "anterior" | "proxima") => (
+    <SetaParada
+      direcao={direcao}
+      ativo={Boolean(direcao === "anterior" ? podeAnterior : podeProxima)}
+      onPress={direcao === "anterior" ? onParadaAnterior : onProximaParada}
+      style={{ width: 32, height: 44 }}
+    />
+  );
 
   return (
     <View

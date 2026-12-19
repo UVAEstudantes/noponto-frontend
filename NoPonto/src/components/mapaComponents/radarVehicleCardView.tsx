@@ -38,8 +38,10 @@ export function renderRadarVehicleCard(p: Props) {
   </>;
   return <Pressable key={p.cardKey} onPress={p.onPress} disabled={p.disabled}
     accessibilityRole="button" accessibilityLabel={p.accessibilityLabel} accessibilityState={p.expanded==null?undefined:{expanded:p.expanded}}
-    style={{...radarCardFrame(p.cores, p.accent, p.dark, !!p.first, p.sheet), ...(p.opacity == null ? {} : {opacity: p.opacity})}}>
-    {p.sheet ? <View style={{flexDirection: 'row', alignItems: 'center', width: '100%'}}>{columns}</View> : columns}
+    style={{...radarCardFrame(p.cores, p.accent, p.dark, !!p.first, p.sheet),
+      ...(p.children && !p.sheet ? {flexDirection: 'column' as const, alignItems: 'stretch' as const} : {}),
+      ...(p.opacity == null ? {} : {opacity: p.opacity})}}>
+    {p.sheet || p.children ? <View style={{flexDirection: 'row', alignItems: 'center', width: '100%'}}>{columns}</View> : columns}
     {p.children}
   </Pressable>;
 }

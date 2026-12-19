@@ -18,6 +18,7 @@ import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
+import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { useMovimentoReduzido } from '../demo/InterfaceDemo';
 import { hapticConfirmacao } from '../../utils/haptics';
 import TutorialTarget from '../tutorial/TutorialTarget';
@@ -564,7 +565,8 @@ export default function RadarProgramado({
     linhaVersao.current[l.linhaId] = versao;
     const conhecidos = opcoesRef.current.filter(c => c.linhaId === l.linhaId);
     transition();
-    expandir(l.linhaId);
+    // Adicionar a linha nao abre a mini aba de sentidos: ela so abre no
+    // toque de expandir, os sentidos carregam em segundo plano.
     if (conhecidos.length) {
       editar({...draft,configuracao:{...old,
         contextos:[...old.contextos.filter(c => c.linhaId !== l.linhaId),...conhecidos.map(({destino,...c}) => c)],
@@ -867,7 +869,7 @@ export default function RadarProgramado({
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${l.codigo}`} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,opacity:1}}>
                     <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:selected ? '#FFC107' : cores.borda,backgroundColor:selected ? '#FFC107' : 'transparent',alignItems:'center',justifyContent:'center'}}>{selected && <Check size={15} color="#302600"/>}</View>
-                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
+                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
                   </Pressable>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:busy || !selected}} disabled={busy || !selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><Star size={20} color={priority ? destaque : cores.textoSecundario} fill={priority ? '#FFC107' : 'transparent'}/></Pressable>
                   {iconButton(`Sentidos da linha ${l.codigo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
@@ -879,7 +881,7 @@ export default function RadarProgramado({
                       {bloco({width:i ? '42%' : '34%',height:12,borderRadius:5})}
                     </View>)}
                   </View>
-                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino}`} accessibilityState={{checked,disabled:busy}} disabled={busy} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:18,height:18,borderRadius:9,borderWidth:1,borderColor:checked ? '#FFC107' : cores.borda,backgroundColor:checked ? '#FFC107' : 'transparent',justifyContent:'center',alignItems:'center'}}>{checked && <Check size={12} color="#302600"/>}</View><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino}</Text></Pressable>;})}</View>)}
+                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino?.split('::')[0].trim()}`} accessibilityState={{checked,disabled:busy}} disabled={busy} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:18,height:18,borderRadius:9,borderWidth:1,borderColor:checked ? '#FFC107' : cores.borda,backgroundColor:checked ? '#FFC107' : 'transparent',justifyContent:'center',alignItems:'center'}}>{checked && <Check size={12} color="#302600"/>}</View><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino?.split('::')[0].trim()}</Text></Pressable>;})}</View>)}
               </View>;})}
               {ordered.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`} accessibilityState={{expanded:todas,disabled:busy}} disabled={busy} onPress={() => {transition();mostrarTodas(!todas);}} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{marginTop:10,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,opacity:busy ? .5 : 1}}>{todas ? <ChevronDown size={18} color={cores.textoPrimario}/> : <Plus size={18} color={cores.textoPrimario}/>}<Text style={{...txt,fontSize:14,fontWeight:'700'}}>{todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`}</Text></Pressable>}
               <Text style={{...muted,fontSize:11,marginTop:8}}>★ Marque suas linhas prioritárias. Sua seleção no mapa permanece igual.</Text>
@@ -911,6 +913,7 @@ export default function RadarProgramado({
               </Pressable>
             </View>}
           </>}
+          {!draft && <RadarAvisosPorVoz tutorialScrollRef={rolagem} />}
           <View style={{paddingHorizontal:4,gap:6}}>
             <View style={{flexDirection:'row',alignItems:'center',gap:6}}><BellRing size={15} color={push === 'pronto' ? destaque : cores.textoSecundario}/><Text accessibilityLiveRegion="polite" style={muted}>{push === 'pronto' ? 'Notificações prontas' : push === 'pendente' ? 'Aguardando confirmação neste aparelho' : 'Prepare as notificações para seu Radar'}</Text></View>
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}

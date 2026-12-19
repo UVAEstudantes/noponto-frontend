@@ -17,6 +17,7 @@ function fixture() {
   let tokenFingerprintServidor: string | undefined;
   const pedidosToken: boolean[] = [];
   const stoppedLocally: (string | null)[] = [];
+  const startedLocally: string[] = [];
   const port: PortaRadarRemoto = {
     projectId: 'project', get nativeV1() { return nativeV1; },
     fingerprint: async (t: string) => `FP:${t}`,
@@ -25,6 +26,7 @@ function fixture() {
     token: async (ask: boolean) => { pedidosToken.push(ask); if (tokenErro) throw new ErroRadarRemoto(0, tokenErro); return token; },
     clearNotifications: async () => { removed++; },
     stopLocalSession: async sessionId => { stoppedLocally.push(sessionId); },
+    startLocalNotification: async session => { startedLocally.push(session.sessaoId); },
     async request<T>(method: string, route: string, credential?: string, body?: unknown): Promise<T> {
       calls.push({ method, route, body });
       if (method === 'POST' && route === '/radar/instalacoes') {
@@ -42,6 +44,11 @@ function fixture() {
         pendingNativeV1 = ((body as any)?.capabilities ?? []).includes('native-v1'); return {} as T; }
       if (route === '/radar/programacoes' && method === 'GET') return programacoes as T;
       if (route.endsWith('/pular-ocorrencia')) return { pulada: true } as T;
+      if (route.endsWith('/antecipar-ocorrencia')) {
+        current = { ...config, sessaoId: 'session-antecipada', instalacaoId: 'owner', revisao: 1,
+          estado: 'ativa', expiraEm: new Date(now + 3600000).toISOString() };
+        return { status: 'ativada', sessaoId: current.sessaoId } as T;
+      }
       if (route.startsWith('/radar/programacoes')) {
         const ativa = (body as any)?.ativa === true;
         return { estado: ativa ? 'ativa' : 'pausada' } as T;
@@ -68,7 +75,7 @@ function fixture() {
   const client = criarRadarRemoto(port);
   const proof = () => ({ mode: 'radar-enrollment', projectId: 'project',
     enrollmentId: JSON.parse(secure.get('radar.enrollment.v1')!).enrollmentId, proof: 'A'.repeat(64) });
-  return { port, client, secure, calls, proof, get current() { return current; }, get registrations() { return registrations; },
+  return { port, client, secure, calls, proof, startedLocally, get current() { return current; }, get registrations() { return registrations; },
     get removed() { return removed; }, set error(v: number | null) { error = v; }, set token(v: string) { token = v; },
     set conflictOnActivate(v: boolean) { conflictOnActivate = v; },
     set programacoes(v: { estado: string }[]) { programacoes = v; },
@@ -411,4 +418,20 @@ test('backend com o token confirmado cura o marcador local sem novo challenge', 
   assert.equal(reaberto.pushConfirmado, true);
   assert.equal(f.calls.filter(c => c.route.endsWith('/confirmacoes')).length, confirmacoes);
   assert.equal(f.secure.get('radar.token.v1'), 'ExpoPushToken[synthetic]');
+});
+
+
+test('ativar notifica na hora uma vez e antecipar tambem', async () => {
+  const f = fixture();
+  await f.client.ativar(config); await f.client.confirmar(f.proof());
+  assert.equal(f.startedLocally.length, 1);
+  // Atualizar a configuracao da sessao ativa nao posta outra.
+  await f.client.atualizar({ ...config, antecedenciaMinutos: 12 });
+  assert.equal(f.startedLocally.length, 1);
+  await f.client.encerrar();
+  const resultado = await f.client.anteciparOcorrenciaProgramacao(
+    'programacao-1', new Date(Date.parse('2026-11-06T12:30:00Z')).toISOString());
+  assert.equal(resultado.antecipada, true);
+  assert.deepEqual(f.startedLocally.slice(1), ['session-antecipada']);
+  assert.equal(f.client.estado.modo, 'ativo');
 });
