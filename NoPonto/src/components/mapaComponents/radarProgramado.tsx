@@ -695,7 +695,7 @@ export default function RadarProgramado({
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <View style={{flex:1,backgroundColor:cores.fundoApp}}>
-        <ScrollView ref={rolagem} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:18,paddingBottom:24,gap:16}}>
+        <ScrollView ref={rolagem} style={{flex:1}} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:18,paddingBottom:24,gap:16}}>
           {cabecalho}
           <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
             {!!draft && iconButton('Voltar para a lista de programações',ArrowLeft,back)}
