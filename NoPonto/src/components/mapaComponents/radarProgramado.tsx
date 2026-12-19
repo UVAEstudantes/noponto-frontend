@@ -89,6 +89,11 @@ export default function RadarProgramado({
   const [toast, definirToast] = useState<{ mensagem: string; sucesso: boolean } | null>(null);
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
+  // Troca pedida enquanto a anterior ainda confirma na rede: guarda o
+  // estado desejado mais novo e aplica ao terminar, em vez de ignorar
+  // o toque ou deixar ele cair na edicao do card.
+  const filaAlternanciaRef = useRef(new Map<string, boolean>());
+  const alternarEstadoRef = useRef<((p: RadarProgramacao, ativa: boolean) => Promise<boolean>) | null>(null);
   // Salvamento otimista: card ja reflete na lista e a rede confirma em
   // segundo plano. Pendencia por id impede operacao concorrente no mesmo
   // item e protege o card de um GET de sincronizacao atrasado.
@@ -372,7 +377,15 @@ export default function RadarProgramado({
   }
   // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
   const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
-    if (alternandoRef.current.has(p.id)) return false;
+    if (alternandoRef.current.has(p.id)) {
+      filaAlternanciaRef.current.set(p.id, ativa);
+      const operacaoFila = iniciarOperacaoToast();
+      listar(old => old.map(item => item.id === p.id
+        ? { ...item, estado: ativa ? 'ativa' : 'pausada', proximaExecucaoUtc: ativa ? item.proximaExecucaoUtc : null }
+        : item));
+      confirmarSucesso(ativa ? 'Programação ativada' : 'Programação desativada', operacaoFila);
+      return true;
+    }
     alternandoRef.current.add(p.id);
     definirAlternandoIds(new Set(alternandoRef.current));
     falhar('');
@@ -398,7 +411,10 @@ export default function RadarProgramado({
       void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
-      listar(old => old.map(item => item.id === p.id ? p : item));
+      const desejado = filaAlternanciaRef.current.get(p.id);
+      listar(old => old.map(item => item.id === p.id
+        ? desejado === undefined ? p : { ...p, estado: desejado ? 'ativa' : 'pausada' }
+        : item));
       mostrarToast(mensagemProgramacao(e), false, operacao);
       falhar(mensagemProgramacao(e));
       if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
@@ -407,8 +423,15 @@ export default function RadarProgramado({
     } finally {
       alternandoRef.current.delete(p.id);
       definirAlternandoIds(new Set(alternandoRef.current));
+      const desejado = filaAlternanciaRef.current.get(p.id);
+      filaAlternanciaRef.current.delete(p.id);
+      if (desejado !== undefined && desejado !== ativa) {
+        const atual = listaRef.current.find(item => item.id === p.id) ?? p;
+        void alternarEstadoRef.current?.(atual, desejado);
+      }
     }
   }, []);
+  alternarEstadoRef.current = alternarEstado;
   // Transicao de layout firme e curta: easeOut de 180ms sem spring nem
   // overshoot, para a lista assentar de uma vez em vez de subir e descer
   // molenga. Com movimento reduzido, a troca e instantanea.

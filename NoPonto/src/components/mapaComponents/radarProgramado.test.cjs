@@ -234,8 +234,11 @@ test('salvar aguarda sentidos de linha selecionada carregando',async()=>{
 test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  const m=montar('claro',[saved]);await m.open();
  const interruptor=m.find('Desativar programação Trabalho');
- assert.ok(interruptor);assert.equal(interruptor.type,'Switch');assert.equal(interruptor.props.value,true);
- interruptor.props.onValueChange(false);await m.settle();
+ assert.ok(interruptor);assert.equal(interruptor.props.accessibilityRole,'switch');
+ assert.equal(interruptor.props.accessibilityState.checked,true);
+ assert.ok(interruptor.props.style.minHeight>=48);assert.ok(interruptor.props.style.minWidth>=48);
+ assert.equal(interruptor.props.disabled,undefined);
+ interruptor.props.onPress();await m.settle();
  const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
  assert.equal(sent.body.ativa,false);
  m.tap('Ações de Trabalho');
@@ -257,7 +260,7 @@ test('card inteiro abre edicao e menu flutua sobre o card',async()=>{
  m.tap('Ações de Trabalho');
  const menu=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Opções de Trabalho');
  assert.ok(menu);assert.equal(menu.props.style.position,'absolute');assert.ok(menu.props.style.elevation>0);
- assert.equal(m.find('Desativar programação Trabalho').props.thumbColor,temas.claro.cores.fundoPainel);
+ assert.equal(nodes(m.h.output).find(n=>n.type==='Switch').props.thumbColor,temas.claro.cores.fundoPainel);
  m.tap('Editar programação Trabalho');await m.settle();
  assert.ok(m.find('Salvar programação'));
  assert.ok(m.find('Desativar programação'));assert.ok(m.find('Excluir programação'));
@@ -322,12 +325,12 @@ test('toast acompanha o interruptor na hora e nao contradiz a reativacao',async(
  m.api.requisitarProgramacoes=async(method,suffix)=>{m.calls.push({method,suffix});
   if(method==='PUT'){const d=adiada();pendentes.push(d);return d.promise;}
   throw new Error('sem rede');};
- const interruptor=()=>nodes(m.h.output).find(n=>n.type==='Switch');
- interruptor().props.onValueChange(false);m.render();
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();
  // Antes da rede responder, card e confirmacao ja dizem o mesmo.
  assert.match(text(m.h.output),/Pausada/);assert.match(text(m.h.output),/Programação desativada/);
  await m.settle();pendentes[0].resolve({});await m.settle();
- interruptor().props.onValueChange(true);m.render();
+ interruptor().props.onPress();m.render();
  assert.match(text(m.h.output),/Programação ativada/);
  assert.equal(text(m.h.output).includes('Programação desativada'),false);
  await m.settle();pendentes[1].resolve({});await m.settle();
@@ -340,8 +343,8 @@ test('confirmacao antiga fora de ordem nao sobrescreve a acao mais nova',async()
  m.api.requisitarProgramacoes=async(method,suffix)=>{
   if(method==='PUT'){const d=adiada();pendentes[suffix]=d;return d.promise;}
   throw new Error('sem rede');};
- m.find('Desativar programação Trabalho').props.onValueChange(false);m.render();
- m.find('Ativar programação Outra').props.onValueChange(true);m.render();
+ m.find('Desativar programação Trabalho').props.onPress();m.render();
+ m.find('Ativar programação Outra').props.onPress();m.render();
  assert.match(text(m.h.output),/Programação ativada/);
  // A desativacao antiga termina depois: nao pode trocar a confirmacao.
  await m.settle();pendentes['/outra'].resolve({});await m.settle();
@@ -398,4 +401,27 @@ test('card mostra nome e proxima ativacao completos sem truncar',async()=>{
  const proxima=nodes(m.h.output).find(n=>n.type==='Text'&&text(n.props.children).startsWith('Próxima ativação:'));
  assert.ok(proxima);assert.equal(proxima.props.numberOfLines,undefined);
  assert.equal(text(m.h.output).includes('Próx:'),false);
+});
+
+test('desativar logo apos ativar enfileira a troca sem abrir a edicao',async()=>{
+ const m=montar('claro',[{...saved,estado:'pausada',proximaExecucaoUtc:null}]);await m.open();
+ const pendentes=[];
+ m.api.requisitarProgramacoes=async(method,suffix,body)=>{m.calls.push({method,suffix,body});
+  if(method==='PUT'){const d=adiada();pendentes.push(d);return d.promise;}
+  throw new Error('sem rede');};
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();
+ assert.match(text(m.h.output),/Programação ativada/);
+ // Rede ainda nao confirmou: o segundo toque nao abre edicao, enfileira.
+ assert.equal(interruptor().props.disabled,undefined);
+ interruptor().props.onPress();m.render();
+ assert.equal(m.find('Salvar programação'),undefined);
+ assert.match(text(m.h.output),/Programação desativada/);
+ await m.settle();pendentes[0].resolve({});await m.settle();
+ // A troca enfileirada sai sozinha ao terminar a primeira.
+ const puts=m.calls.filter(c=>c.method==='PUT');
+ assert.equal(puts.length,2);
+ assert.equal(puts[0].body.ativa,true);assert.equal(puts[1].body.ativa,false);
+ pendentes[1].resolve({});await m.settle();
+ assert.equal(m.find('Salvar programação'),undefined);
 });
