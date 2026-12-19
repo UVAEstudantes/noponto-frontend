@@ -86,7 +86,10 @@ export default function RadarProgramado({
   const [push, estadoPush] = useState<'inicial' | 'pendente' | 'pronto'>(api.pushConfirmado ? 'pronto' : 'inicial');
   const [carregandoLista, carregarLista] = useState(false);
   const [linhasCarregando, marcarLinhaCarregando] = useState<Record<string, boolean>>({});
-  const [toast, definirToast] = useState<{ mensagem: string; sucesso: boolean } | null>(null);
+  // Tipo do toast comunica o resultado: sucesso verde so para o que
+  // liga/cria/salva, neutro para desativar e excluir (feito, mas nao e
+  // conquista nem erro) e vermelho para falha.
+  const [toast, definirToast] = useState<{ mensagem: string; tipo: 'sucesso' | 'neutro' | 'erro'; icone?: 'power' | 'trash' } | null>(null);
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
   // Troca pedida enquanto a anterior ainda confirma na rede: guarda o
@@ -299,12 +302,12 @@ export default function RadarProgramado({
     limparToast();
     return toastSeq.current;
   }
-  function mostrarToast(mensagem: string, sucesso = false, operacao?: number) {
+  function mostrarToast(mensagem: string, sucesso = false, operacao?: number, icone?: 'power' | 'trash') {
     if (operacao !== undefined && operacao !== toastSeq.current) return false;
     if (operacao === undefined) toastSeq.current += 1;
     const sequencia = toastSeq.current;
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    definirToast({ mensagem, sucesso });
+    definirToast({ mensagem, tipo: sucesso ? 'sucesso' : icone ? 'neutro' : 'erro', icone });
     toastTimer.current = setTimeout(() => {
       if (toastSeq.current === sequencia) definirToast(null);
       toastTimer.current = null;
@@ -313,6 +316,13 @@ export default function RadarProgramado({
   }
   function confirmarSucesso(mensagem: string, operacao?: number) {
     if (mostrarToast(mensagem, true, operacao)) hapticConfirmacao();
+  }
+  function confirmarNeutro(mensagem: string, operacao: number | undefined, icone: 'power' | 'trash') {
+    if (mostrarToast(mensagem, false, operacao, icone)) hapticConfirmacao();
+  }
+  function confirmarAlternancia(ativa: boolean, operacao: number) {
+    if (ativa) confirmarSucesso('Programação ativada', operacao);
+    else confirmarNeutro('Programação desativada', operacao, 'power');
   }
   function abrirRascunho(value: RadarProgramacao) {
     mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); limparToast(); editar(value);
@@ -383,7 +393,7 @@ export default function RadarProgramado({
       listar(old => old.map(item => item.id === p.id
         ? { ...item, estado: ativa ? 'ativa' : 'pausada', proximaExecucaoUtc: ativa ? item.proximaExecucaoUtc : null }
         : item));
-      confirmarSucesso(ativa ? 'Programação ativada' : 'Programação desativada', operacaoFila);
+      confirmarAlternancia(ativa, operacaoFila);
       return true;
     }
     alternandoRef.current.add(p.id);
@@ -395,7 +405,7 @@ export default function RadarProgramado({
       : item));
     // Confirmacao junto da mudanca otimista do card: esperar a rede
     // deixava o toast da acao anterior contradizendo o estado novo.
-    confirmarSucesso(ativa ? 'Programação ativada' : 'Programação desativada', operacao);
+    confirmarAlternancia(ativa, operacao);
     try {
       if (ativa) await prepararPush();
       const estado = ativa ? 'ativa' : 'pausada';
@@ -660,7 +670,7 @@ export default function RadarProgramado({
     excluidosRef.current.add(alvo.id);
     confirmar(null); editar(null); abrirMenu(null);
     listar(old => old.filter(item => item.id !== alvo.id));
-    confirmarSucesso('Programação excluída', operacao);
+    confirmarNeutro('Programação excluída', operacao, 'trash');
     void (async () => {
       try {
         await api.requisitarProgramacoes('DELETE', `/${alvo.id}?revisaoEsperada=${alvo.revisao}`);
@@ -882,7 +892,7 @@ export default function RadarProgramado({
         {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:recuoNavBar + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
-        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.sucesso ? cores.sucesso : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={20} color="#FFFFFF"/>}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
+        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.tipo === 'sucesso' ? cores.sucesso : toast.tipo === 'neutro' ? (temaAtual === 'escuro' ? '#3A4048' : '#3C4043') : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.tipo === 'sucesso' ? <Check size={20} color="#FFFFFF"/> : toast.icone === 'trash' ? <Trash2 size={20} color="#FFFFFF"/> : toast.icone === 'power' ? <Power size={20} color="#FFFFFF"/> : null}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
       <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
   </View>;
 }

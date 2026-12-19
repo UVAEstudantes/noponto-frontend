@@ -425,3 +425,21 @@ test('desativar logo apos ativar enfileira a troca sem abrir a edicao',async()=>
  pendentes[1].resolve({});await m.settle();
  assert.equal(m.find('Salvar programação'),undefined);
 });
+
+test('toast de desativada e neutro, ativada verde e excluida neutra',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ m.api.requisitarProgramacoes=async(method)=>{if(method==='GET')throw new Error('sem rede');return {};};
+ const toast=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='alert'&&n.props?.style?.position==='absolute');
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação desativada/);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.perigo);
+ interruptor().props.onPress();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação ativada/);
+ assert.equal(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ m.tap('Ações de Trabalho');m.tap('Excluir');nodes(m.h.output).find(n=>n.type==='Confirmacao').props.onConfirmar();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação excluída/);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.perigo);
+});
