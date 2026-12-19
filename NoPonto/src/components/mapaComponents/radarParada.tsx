@@ -22,7 +22,7 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { chegadasDoRadar, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
 import {renderTerminalPresenceSection} from './terminalPresenceSection';
 import {renderRadarVehicleCard} from './radarVehicleCardView';
-import {fundoIdentificador,textoSobreCor} from './radarVehicleCard';
+import {fundoIdentificador,identidadeVeiculoRadar,textoSobreCor} from './radarVehicleCard';
 import {terminalRadarVehicles,type TerminalPresence,type TerminalRadarVehicle} from '@/src/services/terminalTracking';
 import type { PreviaNotificacaoRadar } from '@/src/services/previaNotificacaoRadar';
 import RadarEsperaSection from './radarEsperaSection';
@@ -244,13 +244,27 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
         const evento=radar.eventos.find(e => e.eventId === chegada.id)!;
         const linha = linhas.find((item) => item.linhaId === evento.linhaId);
         const minutos = chegada.etaSeg == null ? null : Math.ceil(chegada.etaSeg / 60);
-        const destino = radar.parada?.vinculos.find((item) => item.linhaId === evento.linhaId
+        const destinoVinculo = radar.parada?.vinculos.find((item) => item.linhaId === evento.linhaId
           && item.sentidoId === evento.sentidoId && item.padraoVersaoId === evento.padraoVersaoId)?.destino;
+        // Destino do próprio evento antes do vínculo: passagens curtas da
+        // mesma linha podem terminar em lugares diferentes.
+        const destino = (chegada.destino || destinoVinculo || linha?.nomeExibicao)?.split('::')[0].trim() || undefined;
+        const evidenciaGps = evento.lastRealtimeEvidenceUtc ? Date.parse(evento.lastRealtimeEvidenceUtc) : NaN;
+        // Duas passagens da mesma linha com a mesma previsão arredondada só
+        // se distinguem por veículo, horário, distância ou idade do GPS.
+        const identidade = identidadeVeiculoRadar({
+          identificador: chegada.ordem ? `${evento.modal === 'trem' ? 'Trem' : 'Veículo'} ${chegada.ordem}` : null,
+          horarioPrevistoLocal: chegada.horarioPrevistoLocal,
+          distanciaMetros: chegada.distanciaMetros,
+          gpsHaSegundos: Number.isFinite(evidenciaGps) && evidenciaGps <= radar.agora
+            ? (radar.agora - evidenciaGps) / 1000 : null,
+        });
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
           onPress:()=>onEvento(evento),disabled:!localizavel(evento),
-          accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}`,
+          accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{linha?.linhaCodigo??evento.codigoLinha}</Text>,
-          title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino||linha?.nomeExibicao,
+          title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
+          metadata:identidade?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidade}</Text>:undefined,
           trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
               {rotuloQualidadeEvento(evento)}

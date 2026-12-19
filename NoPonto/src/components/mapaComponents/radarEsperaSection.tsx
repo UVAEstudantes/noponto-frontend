@@ -65,6 +65,16 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const mostrarProgressoAcao = operacaoBloqueante && c.operacaoRemota !== 'encerrar';
   const edicaoHabilitada = editavel && !operacaoBloqueante;
   const semLinhasDisponiveis = c.disponiveis.length === 0;
+  // A prévia só avalia as linhas da seleção salva, dentro da antecedência
+  // salva. Linha fora dela não foi avaliada, e prévia nula é consulta sem
+  // resposta, pausada ou fora de contexto: nenhum dos dois é ausência de
+  // veículo. Já a linha avaliada sem candidato não distingue, nos dados que
+  // chegam aqui, ausência real de previsão além da janela ou GPS atrasado.
+  const previaAtual = c.previa ?? null;
+  const algumaSemPrevisaoConfiavel = previaAtual != null && c.disponiveis.some(l =>
+    selecionadasAtuais.includes(l.linhaId)
+    && !previaAtual.candidatos.some(v => v.evento.linhaId === l.linhaId)
+    && !previaAtual.conteudo.terminal?.some(t => t.linhaId === l.linhaId));
   const menosDesabilitado = !edicaoHabilitada || janela <= 2;
   const maisDesabilitado = !edicaoHabilitada || janela >= 15;
   // Estados persistentes seguem no texto de status; o toast fica para falhas transitórias.
@@ -225,11 +235,19 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
               <Text style={{ ...texto, fontSize: 12 }}>A prioridade destaca a linha, sem esconder uma chegada mais próxima.</Text>
             </View>
             {c.disponiveis.length === 0 && <Text style={secundario}>Nenhuma linha disponível nesta parada.</Text>}
+            {algumaSemPrevisaoConfiavel && <Text style={secundario}>Sem previsão confiável pode ser nenhum veículo dentro da antecedência, previsão além dela ou GPS atrasado. Confira de novo em instantes ou aumente a antecedência e salve.</Text>}
             {!c.outraParada && c.disponiveis.map(l => {
               const selecionada = selecionadas.includes(l.linhaId);
               const prioridade = prioritarias.includes(l.linhaId);
               const candidatos = c.previa?.candidatos.filter(v => v.evento.linhaId === l.linhaId) ?? [];
               const eta = candidatos.length ? Math.ceil(Math.min(...candidatos.map(v => v.etaSeg)) / 60) : null;
+              const noTerminal = c.previa?.conteudo.terminal?.some(t => t.linhaId === l.linhaId) ?? false;
+              const textoPrevisao = eta != null ? `Previsão · ${eta} min`
+                : !selecionadasAtuais.includes(l.linhaId)
+                  ? selecionada ? 'Previsão após salvar a seleção' : 'Selecione para acompanhar a previsão'
+                : c.previa == null ? 'Sem consulta de previsão no momento · aguarde a parada atualizar'
+                : noTerminal ? 'Veículo no terminal · saída não confirmada'
+                : `Sem previsão confiável em até ${c.preferencias.janelaMinutos} min`;
               return <View key={l.linhaId} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: cores.bordaSuave, borderRadius: 12, padding: 4 }}>
                 <Pressable accessibilityRole="checkbox" accessibilityLabel={`Acompanhar linha ${l.linhaCodigo}`}
                   disabled={!edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20}
@@ -252,7 +270,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={2} style={{ ...texto, fontWeight: '600', fontSize: 13 }}>{c.destinos[l.linhaId] || l.subtitulo || l.nomeExibicao}</Text>
                     <Text style={{ ...secundario, color: eta != null && eta <= 2 ? cores.sucesso : cores.textoSecundario }}>
-                      {eta != null ? `Previsão · ${eta} min` : 'Sem previsão elegível'}
+                      {textoPrevisao}
                     </Text>
                   </View>
                 </Pressable>

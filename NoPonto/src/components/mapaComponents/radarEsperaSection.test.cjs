@@ -26,7 +26,7 @@ function montar(estado = 'encerrado') {
 }
 test('resumo compacto abre configuracao sem checkboxes nem previa DEV no mapa',()=>{
  const m=montar();assert.equal(m.botao('Acompanhar linha 838'),undefined);assert.equal(nodes(m.h.output).filter(n=>n.type==='Pressable').length,1);
- m.abrir();assert.ok(m.botao('Acompanhar linha 838'));assert.match(texto(m.h.output),/Sem previsão elegível/);
+ m.abrir();assert.ok(m.botao('Acompanhar linha 838'));assert.match(texto(m.h.output),/Sem consulta de previsão no momento/);assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível/);
  assert.equal(nodes(m.h.output).filter(n=>n.type==='Headphones').length,1);assert.equal(m.h.timerCount,0);
  nodes(m.h.output).find(n=>n.type==='Modal').props.onRequestClose();m.render();assert.equal(m.botao('Acompanhar linha 838'),undefined);assert.deepEqual(m.chamadas,[]);
 });
@@ -79,8 +79,28 @@ test('permissao negada fica visivel na configuracao e falha nativa permite retom
 
 test('configuracao mostra ETA mais proximo da linha e bloqueia edicao durante carregamento',()=>{
  const m=montar();m.c.previa={candidatos:[{evento:{linhaId:'A'},etaSeg:300},{evento:{linhaId:'A'},etaSeg:120}],conteudo:{}};m.render();m.abrir();
- assert.match(texto(m.h.output),/Previsão\s+·\s+2\s+min/);assert.match(texto(m.h.output),/Sem previsão elegível/);
+ assert.match(texto(m.h.output),/Previsão\s+·\s+2\s+min/);assert.match(texto(m.h.output),/Selecione para acompanhar a previsão/);
  m.c.podeConfigurar=false;m.render();assert.equal(m.botao('Acompanhar linha 838').props.disabled,true);assert.equal(m.botao('Ativar Radar').props.disabled,true);
+});
+
+test('sem previsao distingue consulta ausente selecao nao salva terminal e janela',()=>{
+ // Linha da seleção salva sem prévia: consulta ainda não respondeu, não é
+ // ausência de veículo. Linha fora da seleção nem foi avaliada.
+ const m=montar();m.render();m.abrir();
+ assert.match(texto(m.h.output),/Sem consulta de previsão no momento/);
+ assert.match(texto(m.h.output),/Selecione para acompanhar a previsão/);
+ m.botao('Acompanhar linha 884').props.onPress();m.render();
+ assert.match(texto(m.h.output),/Previsão após salvar a seleção/);
+ // Com prévia, linha avaliada sem candidato fala da janela salva e da
+ // ambiguidade que o dado não resolve, sem afirmar ausência real.
+ m.c.selecionadas=['A','B'];m.c.previa={candidatos:[],conteudo:{}};m.render();m.abrir();
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,2);
+ assert.match(texto(m.h.output),/GPS atrasado/);
+ assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível|Nenhum veículo/);
+ // Presença no terminal é informação própria, não falta de previsão.
+ m.c.previa={candidatos:[],conteudo:{terminal:[{linhaId:'A'}]}};m.render();
+ assert.match(texto(m.h.output),/Veículo no terminal · saída não confirmada/);
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,1);
 });
 
 test('consulta indisponivel impede ativacao mas permite editar rascunho',()=>{
