@@ -108,6 +108,7 @@ interface Props {
   navegacaoHomonimas?: {
     indice: number;
     total: number;
+    descricao?: string;
     onAnterior: () => void;
     onProxima: () => void;
   };
@@ -338,7 +339,7 @@ const ParadaSheet = ({
   // para os dois ficarem inteiros acima da NavBar, com o inset real
   // do aparelho (tres botoes pede bem mais que gesto).
   const alturaEscolhaParada = onConfirmarEscolhaParada
-    ? 196 + (navegacaoHomonimas && navegacaoHomonimas.total > 1 ? 56 : 0)
+    ? 196 + (navegacaoHomonimas && navegacaoHomonimas.total > 1 ? 76 : 0)
       + alturaTotalNavBar(insets.bottom) + 12
     : 0;
   const COLLAPSED_H = Math.max(
@@ -602,10 +603,20 @@ const ParadaSheet = ({
                     onPress={navegacaoHomonimas.onAnterior}
                     rotulo="Parada anterior com o mesmo nome"
                     style={{ borderRadius: 24, backgroundColor: cores.fundoSecundario }} />
-                  <Text accessibilityLiveRegion="polite"
-                    style={{ fontSize: 13, fontWeight: "700", color: cores.textoSecundario }}>
-                    {navegacaoHomonimas.indice + 1} de {navegacaoHomonimas.total} paradas com este nome
-                  </Text>
+                  <View style={{ flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 8 }}>
+                    <Text accessibilityLiveRegion="polite"
+                      style={{ fontSize: 13, fontWeight: "700", color: cores.textoSecundario,
+                        textAlign: "center" }}>
+                      {navegacaoHomonimas.indice + 1} de {navegacaoHomonimas.total} paradas com este nome
+                    </Text>
+                    {!!navegacaoHomonimas.descricao && (
+                      <Text numberOfLines={2}
+                        style={{ fontSize: 12, fontWeight: "600", color: cores.textoPrimario,
+                          textAlign: "center" }}>
+                        {navegacaoHomonimas.descricao}
+                      </Text>
+                    )}
+                  </View>
                   <SetaParada direcao="proxima"
                     ativo={navegacaoHomonimas.indice < navegacaoHomonimas.total - 1}
                     onPress={navegacaoHomonimas.onProxima}

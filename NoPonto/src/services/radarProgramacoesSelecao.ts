@@ -2,7 +2,11 @@ import { api } from './api';
 import { listarSentidosV2, listarPadroesV2, obterItinerarioPadraoVersaoV2 } from './estruturaV2';
 import type { PaginatedResponse } from '../types/transporte';
 import type { ContextoRemoto } from './radarRemotoCore';
-export interface ParadaProgramacao { id: string; nome: string; latitude: number; longitude: number }
+export interface ParadaProgramacao {
+  id: string; nome: string; latitude: number; longitude: number;
+  linhas?: { id: string; codigo: string; nome: string }[];
+  modais?: { id: string; nome: string }[];
+}
 export interface LinhaParadaProgramacao { linhaId: string; codigo: string; nome: string; sentidoId: string; sentido: string }
 export async function buscarParadasProgramacao(nome: string, page: number, signal?: AbortSignal) {
   const r = await api.get<PaginatedResponse<ParadaProgramacao>>('/paradas', { params: { nome: nome.trim(), page, pageSize: 15 }, signal });

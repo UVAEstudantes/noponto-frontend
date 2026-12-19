@@ -1,4 +1,6 @@
 import type { Parada } from '../types/transporte';
+import type { ParadaProxima } from './searchContext';
+import type { CategoriaTransporteV2 } from '../types/estruturaV2';
 
 // Escolha da parada observada no mapa, enquanto nao ha sistema de rotas.
 // Quem esta no formulario pede a escolha e aguarda; a tela do mapa mostra
@@ -66,4 +68,49 @@ export function cancelarEscolhaParadaProgramacao(): void {
   pedidoAtual = null;
   avisar();
   resolve?.(null);
+}
+
+const ROTULOS_MODAL: Record<CategoriaTransporteV2, string> = {
+  onibus: 'Ônibus',
+  brt: 'BRT',
+  trem: 'Trem',
+  metro: 'Metrô',
+};
+
+// Marca as linhas observadas de cada parada e coloca quem tem linha
+// observada na frente, sem esconder as demais: entre homonimas, a
+// parada da linha do usuario e a que ele procura quase sempre.
+export function classificarParadasEscolha<T extends ParadaProxima>(
+  paradas: readonly T[],
+  linhasObservadasIds: ReadonlySet<string>,
+): T[] {
+  return paradas
+    .map((parada, ordem) => ({
+      ordem,
+      parada: {
+        ...parada,
+        linhasObservadas: (parada.linhas ?? [])
+          .filter(linha => linhasObservadasIds.has(linha.linhaId))
+          .map(linha => linha.codigo),
+      },
+    }))
+    .sort((a, b) =>
+      Number(Boolean(b.parada.linhasObservadas?.length))
+        - Number(Boolean(a.parada.linhasObservadas?.length))
+      || a.ordem - b.ordem)
+    .map(item => item.parada);
+}
+
+// Descricao curta da parada na navegacao entre homonimas: modal e se
+// alguma linha observada passa ali, ou quais linhas passam.
+export function descricaoParadaEscolha(parada: ParadaProxima): string {
+  const modais = (parada.modais ?? []).map(modal => ROTULOS_MODAL[modal]);
+  const observadas = parada.linhasObservadas ?? [];
+  const codigos = (parada.linhas ?? []).map(linha => linha.codigo);
+  const linhas = observadas.length
+    ? `sua linha ${observadas.slice(0, 3).join(', ')}`
+    : codigos.length
+      ? `linhas ${codigos.slice(0, 3).join(', ')}${codigos.length > 3 ? ` e mais ${codigos.length - 3}` : ''}`
+      : '';
+  return [...modais, linhas].filter(Boolean).join(' · ');
 }

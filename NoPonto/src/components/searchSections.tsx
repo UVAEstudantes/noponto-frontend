@@ -1,7 +1,7 @@
 import type { OpcaoBusca } from "@/src/types/transporte";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { useTema } from "@/src/hooks/useTema";
-import { ChevronRight, Clock3, CornerUpLeft, MapPin, Search, SearchX, Star } from "lucide-react-native";
+import { ChevronRight, Clock3, CornerUpLeft, Eye, MapPin, Search, SearchX, Star } from "lucide-react-native";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import {
@@ -109,26 +109,75 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
       {cabecalho(titulo, MapPin)}
       {paradas.map((parada) => {
         const distancia = formatarDistanciaParada(parada.distanciaMetros);
+        const modais = parada.modais ?? [];
+        const observadas = parada.linhasObservadas ?? [];
+        const codigos = (parada.linhas ?? []).map((linha) => linha.codigo);
+        const identidade = modais[0] ? identidadeModalMapa(modais[0]) : null;
+        const IconeParada = identidade?.Icon ?? MapPin;
+        const corIcone = identidade
+          ? (temaAtual === "escuro" ? identidade.cor : identidade.texto)
+          : cores.textoSecundario;
+        const fundoIcone = identidade
+          ? `${identidade.cor}${temaAtual === "escuro" ? "30" : "1F"}`
+          : cores.fundoSecundario;
+        const detalheLinhas = observadas.length
+          ? `Sua linha ${observadas.slice(0, 3).join(", ")}`
+          : codigos.length
+            ? `Linhas ${codigos.slice(0, 3).join(", ")}${codigos.length > 3 ? ` e mais ${codigos.length - 3}` : ""}`
+            : "";
+        const detalhe = [detalheLinhas, distancia].filter(Boolean).join(" · ")
+          || "Parada";
+        const rotulosModais = modais.map((modal) => rotuloTipoBusca(modal));
         return (
         <PressablePadrao semEscala key={parada.paradaId} onPressIn={onSelectionStart}
           onPress={() => onSelectParada?.(parada)}
           accessibilityRole="button"
-          accessibilityLabel={distancia
-            ? `Parada ${parada.nome}, a ${distancia}`
-            : `Parada ${parada.nome}`}
+          accessibilityLabel={[
+            `Parada ${parada.nome}`,
+            ...rotulosModais,
+            observadas.length ? `com sua linha observada ${observadas.join(", ")}` : "",
+            distancia ? `a ${distancia}` : "",
+          ].filter(Boolean).join(", ")}
           style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, flexDirection: "row",
             alignItems: "center", gap: 11,
-            borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
+            borderBottomWidth: 1, borderBottomColor: cores.bordaSuave,
+            backgroundColor: observadas.length ? "#F59E0B14" : undefined }}>
           <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 11, alignItems: "center",
-            justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-            <MapPin size={18} color={cores.textoSecundario} />
+            justifyContent: "center", backgroundColor: fundoIcone }}>
+            <IconeParada size={18} color={corIcone} />
           </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 15, fontWeight: "700" }}>
-              {parada.nome}
-            </Text>
-            <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
-              {distancia ? `Parada · ${distancia}` : "Parada"}
+          <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 15, fontWeight: "700" }}>
+                {parada.nome}
+              </Text>
+              {modais.map((modal) => {
+                const identidadeModal = identidadeModalMapa(modal);
+                const corModal = temaAtual === "escuro" ? identidadeModal.cor : identidadeModal.texto;
+                return (
+                  <View key={modal} style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1,
+                    borderRadius: 999,
+                    backgroundColor: `${identidadeModal.cor}${temaAtual === "escuro" ? "30" : "1F"}` }}>
+                    <Text numberOfLines={1} style={{ color: corModal, fontSize: 12, fontWeight: "700" }}>
+                      {rotuloTipoBusca(modal)}
+                    </Text>
+                  </View>
+                );
+              })}
+              {!!observadas.length && (
+                <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 3,
+                  paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
+                  backgroundColor: temaAtual === "escuro" ? "#14532D" : "#DCFCE7" }}>
+                  <Eye size={12} color={temaAtual === "escuro" ? "#86EFAC" : "#166534"} />
+                  <Text numberOfLines={1} style={{ color: temaAtual === "escuro" ? "#86EFAC" : "#166534",
+                    fontSize: 12, fontWeight: "700" }}>
+                    Observada
+                  </Text>
+                </View>
+              )}
+            </View>
+            <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
+              {detalhe}
             </Text>
           </View>
           <ChevronRight size={17} color={cores.iconeSecundario} />
