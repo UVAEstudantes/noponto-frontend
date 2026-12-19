@@ -13,6 +13,13 @@ test("cinco abas: Perfil antes de Rotinas, Mapa central e links legados preserva
         "./tutorial/TutorialProvider": { useTutorial: () => ({ step: null }) },
         "./tutorial/TutorialTarget": { __esModule: true, default: "Target" },
         "@/src/hooks/useTema": { useTema: () => ({ cores: {} }) },
+        "@/src/constants/navegacao": {
+          ALTURA_NAVBAR: 58,
+          alturaTotalNavBar: (bottom) => 58 + bottom,
+        },
+        "@/src/components/demo/InterfaceDemo": {
+          useMovimentoReduzido: () => false,
+        },
         "expo-router": {
           router: { navigate: (r) => routes.push(r) },
           usePathname: () => "/perfil",
@@ -41,7 +48,34 @@ test("cinco abas: Perfil antes de Rotinas, Mapa central e links legados preserva
       buttons.reduce((s, b) => s + b.props.style.width, 0),
       width,
     );
-    for (const b of buttons.slice(1)) b.props.onPress();
+    const quadros = new Map();
+    let proximoQuadro = 1;
+    const rafOriginal = global.requestAnimationFrame;
+    const cancelarOriginal = global.cancelAnimationFrame;
+    global.requestAnimationFrame = (callback) => {
+      const id = proximoQuadro++;
+      quadros.set(id, callback);
+      return id;
+    };
+    global.cancelAnimationFrame = (id) => quadros.delete(id);
+    const avancarQuadro = () => {
+      const pendentes = [...quadros.values()];
+      quadros.clear();
+      pendentes.forEach((callback) => callback());
+    };
+    try {
+      for (const b of buttons.slice(1)) {
+        b.props.onPress();
+        // O feedback otimista pinta antes da troca de tela.
+        assert.equal(routes.length, buttons.slice(1).indexOf(b));
+        avancarQuadro();
+        assert.equal(routes.length, buttons.slice(1).indexOf(b));
+        avancarQuadro();
+      }
+    } finally {
+      global.requestAnimationFrame = rafOriginal;
+      global.cancelAnimationFrame = cancelarOriginal;
+    }
     assert.deepEqual(routes, ["/favoritos", "/", "/linhas", "/configuracao"]);
     assert.equal(buttons[0].props.accessibilityState.selected, true);
   }
@@ -63,6 +97,13 @@ test("Mapa fica integrado à barra, sem rótulo visual e com ícone centralizado
     "./tutorial/TutorialProvider": { useTutorial: () => ({}) },
     "./tutorial/TutorialTarget": { __esModule: true, default: "Target" },
     "@/src/hooks/useTema": { useTema: () => ({ cores: {} }) },
+    "@/src/constants/navegacao": {
+      ALTURA_NAVBAR: 58,
+      alturaTotalNavBar: (bottom) => 58 + bottom,
+    },
+    "@/src/components/demo/InterfaceDemo": {
+      useMovimentoReduzido: () => false,
+    },
     "expo-router": { router: { navigate() {} }, usePathname: () => "/" },
     "react-native-safe-area-context": {
       useSafeAreaInsets: () => ({ bottom: 24 }),
@@ -124,6 +165,13 @@ test("curva mantém folga simétrica de7dp sem mover o círculo em320/360/400dp"
         "./tutorial/TutorialProvider": { useTutorial: () => ({}) },
         "./tutorial/TutorialTarget": { __esModule: true, default: "Target" },
         "@/src/hooks/useTema": { useTema: () => ({ cores: {} }) },
+        "@/src/constants/navegacao": {
+          ALTURA_NAVBAR: 58,
+          alturaTotalNavBar: (bottom) => 58 + bottom,
+        },
+        "@/src/components/demo/InterfaceDemo": {
+          useMovimentoReduzido: () => false,
+        },
         "expo-router": { router: { navigate() {} }, usePathname: () => "/" },
         "react-native-safe-area-context": {
           useSafeAreaInsets: () => ({ bottom: 24 }),
@@ -211,7 +259,7 @@ function iconHarness() {
   };
 }
 
-test("Ícones laterais mantêm caixa e alinhamento, com fade180ms", () => {
+test("Ícones laterais mantêm caixa e alinhamento, com fade120ms", () => {
   const { h, calls } = iconHarness();
   let props = { href: "/perfil", Icon: "Outline", active: false };
   let tree = h.render(props);
@@ -221,7 +269,7 @@ test("Ícones laterais mantêm caixa e alinhamento, com fade180ms", () => {
   h.flushEffects();
   assert.deepEqual(
     calls.map((c) => [c.toValue, c.duration, c.useNativeDriver]),
-    [[1, 180, true]],
+    [[1, 120, true]],
   );
   assert.equal(tree.props.style.width, 22);
   assert.equal(tree.props.style.height, 22);
@@ -299,7 +347,7 @@ test("pin sobe3.5dp e volta uma vez; novo toque repete, render comum não repete
   assert.equal(fillLayer.props.style.opacity.value, 0);
 });
 
-test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduzido", () => {
+test("Indicador superior desliza120ms, recorta o Mapa e respeita movimento reduzido", () => {
   for (const width of [320, 360, 400]) {
     const calls = [];
     let reduced = false;
@@ -311,6 +359,7 @@ test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduz
         this.value = value;
       }
       stopAnimation() {}
+      interpolate(config) { return { value: this, ...config }; }
     }
     const h = harness(
       "src/components/NavBar.tsx",
@@ -319,6 +368,13 @@ test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduz
         "./tutorial/TutorialProvider": { useTutorial: () => ({}) },
         "./tutorial/TutorialTarget": { __esModule: true, default: "Target" },
         "@/src/hooks/useTema": { useTema: () => ({ cores: {} }) },
+        "@/src/constants/navegacao": {
+          ALTURA_NAVBAR: 58,
+          alturaTotalNavBar: (bottom) => 58 + bottom,
+        },
+        "@/src/components/demo/InterfaceDemo": {
+          useMovimentoReduzido: () => false,
+        },
         "@/src/components/demo/InterfaceDemo": {
           useMovimentoReduzido: () => reduced,
         },
@@ -387,7 +443,7 @@ test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduz
     h.flushEffects();
     assert.deepEqual(calls.at(-1), {
       toValue: width * 0.9 - 12,
-      duration: 200,
+      duration: 120,
       easing: "quad",
       useNativeDriver: true,
     });
@@ -424,7 +480,7 @@ test("Indicador superior desliza200ms, recorta o Mapa e respeita movimento reduz
 test("troca de aba sem fade, telas leves pre-montadas e Linhas pre-carregada sem mapa", () => {
   const layout = fs.readFileSync(path.resolve(__dirname, "../../app/_layout.tsx"), "utf8");
   assert.match(layout, /animation: "none"/);
-  assert.equal((layout.match(/lazy: false/g) ?? []).length, 3);
+  assert.equal((layout.match(/lazy: false/g) ?? []).length, 4);
   assert.match(layout, /router\.prefetch\("\/linhas"\)/);
   const linhas = fs.readFileSync(path.resolve(__dirname, "../../app/linhas.tsx"), "utf8");
   assert.match(linhas, /jaFocou \? \(\s*<MapaOSM/);

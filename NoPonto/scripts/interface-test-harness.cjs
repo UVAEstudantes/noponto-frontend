@@ -20,9 +20,27 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, file);
     return m.exports;
   };
+  class ValorAnimado {
+    constructor(value) { this.value = value; }
+    setValue(value) { this.value = value; }
+    stopAnimation() {}
+    interpolate(config) { return { value: this, ...config }; }
+  }
   const mocks = {
     react,
-    'react-native': new Proxy({ Keyboard:{dismiss(){}}, useWindowDimensions:()=>({width,fontScale}) },{get:(o,k)=>k in o?o[k]:String(k)}),
+    'react-native': new Proxy({
+      Keyboard:{dismiss(){}},
+      useWindowDimensions:()=>({width,fontScale}),
+      DeviceEventEmitter:{addListener:()=>({remove(){}})},
+      Easing:{out:(x)=>x,quad:'quad',cubic:'cubic'},
+      Animated:{
+        Value:ValorAnimado,
+        View:'Animated.View',
+        timing:(value,config)=>({start(){value.setValue(config.toValue);},stop(){}}),
+        sequence:(animations)=>({start(){animations.forEach((a)=>a.start());},stop(){}}),
+        parallel:(animations)=>({start(){animations.forEach((a)=>a.start());},stop(){}}),
+      },
+    },{get:(o,k)=>k in o?o[k]:String(k)}),
     'react-native-safe-area-context': {SafeAreaView:'SafeAreaView'},
     'lucide-react-native':new Proxy({},{get:(_,k)=>String(k)}),
     '@/src/components/demo/InterfaceDemo': { BotaoDemo:'BotaoDemo',CampoDemo:'CampoDemo',PainelDemo:'PainelDemo',useVisualDemo:()=>visual },

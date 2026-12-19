@@ -111,14 +111,38 @@ export default function NavBar() {
   // gesto nao navega de novo. TalkBack, que pode so disparar onPress,
   // continua navegando pelo caminho de reserva.
   const ultimaNavegacao = useRef<{ href: TabRoute; em: number } | null>(null);
+  const navegacaoPendente = useRef<{ href: TabRoute; quadros: number[] } | null>(null);
+  const cancelarNavegacaoPendente = () => {
+    navegacaoPendente.current?.quadros.forEach((quadro) => cancelAnimationFrame(quadro));
+    navegacaoPendente.current = null;
+  };
+  useEffect(() => cancelarNavegacaoPendente, []);
   const navegarPara = (href: TabRoute) => {
-    if (routeMatches(href, pathname)) return;
+    if (routeMatches(href, pathname)) {
+      // Voltar para a aba atual cancela uma troca ainda nao aplicada.
+      cancelarNavegacaoPendente();
+      setRotaOtimista(null);
+      return;
+    }
     const agora = Date.now();
     if (ultimaNavegacao.current?.href === href
       && agora - ultimaNavegacao.current.em < 1000) return;
     ultimaNavegacao.current = { href, em: agora };
+    cancelarNavegacaoPendente();
     setRotaOtimista(href);
-    router.navigate(href);
+    // Feedback e troca de tela em commits separados: navegar no mesmo
+    // handler fazia indicador e icone so mudarem depois do render da
+    // tela destino. Dois quadros garantem que o toque foi apresentado
+    // antes do custo de foco da proxima aba; o ultimo toque vence.
+    const pendente: { href: TabRoute; quadros: number[] } = { href, quadros: [] };
+    navegacaoPendente.current = pendente;
+    pendente.quadros.push(requestAnimationFrame(() => {
+      pendente.quadros.push(requestAnimationFrame(() => {
+        if (navegacaoPendente.current !== pendente) return;
+        navegacaoPendente.current = null;
+        router.navigate(href);
+      }));
+    }));
   };
   useEffect(() => {
     if (rotaOtimista && routeMatches(rotaOtimista, pathname)) setRotaOtimista(null);
