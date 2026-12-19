@@ -46,6 +46,7 @@ import {
 import { useTema } from "@/src/hooks/useTema";
 import { useRailRealtime } from "@/src/hooks/useRailRealtime";
 import { buscarModais, buscarOpcoesPorNome, buscarParadasProximas, buscarSugestoesBusca } from "@/src/services/mobilidadeRio";
+import { buscarParadasProgramacao } from "@/src/services/radarProgramacoesSelecao";
 import {
   localizarVeiculoDoEvento,
   type EventoParadaDto,
@@ -298,6 +299,9 @@ const Home = () => {
   const [carregandoBusca, setCarregandoBusca] = useState(false);
   const [erroBusca, setErroBusca] = useState(false);
   const [paradasProximas, setParadasProximas] = useState<ParadaProxima[]>([]);
+  const [paradasBuscadas, setParadasBuscadas] = useState<ParadaProxima[]>([]);
+  const [carregandoParadasBuscadas, setCarregandoParadasBuscadas] = useState(false);
+  const [erroParadasBuscadas, setErroParadasBuscadas] = useState(false);
   const confirmarBusca = useCallback(() => {
     buscaImediataRef.current = true;
     setPedidoBuscaImediata((pedido) => pedido + 1);
@@ -353,7 +357,7 @@ const Home = () => {
   const mostrarParadasProximas = buscaAberta && !busca.trim() ? paradasProximas : [];
   const totalContextoBusca = contextoBusca.recentes.length
     + contextoBusca.favoritos.length + contextoBusca.resultados.length
-    + mostrarParadasProximas.length;
+    + mostrarParadasProximas.length + paradasBuscadas.length;
 
   // Paradas perto do usuario so no contexto inicial (busca vazia e aberta).
   const paradasProximasChaveRef = useRef("");
@@ -369,6 +373,37 @@ const Home = () => {
       .catch(() => { paradasProximasChaveRef.current = ""; });
     return () => controller.abort();
   }, [buscaAberta, busca, location]);
+
+  // No modo de escolha a busca tambem procura parada pelo nome: a busca
+  // comum so conhece linhas, e quem esta escolhendo procura a parada.
+  useEffect(() => {
+    if (!pedidoEscolhaParada || !busca.trim()) {
+      setParadasBuscadas([]);
+      setCarregandoParadasBuscadas(false);
+      setErroParadasBuscadas(false);
+      return;
+    }
+    setCarregandoParadasBuscadas(true);
+    setErroParadasBuscadas(false);
+    const controller = new AbortController();
+    const id = setTimeout(async () => {
+      try {
+        const pagina = await buscarParadasProgramacao(busca, 1, controller.signal);
+        if (controller.signal.aborted) return;
+        setParadasBuscadas((pagina.itens ?? []).map((parada) => ({
+          paradaId: parada.id,
+          nome: parada.nome,
+          latitude: parada.latitude,
+          longitude: parada.longitude,
+        })));
+      } catch {
+        if (!controller.signal.aborted) setErroParadasBuscadas(true);
+      } finally {
+        if (!controller.signal.aborted) setCarregandoParadasBuscadas(false);
+      }
+    }, 300);
+    return () => { controller.abort(); clearTimeout(id); };
+  }, [pedidoEscolhaParada, busca]);
 
   useEffect(() => {
     const atrasoBusca = buscaImediataRef.current ? 0 : 300;
@@ -889,7 +924,10 @@ const Home = () => {
           ).filter((v) => v.presencaEstado && !v.padraoVersaoId
             ? (!v.linhaId || v.linhaId===l.linhaId) && (!sentidoIdFiltro || !v.sentidoId || v.sentidoId===sentidoIdFiltro)
             : v.linhaId === l.linhaId && (!sentidoIdFiltro || v.sentidoId === sentidoIdFiltro));
-          const paradas = l.mostrarParadas ? obterParadasLinha(l) : [];
+          // Escolhendo parada, os marcadores aparecem mesmo se a linha
+          // estava com paradas ocultas; a configuracao salva nao muda.
+          const mostrarParadas = l.mostrarParadas || Boolean(pedidoEscolhaParada);
+          const paradas = mostrarParadas ? obterParadasLinha(l) : [];
 
           const geometriasVisiveis = padroesVisiveis.filter((padrao, index, todos) =>
             todos.findIndex((item) => item.padraoVersaoId === padrao.padraoVersaoId) === index).map((padrao) => ({
@@ -919,8 +957,8 @@ const Home = () => {
           );
 
           return {
-            structureKey: [l.linhaId, l.cor, l.modoSentido, l.mostrarParadas,
-              assinaturaEstruturalParadas(l.mostrarParadas, paradas),
+            structureKey: [l.linhaId, l.cor, l.modoSentido, mostrarParadas,
+              assinaturaEstruturalParadas(mostrarParadas, paradas),
               ...geometriasVisiveis.map((item) => item.padraoVersaoId)].join(":"),
             nome: l.nomeExibicao,
             linhaId: l.linhaId,
@@ -930,7 +968,7 @@ const Home = () => {
             segmentos: geometriasVisiveis.map((item) => item.coordenadas),
             coordenadas: geometriasVisiveis[0]?.coordenadas ?? [],
             paradas,
-            mostrarParadas: l.mostrarParadas,
+            mostrarParadas,
             modoSentido: l.modoSentido,
             itinerarioSegmentoMap,
             terminaisOficiais:itinerario?.terminaisOficiais,
@@ -986,6 +1024,7 @@ const Home = () => {
       estruturasRealtimePorVersao,
       getVeiculosPorCodigo,
       obterParadasLinha,
+      pedidoEscolhaParada,
     ],
   );
 
@@ -1056,6 +1095,8 @@ const Home = () => {
     !estadosItinerarios[linha.linhaId] || estadosItinerarios[linha.linhaId].estado === "carregando");
   const falhaEstruturas = linhasPendentes.some((linha) => estadosItinerarios[linha.linhaId]?.estado === "erro");
   const semEstruturas = linhasPendentes.some((linha) => estadosItinerarios[linha.linhaId]?.estado === "indisponivel");
+  const paradasVisiveisEscolha = dadosParaMapa.reduce(
+    (total, linha) => total + (linha.paradas?.length ?? 0), 0);
 
   const managedTutorialLine = tutorial.chapter === 4 ? (viewMode === "favoritos" ? favoritasConfiguradas : linhasSelecionadasFiltradas).find(line => line.linhaId === tutorial.lineId) : null;
   const tutorialLine = tutorial.lineId ? dadosParaMapa.find(line => line.linhaId === tutorial.lineId) : dadosParaMapa[0];
@@ -1115,14 +1156,30 @@ const Home = () => {
         modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
-      {pedidoEscolhaParada && !paradaSelecionada && (
+      {pedidoEscolhaParada && !paradaSelecionada && !buscaAberta && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
           zIndex: 21, padding: 12, borderRadius: 16, backgroundColor: cores.fundoPainel,
           borderWidth: 1, borderColor: cores.bordaSuave,
           flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {carregandoEstruturas && paradasVisiveisEscolha === 0 && (
+            <ActivityIndicator size="small" color={cores.textoPrimario} />
+          )}
           <Text accessibilityLiveRegion="polite" style={{ flex: 1, fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-            Toque numa parada para acompanhar no Radar Programado
+            {carregandoEstruturas && paradasVisiveisEscolha === 0
+              ? "Carregando paradas no mapa…"
+              : falhaEstruturas && paradasVisiveisEscolha === 0
+              ? "Não foi possível carregar as paradas. Busque pelo nome ou tente de novo."
+              : paradasVisiveisEscolha === 0
+              ? "Nenhuma parada visível aqui. Busque pelo nome ou aproxime o mapa."
+              : "Toque numa parada para acompanhar no Radar Programado"}
           </Text>
+          {falhaEstruturas && paradasVisiveisEscolha === 0 && (
+            <Pressable onPress={tentarNovamenteItinerarios}
+              accessibilityRole="button" accessibilityLabel="Tentar carregar as paradas novamente"
+              style={{ minHeight: 48, paddingHorizontal: 10, justifyContent: "center" }}>
+              <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>Tentar de novo</Text>
+            </Pressable>
+          )}
           <Pressable onPress={() => encerrarEscolhaParada(null)}
             accessibilityRole="button" accessibilityLabel="Cancelar escolha da parada"
             style={{ minHeight: 48, paddingHorizontal: 14, borderRadius: 12,
@@ -1145,6 +1202,8 @@ const Home = () => {
               maxHeight={(tutorial.step === 'search' || transportSearchStep(tutorial.step)) ? Math.max(100, (alturaAreaMapa ?? 600) - insets.top - (tutorial.example ? 260 : 220)) : Math.min(400, Math.max(160, (alturaAreaMapa ?? 800) - insets.top - 364))}
               recentes={contextoBusca.recentes} favoritosItens={contextoBusca.favoritos}
               paradasProximas={mostrarParadasProximas}
+              paradasBuscadas={pedidoEscolhaParada ? paradasBuscadas : []}
+              modoEscolhaParada={Boolean(pedidoEscolhaParada)}
               onSelectParada={(parada) => {
                 selecionandoBuscaRef.current = true;
                 fecharBusca();
@@ -1159,13 +1218,14 @@ const Home = () => {
                 selecionandoBuscaRef.current = false;
               }}
               resultados={contextoBusca.resultados}
-              carregando={carregandoBusca} termo={busca} erro={erroBusca}
+              carregando={carregandoBusca || carregandoParadasBuscadas}
+              termo={busca} erro={erroBusca || erroParadasBuscadas}
               onLimpar={() => setBusca("")}
               onSelectionStart={() => { selecionandoBuscaRef.current = true; }}
               onSelect={selecionarOpcao} />}
         </TutorialTarget>
       )}
-      {!buscaAberta && !menuModalBuscaAberto && !containerAberto && !paradaSelecionada &&
+      {!pedidoEscolhaParada && !buscaAberta && !menuModalBuscaAberto && !containerAberto && !paradaSelecionada &&
         !(viewMode === "favoritos" && favoritasConfiguradas.filter((linha) => linha.ativa).length > LIMITE_FAVORITAS_VISIVEIS) &&
         (carregandoEstruturas || falhaEstruturas || semEstruturas) && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,

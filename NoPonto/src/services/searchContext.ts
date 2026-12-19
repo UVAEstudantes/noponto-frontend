@@ -16,7 +16,7 @@ export interface ParadaProxima {
   nome: string;
   latitude: number;
   longitude: number;
-  distanciaMetros: number;
+  distanciaMetros?: number;
 }
 
 const ROTULOS_TIPO: Record<CategoriaTransporteV2, string> = {
@@ -30,8 +30,8 @@ export function rotuloTipoBusca(categoria: CategoriaTransporteV2): string {
   return ROTULOS_TIPO[categoria] ?? "Ônibus";
 }
 
-export function formatarDistanciaParada(metros: number): string {
-  if (!Number.isFinite(metros) || metros < 0) return "";
+export function formatarDistanciaParada(metros?: number): string {
+  if (metros == null || !Number.isFinite(metros) || metros < 0) return "";
   if (metros < 1000) return `${Math.round(metros)} m`;
   return `${(metros / 1000).toFixed(1).replace(".", ",")} km`;
 }

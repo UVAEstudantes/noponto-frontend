@@ -22,6 +22,9 @@ interface Props {
   // Contexto local ao focar: favoritos e paradas perto do usuario.
   favoritosItens?: OpcaoBusca[];
   paradasProximas?: ParadaProxima[];
+  // Paradas achadas pelo nome, usadas no modo de escolha da programacao.
+  paradasBuscadas?: ParadaProxima[];
+  modoEscolhaParada?: boolean;
   onSelectParada?: (parada: ParadaProxima) => void;
   carregando?: boolean;
   // Termo atual e erro de rede: alimentam o estado vazio sem limpar a lista.
@@ -37,7 +40,8 @@ interface Props {
 }
 
 export default function SearchSections({ recentes, resultados, favoritosItens = [],
-  paradasProximas = [], onSelectParada, carregando = false, termo = "", erro = false,
+  paradasProximas = [], paradasBuscadas = [], modoEscolhaParada = false,
+  onSelectParada, carregando = false, termo = "", erro = false,
   onLimpar, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
@@ -45,7 +49,8 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   // Paradas perto so no contexto inicial; com termo digitado quem manda
   // sao os resultados, e recentes/favoritos ja vem filtrados pelo termo.
   const paradasVisiveis = termoLimpo ? [] : paradasProximas;
-  const total = recentes.length + favoritosItens.length + paradasVisiveis.length + resultados.length;
+  const total = recentes.length + favoritosItens.length + paradasVisiveis.length
+    + paradasBuscadas.length + resultados.length;
   if (!total && !carregando && !termoLimpo) return null;
 
   const cabecalho = (title: string, Icon: typeof Search) => (
@@ -99,14 +104,18 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
     </View>
   ) : null;
 
-  const secaoParadas = paradasVisiveis.length ? (
+  const secaoDeParadas = (titulo: string, paradas: ParadaProxima[]) => paradas.length ? (
     <View>
-      {cabecalho("Paradas perto de você", MapPin)}
-      {paradasVisiveis.map((parada) => (
+      {cabecalho(titulo, MapPin)}
+      {paradas.map((parada) => {
+        const distancia = formatarDistanciaParada(parada.distanciaMetros);
+        return (
         <PressablePadrao semEscala key={parada.paradaId} onPressIn={onSelectionStart}
           onPress={() => onSelectParada?.(parada)}
           accessibilityRole="button"
-          accessibilityLabel={`Parada ${parada.nome}, a ${formatarDistanciaParada(parada.distanciaMetros)}`}
+          accessibilityLabel={distancia
+            ? `Parada ${parada.nome}, a ${distancia}`
+            : `Parada ${parada.nome}`}
           style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, flexDirection: "row",
             alignItems: "center", gap: 11,
             borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
@@ -119,14 +128,17 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
               {parada.nome}
             </Text>
             <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
-              Parada · {formatarDistanciaParada(parada.distanciaMetros)}
+              {distancia ? `Parada · ${distancia}` : "Parada"}
             </Text>
           </View>
           <ChevronRight size={17} color={cores.iconeSecundario} />
         </PressablePadrao>
-      ))}
+        );
+      })}
     </View>
   ) : null;
+  const secaoParadas = secaoDeParadas("Paradas perto de você", paradasVisiveis);
+  const secaoParadasBuscadas = secaoDeParadas("Paradas", paradasBuscadas);
 
   const vazio = !total && !carregando && termoLimpo ? (
     <View style={{ alignItems: "center", paddingHorizontal: 20, paddingVertical: 22, gap: 6 }}>
@@ -137,7 +149,9 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
       </Text>
       <Text style={{ color: cores.textoSecundario, fontSize: 12, textAlign: "center" }}>
         {erro ? "Verifique sua conexão e tente de novo."
-          : "Confira o número da linha ou o nome do destino."}
+          : modoEscolhaParada
+            ? "Confira o nome da parada ou toque numa parada no mapa."
+            : "Confira o número da linha ou o nome do destino."}
       </Text>
       {onLimpar && (
         <PressablePadrao semEscala onPress={onLimpar} accessibilityRole="button"
@@ -160,6 +174,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
       {/* Com termo, resultados primeiro: recentes/favoritos que casam ficam
           abaixo, separados e sem esconder o resultado da busca. */}
       {termoLimpo ? <>
+        {secaoParadasBuscadas}
         {section("Resultados", resultados, Search)}
         {section("Buscas recentes", recentes, Clock3, true)}
         {section("Favoritos", favoritosItens, Star)}
@@ -173,7 +188,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
       {carregando && !resultados.length && !total ? (
         // Skeleton no formato das linhas de resultado; o contexto local ja
         // conhecido continua visivel acima, sem travar a busca.
-        <View accessibilityLabel="Buscando linhas">
+        <View accessibilityLabel={modoEscolhaParada ? "Buscando paradas e linhas" : "Buscando linhas"}>
           {[0, 1, 2].map((linha) => (
             <View key={linha} style={{ flexDirection: "row", alignItems: "center", gap: 11,
               paddingHorizontal: 14, paddingVertical: 10,
