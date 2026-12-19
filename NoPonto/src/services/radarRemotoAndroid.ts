@@ -251,6 +251,19 @@ export const radarRemotoAndroid = criarRadarRemoto({
     diagnosticarRadar('notificacoes.limpar', 'ok');
   },
 
+  async startLocalNotification(session) {
+    if (!nativeV1) return;
+    const { requireNativeModule } = await import('expo-modules-core');
+    const native = requireNativeModule<{
+      startRadarNotification: (id: string, presentationJson: string) => Promise<void>;
+    }>('RadarNativeNotification');
+    // Apresentacao inicial sem previsao: o push seguinte substitui no
+    // mesmo id com parada, linhas e token de parar.
+    await native.startRadarNotification(session.sessaoId, JSON.stringify({
+      paradaNome: 'acompanhando', linhas: [], maisLinhas: 0, maisPrevisoes: 0,
+    }));
+  },
+
   async stopLocalSession(sessionId) {
     if (!nativeV1) return;
     const { requireNativeModule } = await import('expo-modules-core');

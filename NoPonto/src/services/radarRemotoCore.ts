@@ -25,6 +25,9 @@ export interface PortaRadarRemoto {
   fingerprint?(token: string): Promise<string>;
   clearNotifications(current?: SessaoRemota | null): Promise<void>;
   stopLocalSession?(sessionId: string | null): Promise<void>;
+  // Notificacao local imediata da sessao recem-ativada, no mesmo id que
+  // o push atualiza depois: ativar nao espera a primeira previsao.
+  startLocalNotification?(session: SessaoRemota): Promise<void>;
 }
 export class ErroRadarRemoto extends Error { constructor(public status: number, public code = 'radar_indisponivel') { super(code); } }
 const CREDENTIAL = 'radar.installation.v1', PENDING = 'radar.enrollment.v1', TOKEN = 'radar.token.v1';
@@ -34,6 +37,11 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
   let state: EstadoRemoto = { modo: 'inativo', sessao: null, mensagem: null, solicitando: false, operacao: null };
   let registration: Registro | null = null, queue = Promise.resolve<unknown>(undefined);
   const listeners = new Set<(s: EstadoRemoto) => void>();
+  async function startLocalNotification(session: SessaoRemota) {
+    if (!port.startLocalNotification) return;
+    try { await port.startLocalNotification(session); }
+    catch { diagnosticarRadar('sessao.notificacao-imediata', 'falha'); }
+  }
   async function stopLocalSession(sessionId?: string | null) {
     if (!port.stopLocalSession) return;
     try { await port.stopLocalSession(sessionId ?? null); }
@@ -162,6 +170,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         ...config, revisaoEsperada: active ? current.revisao : 0, ...(active ? { sessaoId: current.sessaoId } : {}),
       });
       accept(next); await port.clearNotifications(next);
+      if (!active) await startLocalNotification(next);
     } catch (e) {
       if (!(e instanceof ErroRadarRemoto) || e.status !== 409) throw e;
       let latest = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
@@ -174,7 +183,8 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
           const next = await authenticated<SessaoRemota>('PUT', '/radar/sessao', {
             ...config, revisaoEsperada: latest.revisao, sessaoId: latest.sessaoId,
           });
-          accept(next); await port.clearNotifications(next); return;
+          accept(next); await port.clearNotifications(next);
+          await startLocalNotification(next); return;
         } catch (retry) {
           if (!(retry instanceof ErroRadarRemoto) || retry.status !== 409) throw retry;
           latest = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
@@ -253,7 +263,18 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         `/radar/programacoes/${encodeURIComponent(programacaoId)}/antecipar-ocorrencia`,
         { ocorrenciaUtc },
       ));
-      if (resultado.antecipada) notificarProgramacoesAlteradas();
+      if (resultado.antecipada) {
+        notificarProgramacoesAlteradas();
+        // Antecipar tambem e ativar: a notificacao chega na hora e o
+        // push atualiza o mesmo id com as previsoes.
+        const sessao = await authenticated<SessaoRemota | null>('GET', '/radar/sessao')
+          .catch(() => null);
+        if (sessao && sessao.sessaoId === resultado.sessaoId
+          && sessao.estado === 'ativa' && Date.parse(sessao.expiraEm) > port.now()) {
+          accept(sessao);
+          await startLocalNotification(sessao);
+        }
+      }
       return resultado;
     },
     get pushConfirmado() { return pushConfirmado; },

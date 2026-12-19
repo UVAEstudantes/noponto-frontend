@@ -239,7 +239,8 @@ class RadarNativeNotificationModule : Module() {
       Log.i(LOG_TAG, "local_session_start_entry")
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       ensureChannel(context, CHANNEL_NORMAL, false)
-      val notification = buildNotification(context, parsePresentation(presentationJson), CHANNEL_NORMAL, false, sessionId)
+      val notification = buildNotification(context, parsePresentation(presentationJson), CHANNEL_NORMAL, false, sessionId,
+        showVoiceAction = true)
       requireNotificationsEnabled(context)
       Log.i(LOG_TAG, "local_session_notify_start_ms=${SystemClock.elapsedRealtime() - startedAt}")
       RadarNotificationSession.start(context, sessionId, notification)
