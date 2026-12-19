@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { TriangleAlert, X } from 'lucide-react-native';
+import { TriangleAlert } from 'lucide-react-native';
+import BotaoFechar from './ui/BotaoFechar';
 import { Portal } from 'react-native-paper';
 import { mostrarToast } from './ui/ToastAcao';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -103,15 +104,7 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
                     : ' Vamos continuar tentando automaticamente.'}
               </Text>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fechar aviso de reporte pendente"
-              hitSlop={6}
-              onPress={dispensar}
-              style={[styles.fechar, { backgroundColor: cores.fundoSecundario }]}
-            >
-              <X size={18} color={cores.textoSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar aviso de reporte pendente" onPress={dispensar} />
           </View>
           <View style={styles.acoes}>
             <Pressable
@@ -159,7 +152,6 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   descricao: { fontSize: 12, lineHeight: 17 },
-  fechar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   acoes: { flexDirection: 'row', gap: 8 },
   botao: {
     minHeight: 42,

@@ -165,13 +165,11 @@ test('reativa alvo preservado mesmo visualizando outra parada sem salvar rascunh
  assert.deepEqual(m.chamadas,[['ativar']]);assert.ok(nodes(m.h.output).some(n=>n.type==='Modal'));
 });
 
-test('solicitacao desabilita controles e mostra a operacao em andamento',()=>{
+test('operacao em andamento nao bloqueia nem apaga a tela',()=>{
  const m=montar('ativo');m.c.modoRemoto=true;m.c.estadoRemoto='ativo';m.c.solicitando=true;m.c.operacaoRemota='atualizar';
- m.render();m.abrir();assert.equal(m.botao('Salvar alterações').props.disabled,true);
- assert.equal(m.botao('Encerrar acompanhamento').props.disabled,true);assert.equal(m.botao('Acompanhar linha 838').props.disabled,true);
- assert.match(texto(m.h.output),/Salvando/);assert.equal(nodes(m.h.output).filter(n=>n.type==='ActivityIndicator').length,1);
- m.c.solicitando=false;m.c.operacaoRemota=null;m.render();
- assert.equal(m.botao('Salvar alterações').props.disabled,false);assert.equal(m.botao('Encerrar acompanhamento').props.disabled,false);
+ m.render();m.abrir();assert.equal(m.botao('Salvar alterações').props.disabled,false);
+ assert.equal(m.botao('Encerrar acompanhamento').props.disabled,undefined);assert.equal(m.botao('Acompanhar linha 838').props.disabled,false);
+ assert.doesNotMatch(texto(m.h.output),/Salvando|Ativando/);assert.equal(nodes(m.h.output).filter(n=>n.type==='ActivityIndicator').length,0);
 });
 
 test('reconciliacao em segundo plano nao bloqueia edicao nem salvamento',()=>{

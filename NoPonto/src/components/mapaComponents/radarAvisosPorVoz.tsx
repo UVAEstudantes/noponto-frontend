@@ -2,7 +2,8 @@ import TutorialTarget from "../tutorial/TutorialTarget";
 import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import * as Speech from "expo-speech";
-import { Check, ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
+import { ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, ScrollView, StatusBar, Text, View } from "react-native";
 import Interruptor from '../ui/Interruptor';
@@ -328,7 +329,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
         borderWidth: 1, borderColor: selected ? cores.fundoPrimario : cores.borda,
         borderRadius: 12, paddingHorizontal: 4, backgroundColor: selected ? cores.fundoSecundario : cores.fundoPainel,
         opacity: preferenciasCarregadas ? 1 : 0.5 }}>
-      {selected ? <Check size={14} color={cores.iconePrimario} /> : null}
+      <CheckSelecao selecionado={selected} tamanho={16} mostrarVazio={false} />
       <Text style={{ color: cores.textoPrimario, fontSize: 11, fontWeight: "600", textAlign: "center", flexShrink: 1 }}>{label}</Text>
     </Pressable>
   );

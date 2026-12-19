@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { Portal } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertCircle, Check, Info, X } from "lucide-react-native";
+import { AlertCircle, Check, Info } from "lucide-react-native";
+import BotaoFechar from "./BotaoFechar";
 import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 
@@ -14,6 +15,8 @@ export interface ToastAcaoDados {
   descricao?: string;
   acaoRotulo?: string;
   onAcao?: () => void;
+  acaoSecundariaRotulo?: string;
+  onAcaoSecundaria?: () => void;
   duracaoMs?: number;
 }
 
@@ -102,6 +105,16 @@ export function ToastAcaoHost() {
               <Text style={[styles.descricao, { color: cores.textoSecundario }]}>{toast.descricao}</Text>
             ) : null}
           </View>
+          {toast.acaoSecundariaRotulo && toast.onAcaoSecundaria ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={toast.acaoSecundariaRotulo}
+              onPress={() => { fechar(); toast.onAcaoSecundaria?.(); }}
+              style={({ pressed }) => [styles.acao, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.acaoTexto, { color: cores.textoSecundario }]}>{toast.acaoSecundariaRotulo}</Text>
+            </Pressable>
+          ) : null}
           {toast.acaoRotulo && toast.onAcao ? (
             <Pressable
               accessibilityRole="button"
@@ -112,15 +125,7 @@ export function ToastAcaoHost() {
               <Text style={[styles.acaoTexto, { color: cores.textoDestaque }]}>{toast.acaoRotulo}</Text>
             </Pressable>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fechar aviso"
-            hitSlop={2}
-            onPress={fechar}
-            style={({ pressed }) => [styles.fechar, { backgroundColor: cores.fundoSecundario, opacity: pressed ? 0.6 : 1 }]}
-          >
-            <X size={18} color={cores.textoSecundario} strokeWidth={2} />
-          </Pressable>
+          <BotaoFechar rotulo="Fechar aviso" onPress={fechar} tamanho={44} />
         </Animated.View>
       </View>
     </Portal>
@@ -139,5 +144,4 @@ const styles = StyleSheet.create({
   descricao: { fontSize: 12, lineHeight: 17 },
   acao: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   acaoTexto: { fontSize: 14, fontWeight: "800" },
-  fechar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
 });

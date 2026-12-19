@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
-import { BellRing, Check, X } from 'lucide-react-native';
+import { BellRing, Check } from 'lucide-react-native';
+import BotaoFechar from './ui/BotaoFechar';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
@@ -376,18 +377,7 @@ export function AvisoPrevioRadar({ ready }: { ready: boolean }) {
           </View>
         </Pressable>
           {!!aviso && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fechar aviso do Radar Programado"
-              hitSlop={4}
-              onPress={dispensar}
-              style={({ pressed }) => [
-                styles.fechar,
-                { backgroundColor: cores.fundoSecundario, opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <X size={18} color={cores.textoSecundario} strokeWidth={2} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar aviso do Radar Programado" onPress={dispensar} tamanho={44} />
           )}
         </Animated.View>
       </View>
@@ -424,5 +414,4 @@ const styles = StyleSheet.create({
   descricao: { fontSize: 12, lineHeight: 17 },
   acoes: { flexDirection: 'row', gap: 18, marginTop: 4 },
   link: { fontSize: 13, fontWeight: '700' },
-  fechar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

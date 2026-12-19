@@ -39,3 +39,19 @@ test('texto do fim proximo mostra hora e minutos restantes', () => {
   assert.match(texto.descricao, /Faltam cerca de 10 min/);
   assert.equal(textoFimProximo(null, agora).titulo, 'Radar termina em breve');
 });
+
+test('estender vive no aviso de fim, nao nas telas do Radar', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const ler = (rel) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
+  for (const tela of [
+    '../components/mapaComponents/radarEsperaSection.tsx',
+    '../components/mapaComponents/radarProgramado.tsx',
+    '../components/mapaComponents/radarProgramado/CardProgramacao.tsx',
+  ]) {
+    assert.doesNotMatch(ler(tela), /Estender 30 min/);
+  }
+  const android = ler('./radarRemotoAndroid.ts');
+  assert.match(android, /acaoRotulo: ROTULO_ESTENDER_FIM_PROXIMO/);
+  assert.match(android, /acaoSecundariaRotulo: ROTULO_ENCERRAR_FIM_PROXIMO/);
+});

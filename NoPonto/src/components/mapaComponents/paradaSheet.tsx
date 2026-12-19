@@ -10,7 +10,8 @@ import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/termin
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
 import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Map, MapPin, RefreshCw, WifiOff, X } from "lucide-react-native";
+  Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -579,19 +580,7 @@ const ParadaSheet = ({
                     temaAtual === "escuro" ? 0.2 : 0.12) }}>
                 <Bell size={17} color={cores.iconePrimario} />
               </Pressable>}
-              <Pressable
-                onPress={onFechar} accessibilityRole="button" accessibilityLabel="Fechar detalhes da parada" hitSlop={6}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 20,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: cores.fundoSecundario,
-                }}
-              >
-                <X size={16} color={cores.textoSecundario} />
-              </Pressable>
+              <BotaoFechar rotulo="Fechar detalhes da parada" onPress={onFechar} tamanho={40} />
             </View>
 
             {onConfirmarEscolhaParada && <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>

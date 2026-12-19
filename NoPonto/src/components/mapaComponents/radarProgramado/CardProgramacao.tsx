@@ -2,7 +2,8 @@ import React, { memo } from 'react';
 import { Text, View } from 'react-native';
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Interruptor from "@/src/components/ui/Interruptor";
-import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Copy, MapPin, MoreVertical, Pencil, Trash2, type LucideIcon } from 'lucide-react-native';
+import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import { useTema } from '../../../hooks/useTema';
 import { apresentacaoOcorrencia, type RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
@@ -25,8 +26,6 @@ interface Props {
   onEditar: (programacao: RadarProgramacao) => void;
   onDuplicar: (programacao: RadarProgramacao) => void;
   onExcluir: (programacao: RadarProgramacao) => void;
-  onEstender?: (programacao: RadarProgramacao) => void;
-  estendendo?: boolean;
 }
 
 const ROTULOS_ESTADO: Record<string, string> = {
@@ -52,8 +51,6 @@ function CardProgramacao({
   onEditar,
   onDuplicar,
   onExcluir,
-  onEstender,
-  estendendo = false,
 }: Props) {
   const { cores, temaAtual } = useTema();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
@@ -174,7 +171,7 @@ function CardProgramacao({
                   backgroundColor: cores.fundoSecundario,
                 }}
               >
-                {linha.prioritaria && <Star size={11} color={destaque} fill="#FFC107" />}
+                {linha.prioritaria && <EstrelaFavorito marcada tamanho={11} />}
                 <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 12 }}>
                   {codigoLinha(linha.nome)}
                 </Text>
@@ -236,23 +233,6 @@ function CardProgramacao({
         }}>
           {ocorrencia.principal}
         </Text>
-        {ocorrencia.executando && onEstender && (
-          <PressablePadrao
-            accessibilityRole="button"
-            accessibilityLabel={`Estender acompanhamento de ${p.nome} por 30 minutos`}
-            accessibilityState={{ disabled: ocupado || estendendo, busy: estendendo }}
-            onPress={() => { if (!ocupado && !estendendo) onEstender(p); }}
-            android_ripple={{ color: 'rgba(128,128,128,.15)' }}
-            style={{
-              minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-              backgroundColor: cores.fundoSecundario, opacity: ocupado || estendendo ? 0.55 : 1,
-            }}
-          >
-            <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: '800' }}>
-              {estendendo ? 'Estendendo…' : 'Estender 30 min'}
-            </Text>
-          </PressablePadrao>
-        )}
         {!!ocorrencia.secundaria && (
           <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '600' }}>
             {ocorrencia.secundaria}

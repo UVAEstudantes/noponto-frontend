@@ -6,11 +6,11 @@ import {
   Bus,
   BusFront,
   ShieldCheck,
-  X,
 } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
+import BotaoFechar from './ui/BotaoFechar';
 
 export type HealthNotice = { key: string; message: string };
 const priority = (notice: HealthNotice) =>
@@ -109,15 +109,7 @@ export function HealthToast({ notice, visible, onDismiss }: {
           <Text style={[styles.title, { color: cores.textoPrimario }]}>{presentation.title}</Text>
           <Text style={[styles.description, { color: temaAtual === 'escuro' ? cores.textoSecundario : '#5D646D' }]}>{presentation.description}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" hitSlop={4}
-          onPress={() => dismiss.current(shown)}
-          style={({ pressed }) => [styles.close, { backgroundColor: cores.fundoSecundario, opacity: pressed ? 0.6 : 1 }]}>
-          <X
-  size={18}
-  color={cores.textoSecundario}
-  strokeWidth={2}
-/>
-        </Pressable>
+        <BotaoFechar rotulo="Fechar aviso" onPress={() => dismiss.current(shown)} tamanho={44} />
       </Animated.View>
     </View>
   </Portal>;
@@ -131,5 +123,4 @@ const styles = StyleSheet.create({
   copy: { flex: 1, gap: 4 },
   title: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   description: { fontSize: 12, lineHeight: 17 },
-  close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

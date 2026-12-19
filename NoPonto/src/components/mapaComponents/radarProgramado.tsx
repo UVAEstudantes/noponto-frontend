@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Skeleton from "@/src/components/ui/Skeleton";
-import { ActivityIndicator, AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
 import type { EntradaPreviaNotificacaoRadar } from '../../services/previaNotificacaoRadar';
@@ -15,7 +17,6 @@ import {
 } from '../../services/radarProgramacoesCache';
 import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
-import { fimSessaoRemota, mensagemExtensaoRecusada } from '../../services/radarSessao';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
@@ -72,7 +73,7 @@ export default function RadarProgramado({
   const [lista, listar] = useState<RadarProgramacao[]>(snapshotInicial?.lista ?? []);
   const [listaConhecida, conhecerLista] = useState(snapshotInicial != null);
   const [draft, editar] = useState<RadarProgramacao | null>(null);
-  const [erro, falhar] = useState(''), [busy, ocupar] = useState(false), [excluir, confirmar] = useState<RadarProgramacao | null>(null);
+  const [erro, falhar] = useState(''), [excluir, confirmar] = useState<RadarProgramacao | null>(null);
   const lock = useRef(false);
   const [todas, mostrarTodas] = useState(false), [expandida, expandir] = useState<string | null>(null);
   const [nomesParadas, guardarParadas] = useState<Record<string,string>>(snapshotInicial?.nomesParadas ?? {});
@@ -112,7 +113,6 @@ export default function RadarProgramado({
   // Troca de linha ou parada com a ocorrencia rodando: confirma antes
   // de aplicar na sessao corrente.
   const [confirmarEstrutural, pedirConfirmacaoEstrutural] = useState(false);
-  const [estendendoId, definirEstendendoId] = useState<string | null>(null);
   const marcarPendente = (item: RadarProgramacao) => {
     pendentesRef.current.set(item.id, item);
     definirPendentesIds(new Set(pendentesRef.current.keys()));
@@ -267,7 +267,7 @@ export default function RadarProgramado({
   }
   async function executar(fn: () => Promise<void>) {
     if (lock.current) return;
-    lock.current = true; ocupar(true); falhar('');
+    lock.current = true; falhar('');
     try { await fn(); } catch (e) {
       falhar(mensagemProgramacao(e));
       if ((e as {code?:string}).code === 'push_pendente') estadoPush('pendente');
@@ -275,7 +275,7 @@ export default function RadarProgramado({
       if ((e as { code?: string }).code === 'revisao_desatualizada') {
         try { await atualizar(true); if (draft?.id) editar(await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${draft.id}`)); } catch { /* mantém rascunho em falha de rede */ }
       }
-    } finally { lock.current = false; ocupar(false); }
+    } finally { lock.current = false; }
   }
   useEffect(() => {
     if (!ativo) return;
@@ -517,26 +517,6 @@ export default function RadarProgramado({
     abrirRascunho({ ...p, id: '', nome: `${p.nome.slice(0, 72)} (cópia)`, revisao: 0, estado: 'ativa' });
   }, []);
   const excluirCard = useCallback((p: RadarProgramacao) => { abrirMenu(null); confirmar(p); }, []);
-  // Estender a ocorrencia rodando: toast com o novo fim ou o motivo da
-  // recusa, e a lista reconcilia para o card mostrar o fim novo.
-  const estenderCard = useCallback((p: RadarProgramacao) => {
-    if (estendendoId) return;
-    definirEstendendoId(p.id);
-    const operacao = iniciarOperacaoToast();
-    void api.estender().then(resultado => {
-      if (resultado?.estendida) {
-        const fim = fimSessaoRemota(resultado.sessao);
-        confirmarSucesso(fim
-          ? `Radar estendido · até ${new Date(fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-          : 'Radar estendido por 30 min', operacao);
-      } else if (resultado) {
-        mostrarToast(mensagemExtensaoRecusada(resultado.motivo), false, operacao);
-      }
-      void sincronizar(false, true);
-    }).finally(() => definirEstendendoId(null));
-    // sincronizar e os toasts usam refs e setters estaveis.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [estendendoId]);
   function selecionarContexto(linhaId: string, sentidoId: string) {
     if (!draft) return;
     const old = draft.configuracao;
@@ -646,13 +626,13 @@ export default function RadarProgramado({
     const ids = draft.configuracao.linhasPrioritarias;
     editar({...draft,configuracao:{...draft.configuracao,linhasPrioritarias:ids.includes(id) ? ids.filter(v => v !== id) : [...ids,id]}});
   }
-  async function salvar(estruturalConfirmada = false) {
+  function salvar(estruturalConfirmada = false) {
     if (!draft) return;
-    // Ativou/desativou na edicao e salvou em seguida: espera a
-    // alternancia confirmar e relê o rascunho com a revisao nova.
+    // Ativou/desativou na edicao e salvou em seguida: a alternancia
+    // confirma em segundo plano e o pedido usa a revisao nova dela,
+    // sem segurar a tela esperando a rede.
     const pendencia = draft.id ? pendenciaAlternanciaRef.current.get(draft.id) : undefined;
-    let draftAtual = draft;
-    if (pendencia) { await pendencia; draftAtual = draftRef.current ?? draftAtual; }
+    const draftAtual = draft;
     const operacao = iniciarOperacaoToast();
     // Linha selecionada sem sentidos carregados ainda não tem contexto:
     // salvar agora a descartaria do pedido ou geraria contexto_incompativel.
@@ -674,22 +654,7 @@ export default function RadarProgramado({
       pedirConfirmacaoEstrutural(true);
       return;
     }
-    const pedido = () => pedidoProgramacao(rascunho, { confirmarEstrutural: estruturalConfirmada });
-    // Sem push confirmado e programacao ativa, o dialogo de permissao
-    // precisa acontecer com a tela aberta: caminho bloqueante so nesse
-    // caso raro. Pausada nao precisa de push.
-    if (rascunho.estado !== 'pausada' && !api.pushConfirmado) {
-      await executar(async () => {
-        await prepararPush();
-        const resposta = await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedido());
-        editar(null);
-        confirmarSucesso(mensagemEdicaoProgramacao(!rascunho.id,
-          interpretarRespostaEdicaoProgramacao(resposta)), operacao);
-        void atualizar(true).catch(() => persistirListaLocal());
-      });
-      return;
-    }
-    // Otimista: fecha na hora, lista ja reflete, servidor valida em
+    // Otimista sempre: fecha na hora, lista ja reflete, servidor valida em
     // segundo plano. Erro reverte e guarda o rascunho para reabrir com
     // tudo digitado, sem perder nada.
     const anterior = original;
@@ -709,8 +674,19 @@ export default function RadarProgramado({
     if (!executando) confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada', operacao);
     void (async () => {
       try {
+        let rascunhoFinal = rascunho;
+        if (pendencia) {
+          await pendencia;
+          const fresca = await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${rascunho.id}`)
+            .catch(() => null);
+          if (fresca) rascunhoFinal = { ...rascunho, revisao: fresca.revisao };
+        }
+        // Push sem confirmar prepara em segundo plano; permissao negada
+        // ou pendente cai no mesmo erro com reversao e rascunho guardado.
+        if (rascunhoFinal.estado !== 'pausada' && !api.pushConfirmado) await prepararPush();
         const resposta = await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
-          rascunho.id ? `/${rascunho.id}` : '', pedido());
+          rascunho.id ? `/${rascunho.id}` : '',
+          pedidoProgramacao(rascunhoFinal, { confirmarEstrutural: estruturalConfirmada }));
         limparPendente(otimista.id);
         const resultado = interpretarRespostaEdicaoProgramacao(resposta);
         if (executando || resultado.aplicouNaSessaoAtiva !== null) {
@@ -767,25 +743,25 @@ export default function RadarProgramado({
   const tint = temaAtual === 'escuro' ? '#302B19' : '#FFF7DA';
   const end = (time: string) => `${String((Number(time.slice(0,2)) + 1) % 24).padStart(2, '0')}:${time.slice(3,5)}`;
   const transition = animarLayout;
-  const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = busy) =>
+  const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = false) =>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:48, minHeight:48, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
-  const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} onPress={action}
-    android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ height:52, minHeight:52, borderRadius:16, backgroundColor:'#FFC107', alignItems:'center', justifyContent:'center', flexDirection:'row', gap:8, paddingHorizontal:20, opacity:busy ? .6 : 1 }}>{busy ? <ActivityIndicator color="#302600"/> : <>{label === 'Salvar programação' ? <Check size={19} color="#302600"/> : <Plus size={19} color="#302600"/>}<Text style={{color:'#302600',fontSize:16,fontWeight:'800'}}>{label}</Text></>}</Pressable>;
+  const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action}
+    android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ height:52, minHeight:52, borderRadius:16, backgroundColor:'#FFC107', alignItems:'center', justifyContent:'center', flexDirection:'row', gap:8, paddingHorizontal:20 }}>{label === 'Salvar programação' ? <Check size={19} color="#302600"/> : <Plus size={19} color="#302600"/>}<Text style={{color:'#302600',fontSize:16,fontWeight:'800'}}>{label}</Text></Pressable>;
   const sectionTitle = (title: string, detail?: string) => <View style={{gap:3,marginBottom:12}}><Text style={{...txt,fontSize:16,fontWeight:'800'}}>{title}</Text>{detail && <Text style={muted}>{detail}</Text>}</View>;
-  const action = (label: string, Icon: LucideIcon, onPress: () => void, destructive = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} onPress={onPress} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:10,minHeight:44,borderRadius:12,backgroundColor:'transparent'}}><Icon size={17} color={destructive ? cores.perigo : cores.textoSecundario}/><Text style={{...txt,fontSize:13,color:destructive ? cores.perigo : cores.textoPrimario}}>{label}</Text></Pressable>;
+  const action = (label: string, Icon: LucideIcon, onPress: () => void, destructive = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:10,minHeight:44,borderRadius:12,backgroundColor:'transparent'}}><Icon size={17} color={destructive ? cores.perigo : cores.textoSecundario}/><Text style={{...txt,fontSize:13,color:destructive ? cores.perigo : cores.textoPrimario}}>{label}</Text></Pressable>;
   const suggested = new Set(sugeridas);
   const ordered = [...(linhasProntas ? linhasParada : [])].sort((a,b) => Number(suggested.has(b.linhaId))-Number(suggested.has(a.linhaId)) || a.codigo.localeCompare(b.codigo,'pt-BR',{numeric:true}));
   const shown = todas ? ordered : ordered.filter((l,i) => suggested.has(l.linhaId) || draft?.configuracao.linhasSelecionadas.includes(l.linhaId) || i < 3);
-  const back = () => { if (!busy && draft) { falhar(''); limparToast(); editar(null); } };
+  const back = () => { if (draft) { falhar(''); limparToast(); editar(null); } };
   // Voltar do Android com o formulario aberto retorna a lista, em vez de
   // sair da aba e perder o contexto da edicao.
   useEffect(() => {
     if (!ativo || !draft) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => sub.remove();
-    // back le busy/draft atuais a cada registro.
+    // back le o draft atual a cada registro.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ativo, draft, busy]);
+  }, [ativo, draft]);
   // Dados prontos para os cards, calculados uma vez por mudanca da lista.
   const cards = useMemo(() => {
     const nomes = new Map<string, string>();
@@ -810,7 +786,7 @@ export default function RadarProgramado({
           <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
             {!!draft && iconButton('Voltar para a lista de programações',ArrowLeft,back)}
             <View style={{flex:1,gap:3}}><Text accessibilityRole="header" style={{...txt,fontSize:23,fontWeight:'800'}}>{draft ? 'Programar Radar' : 'Radar Programado'}</Text><Text style={muted}>{draft ? 'Configure horário, parada e linhas' : 'Alertas automáticos na sua parada'}</Text></View>
-            {!draft && iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false, true), cores.textoSecundario, busy || carregandoLista)}
+            {!draft && iconButton('Atualizar programações',RefreshCw,() => void sincronizar(false, true), cores.textoSecundario, carregandoLista)}
           </View>
           {!draft && !!erro && <View style={{...surface,padding:14,borderColor:cores.perigo,gap:8}}><Text accessibilityRole="alert" style={{color:cores.perigo,fontSize:14,lineHeight:20}}>{erro}</Text>{!!rascunhoErro && <Pressable accessibilityRole="button" accessibilityLabel="Reabrir programação para corrigir" onPress={() => { const r = rascunhoErro; guardarRascunhoErro(null); falhar(''); abrirRascunho(r); }} style={{minHeight:44,justifyContent:'center'}}><Text style={{color:destaque,fontSize:14,fontWeight:'800'}}>Reabrir para corrigir</Text></Pressable>}</View>}
           {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledList'} reveal clipRef={rolagem} style={{gap:16,borderRadius:22}}>
@@ -832,7 +808,7 @@ export default function RadarProgramado({
                 <Text style={{...muted,fontSize:12}}>{ativas.length} {ativas.length === 1 ? 'ativa' : 'ativas'}</Text>
               </View>;
             })()}
-            {!lista.length && !listaConhecida && (carregandoLista || busy) && <View accessibilityLabel="Carregando programações" style={{gap:16}}>
+            {!lista.length && !listaConhecida && carregandoLista && <View accessibilityLabel="Carregando programações" style={{gap:16}}>
               {[0,1].map(i => <View key={i} style={{...surface,overflow:'hidden'}}>
                 <View style={{padding:16,gap:10}}>
                   <View style={{flexDirection:'row',alignItems:'center',gap:8}}>
@@ -856,7 +832,7 @@ export default function RadarProgramado({
                 <View style={{height:39,paddingHorizontal:16,justifyContent:'center'}}>{bloco({width:'48%',height:12,borderRadius:5})}</View>
               </View>)}
             </View>}
-            {!lista.length && (listaConhecida || (!carregandoLista && !busy)) && <View style={{...surface,padding:26,alignItems:'center',gap:12}}><CalendarClock size={38} color={destaque}/><Text style={{...txt,fontSize:18,fontWeight:'800'}}>Seu Radar, na sua rotina</Text><Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa e programe quando deseja acompanhar seu embarque.</Text></View>}
+            {!lista.length && (listaConhecida || !carregandoLista) && <View style={{...surface,padding:26,alignItems:'center',gap:12}}><CalendarClock size={38} color={destaque}/><Text style={{...txt,fontSize:18,fontWeight:'800'}}>Seu Radar, na sua rotina</Text><Text style={{...muted,textAlign:'center'}}>Abra uma parada no mapa e programe quando deseja acompanhar seu embarque.</Text></View>}
             {cards.map(card => <CardProgramacao
               key={card.programacao.id}
               programacao={card.programacao}
@@ -864,31 +840,29 @@ export default function RadarProgramado({
               linhas={card.linhas}
               menuAberto={menu === card.programacao.id}
               alternando={alternandoIds.has(card.programacao.id)}
-              ocupado={busy || pendentesIds.has(card.programacao.id)}
+              ocupado={pendentesIds.has(card.programacao.id)}
               onAlternar={alternarEstado}
               onMenu={alternarMenuCard}
               onEditar={editarCard}
               onDuplicar={duplicarCard}
               onExcluir={excluirCard}
-              onEstender={estenderCard}
-              estendendo={estendendoId === card.programacao.id}
             />)}
           </TutorialTarget>}
           {draft && <>
-            <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
+            <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
             {/* PressablePadrao com style estatico: style em funcao e
                 descartado pelo NativeWind no aparelho e o cartao desmontava
                 em coluna, icone solto em cima e chevron sozinho embaixo. */}
-            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
+            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} onPress={trocarParada}
               android_ripple={{color:'rgba(128,128,128,.15)'}}
-              style={{...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : 1}}>
+              style={{...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,}}>
               <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View>
               <View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text><Text style={{...muted,fontSize:12}}>Toque para trocar no mapa</Text></View>
               <ChevronRight size={19} color={cores.textoSecundario} />
             </PressablePadrao>
             <View style={{...surface,padding:18,gap:16}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
-              <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
+              <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
+              <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={false}
                 onUmaVez={() => abrirSeletor('data')}
                 onAlterarData={() => abrirSeletor('data')}
                 onDias={dias => editar({...draft,dataLocal:null,dias})} />
@@ -900,12 +874,12 @@ export default function RadarProgramado({
                 : !!linhasParada.length && <Text style={{...muted,fontSize:12,fontWeight:'700'}}>{draft.configuracao.linhasSelecionadas.length} de {linhasParada.length}</Text>}</View>
               {carregandoLinhas ? <View accessibilityLabel="Carregando linhas da parada" style={{paddingTop:4}}>
                 {draft.configuracao.linhasSelecionadas.map(id => <View key={id} accessibilityLabel={`Linha selecionada ${nomeLinha(id)}`} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,minHeight:52,flexDirection:'row',alignItems:'center',gap:10}}>
-                  <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:'#FFC107',backgroundColor:'#FFC107',alignItems:'center',justifyContent:'center'}}><Check size={15} color="#302600"/></View>
+                  <CheckSelecao selecionado tamanho={22} />
                   <Text numberOfLines={2} style={{...txt,flex:1,fontWeight:'700'}}>{nomeLinha(id)}</Text>
-                  {draft.configuracao.linhasPrioritarias.includes(id) && <Star size={18} color={destaque} fill="#FFC107"/>}
+                  {draft.configuracao.linhasPrioritarias.includes(id) && <EstrelaFavorito marcada tamanho={18} />}
                 </View>)}
                 {[0,1,2].map(i => <View key={i} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10}}>
-                  {bloco({width:22,height:22,borderRadius:7})}
+                  {bloco({width:22,height:22,borderRadius:11})}
                   <View style={{flex:1,gap:6}}>{bloco({width:44,height:15,borderRadius:6})}{bloco({width:'65%',height:11,borderRadius:5})}</View>
                   {bloco({width:20,height:20,borderRadius:10})}
                 </View>)}
@@ -913,11 +887,11 @@ export default function RadarProgramado({
               : !linhasParada.length && <View style={{gap:4}}><Text style={muted}>Não há linhas disponíveis nesta parada.</Text>{action('Atualizar linhas',RefreshCw,() => tentarLinhas(n => n+1))}</View>}
               {shown.map(l => {const selected = draft.configuracao.linhasSelecionadas.includes(l.linhaId);const expanded = expandida === l.linhaId;const priority = draft.configuracao.linhasPrioritarias.includes(l.linhaId);return <View key={l.linhaId} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,backgroundColor:'transparent'}}>
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${l.codigo}`} accessibilityState={{checked:selected,disabled:busy}} disabled={busy} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,opacity:1}}>
-                    <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:selected ? '#FFC107' : cores.borda,backgroundColor:selected ? '#FFC107' : 'transparent',alignItems:'center',justifyContent:'center'}}>{selected && <Check size={15} color="#302600"/>}</View>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${l.codigo}`} accessibilityState={{checked:selected}} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,}}>
+                    <CheckSelecao selecionado={selected} tamanho={22} />
                     <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
                   </Pressable>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:busy || !selected}} disabled={busy || !selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><Star size={20} color={priority ? destaque : cores.textoSecundario} fill={priority ? '#FFC107' : 'transparent'}/></Pressable>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><EstrelaFavorito marcada={priority} tamanho={20} /></Pressable>
                   {iconButton(`Sentidos da linha ${l.codigo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
                 </View>
                 {expanded && (linhasCarregando[l.linhaId] && !opcoes.some(c => c.linhaId === l.linhaId)
@@ -927,15 +901,15 @@ export default function RadarProgramado({
                       {bloco({width:i ? '42%' : '34%',height:12,borderRadius:5})}
                     </View>)}
                   </View>
-                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino?.split('::')[0].trim()}`} accessibilityState={{checked,disabled:busy}} disabled={busy} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><View style={{width:18,height:18,borderRadius:9,borderWidth:1,borderColor:checked ? '#FFC107' : cores.borda,backgroundColor:checked ? '#FFC107' : 'transparent',justifyContent:'center',alignItems:'center'}}>{checked && <Check size={12} color="#302600"/>}</View><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino?.split('::')[0].trim()}</Text></Pressable>;})}</View>)}
+                  : <View style={{paddingLeft:32,paddingBottom:4}}>{opcoes.filter(c => c.linhaId === l.linhaId).filter((c,i,a) => a.findIndex(v => v.sentidoId === c.sentidoId) === i).map(c => {const checked = draft.configuracao.contextos.some(v => v.linhaId === c.linhaId && v.sentidoId === c.sentidoId);return <Pressable key={c.sentidoId} accessibilityRole="checkbox" accessibilityLabel={`Sentido ${c.destino?.split('::')[0].trim()}`} accessibilityState={{checked}} onPress={() => selecionarContexto(c.linhaId,c.sentidoId)} style={{minHeight:44,flexDirection:'row',alignItems:'center',gap:8}}><CheckSelecao selecionado={checked} tamanho={18} /><Text style={{...muted,flex:1,color:checked ? cores.textoPrimario : cores.textoSecundario}}>{c.destino?.split('::')[0].trim()}</Text></Pressable>;})}</View>)}
               </View>;})}
-              {ordered.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`} accessibilityState={{expanded:todas,disabled:busy}} disabled={busy} onPress={() => {transition();mostrarTodas(!todas);}} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{marginTop:10,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,opacity:busy ? .5 : 1}}>{todas ? <ChevronDown size={18} color={cores.textoPrimario}/> : <Plus size={18} color={cores.textoPrimario}/>}<Text style={{...txt,fontSize:14,fontWeight:'700'}}>{todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`}</Text></Pressable>}
+              {ordered.length > 3 && <Pressable accessibilityRole="button" accessibilityLabel={todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`} accessibilityState={{expanded:todas}} onPress={() => {transition();mostrarTodas(!todas);}} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{marginTop:10,minHeight:48,borderRadius:14,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8,}}>{todas ? <ChevronDown size={18} color={cores.textoPrimario}/> : <Plus size={18} color={cores.textoPrimario}/>}<Text style={{...txt,fontSize:14,fontWeight:'700'}}>{todas ? 'Recolher linhas' : `Ver todas as linhas (${ordered.length})`}</Text></Pressable>}
               <Text style={{...muted,fontSize:11,marginTop:8}}>★ Marque suas linhas prioritárias. Sua seleção no mapa permanece igual.</Text>
             </View>
-            <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,busy || draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
+            <View style={{...surface,padding:16,flexDirection:'row',alignItems:'center',gap:12}}><View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Avisar antes</Text><Text style={muted}>Antecedência da chegada</Text></View><View style={{flexDirection:'row',alignItems:'center',borderRadius:999,backgroundColor:cores.fundoSecundario,paddingHorizontal:4}}>{iconButton('Diminuir antecedência',Minus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos-1}}),cores.textoPrimario,draft.configuracao.antecedenciaMinutos <= 2)}<Text style={{...txt,fontWeight:'800',minWidth:36,textAlign:'center'}}>{draft.configuracao.antecedenciaMinutos}<Text style={{...muted,fontSize:11}}> min</Text></Text>{iconButton('Aumentar antecedência',Plus,() => editar({...draft,configuracao:{...draft.configuracao,antecedenciaMinutos:draft.configuracao.antecedenciaMinutos+1}}),cores.textoPrimario,draft.configuracao.antecedenciaMinutos >= 15)}</View></View>
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
             {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
-              {draft.estado === 'ativa' || draft.estado === 'pausada' ? <Pressable accessibilityRole="button" accessibilityLabel={draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'} accessibilityState={{disabled:busy}} disabled={busy} onPress={() => {
+              {draft.estado === 'ativa' || draft.estado === 'pausada' ? <Pressable accessibilityRole="button" accessibilityLabel={draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'} onPress={() => {
                 // Ativar/desativar dentro da edicao nao fecha a tela: o
                 // estado muda no lugar e sair e so pelo voltar ou salvar.
                 // Edicoes nao salvas ficam no rascunho, nao vao junto.
@@ -945,7 +919,7 @@ export default function RadarProgramado({
                 void alternarEstado(original, ativar).then(ok => {
                   if (!ok) editar(atual => atual?.id === draft.id ? { ...atual, estado: original.estado } : atual);
                 });
-              }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
+              }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,}}>
                 <Power size={20} color={cores.textoSecundario} />
                 <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'}</Text>
               </Pressable> : <View style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:.6}}>
@@ -953,7 +927,7 @@ export default function RadarProgramado({
                 <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'erro' ? 'Programação com erro' : 'Programação encerrada'}</Text>
               </View>}
               <View style={{height:1,backgroundColor:cores.bordaSuave,marginHorizontal:12}} />
-              <Pressable accessibilityRole="button" accessibilityLabel="Excluir programação" accessibilityState={{disabled:busy}} disabled={busy} onPress={() => confirmar(lista.find(p => p.id === draft.id) ?? draft)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Excluir programação" onPress={() => confirmar(lista.find(p => p.id === draft.id) ?? draft)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,}}>
                 <Trash2 size={20} color={cores.perigo} />
                 <Text style={{...txt,fontWeight:'700',color:cores.perigo}}>Excluir programação</Text>
               </Pressable>

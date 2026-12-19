@@ -7,7 +7,9 @@ import {passengerRadar} from '@/src/services/radarPassenger';
 import type { PhysicalVehicle } from "@/src/services/physicalPresenceContract";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Check, ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw } from "lucide-react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { hexParaRgba } from "@/src/utils/cores";
@@ -363,11 +365,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 </Text>
               )}
             </View>
-            <Pressable onPress={() => setSeletor(false)} accessibilityLabel="Fechar seletor de paradas" accessibilityRole="button" hitSlop={8}
-              style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
-                backgroundColor: hexParaRgba(cores.bordaSuave, escuro ? 0.7 : 0.45) }}>
-              <X size={18} color={cores.iconeSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar seletor de paradas" onPress={() => setSeletor(false)} />
           </View>
           <PressablePadrao semEscala onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }}
             accessibilityRole="button" accessibilityState={{ selected: !radar.manual }}
@@ -375,11 +373,11 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
             style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12,
               paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
               borderWidth: !radar.manual ? 2 : 1,
-              borderColor: !radar.manual ? cores.iconePrimario : cores.bordaSuave,
-              backgroundColor: !radar.manual ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard }}>
+              borderColor: !radar.manual ? cores.fundoPrimario : cores.bordaSuave,
+              backgroundColor: cores.fundoCard }}>
             <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
-              justifyContent: "center", backgroundColor: hexParaRgba(cores.iconePrimario, escuro ? 0.2 : 0.12) }}>
-              <LocateFixed size={19} color={cores.iconePrimario} />
+              justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+              <LocateFixed size={19} color={cores.textoPrimario} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "700", color: cores.textoPrimario }}>Seleção automática</Text>
@@ -387,13 +385,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 Segue a parada elegível mais perto de você
               </Text>
             </View>
-            {!radar.manual
-              ? <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12, alignItems: "center",
-                  justifyContent: "center", backgroundColor: cores.iconePrimario }}>
-                  <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
-                </View>
-              : <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12,
-                  borderWidth: 2, borderColor: cores.borda }} />}
+            <CheckSelecao selecionado={!radar.manual} />
           </PressablePadrao>
           {!!radar.candidatos.length && (
             <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.6, color: cores.textoSecundario,
@@ -422,11 +414,11 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 style={{ flexDirection: "row", alignItems: "center", gap: 10,
                   paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
                   borderWidth: selecionada ? 2 : 1,
-                  borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
-                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard }}>
+                  borderColor: selecionada ? cores.fundoPrimario : cores.bordaSuave,
+                  backgroundColor: cores.fundoCard }}>
                 <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
                   justifyContent: "center",
-                  backgroundColor: `${identidadeModal.cor}${escuro ? "30" : "1F"}` }}>
+                  backgroundColor: cores.fundoSecundario }}>
                   <IconeModal size={19} color={escuro ? identidadeModal.cor : identidadeModal.texto} />
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
@@ -447,9 +439,9 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                         const selo = identidadeModalMapa(m);
                         return (
                           <View key={m} style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
-                            backgroundColor: `${selo.cor}${escuro ? "30" : "1F"}` }}>
+                            backgroundColor: cores.fundoSecundario }}>
                             <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700",
-                              color: escuro ? selo.cor : selo.texto }}>
+                              color: cores.textoPrimario }}>
                               {rotuloTipoBusca(m as CategoriaTransporteV2)}
                             </Text>
                           </View>
@@ -458,10 +450,10 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                       {!!diferenca.codigos.length && (
                         <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 3,
                           paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
-                          backgroundColor: escuro ? "#14532D" : "#DCFCE7" }}>
-                          <Eye size={12} color={escuro ? "#86EFAC" : "#166534"} />
+                          backgroundColor: cores.fundoSecundario }}>
+                          <Eye size={12} color={cores.iconeSecundario} />
                           <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700",
-                            color: escuro ? "#86EFAC" : "#166534" }}>
+                            color: cores.textoPrimario }}>
                             {diferenca.codigos.join(" · ")}
                           </Text>
                         </View>
@@ -477,13 +469,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 </View>
                 <View style={{ alignItems: "flex-end", flexShrink: 0, gap: 5 }}>
                   <Text style={{ fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}>{metros(item.distancia)}</Text>
-                  {selecionada
-                    ? <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center",
-                        justifyContent: "center", backgroundColor: cores.iconePrimario }}>
-                        <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
-                      </View>
-                    : <View style={{ width: 24, height: 24, borderRadius: 12,
-                        borderWidth: 2, borderColor: cores.borda }} />}
+                  <CheckSelecao selecionado={selecionada} />
                 </View>
               </PressablePadrao>;
             })}

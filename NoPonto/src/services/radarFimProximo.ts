@@ -67,13 +67,13 @@ export function textoFimProximo(
   if (!Number.isFinite(fim))
     return {
       titulo: 'Radar termina em breve',
-      descricao: 'Estenda por 30 min ou encerre no painel do Radar.',
+      descricao: 'Estenda por 30 min ou encerre agora.',
     };
   const hora = new Date(fim).toLocaleTimeString('pt-BR',
     { hour: '2-digit', minute: '2-digit' });
   const minutos = Math.max(1, Math.round((fim - agora) / 60000));
   return {
     titulo: `Radar termina às ${hora}`,
-    descricao: `Faltam cerca de ${minutos} min. Estenda por 30 min ou encerre no painel do Radar.`,
+    descricao: `Faltam cerca de ${minutos} min. Estenda por 30 min ou encerre agora.`,
   };
 }

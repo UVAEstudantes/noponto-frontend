@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Interruptor from "./ui/Interruptor";
-import { Check, ChevronDown, ChevronUp, MapPin } from "lucide-react-native";
+import { ChevronDown, ChevronUp, MapPin } from "lucide-react-native";
+import CheckSelecao from "./ui/CheckSelecao";
 import { SvgXml } from "react-native-svg";
 import { useTema } from "../hooks/useTema";
 import { useIndicadores } from "../context/ProvedorIndicadores";
@@ -173,13 +174,9 @@ export default function IndicadoresConfiguracao() {
                   >
                     {estilo.nome}
                   </Text>
-                  {ativo && (
-                    <Check
-                      size={16}
-                      color={cores.iconeSecundario}
-                      style={{ marginTop: 6 }}
-                    />
-                  )}
+                  <View style={{ marginTop: 6 }}>
+                    <CheckSelecao selecionado={ativo} tamanho={20} mostrarVazio={false} />
+                  </View>
                 </View>
                 <View
                   className="flex-row"

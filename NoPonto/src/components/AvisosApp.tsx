@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, AppState, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Megaphone, TriangleAlert, X } from 'lucide-react-native';
+import { Megaphone, TriangleAlert } from 'lucide-react-native';
+import BotaoFechar from './ui/BotaoFechar';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
@@ -185,18 +186,7 @@ export function AvisosApp({ ready }: { ready: boolean }) {
               </Pressable>
             )}
           </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Fechar aviso"
-            hitSlop={4}
-            onPress={dispensar}
-            style={({ pressed }) => [
-              styles.fechar,
-              { backgroundColor: cores.fundoSecundario, opacity: pressed ? 0.6 : 1 },
-            ]}
-          >
-            <X size={18} color={cores.textoSecundario} strokeWidth={2} />
-          </Pressable>
+          <BotaoFechar rotulo="Fechar aviso" onPress={dispensar} tamanho={44} />
         </View>
         </Animated.View>
       </View>
@@ -228,7 +218,6 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   descricao: { fontSize: 12, lineHeight: 17 },
   link: { fontSize: 13, fontWeight: '700' },
-  fechar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   bloqueio: {
     zIndex: 1001,
     elevation: 25,

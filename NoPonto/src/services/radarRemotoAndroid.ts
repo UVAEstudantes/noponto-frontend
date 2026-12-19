@@ -17,6 +17,7 @@ import {
 import {
   ACAO_ENCERRAR_FIM_PROXIMO,
   ACAO_ESTENDER_FIM_PROXIMO,
+  ROTULO_ENCERRAR_FIM_PROXIMO,
   ROTULO_ESTENDER_FIM_PROXIMO,
   interpretarPushFimProximo,
   textoFimProximo,
@@ -329,6 +330,8 @@ Notifications.addNotificationReceivedListener(
         titulo: texto.titulo,
         descricao: texto.descricao,
         acaoRotulo: ROTULO_ESTENDER_FIM_PROXIMO,
+        acaoSecundariaRotulo: ROTULO_ENCERRAR_FIM_PROXIMO,
+        onAcaoSecundaria: () => { void radarRemotoAndroid.encerrar(); },
         duracaoMs: 15000,
         onAcao: () => {
           void radarRemotoAndroid.estender().then(resultado => {

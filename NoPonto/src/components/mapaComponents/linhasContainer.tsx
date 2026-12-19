@@ -5,6 +5,8 @@ import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import { lineModalStep } from "../tutorial/tutorialSteps";
 import BotaoFavorito from "@/src/components/botaoFavorito";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
@@ -22,11 +24,9 @@ import {
   MapPin,
   MapPinOff,
   Plus,
-  Star,
   Train,
   TrainFront,
   Trash2,
-  X,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
@@ -583,11 +583,7 @@ function LinhasContainer({
   );
 
   const botaoFecharConfig = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Fechar personalização da linha" hitSlop={8}
-      onPress={() => { setLinhaConfigId(null); tutorial.setLineModalOpen(false); }}
-      style={{ width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-      <X size={16} color={cores.textoSecundario} />
-    </Pressable>
+    <BotaoFechar rotulo="Fechar personalização da linha" tamanho={32} onPress={() => { setLinhaConfigId(null); tutorial.setLineModalOpen(false); }} />
   );
   const tutorialOwned = React.useRef(false);
   React.useEffect(() => {
@@ -725,22 +721,7 @@ function LinhasContainer({
                 {visualizacaoFavoritos ? `${favoritos.linhas.length} favoritas` : `${linhasSelecionadas.length}/${MAX_LINHAS_VIEW}`}
               </Text>
             </View>
-            <Pressable
-              onPress={aoToggleAberto}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar lista de linhas"
-              hitSlop={8}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: cores.fundoSecundario,
-              }}
-            >
-              <X size={16} color={cores.textoSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar lista de linhas" tamanho={32} onPress={aoToggleAberto} />
           </View>
         </View>
 
@@ -758,7 +739,7 @@ function LinhasContainer({
             accessibilityState={{ selected: visualizacaoFavoritos }}
             onPress={() => { setModoRemocao(false); setLinhaConfigId(null); tutorial.setLineModalOpen(false); aoSelecionarModal?.(visualizacaoFavoritos ? (opcoesModal.find(m => m.id === modalAtivo)?.id ?? opcoesModal[0]?.id ?? "onibus") : "favoritos"); }}
             style={{ width: 48, height: 48, marginRight: 16, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: visualizacaoFavoritos ? "rgba(255,193,7,.16)" : cores.fundoSecundario }}>
-            <Star size={21} color={visualizacaoFavoritos ? "#D69C00" : cores.textoSecundario} fill={visualizacaoFavoritos ? "#FFC107" : "transparent"}/>
+            <EstrelaFavorito marcada={visualizacaoFavoritos} tamanho={21} />
           </Pressable>
           </View>
         )}
@@ -806,7 +787,7 @@ function LinhasContainer({
           {visualizacaoFavoritos ? <>
             {favoritos.status === "pronto" && favoritos.linhas.length === 0 &&
               <View style={{ alignItems: "center", paddingHorizontal: 24, paddingVertical: 28, gap: 8 }}>
-                <Star size={28} color={cores.iconePrimario} />
+                <EstrelaFavorito marcada={false} tamanho={28} />
                 <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: "600" }}>Suas linhas favoritas ficam aqui</Text>
                 <Text style={{ color: cores.textoSecundario, fontSize: 12, textAlign: "center" }}>Toque na estrela de uma linha em Linhas e Horários para encontrá-la facilmente.</Text>
               </View>}

@@ -15,7 +15,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { useTema } from "@/src/hooks/useTema";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 
@@ -240,20 +240,7 @@ export function PainelDemo({
               >
                 {titulo}
               </Text>
-              <PressablePadrao
-                accessibilityRole="button"
-                accessibilityLabel="Fechar painel"
-                onPress={onFechar}
-                android_ripple={{ color: "#80808030", borderless: true }}
-                style={{
-                  minHeight: 48,
-                  width: 48,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <X size={21} color={cores.textoPrimario} />
-              </PressablePadrao>
+              <BotaoFechar rotulo="Fechar painel" onPress={onFechar} tamanho={40} />
             </View>
             <ScrollView
               keyboardShouldPersistTaps="handled"
