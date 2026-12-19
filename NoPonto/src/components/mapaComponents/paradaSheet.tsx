@@ -298,8 +298,8 @@ const ParadaSheet = ({
   const passengerRows=passengerRadar(terminalVehicles,ferroviaria ? chegadas.filter(c => c.sentidoId === sentido) : chegadas,parada?.paradaId,physicalNow);
   const [physicalExpandedKey,setPhysicalExpandedKey]=useState<string|null>(null);
   const [physicalInfoKey,setPhysicalInfoKey]=useState<string|null>(null);
-  const [visibleResults,setVisibleResults]=useState(20);
-  useEffect(()=>{setVisibleResults(20);setPhysicalExpandedKey(null);setPhysicalInfoKey(null);},[parada?.paradaId]);
+  const [visibleResults,setVisibleResults]=useState(10);
+  useEffect(()=>{setVisibleResults(10);setPhysicalExpandedKey(null);setPhysicalInfoKey(null);},[parada?.paradaId]);
   const [chegadaExpandidaId, setChegadaExpandidaId] = React.useState<string | null>(null);
   const [conteudoMontado, setConteudoMontado] = React.useState(visivel);
   // Detalhes so montam na primeira expansao ou arrasto: abrir recolhida
@@ -307,6 +307,11 @@ const ParadaSheet = ({
   // conteudo de forma progressiva em vez de ele surgir no snap.
   const [detalhesMontados, setDetalhesMontados] = React.useState(expandido);
   useEffect(() => { if (expandido) setDetalhesMontados(true); }, [expandido]);
+  const desmontarConteudo = React.useCallback(() => {
+    setConteudoMontado(false);
+    setDetalhesMontados(false);
+    setVisibleResults(10);
+  }, []);
   const insets = useSafeAreaInsets();
   const screenH = Dimensions.get("window").height;
   const bottomInset = Math.max(insets.bottom, 8);
@@ -335,13 +340,13 @@ const ParadaSheet = ({
     const alvo = !visivel ? 0 : expandido ? EXPANDED_H : COLLAPSED_H;
     if (visivel) setConteudoMontado(true);
     if (alvoAtual.value === alvo) {
-      if (!visivel && altura.value === 0) setConteudoMontado(false);
+      if (!visivel && altura.value === 0) desmontarConteudo();
       return;
     }
     alvoAtual.value = alvo;
     if (reduzirMovimento) {
       altura.value = alvo;
-      if (!visivel) setConteudoMontado(false);
+      if (!visivel) desmontarConteudo();
       else if (tutorialActive) invalidateTutorialTargets();
       return;
     }
@@ -351,7 +356,7 @@ const ParadaSheet = ({
       overshootClamping: alvo === 0,
     }, (finished) => {
       if (!finished) return;
-      if (!visivel) runOnJS(setConteudoMontado)(false);
+      if (!visivel) runOnJS(desmontarConteudo)();
       else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
     });
   }, [
@@ -364,6 +369,7 @@ const ParadaSheet = ({
     EXPANDED_H,
     altura,
     alvoAtual,
+    desmontarConteudo,
   ]);
 
   // Overlay so existe visualmente entre recolhida e expandida; recolhida
@@ -423,7 +429,7 @@ const ParadaSheet = ({
           overshootClamping: destino === "fechada",
         }, (finished) => {
           if (!finished) return;
-          if (destino === "fechada") runOnJS(setConteudoMontado)(false);
+          if (destino === "fechada") runOnJS(desmontarConteudo)();
           else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
         });
       }
@@ -723,7 +729,7 @@ const ParadaSheet = ({
             {ferroviaria && opcoesSentido.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
               {opcoesSentido.map(v => <Pressable key={v.sentidoId} accessibilityRole="button"
                 accessibilityState={{ selected: sentido === v.sentidoId }}
-                onPress={() => { setSelecao({ parada: parada!.paradaId, sentido: v.sentidoId }); setVisibleResults(20); }}
+                onPress={() => { setSelecao({ parada: parada!.paradaId, sentido: v.sentidoId }); setVisibleResults(10); }}
                 style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: sentido === v.sentidoId ? cores.fundoSecundario : cores.fundoCard }}>
                 <Text style={{ color: cores.textoPrimario }}>{v.rotulo}</Text>
               </Pressable>)}

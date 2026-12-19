@@ -211,7 +211,9 @@ function IconeModal({ modal, cor }: { modal: string; cor: string }) {
 function SegmentoModal({ largura, children }: { largura: number; children: React.ReactNode }) {
   const reduzido = useMovimentoReduzido();
   const value = React.useRef(new NativeAnimated.Value(largura)).current;
+  const primeiraMedicao = React.useRef(true);
   React.useEffect(() => {
+    if (primeiraMedicao.current) { primeiraMedicao.current = false; value.setValue(largura); return; }
     const animation = NativeAnimated.timing(value, { toValue: largura, duration: reduzido ? 0 : 180, useNativeDriver: false });
     animation.start(); return () => animation.stop();
   }, [largura, reduzido, value]);
@@ -236,17 +238,24 @@ function SelectModalLinhas({ opcoes, selecionadoId, onSelecionar }: {
   const top = 2 + (fallback ? Math.floor(Math.max(0, idx) / cols) * (rowHeight + 4) : 0);
   const targetWidth = widths[idx] ?? cell;
   const indicator = React.useRef({ left: new NativeAnimated.Value(left), top: new NativeAnimated.Value(top), width: new NativeAnimated.Value(targetWidth) }).current;
+  const indicadorMedido = React.useRef(false);
   React.useEffect(() => {
+    if (!indicadorMedido.current) {
+      if (largura <= 0) return;
+      indicadorMedido.current = true;
+      indicator.left.setValue(left); indicator.top.setValue(top); indicator.width.setValue(targetWidth);
+      return;
+    }
     const animation = NativeAnimated.parallel([
       NativeAnimated.timing(indicator.left, { toValue: left, duration: reduzido ? 0 : 180, useNativeDriver: false }),
       NativeAnimated.timing(indicator.top, { toValue: top, duration: reduzido ? 0 : 180, useNativeDriver: false }),
       NativeAnimated.timing(indicator.width, { toValue: targetWidth, duration: reduzido ? 0 : 180, useNativeDriver: false }),
     ]);
     animation.start(); return () => animation.stop();
-  }, [left, top, targetWidth, reduzido, indicator]);
+  }, [left, top, targetWidth, largura, reduzido, indicator]);
   const rows = Array.from({ length: Math.ceil(opcoes.length / cols) }, (_, row) => opcoes.slice(row * cols, (row + 1) * cols));
   return <View onLayout={event => setLargura(event.nativeEvent.layout.width)} style={{ marginHorizontal: 8, marginVertical: 8, padding: 2, gap: 4, borderRadius: 15, backgroundColor: cores.fundoSecundario }}>
-    <NativeAnimated.View pointerEvents="none" style={{ position: "absolute", height: rowHeight, borderRadius: 11, backgroundColor: "#FFC107", left: indicator.left, top: indicator.top, width: indicator.width, opacity: idx >= 0 && largura > 0 ? 1 : 0 }}/>
+    <NativeAnimated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, height: rowHeight, borderRadius: 11, backgroundColor: "#FFC107", transform: [{ translateX: indicator.left }, { translateY: indicator.top }], width: indicator.width, opacity: idx >= 0 && largura > 0 ? 1 : 0 }}/>
     {rows.filter(row => row.length).map((row, r) => <View key={r} style={{ flexDirection: "row", gap: 4 }}>
       {row.map((item, c) => { const i = r * cols + c; const selected = i === idx; const { Icon } = identidadeModalMapa(item.id);
         return <SegmentoModal key={item.id} largura={widths[i]}><Pressable accessibilityRole="button" accessibilityLabel={item.nome} accessibilityState={{ selected }} onPress={() => onSelecionar(item.id)} android_ripple={{ color: "rgba(0,0,0,.12)" }}

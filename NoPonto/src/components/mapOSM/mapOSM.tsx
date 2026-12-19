@@ -62,6 +62,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       return () => { ativo = false; sub.remove(); };
     }, []);
     const [foreground, setForeground] = useState(AppState.currentState === 'active');
+    const mapaAtivo = focused && foreground;
     useEffect(() => { const sub = AppState.addEventListener('change', state => setForeground(state === 'active')); return () => sub.remove(); }, []);
     const unified = useUnifiedLocation((focused && foreground ? legacyLines : []).filter(l => l.modal === 'onibus').map(l => l.nome));
     const hybridComposer = useRef(createHybridComposer());
@@ -163,20 +164,20 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     const [mapGeneration, setMapGeneration] = React.useState(0);
 
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       injectWebViewCommand(webViewRef,
         `if(window.updateVehicleDirections) window.updateVehicleDirections(${preferencias.mostrarDirecao !== false});`);
-    }, [mapReady, mapGeneration, preferencias.mostrarDirecao]);
+    }, [mapReady, mapGeneration, mapaAtivo, preferencias.mostrarDirecao]);
 
     const lastIndicatorMessage=useRef('');
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       const serialized=JSON.stringify(estilosVeiculos),key=`${mapGeneration}|${serialized}`;
       if(lastIndicatorMessage.current===key)return;
       lastIndicatorMessage.current=key;
       injectWebViewCommand(webViewRef,
         `if(window.updateIndicatorStyles) window.updateIndicatorStyles(${serialized});`);
-    }, [mapReady, mapGeneration, estilosVeiculos]);
+    }, [mapReady, mapGeneration, mapaAtivo, estilosVeiculos]);
 
     // Tema e personalizacao atuais para o update estrutural, sem virar
     // dependencia dele: trocar tema nao pode reenviar geometria e veiculos.
@@ -186,7 +187,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     // Update "pesado": linhas/tráfego. Mantido separado do update de usuário
     // e do comando leve de tema abaixo.
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
 
       const data = {
         userLocation: location?.coords
@@ -223,6 +224,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     }, [
       mapReady,
       mapGeneration,
+      mapaAtivo,
       structureSignature,
       showTraffic,
     ]);
@@ -250,7 +252,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
 
     useEffect(() => {
       traceRoadNativePayload(linhasParaMostrar,mapReady);
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       const delta = realtimeDeltaRef.current.build({
         geracao: mapGeneration,
         estrutura: `${structureSignature}|${showTraffic ? 1 : 0}`,
@@ -272,11 +274,11 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         `if(window.updateRealtime) window.updateRealtime(${serialized});`);
       const probe=roadPresenceWebViewProbe();
       if(probe)injectWebViewCommand(webViewRef,probe);
-    }, [mapReady, mapGeneration, structureSignature, showTraffic, linhasParaMostrar, railVehicles, unified.snapshots]);
+    }, [mapReady, mapGeneration, mapaAtivo, structureSignature, showTraffic, linhasParaMostrar, railVehicles, unified.snapshots]);
 
     const lastPhysicalSignature = useRef('');
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       const serialized = JSON.stringify(physicalVehicles);
       let hash = 2166136261;
       for (let i = 0; i < serialized.length; i++) {
@@ -288,13 +290,13 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       lastPhysicalSignature.current = signature;
       injectWebViewCommand(webViewRef,
         `if(window.updatePhysicalPresence) window.updatePhysicalPresence(${serialized});`);
-    }, [mapReady, mapGeneration, physicalVehicles]);
+    }, [mapReady, mapGeneration, mapaAtivo, physicalVehicles]);
 
     // Update "leve" e frequente: posição do usuário + heading/acurácia.
     // O mesmo fix nao atravessa de novo a cada render da tela.
     const lastUserSignature = useRef('');
     useEffect(() => {
-      if (!mapReady || !location?.coords) return;
+      if (!mapReady || !mapaAtivo || !location?.coords) return;
 
       const data = {
         userLocation: [location.coords.latitude, location.coords.longitude],
@@ -311,19 +313,18 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         webViewRef,
         `if(window.updateUser) window.updateUser(${JSON.stringify(data)});`,
       );
-    }, [mapReady, mapGeneration, location]);
+    }, [mapReady, mapGeneration, mapaAtivo, location]);
 
     // Primeira posição real após o mapa carregar: usa a mesma animação do botão de centralizar.
     const centeredGeneration = useRef(-1);
     useEffect(() => {
-      if (!mapReady || !location?.coords || centeredGeneration.current === mapGeneration) return;
+      if (!mapReady || !mapaAtivo || !location?.coords || centeredGeneration.current === mapGeneration) return;
       centeredGeneration.current = mapGeneration;
       injectWebViewCommand(webViewRef, `if(window.centerOnUser) window.centerOnUser();`);
-    }, [mapReady, mapGeneration, location]);
+    }, [mapReady, mapGeneration, mapaAtivo, location]);
 
     const locationRef = useRef(location);
     locationRef.current = location;
-    const mapaAtivo = focused && foreground;
     useEffect(() => {
       if (!mapReady) return;
       injectWebViewCommand(webViewRef,
@@ -347,19 +348,19 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
     const activeTutorialRequest = useRef(tutorialRequest);
     activeTutorialRequest.current = tutorialRequest;
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       injectWebViewCommand(webViewRef, `if(window.setTutorialVehicle) window.setTutorialVehicle(${JSON.stringify(tutorialRequest ?? null)});true;`);
-    }, [mapReady, mapGeneration, tutorialRequest]);
+    }, [mapReady, mapGeneration, mapaAtivo, tutorialRequest]);
     useEffect(() => () => injectWebViewCommand(webViewRef, 'if(window.setTutorialVehicle) window.setTutorialVehicle(null);true;'), []);
 
     // Posicao inicial do credito entra no HTML; mudanca depois (troca de
     // lateralidade) move o controle por comando, sem recarregar o mapa.
     const posicaoCreditoInicialRef = useRef(posicaoCreditoMapa);
     useEffect(() => {
-      if (!mapReady) return;
+      if (!mapReady || !mapaAtivo) return;
       injectWebViewCommand(webViewRef,
         `if(window.setPosicaoCreditoMapa) window.setPosicaoCreditoMapa(${JSON.stringify(posicaoCreditoMapa)});`);
-    }, [mapReady, mapGeneration, posicaoCreditoMapa]);
+    }, [mapReady, mapGeneration, mapaAtivo, posicaoCreditoMapa]);
 
     // HTML final memoizado: só recria quando a âncora inicial muda.
     const mapHTML = useMemo(
