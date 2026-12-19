@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Ponto",
     "slug": "NoPonto",
-    "version": "1.7.19-beta",
+    "version": "1.7.20-beta",
     "orientation": "portrait",
     "icon": "./assets/noponto_launcher_legacy.png",
     "scheme": "noponto",
