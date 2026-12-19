@@ -5,6 +5,7 @@ import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import { lineModalStep } from "../tutorial/tutorialSteps";
 import BotaoFavorito from "@/src/components/botaoFavorito";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
@@ -22,7 +23,6 @@ import {
   MapPin,
   MapPinOff,
   Plus,
-  Star,
   Train,
   TrainFront,
   Trash2,
@@ -758,7 +758,7 @@ function LinhasContainer({
             accessibilityState={{ selected: visualizacaoFavoritos }}
             onPress={() => { setModoRemocao(false); setLinhaConfigId(null); tutorial.setLineModalOpen(false); aoSelecionarModal?.(visualizacaoFavoritos ? (opcoesModal.find(m => m.id === modalAtivo)?.id ?? opcoesModal[0]?.id ?? "onibus") : "favoritos"); }}
             style={{ width: 48, height: 48, marginRight: 16, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: visualizacaoFavoritos ? "rgba(255,193,7,.16)" : cores.fundoSecundario }}>
-            <Star size={21} color={visualizacaoFavoritos ? "#D69C00" : cores.textoSecundario} fill={visualizacaoFavoritos ? "#FFC107" : "transparent"}/>
+            <EstrelaFavorito marcada={visualizacaoFavoritos} tamanho={21} />
           </Pressable>
           </View>
         )}
@@ -806,7 +806,7 @@ function LinhasContainer({
           {visualizacaoFavoritos ? <>
             {favoritos.status === "pronto" && favoritos.linhas.length === 0 &&
               <View style={{ alignItems: "center", paddingHorizontal: 24, paddingVertical: 28, gap: 8 }}>
-                <Star size={28} color={cores.iconePrimario} />
+                <EstrelaFavorito marcada={false} tamanho={28} />
                 <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: "600" }}>Suas linhas favoritas ficam aqui</Text>
                 <Text style={{ color: cores.textoSecundario, fontSize: 12, textAlign: "center" }}>Toque na estrela de uma linha em Linhas e Horários para encontrá-la facilmente.</Text>
               </View>}

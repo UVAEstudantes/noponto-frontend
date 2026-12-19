@@ -2,7 +2,8 @@ import React, { memo } from 'react';
 import { Text, View } from 'react-native';
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Interruptor from "@/src/components/ui/Interruptor";
-import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
+import { Copy, MapPin, MoreVertical, Pencil, Trash2, type LucideIcon } from 'lucide-react-native';
+import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import { useTema } from '../../../hooks/useTema';
 import { apresentacaoOcorrencia, type RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
@@ -170,7 +171,7 @@ function CardProgramacao({
                   backgroundColor: cores.fundoSecundario,
                 }}
               >
-                {linha.prioritaria && <Star size={11} color={destaque} fill="#FFC107" />}
+                {linha.prioritaria && <EstrelaFavorito marcada tamanho={11} />}
                 <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 12 }}>
                   {codigoLinha(linha.nome)}
                 </Text>

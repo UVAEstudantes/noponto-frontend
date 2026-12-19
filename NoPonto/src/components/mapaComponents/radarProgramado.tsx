@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Skeleton from "@/src/components/ui/Skeleton";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { ArrowLeft, CalendarClock, Clock3, Pencil, Star, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
 import Confirmacao from '../Confirmacao';
 import type { EntradaPreviaNotificacaoRadar } from '../../services/previaNotificacaoRadar';
@@ -874,7 +875,7 @@ export default function RadarProgramado({
                 {draft.configuracao.linhasSelecionadas.map(id => <View key={id} accessibilityLabel={`Linha selecionada ${nomeLinha(id)}`} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,minHeight:52,flexDirection:'row',alignItems:'center',gap:10}}>
                   <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:'#FFC107',backgroundColor:'#FFC107',alignItems:'center',justifyContent:'center'}}><Check size={15} color="#302600"/></View>
                   <Text numberOfLines={2} style={{...txt,flex:1,fontWeight:'700'}}>{nomeLinha(id)}</Text>
-                  {draft.configuracao.linhasPrioritarias.includes(id) && <Star size={18} color={destaque} fill="#FFC107"/>}
+                  {draft.configuracao.linhasPrioritarias.includes(id) && <EstrelaFavorito marcada tamanho={18} />}
                 </View>)}
                 {[0,1,2].map(i => <View key={i} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:10}}>
                   {bloco({width:22,height:22,borderRadius:7})}
@@ -889,7 +890,7 @@ export default function RadarProgramado({
                     <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:selected ? '#FFC107' : cores.borda,backgroundColor:selected ? '#FFC107' : 'transparent',alignItems:'center',justifyContent:'center'}}>{selected && <Check size={15} color="#302600"/>}</View>
                     <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
                   </Pressable>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><Star size={20} color={priority ? destaque : cores.textoSecundario} fill={priority ? '#FFC107' : 'transparent'}/></Pressable>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><EstrelaFavorito marcada={priority} tamanho={20} /></Pressable>
                   {iconButton(`Sentidos da linha ${l.codigo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
                 </View>
                 {expanded && (linhasCarregando[l.linhaId] && !opcoes.some(c => c.linhaId === l.linhaId)

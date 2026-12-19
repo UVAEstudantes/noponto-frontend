@@ -4,7 +4,8 @@ import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
-import { ArrowLeft, Bell, Check, Star, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, X } from 'lucide-react-native';
+import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
@@ -345,7 +346,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   accessibilityState={{ checked: prioridade, disabled: !selecionada || !edicaoHabilitada }} disabled={!selecionada || !edicaoHabilitada}
                   onPress={() => setPrioritarias(prioridade ? prioritarias.filter(id => id !== l.linhaId) : [...prioritarias, l.linhaId])}
                   style={{ ...toque, opacity: selecionada && edicaoHabilitada ? 1 : 0.35 }}>
-                  <Star size={22} color={prioridade ? cores.fundoPrimario : cores.iconeSecundario} fill={prioridade ? cores.fundoPrimario : 'transparent'} />
+                  <EstrelaFavorito marcada={prioridade} />
                 </Pressable>
               </View>;
             })}

@@ -9,7 +9,8 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { alturaTotalNavBar } from "../../constants/navegacao";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
-import { MessageCircle, Sparkles, Star, Users } from "lucide-react-native";
+import { MessageCircle, Sparkles, Users } from "lucide-react-native";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import {
   BotaoDemo,
   CampoDemo,
@@ -151,7 +152,7 @@ export default function PerfilTela() {
         </Text>
         <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileIntro"} style={card}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Star color="#B48200" size={22} />
+            <EstrelaFavorito marcada />
             <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
               Suas linhas favoritas
             </Text>
