@@ -159,3 +159,14 @@ test('vehicle popup indicator stays static without a repeating pulse', () => {
   assert.doesNotMatch(rule, /animation|transition/);
   assert.match(rule, /border:2px solid currentColor/);
 });
+
+
+test('road popup shows direction and next stop without truncation', () => {
+  const { MAP_WEBVIEW_STYLES } = load(path.join(__dirname, '../components/mapOSM/webview/mapStyles.ts'));
+  const direction = MAP_WEBVIEW_STYLES.match(/\.popup-card\[data-road\] \.popup-sub\{([^}]+)\}/)[1];
+  const value = MAP_WEBVIEW_STYLES.match(/\.popup-card\[data-road\] \.popup-stat-value\{([^}]+)\}/)[1];
+  const nextStop = MAP_WEBVIEW_STYLES.match(/\.popup-card\[data-road\] \.popup-stat\[data-field="next-stop"\]\{([^}]+)\}/)[1];
+  assert.doesNotMatch(direction, /nowrap|ellipsis/);
+  assert.doesNotMatch(value, /line-clamp|ellipsis/);
+  assert.match(nextStop, /grid-column:1\/-1/);
+});
