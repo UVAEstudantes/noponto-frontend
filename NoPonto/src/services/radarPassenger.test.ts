@@ -36,6 +36,11 @@ test('one vehicle is reconciled without erasing confirmed terminal priority or v
  assert.deepEqual(keys(passengerRadar([{...v,state:'A caminho',distanceToStopMetres:100}],[a],'next',now)),['op']);
  assert.equal(passengerRadar([v,{...v}],[],'origin',now).length,1);
 });
+test('aliases de codigo e linhaId nao duplicam a presenca fisica',()=>{
+ const v=bus('road:2D86164',{order:'2D86164',code:'838',lineId:'linha-838-id'});
+ const result=passengerRadar([v,{...v,physicalAt:now-1000}],[],'origin',now,2);
+ assert.deepEqual(keys(result),['road:2D86164']);
+});
 
 test('operational arrivals without physical distance retain valid forecast order before unknown times',()=>{
  const events=[{id:'late',linhaId:'855',etaSeg:600},{id:'unknown',linhaId:'838'},{id:'early',linhaId:'838',estimatedAt:new Date(now+120000).toISOString()}];

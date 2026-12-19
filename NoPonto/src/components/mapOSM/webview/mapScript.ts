@@ -334,10 +334,10 @@ function setRailRuns(values,delta){
   else{if(railAnimation)cancelAnimationFrame(railAnimation);railAnimation=null;updateRailVehicles(receivedAt);}
 }
 
-var railSourceSignature='',railWakeTimer=null;
+var railSourceSignature='',railSourceStructuralSignature='',railSourceLastSet=0,railSourceTimer=null,railWakeTimer=null;
 function updateRailVehicles(now){
   var source=map&&map.getSource('rail-vehicles');if(!source||!source.setData)return false;
-  var features=[],moving=false,sourceParts=[];
+  var features=[],moving=false,sourceParts=[],structuralParts=[];
   Object.keys(railRuns).forEach(function(key){
     var run=railRuns[key],distance=railDistanceNow(run,now),coord=railCoordinateAtDistance(run._geometry,distance);
     if(!coord)return;
@@ -354,6 +354,7 @@ function updateRailVehicles(now){
     applyRailHeading(marker,key,run,distance);
     if(activeRailPopupIdentity===key&&(coordChanged||now-railLastUiTick>=1000))openRailPopup(run,coord);
     sourceParts.push(key+':'+coord[0].toFixed(6)+','+coord[1].toFixed(6)+':'+run.state+':'+(now>Date.parse(run.freshUntilUtc)));
+    structuralParts.push(key+':'+run.state+':'+(now>Date.parse(run.freshUntilUtc)));
     features.push({type:'Feature',id:key,geometry:{type:'Point',coordinates:coord},properties:{
       railRunId:key,trainCode:run.trainCode||'',destination:run.destination||'',state:run.state,
       trainType:run.trainType||'',platform:run.platform||'',statusFonte:run.statusFonte||'Indisponível',
@@ -368,11 +369,17 @@ function updateRailVehicles(now){
     document.querySelectorAll('[data-rail-departure]').forEach(function(el){var at=Date.parse(el.getAttribute('data-rail-departure')),s=Math.max(0,Math.ceil((at-now)/1000));el.textContent=s===0?'Saindo agora':'Saída em '+Math.max(1,Math.ceil(s/60))+' min'});
     railLastUiTick=now;
   }
-  var signature=sourceParts.join('|');
+  var signature=sourceParts.join('|'),structuralSignature=structuralParts.join('|');
   if((features.length||railSourceHasFeatures)&&signature!==railSourceSignature){
-    railSourceSignature=signature;
-    source.setData({type:'FeatureCollection',features:features});
-    railSourceHasFeatures=features.length>0;
+    var structuralChanged=structuralSignature!==railSourceStructuralSignature;
+    if(structuralChanged||now-railSourceLastSet>=500){
+      if(railSourceTimer){clearTimeout(railSourceTimer);railSourceTimer=null}
+      railSourceSignature=signature;railSourceStructuralSignature=structuralSignature;railSourceLastSet=now;
+      source.setData({type:'FeatureCollection',features:features});
+      railSourceHasFeatures=features.length>0;
+    }else if(!railSourceTimer){
+      railSourceTimer=setTimeout(function(){railSourceTimer=null;if(mapaAtivo)updateRailVehicles(Date.now())},500-(now-railSourceLastSet));
+    }
   }
   return moving;
 }
@@ -710,9 +717,13 @@ function roadProjectionMetres(speed,age,duration,cap){
 var drWakeTimer=null;
 function drVehicleActive(key,dr,now){
   if(!dr)return false;
-  if(dr.visualAhead)return true;
-  if(dr.backendUnified&&dr.backendMotionEligible&&now<dr.projectionUntil
-    &&now<dr.backendValidUntil)return true;
+  if(dr.visualAhead&&(dr.confirmedRouteRegression||(dr.reconcileDebt||0)>5))return true;
+  if(dr.backendUnified){
+    return !dr.alternative&&dr.backendMotionEligible&&now<dr.projectionUntil
+      &&now<dr.backendValidUntil&&!!dr.lineCoords&&dr.posicaoNaRota!=null&&dr.posicaoNaRota<1
+      &&dr.velocidade>=1&&!animFrames[key]
+      &&(dr.projectedMetres||0)<(dr.projectionMaxMetres||gpsPolicy.maxProjectionMetres);
+  }
   if(dr.alternative||dr.visualCorrectionAt===dr.gpsTimestamp)return false;
   if(!dr.lineCoords||dr.posicaoNaRota==null||!dr.velocidade||dr.velocidade<1||animFrames[key])return false;
   var until=dr.gpsTimestamp===null?now:dr.gpsTimestamp+(dr.backendUnified
@@ -878,7 +889,12 @@ function safeId(v){
   return String(v).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
 
-function stopAnim(key){if(animFrames[key]){cancelAnimationFrame(animFrames[key]);delete animFrames[key]}}
+function stopAnim(key){
+  var anim=animFrames[key];if(!anim)return;
+  if(typeof anim==='number')cancelAnimationFrame(anim);
+  else{if(anim.raf)cancelAnimationFrame(anim.raf);if(anim.timer)clearTimeout(anim.timer)}
+  delete animFrames[key];
+}
 
 function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   stopAnim(key);
@@ -891,9 +907,16 @@ function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   // Saltos incompatíveis com movimento contínuo devem corrigir posição, não
   // atravessar visualmente bairros inteiros entre duas amostras.
   if(routeFrom==null&&distanceMeters({lat:start.lat,lng:start.lng},dest)>1500){marker.setLngLat([dest.lng,dest.lat]);return}
-  var t0=performance.now();
+  var t0=performance.now(),lastStep=0;
   function step(ts){
+    var now=typeof ts==='number'?ts:performance.now();
     var p=Math.max(0,Math.min((performance.now()-t0)/ms,1));
+    // Mesmo ritmo do trem: movimento real continua, sem RAF cheio por veiculo.
+    if(p<1&&lastStep&&now-lastStep<75){
+      animFrames[key]={timer:setTimeout(function(){animFrames[key]={raf:requestAnimationFrame(step)}},75-(now-lastStep))};
+      return;
+    }
+    lastStep=now;
     var eased=routeFrom!=null&&routeTo!=null?p+.5*p*(1-p)*(2*p-1):p*p*(3-2*p);
     var lat=start.lat+(dest.lat-start.lat)*eased;
     var lng=start.lng+(dest.lng-start.lng)*eased;
@@ -906,9 +929,9 @@ function animateTo(key,marker,dest,ms,routeFrom,routeTo){
     }
     marker.setLngLat([lng,lat]);
     if(dr)roadMovement.positionWrites++;
-    if(p<1)animFrames[key]=requestAnimationFrame(step);else delete animFrames[key];
+    if(p<1)animFrames[key]={raf:requestAnimationFrame(step)};else delete animFrames[key];
   }
-  animFrames[key]=requestAnimationFrame(step);
+  animFrames[key]={raf:requestAnimationFrame(step)};
 }
 
 // ── busIcon: gera o elemento DOM do marcador de veículo ──────────────────────
@@ -1333,6 +1356,8 @@ function ensureCamadasExtras(){
 // Depois do setStyle (troca claro/escuro), recria sources/layers do app e
 // reaplica os ultimos dados. Nao mexe em markers nem no indicador do usuario.
 function restaurarCamadas(){
+  // Estilo novo recria camadas: o proximo update precisa reaplicar o tema.
+  temaMapaSignature='';
   if(!map||!mapReady)return;
   ensureCamadasExtras();
   aplicarPinturaDestaqueRio();
@@ -1538,6 +1563,19 @@ function aplicarPersonalizacaoMapa(){
     try{map.setLayoutProperty(camada.id,'visibility',visivel?'visible':'none')}catch(e){}
   });
 }
+var temaMapaSignature='';
+function aplicarTemaMapa(data){
+  setPersonalizacaoMapa(data);
+  var dark=Boolean(data.darkMode);
+  var traffic=data.showTraffic===undefined?trafficVisivel:Boolean(data.showTraffic);
+  var signature=[dark,estiloMapa,rotulosMapa,pontosInteresseMapa,traffic].join('|');
+  if(signature===temaMapaSignature)return;
+  temaMapaSignature=signature;
+  setDark(dark);
+  aplicarPersonalizacaoMapa();
+  setTraffic(traffic);
+  setLineOpacity(dark);
+}
 function setPersonalizacaoMapa(data){
   if(!data)return;
   estiloMapa=data.estiloMapa==='minimalista'?'minimalista':'padrao';
@@ -1585,7 +1623,7 @@ var lastAccuracySignature='';
 function desenharPrecisaoUsuario(lat,lng,accuracy){
   lastAccuracy={lat:lat,lng:lng,accuracy:accuracy};
   if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
-  var signature=[lat.toFixed(6),lng.toFixed(6),Math.round(accuracy||0)].join('|');
+  var signature=[Math.round(lat/0.00005),Math.round(lng/0.00005),Math.round((accuracy||0)/5)].join('|');
   if(signature===lastAccuracySignature)return;
   lastAccuracySignature=signature;
   var features=[];
@@ -1984,9 +2022,7 @@ window.updateTemaMapa=function(data){
     lastMapData.pontosInteresseMapa=data.pontosInteresseMapa;
   }
   if(!map||!mapReady){isDark=Boolean(data.darkMode);return}
-  setDark(Boolean(data.darkMode));
-  aplicarPersonalizacaoMapa();
-  setLineOpacity(Boolean(data.darkMode));
+  aplicarTemaMapa(data);
 };
 
 window.updateMap=function(data){
@@ -2025,11 +2061,7 @@ window.updateMap=function(data){
     });
   }
 
-  setPersonalizacaoMapa(data);
-  setDark(Boolean(data.darkMode));
-  aplicarPersonalizacaoMapa();
-  setTraffic(Boolean(data.showTraffic));
-  setLineOpacity(Boolean(data.darkMode));
+  aplicarTemaMapa(data);
 
   if(data.userLocation)updateUser(data);
   if(structuralUpdate||!deltaUpdate||(data.railVehicles&&data.railVehicles.length)
@@ -2162,6 +2194,10 @@ window.updateMap=function(data){
               var other=vehiclePopups[key];if(other!==popup&&other.isOpen&&other.isOpen())other.remove();
             });
             Object.keys(physicalMarkers).forEach(function(key){var other=physicalMarkers[key]._physicalPopup;if(other)other.remove()});
+            if(popup.pendingPopup){
+              var pending=popup.pendingPopup;popup.pendingPopup=null;
+              setPopupHTMLPreservingDetails(popup,pending.physical?buildPhysicalPopup(pending.physical):buildPopup(pending.linha,pending.p,pending.vid,pending.heading));
+            }
             popup.roadElement=popup.getElement&&popup.getElement();refreshIcons();
           });
           popup.on('close',function(){resetPopupDetails(popup)});
@@ -2193,8 +2229,11 @@ window.updateMap=function(data){
       traceHybridMotion(vKey,p,drState[vKey],!reusedMotionMarker?'initial_coordinate':animFrames[vKey]?(p.backendMotionEligible?'route_reconciliation':'observed_interpolation'):'direct_coordinate',reusedMotionMarker,'marker');
 
       if(popup){
-        setPopupHTMLPreservingDetails(popup,buildPopup(linha,p,vid,heading));
-        if(popup.isOpen&&popup.isOpen())popupAbertoAlterado=true;
+        if(popup.isOpen&&popup.isOpen()){
+          popup.pendingPopup=null;
+          setPopupHTMLPreservingDetails(popup,buildPopup(linha,p,vid,heading));
+          popupAbertoAlterado=true;
+        }else popup.pendingPopup={linha:linha,p:p,vid:vid,heading:heading};
       }
     });
   });
@@ -2323,7 +2362,10 @@ window.updatePhysicalPresence=function(vehicles){
         opMarker.getElement().style.opacity=roadMarkerOpacity(opKey,Date.parse(v.physicalAt));
         opMarker._tutorial={lineId:v.lineId,modal:v.modal,timestamp:Date.parse(v.physicalAt),ambiguousPhysical:true,statusText:'Última posição conhecida'};
         var opPopup=vehiclePopups[opKey];
-        if(opPopup)setPopupHTMLPreservingDetails(opPopup,buildPhysicalPopup(v));
+        if(opPopup){
+          if(opPopup.isOpen&&opPopup.isOpen()){opPopup.pendingPopup=null;setPopupHTMLPreservingDetails(opPopup,buildPhysicalPopup(v))}
+          else opPopup.pendingPopup={physical:v};
+        }
       }
       return;
     }
@@ -2356,12 +2398,15 @@ window.updatePhysicalPresence=function(vehicles){
     if(tutorialNativeHighlight())tutorialSchedule();
     marker._tutorial={lineId:v.lineId,modal:v.modal,timestamp:Date.parse(v.physicalAt),statusText:physicalLocationLabels[v.location]||'Última posição conhecida'};
     marker._physicalAt=Date.parse(v.physicalAt);
-    marker.setLngLat([v.longitude,v.latitude]);
+    var coordSignature=v.longitude+','+v.latitude;
+    if(marker._coordSignature!==coordSignature){marker._coordSignature=coordSignature;marker.setLngLat([v.longitude,v.latitude])}
     if(marker._physicalPopup&&marker._physicalPopup.isOpen())marker._physicalPopup.setLngLat([v.longitude,v.latitude]).setHTML(buildPhysicalPopup(v));
     applyVehiclePresentation(marker.getElement(),physicalLineColor(v),v.modal);
-    marker.getElement().style.opacity=gpsMarkerOpacity(Date.parse(v.physicalAt));
+    var opacity=gpsMarkerOpacity(Date.parse(v.physicalAt));
+    if(marker._opacity!==opacity){marker._opacity=opacity;marker.getElement().style.opacity=opacity}
     var line=v.serviceCode&&(v.lineState==='Informed'||v.lineState==='Inherited') ? 'Linha '+v.serviceCode+' ('+(v.lineState==='Inherited'?'herdada':'informada')+')' : 'Linha não confirmada';
-    marker.getElement().title='Veículo '+order+' · '+line+' · GPS há '+Math.floor(age/60)+' min'+(age>=300?' · GPS atrasado':'')+' · '+(physicalLocationLabels[v.location]||physicalLocationLabels.UncertainLocation)+' · partida não confirmada';
+    var title='Veículo '+order+' · '+line+' · GPS há '+Math.floor(age/60)+' min'+(age>=300?' · GPS atrasado':'')+' · '+(physicalLocationLabels[v.location]||physicalLocationLabels.UncertainLocation)+' · partida não confirmada';
+    if(marker._title!==title){marker._title=title;marker.getElement().title=title}
   });
   Object.keys(physicalMarkers).forEach(function(key){
     if(!visible[key]){

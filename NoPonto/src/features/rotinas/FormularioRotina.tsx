@@ -26,13 +26,11 @@ export function FormularioRotina({
   atualizar,
   horario,
   previa,
-  erro,
 }: {
   rotina: Rotina;
   atualizar: (r: Rotina) => void;
   horario: () => void;
   previa: () => void;
-  erro: string;
 }) {
   const { cores, texto, secundario } = useVisualDemo();
   const { width, fontScale } = useWindowDimensions();
@@ -260,11 +258,6 @@ export function FormularioRotina({
         {r.dias.map((d) => diasRotina[d]).join(" · ") ||
           "Escolha os dias"} · {r.hora}
       </Text>
-      {!!erro && (
-        <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
-          {erro}
-        </Text>
-      )}
     </>
   );
 }

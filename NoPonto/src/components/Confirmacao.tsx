@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AlertTriangle, Check, Trash2, type LucideIcon } from "lucide-react-native";
@@ -33,6 +33,7 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
     finally { setOcupado(false); }
   };
   return <Modal visible={visivel} transparent animationType="fade" statusBarTranslucent onRequestClose={cancelar}>
+    <StatusBar barStyle={temaAtual === "escuro" ? "light-content" : "dark-content"} />
     <SafeAreaView style={{ flex: 1, backgroundColor: "rgba(0,0,0,.58)", justifyContent: "center", padding: 20 }}>
       <Pressable accessibilityLabel="Cancelar confirmação" onPress={cancelar} style={{ position: "absolute", inset: 0 }}/>
       <ScrollView bounces={false} contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>

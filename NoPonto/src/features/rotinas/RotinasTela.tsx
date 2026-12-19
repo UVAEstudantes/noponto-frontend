@@ -88,6 +88,7 @@ export default function RotinasTela() {
       setRotinas(salvarRotinaLocal(rotinas, draft));
       setDraft(null);
       setPainel(null);
+      setErro("");
       setFeedback("Rotina salva nesta prévia local.");
     } catch (e) {
       setErro((e as Error).message);
@@ -246,7 +247,14 @@ export default function RotinasTela() {
           amplo={painel === "formulario"}
           rodape={
             painel === "formulario" ? (
-              <BotaoDemo onPress={salvar}>Salvar rotina</BotaoDemo>
+              <View style={{ gap: 8 }}>
+                {!!erro && (
+                  <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
+                    {erro}
+                  </Text>
+                )}
+                <BotaoDemo onPress={salvar}>Salvar rotina</BotaoDemo>
+              </View>
             ) : painel === "horario" ? (
               <View style={{ gap: 8 }}>
                 <BotaoDemo
@@ -276,8 +284,10 @@ export default function RotinasTela() {
             <>
               <FormularioRotina
                 rotina={draft}
-                atualizar={setDraft}
-                erro={erro}
+                atualizar={(r) => {
+                  setDraft(r);
+                  if (erro) setErro("");
+                }}
                 horario={() => {
                   Keyboard.dismiss();
                   setTempo(

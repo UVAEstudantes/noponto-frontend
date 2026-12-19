@@ -1312,6 +1312,11 @@ const Linhas = () => {
   }));
 
   const scrollRef = useRef<FlatList>(null);
+  const aoMapaPronto = useCallback(() => setMapaPronto(true), []);
+  const aoTocarParadaMapa = useCallback((parada: Parada) => {
+    if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
+      setParadaManualId(parada.paradaId);
+  }, [paradasSentido]);
   const scrollDown = useCallback(() => {
     setTimeout(
       () => scrollRef.current?.scrollToOffset({ offset: 600, animated: true }),
@@ -1330,11 +1335,8 @@ const Linhas = () => {
           linhasParaMostrar={dadosParaMapa}
           darkMode={temaAtual === "escuro"}
           posicaoCreditoMapa="separacao-infos"
-          onReady={() => setMapaPronto(true)}
-          onStopPress={(parada) => {
-            if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
-              setParadaManualId(parada.paradaId);
-          }}
+          onReady={aoMapaPronto}
+          onStopPress={aoTocarParadaMapa}
         />
       ) : (
         <View accessibilityLabel="Carregando mapa" style={{ flex: 1, backgroundColor: cores.fundoApp, alignItems: "center", justifyContent: "center" }}>

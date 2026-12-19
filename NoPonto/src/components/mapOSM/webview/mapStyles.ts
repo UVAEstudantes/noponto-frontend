@@ -17,10 +17,11 @@ export const MAP_WEBVIEW_STYLES = `
     .gps-freshness-reading{display:flex;align-items:center;gap:10px;margin-top:10px;line-height:1.5}
     .gps-freshness-signal{width:24px;height:24px;flex-shrink:0}.gps-freshness-signal svg{width:24px;height:24px}
     .gps-freshness-note{color:var(--popup-muted);font-size:11px}
-    .popup-card[data-road] .popup-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    .popup-card[data-road] .popup-sub{white-space:normal;overflow-wrap:break-word;max-width:100%}
     .popup-card[data-road] .popup-details.open{max-height:min(30vh,190px);overflow-y:auto}
     .popup-card[data-road][data-empty-details="true"] .popup-toggle,.popup-card[data-road][data-empty-details="true"] .popup-details{display:none}
-    .popup-card[data-road] .popup-stat-value{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+    .popup-card[data-road] .popup-stat-value{white-space:normal;overflow-wrap:break-word}
+    .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding-top:8px}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
     .popup-status[data-stale="true"]:before{background:#b7791f}
     .gps-warning{font-size:10px;color:#92400e}.gps-warning:empty{display:none}
@@ -135,7 +136,7 @@ export const MAP_WEBVIEW_STYLES = `
     .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     /* Toque de 48px sem aumentar o icone visivel do ponto de interesse. */
     .poi-marker:before{content:'';position:absolute;inset:-10px;border-radius:16px}
-    .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35;animation:iconPulse 2.4s ease-out infinite}
+    .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35}
     .poi-marker svg{width:16px;height:16px;stroke:var(--c,#f59e0b);stroke-width:2;fill:none}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
 

@@ -6,6 +6,7 @@ import {
   Modal,
   Platform,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   View,
@@ -160,7 +161,7 @@ export function PainelDemo({
   rodape?: React.ReactNode;
   amplo?: boolean;
 }) {
-  const { cores, texto } = useVisualDemo();
+  const { cores, texto, escuro } = useVisualDemo();
   const reduzido = useMovimentoReduzido();
   const insets = useSafeAreaInsets();
   const [tecladoY, setTecladoY] = useState<number | null>(null);
@@ -192,6 +193,7 @@ export function PainelDemo({
       statusBarTranslucent
       onRequestClose={onFechar}
     >
+      <StatusBar barStyle={escuro ? "light-content" : "dark-content"} />
       <SafeAreaView
         style={{
           flex: 1,
