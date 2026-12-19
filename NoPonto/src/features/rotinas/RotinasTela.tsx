@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, type ComponentType } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Keyboard,
   Platform,
@@ -40,23 +40,23 @@ import {
   SeletorHorario,
 } from "./FormularioRotina";
 import {
+  carregarTelaRadarProgramado,
+  telaRadarProgramadoPrecarregada,
+  type TelaRadarProgramado,
+} from "@/src/services/radarProgramadoTela";
+import {
   EsquemaPercurso,
   ExplicacaoRotinas,
   PreviaPercurso,
 } from "./PercursoRotina";
 
 type Painel = "formulario" | "horario" | "percurso" | "ajuda" | null;
-type TelaRadarProgramado = ComponentType<{
-  ativo: boolean;
-  cabecalho: React.ReactNode;
-  rodape: React.ReactNode;
-  rolagemRef: React.RefObject<ScrollView | null>;
-}>;
 
 // O Radar Programado real vive nesta tela, como a pre-rotina funcional.
-// Ele carrega sob demanda no primeiro foco (ou num pedido de abertura de
-// toast, push ou Radar de Espera) para nao pesar a abertura do app; a
-// previa das Rotinas completas fica abaixo, separada do que ja funciona.
+// O componente e os dados sao pre-carregados depois da abertura; aqui o
+// primeiro foco so monta a tela pronta (ou importa na hora, se a
+// pre-carga ainda nao terminou). A previa das Rotinas completas fica
+// abaixo, separada do que ja funciona.
 const radarRemotoHabilitado =
   Platform.OS === "android" &&
   Constants.expoConfig?.extra?.radarRemoteEnabled === true;
@@ -102,17 +102,27 @@ export default function RotinasTela() {
   useEffect(() => {
     if (!carregarRadar || !radarRemotoHabilitado || TelaRadar) return;
     let ativo = true;
-    void import(
-      "@/src/components/mapaComponents/radarProgramado"
-    )
-      .then((modulo) => {
-        if (ativo) setTelaRadar(() => modulo.default);
-      })
-      .catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const carregar = () => {
+      void carregarTelaRadarProgramado()
+        .then((componente) => {
+          if (ativo) setTelaRadar(() => componente);
+        })
+        .catch(() => {
+          // Sem travar no skeleton: tenta de novo enquanto a aba
+          // estiver em uso e tambem no proximo foco.
+          if (ativo && focado) timer = setTimeout(carregar, 5000);
+        });
+    };
+    carregar();
     return () => {
       ativo = false;
+      if (timer) clearTimeout(timer);
     };
-  }, [carregarRadar, TelaRadar]);
+  }, [carregarRadar, focado, TelaRadar]);
+  // Componente aquecido na abertura entra ja no render do primeiro
+  // foco, sem um quadro de skeleton esperando a promessa resolver.
+  const TelaRadarPronta = TelaRadar ?? telaRadarProgramadoPrecarregada();
 
   const abrir = (r?: Rotina) => {
     setErro("");
@@ -325,8 +335,8 @@ export default function RotinasTela() {
       edges={["top", "left", "right"]}
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
-      {TelaRadar ? (
-        <TelaRadar
+      {TelaRadarPronta ? (
+        <TelaRadarPronta
           ativo={focado}
           cabecalho={cabecalho}
           rodape={previaFuturo}
