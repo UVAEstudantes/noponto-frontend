@@ -10,11 +10,24 @@ const forecastSeconds=(a:PassengerArrival,now:number)=>{const dated=a.estimatedA
 /** Passenger priority only. No geometry, invented distance or departure ETA. */
 export function passengerRadar<T extends PassengerArrival>(physical:readonly TerminalRadarVehicle[],arrivals:readonly T[],stopId:string|undefined,now:number,limit=Infinity):PassengerRow<T>[]{
  const live=new Map<string,Extract<PassengerRow<T>,{kind:'physical'}>>();
+ const physicalByVehicle=new Map<string,{vehicle:TerminalRadarVehicle;aliases:Set<string>}>();
  for(const v of physical)if(now>=v.physicalAt&&now-v.physicalAt<=RADAR_PHYSICAL_MAX_MS&&now<=v.validUntil){
-  const row:Extract<PassengerRow<T>,{kind:'physical'}>={kind:'physical',vehicle:v};
-  // Codigo e linhaId: a chegada pode trazer um ou outro conforme a fonte.
-  live.set(identity(v.code||v.lineId,v.order),row);
-  if(v.lineId)live.set(identity(v.lineId,v.order),row);
+  // A chave do veiculo identifica a presenca fisica. Codigo e linhaId sao
+  // apenas aliases para casar a chegada; listar os valores do mapa de
+  // aliases repetia o mesmo card quando os dois eram diferentes.
+  const vehicleKey=(v.key||identity(v.lineId||v.code,v.order)).trim().toUpperCase();
+  const current=physicalByVehicle.get(vehicleKey);
+  const aliases=current?.aliases??new Set<string>();
+  aliases.add(identity(v.code||v.lineId,v.order));
+  if(v.lineId)aliases.add(identity(v.lineId,v.order));
+  const replace=!current||v.physicalAt>current.vehicle.physicalAt
+   ||v.physicalAt===current.vehicle.physicalAt&&v.operationalConfirmed&&!current.vehicle.operationalConfirmed
+   ||v.physicalAt===current.vehicle.physicalAt&&v.operationalConfirmed===current.vehicle.operationalConfirmed&&v.validUntil>current.vehicle.validUntil;
+  physicalByVehicle.set(vehicleKey,{vehicle:replace?v:current.vehicle,aliases});
+ }
+ for(const {vehicle,aliases} of physicalByVehicle.values()){
+  const row:Extract<PassengerRow<T>,{kind:'physical'}>={kind:'physical',vehicle};
+  for(const alias of aliases)live.set(alias,row);
  }
  const operational:PassengerRow<T>[]=[],eventIds=new Set<string>(),semIdentidade=new Set<string>();
  for(const [index,a] of arrivals.entries()){
@@ -38,7 +51,7 @@ export function passengerRadar<T extends PassengerArrival>(physical:readonly Ter
   }
   operational.push({kind:'arrival',arrival:a});
  }
- const rows:PassengerRow<T>[]=[...live.values(),...operational];
+ const rows:PassengerRow<T>[]=[...new Set(live.values()),...operational];
  const waiting=rows.flatMap(r=>r.kind==='physical'&&r.vehicle.state==='No terminal'?[r.vehicle]:[]);
  const references=waiting.flatMap(v=>{const d=v.terminalId===stopId?0:distance(v.originToStopMetres);return d==null?[]:[d];});
  const reference=references.length?Math.min(...references):undefined;
