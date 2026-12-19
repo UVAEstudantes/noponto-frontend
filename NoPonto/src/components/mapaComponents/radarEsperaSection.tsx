@@ -11,8 +11,16 @@ import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
 import { fundoIdentificador, textoSobreCor } from './radarVehicleCard';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from '@/src/services/apresentacaoRadar';
-import { mostrarToast } from '@/src/components/ui/ToastAcao';
-import { fimSessaoRemota, mensagemExtensaoRecusada } from '@/src/services/radarRemotoCore';
+import type { ToastAcaoDados } from '@/src/components/ui/ToastAcao';
+import { fimSessaoRemota, mensagemExtensaoRecusada } from '@/src/services/radarSessao';
+
+// Toast global carregado sob demanda: o painel nao arrasta o host do
+// toast (e suas dependencias) so para avisar conflito e extensao.
+function mostrarToast(dados: ToastAcaoDados) {
+  void import('@/src/components/ui/ToastAcao')
+    .then(modulo => modulo.mostrarToast(dados))
+    .catch(() => {});
+}
 
 const SEM_SENTIDOS: string[] = [];
 

@@ -15,7 +15,7 @@ import {
 } from '../../services/radarProgramacoesCache';
 import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
-import { fimSessaoRemota, mensagemExtensaoRecusada } from '../../services/radarRemotoCore';
+import { fimSessaoRemota, mensagemExtensaoRecusada } from '../../services/radarSessao';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';

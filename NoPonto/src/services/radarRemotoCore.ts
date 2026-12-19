@@ -1,4 +1,6 @@
 import { diagnosticarRadar } from './radarRemotoDiagnostico';
+import { fimSessaoRemota, mensagemExtensaoRecusada } from './radarSessao';
+export { fimSessaoRemota, mensagemExtensaoRecusada } from './radarSessao';
 import { interpretarRespostaAntecipar, notificarProgramacoesAlteradas, type ResultadoAntecipar } from './radarAvisoPrevio';
 export interface ContextoRemoto { linhaId: string; sentidoId: string; padraoOperacionalId: string; padraoVersaoId: string }
 export interface ConfiguracaoRemota {
@@ -14,13 +16,6 @@ export interface SessaoRemota extends ConfiguracaoRemota {
   programacaoId?: string | null;
   inicioUtc?: string | null;
   fimUtc?: string | null;
-}
-// Fim exibido e usado nas guardas: fimUtc quando o backend manda,
-// expiraEm no payload antigo. Um so lugar para os dois nao divergirem.
-export function fimSessaoRemota(sessao: SessaoRemota | null | undefined): string | null {
-  if (!sessao) return null;
-  return sessao.fimUtc && Number.isFinite(Date.parse(sessao.fimUtc))
-    ? sessao.fimUtc : sessao.expiraEm;
 }
 export function sessaoRemotaAtiva(sessao: SessaoRemota | null | undefined, agora: number): boolean {
   const fim = fimSessaoRemota(sessao);
@@ -228,7 +223,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     await port.clearNotifications();
     try {
       const next = await authenticated<SessaoRemota>(active ? 'PUT' : 'POST', '/radar/sessao', {
-        ...config, revisaoEsperada: active ? current.revisao : 0, ...(active ? { sessaoId: current.sessaoId } : {}),
+        ...config, revisaoEsperada: active && current ? current.revisao : 0, ...(active && current ? { sessaoId: current.sessaoId } : {}),
       });
       accept(next); await port.clearNotifications(next);
       if (!active) await startLocalNotification(next);
@@ -430,21 +425,4 @@ export interface ResultadoEstenderSessao {
   estendida: boolean;
   sessao: SessaoRemota | null;
   motivo: string | null;
-}
-// Recusa da extensao explicada: teto de 4 horas, sem sessao ou sessao
-// ja encerrada nao viram erro generico de conexao.
-export function mensagemExtensaoRecusada(codigo: string | null | undefined): string {
-  switch (codigo) {
-    case 'teto_extensao':
-    case 'limite_extensao':
-    case 'extensao_limite_atingido':
-    case 'duracao_maxima':
-      return 'Limite de 4 horas de acompanhamento atingido; não dá para estender mais.';
-    case 'sem_sessao_ativa':
-    case 'sessao_inexistente':
-    case 'sessao_encerrada':
-      return 'Não há radar ativo para estender.';
-    default:
-      return 'Não foi possível estender agora. Confira a conexão e tente novamente.';
-  }
 }
