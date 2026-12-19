@@ -8,6 +8,24 @@ export interface PedidoEscolhaParada {
   rotaRetorno?: string;
 }
 
+// Paradas com o mesmo nome nos resultados da busca, sem repetir a
+// mesma parada: e a lista que as setas da folha percorrem. Nome
+// comparado sem caixa, acento nem espaco repetido.
+export function paradasComMesmoNome<T extends { paradaId: string; nome: string }>(
+  paradas: readonly T[],
+  escolhida: T,
+): { paradas: T[]; indice: number } | null {
+  const normalizar = (valor: string) => valor.toLowerCase().normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+  const nome = normalizar(escolhida.nome);
+  const grupo = [...new Map(
+    paradas.filter(parada => normalizar(parada.nome) === nome)
+      .map(parada => [parada.paradaId, parada]),
+  ).values()];
+  const indice = grupo.findIndex(parada => parada.paradaId === escolhida.paradaId);
+  return grupo.length > 1 && indice >= 0 ? { paradas: grupo, indice } : null;
+}
+
 let resolver: ((parada: Parada | null) => void) | null = null;
 let pedidoAtual: PedidoEscolhaParada | null = null;
 const ouvintes = new Set<(pedido: PedidoEscolhaParada | null) => void>();

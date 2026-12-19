@@ -33,6 +33,20 @@ test('cancelar devolve null e pedido novo cancela o anterior', async () => {
   assert.equal(await segunda, null);
 });
 
+test('paradas com o mesmo nome viram lista navegavel sem repetir a mesma', () => {
+  const paradas = [
+    { paradaId: 'a', nome: 'Passagem Franca' },
+    { paradaId: 'b', nome: 'Fragoso' },
+    { paradaId: 'c', nome: 'passagem  franca' },
+    { paradaId: 'a', nome: 'Passagem Franca' },
+    { paradaId: 'd', nome: 'Pássagem Franca' },
+  ];
+  const grupo = servico.paradasComMesmoNome(paradas, paradas[2]);
+  assert.deepEqual(grupo.paradas.map(p => p.paradaId), ['a', 'c', 'd']);
+  assert.equal(grupo.indice, 1);
+  assert.equal(servico.paradasComMesmoNome(paradas, paradas[1]), null);
+});
+
 test('modo de escolha busca parada pelo nome e explica mapa sem marcadores', () => {
   const mapa = fs.readFileSync(path.join(__dirname, '../../app/index.tsx'), 'utf8');
   const secoes = fs.readFileSync(path.join(__dirname, '../components/searchSections.tsx'), 'utf8');
@@ -42,4 +56,13 @@ test('modo de escolha busca parada pelo nome e explica mapa sem marcadores', () 
   assert.match(mapa, /Nenhuma parada visível aqui\. Busque pelo nome ou aproxime o mapa\./);
   assert.match(mapa, /const mostrarParadas = l\.mostrarParadas \|\| Boolean\(pedidoEscolhaParada\)/);
   assert.match(secoes, /Confira o nome da parada ou toque numa parada no mapa\./);
+  // Homonimas da busca: grupo guardado na selecao, setas focam a
+  // camera e a folha mostra a posicao na lista.
+  assert.match(mapa, /paradasComMesmoNome\(paradasBuscadas, parada\)/);
+  assert.match(mapa, /navegacaoHomonimas=\{pedidoEscolhaParada && homonimasEscolha/);
+  const folha = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/paradaSheet.tsx'), 'utf8');
+  assert.match(folha, /paradas com este nome/);
+  assert.match(folha, /Parada anterior com o mesmo nome/);
+  assert.match(folha, /Próxima parada com o mesmo nome/);
 });

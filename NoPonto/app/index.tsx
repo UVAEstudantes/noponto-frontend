@@ -4,6 +4,7 @@ import {
   assinarEscolhaParadaProgramacao,
   cancelarEscolhaParadaProgramacao,
   confirmarEscolhaParadaProgramacao,
+  paradasComMesmoNome,
   type PedidoEscolhaParada,
 } from "@/src/services/escolhaParadaProgramacao";
 import TutorialTarget from '@/src/components/tutorial/TutorialTarget';
@@ -224,11 +225,16 @@ const Home = () => {
   // confirmacao na folha da parada; cancelar nao muda nada.
   const [pedidoEscolhaParada, setPedidoEscolhaParada] =
     useState<PedidoEscolhaParada | null>(null);
+  // Paradas com o mesmo nome vindas da busca: as setas da folha
+  // percorrem a lista sem fechar a escolha nem perder o rascunho.
+  const [homonimasEscolha, setHomonimasEscolha] =
+    useState<{ paradas: ParadaProxima[]; indice: number } | null>(null);
   useEffect(() => assinarEscolhaParadaProgramacao(setPedidoEscolhaParada), []);
   const encerrarEscolhaParada = useCallback((parada: Parada | null) => {
     const retorno = pedidoEscolhaParada?.rotaRetorno;
     setParadaSelecionada(null);
     setParadaExpandida(false);
+    setHomonimasEscolha(null);
     if (parada) confirmarEscolhaParadaProgramacao(parada);
     else cancelarEscolhaParadaProgramacao();
     if (retorno && retorno !== "/") router.navigate(retorno as never);
@@ -1125,10 +1131,26 @@ const Home = () => {
   stopTutorialRef.current = tutorial.stopSelected;
   const onEventoTutorialMapa = useCallback((event: TutorialMapEvent) => eventoTutorialMapaRef.current(event), []);
   const onParadaMapaPress = useCallback((parada: Parada) => {
+    setHomonimasEscolha(null);
     setParadaSelecionada(parada);
     setParadaExpandida(false);
     if (tutorialLine?.paradas.some((item) => item.paradaId === parada.paradaId)) stopTutorialRef.current();
   }, [tutorialLine]);
+  const irParaHomonima = useCallback((delta: number) => {
+    if (!homonimasEscolha) return;
+    const indice = homonimasEscolha.indice + delta;
+    const parada = homonimasEscolha.paradas[indice];
+    if (!parada) return;
+    setHomonimasEscolha({ ...homonimasEscolha, indice });
+    setParadaSelecionada({
+      paradaId: parada.paradaId, nome: parada.nome,
+      latitude: parada.latitude, longitude: parada.longitude,
+      ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
+    });
+    mapRef.current?.focarVeiculo({
+      latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
+    });
+  }, [homonimasEscolha]);
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
@@ -1214,6 +1236,9 @@ const Home = () => {
                   latitude: parada.latitude, longitude: parada.longitude,
                   ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
                 });
+                setHomonimasEscolha(pedidoEscolhaParada
+                  ? paradasComMesmoNome(paradasBuscadas, parada)
+                  : null);
                 mapRef.current?.focarVeiculo({
                   latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
                 });
@@ -1333,6 +1358,7 @@ const Home = () => {
         onStartNativeProbe={iniciarNativeProbe}
         contextoIndisponivel={Boolean(paradaSelecionada && !contextoDetalhe)}
         onRecuperarContexto={() => {
+          setHomonimasEscolha(null);
           setParadaSelecionada(null);
           setParadaExpandida(false);
           radar.selecaoAutomatica();
@@ -1355,10 +1381,21 @@ const Home = () => {
         onCancelarEscolhaParada={pedidoEscolhaParada
           ? () => encerrarEscolhaParada(null)
           : undefined}
+        navegacaoHomonimas={pedidoEscolhaParada && homonimasEscolha
+          && paradaSelecionada?.paradaId
+            === homonimasEscolha.paradas[homonimasEscolha.indice]?.paradaId
+          ? {
+              indice: homonimasEscolha.indice,
+              total: homonimasEscolha.paradas.length,
+              onAnterior: () => irParaHomonima(-1),
+              onProxima: () => irParaHomonima(1),
+            }
+          : undefined}
         expandido={paradaExpandida}
         onToggleExpandir={() => setParadaExpandida((p) => !p)}
         onFechar={() => {
           tutorial.stopClosed();
+          setHomonimasEscolha(null);
           setParadaSelecionada(null);
           setParadaExpandida(false);
         }}
