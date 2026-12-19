@@ -3,7 +3,9 @@ import { router } from "expo-router";
 import {
   assinarEscolhaParadaProgramacao,
   cancelarEscolhaParadaProgramacao,
+  classificarParadasEscolha,
   confirmarEscolhaParadaProgramacao,
+  descricaoParadaEscolha,
   paradasComMesmoNome,
   type PedidoEscolhaParada,
 } from "@/src/services/escolhaParadaProgramacao";
@@ -68,6 +70,7 @@ import {
 } from "@/src/types/transporte";
 import {
   categoriaLinhaV2,
+  categoriaModalV2,
   CategoriaTransporteV2,
   rotuloSentidoPublico,
 } from "@/src/types/estruturaV2";
@@ -401,6 +404,12 @@ const Home = () => {
           nome: parada.nome,
           latitude: parada.latitude,
           longitude: parada.longitude,
+          modais: [...new Set((parada.modais ?? [])
+            .map((modal) => categoriaModalV2(modal.nome))
+            .filter((modal): modal is NonNullable<typeof modal> => Boolean(modal)))],
+          linhas: (parada.linhas ?? []).map((linha) => ({
+            linhaId: linha.id, codigo: linha.codigo,
+          })),
         })));
       } catch {
         if (!controller.signal.aborted) setErroParadasBuscadas(true);
@@ -410,6 +419,18 @@ const Home = () => {
     }, 300);
     return () => { controller.abort(); clearTimeout(id); };
   }, [pedidoEscolhaParada, busca]);
+
+  // Linhas que o usuario observa: selecionadas ativas e favoritas
+  // ativas. Parada com alguma delas vem primeiro nos resultados e na
+  // navegacao entre homonimas, com selo proprio.
+  const paradasBuscadasClassificadas = useMemo(() => {
+    const observadas = new Set(
+      [...linhasSelecionadas, ...favoritasConfiguradas]
+        .filter((linha) => linha.ativa)
+        .map((linha) => linha.linhaId),
+    );
+    return classificarParadasEscolha(paradasBuscadas, observadas);
+  }, [paradasBuscadas, linhasSelecionadas, favoritasConfiguradas]);
 
   useEffect(() => {
     const atrasoBusca = buscaImediataRef.current ? 0 : 300;
@@ -1226,7 +1247,7 @@ const Home = () => {
               maxHeight={(tutorial.step === 'search' || transportSearchStep(tutorial.step)) ? Math.max(100, (alturaAreaMapa ?? 600) - insets.top - (tutorial.example ? 260 : 220)) : Math.min(400, Math.max(160, (alturaAreaMapa ?? 800) - insets.top - 364))}
               recentes={contextoBusca.recentes} favoritosItens={contextoBusca.favoritos}
               paradasProximas={mostrarParadasProximas}
-              paradasBuscadas={pedidoEscolhaParada ? paradasBuscadas : []}
+              paradasBuscadas={pedidoEscolhaParada ? paradasBuscadasClassificadas : []}
               modoEscolhaParada={Boolean(pedidoEscolhaParada)}
               onSelectParada={(parada) => {
                 selecionandoBuscaRef.current = true;
@@ -1237,7 +1258,7 @@ const Home = () => {
                   ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
                 });
                 setHomonimasEscolha(pedidoEscolhaParada
-                  ? paradasComMesmoNome(paradasBuscadas, parada)
+                  ? paradasComMesmoNome(paradasBuscadasClassificadas, parada)
                   : null);
                 mapRef.current?.focarVeiculo({
                   latitude: parada.latitude, longitude: parada.longitude, zoom: 17,
@@ -1387,6 +1408,8 @@ const Home = () => {
           ? {
               indice: homonimasEscolha.indice,
               total: homonimasEscolha.paradas.length,
+              descricao: descricaoParadaEscolha(
+                homonimasEscolha.paradas[homonimasEscolha.indice]),
               onAnterior: () => irParaHomonima(-1),
               onProxima: () => irParaHomonima(1),
             }

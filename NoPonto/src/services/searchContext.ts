@@ -17,6 +17,11 @@ export interface ParadaProxima {
   latitude: number;
   longitude: number;
   distanciaMetros?: number;
+  // Classificacao da escolha de parada: modais que atendem o local,
+  // linhas que passam nele e, dentre elas, as que o usuario observa.
+  modais?: CategoriaTransporteV2[];
+  linhas?: { linhaId: string; codigo: string }[];
+  linhasObservadas?: string[];
 }
 
 const ROTULOS_TIPO: Record<CategoriaTransporteV2, string> = {
