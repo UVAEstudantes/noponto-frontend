@@ -85,7 +85,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const MAX_LINHAS = 10;
@@ -458,7 +458,9 @@ const Home = () => {
         modal: linha.modal ?? "",
       }) as ModalApiTransporte;
       tutorial.setLineId(linha.id);
-      if (tutorial.step === 'search') { setViewMode('normal'); setNormalModal(modal); }
+      // A linha escolhida precisa estar na visao do mapa, mesmo vindo de
+      // Todos ou Favoritos; sem isso a camera voava para uma rota filtrada.
+      setViewMode('normal'); setNormalModal(modal);
       registrarSelecaoBusca(linha, modal).then(setHistoricoBusca);
 
       setLinhasSelecionadas((prev) => {
@@ -1131,9 +1133,13 @@ const Home = () => {
         !(viewMode === "favoritos" && favoritasConfiguradas.filter((linha) => linha.ativa).length > LIMITE_FAVORITAS_VISIVEIS) &&
         (carregandoEstruturas || falhaEstruturas || semEstruturas) && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
-          zIndex: 19, padding: 8, borderRadius: 12, backgroundColor: cores.fundoPainel }}>
-          <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: cores.textoPrimario }}>
-            {carregandoEstruturas ? "Carregando linhas salvas…" : falhaEstruturas
+          zIndex: 19, padding: 10, borderRadius: 12, backgroundColor: cores.fundoPainel,
+          flexDirection: "row", alignItems: "center", gap: 8 }}>
+          {carregandoEstruturas && <ActivityIndicator size="small" color={cores.textoPrimario} />}
+          <Text accessibilityLiveRegion="polite" style={{ flex: 1, fontSize: 13, color: cores.textoPrimario }}>
+            {carregandoEstruturas
+              ? (!linhasHidratadas || !modalHidratado ? "Carregando linhas salvas…" : "Carregando rota…")
+              : falhaEstruturas
               ? "Itinerários temporariamente indisponíveis. Suas linhas foram preservadas."
               : "Há linhas sem percursos publicados disponíveis."}
           </Text>
