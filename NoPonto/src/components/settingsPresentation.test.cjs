@@ -59,7 +59,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   const h=hooks(), calls=[], opened=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
   const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
   const {default:Settings}=load('../../app/configuracao.tsx',{
-    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Switch:'Switch',Linking:{openURL:async url=>opened.push(url)}},
+    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Linking:{openURL:async url=>opened.push(url)}},'@/src/components/ui/Interruptor':{__esModule:true,default:'Interruptor'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
     '@/src/hooks/useTema':{useTema:()=>({cores:palette,temaAtual:'claro',preferenciaTema:'sistema',definirPreferenciaTema:()=>{},preferenciaLateralidade:'destro',definirPreferenciaLateralidade:()=>{},animacaoAbertura:true,carregandoAbertura:false,salvandoAbertura:false,definirAnimacaoAbertura:async()=>{}})},
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
@@ -129,15 +129,15 @@ test('direction preference bridge changes without remounting WebView or republis
 test('direction switch updates existing provider preference without changing indicator selection', () => {
   const h=hooks(),changes=[],preferences={mostrarDirecao:true,global:true,estiloGlobal:'padrao',individuais:{}};
   const {default:Indicators}=load('./indicadoresConfiguracao.tsx',{
-    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',Switch:'Switch'},
+    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable'},'./ui/Interruptor':{__esModule:true,default:'Interruptor'},
     'lucide-react-native':{Check:'Check',ChevronDown:'Down',ChevronUp:'Up',MapPin:'Pin'},'react-native-svg':{SvgXml:'SVG'},
     '../hooks/useTema':{useTema:()=>({cores:palette})},
     '../context/ProvedorIndicadores':{useIndicadores:()=>({preferencias:preferences,carregando:false,atualizar:value=>changes.push(value)})},
     '../constants/indicadores':{estilosIndicadores:[],familiasIndicadores:{},modaisIndicadores:[]},'../services/apresentacaoIndicadores':{},
   });
-  const tree=h.render(()=>Indicators()),toggle=nodes(tree,'Switch')[0];
-  assert.equal(toggle.props.accessibilityLabel,'Mostrar direção dos veículos');
-  assert.equal(toggle.props.value,true);toggle.props.onValueChange(false);
+  const tree=h.render(()=>Indicators()),toggle=nodes(tree,'Interruptor')[0];
+  assert.equal(toggle.props.rotulo,'Mostrar direção dos veículos');
+  assert.equal(toggle.props.valor,true);toggle.props.onAlternar(false);
   assert.deepEqual(changes,[{mostrarDirecao:false}]);
   assert.equal(preferences.estiloGlobal,'padrao');
 });

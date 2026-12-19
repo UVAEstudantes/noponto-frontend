@@ -11,7 +11,8 @@ export interface EntradaPreviaNotificacaoRadar {
   parada: ParadaRadar | null;
   modal: string;
   consulta: Pick<ReturnType<typeof useConsultaEventosParada>, 'eventos' | 'recebidoEm' | 'agora'
-    | 'temResposta' | 'contextoConsulta' | 'statusConsulta'>;
+    | 'temResposta' | 'contextoConsulta' | 'statusConsulta' | 'atualizadoEm'
+    | 'eventosRecebidos' | 'proximaConsultaEm'>;
   linhas: readonly LinhaSelecionadaInfo[];
   itinerarios: Readonly<Record<string, ItinerarioLinha | null>>;
   realtime: Readonly<Record<string, ItinerarioPadraoVersaoV2>>;

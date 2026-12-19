@@ -36,7 +36,8 @@ function entrada(eventos: EventoParadaDto[] = []): EntradaPreviaNotificacaoRadar
   return { parada: parada(), modal: 'onibus', linhas: [linha('A'), linha('C')],
     itinerarios: { A: itinerario('A'), C: itinerario('C') }, realtime: {}, presencasFisicas: [],
     consulta: { eventos, recebidoEm: agora, agora, temResposta: true,
-      contextoConsulta: chaveContextoRadar(parada(), 'onibus'), statusConsulta: 'sucesso' } };
+      contextoConsulta: chaveContextoRadar(parada(), 'onibus'), statusConsulta: 'sucesso',
+      atualizadoEm: agora, eventosRecebidos: eventos, proximaConsultaEm: null } };
 }
 const estrutura = (): ItinerarioPadraoVersaoV2 => ({ linhaId: 'A', codigoLinha: 'A', nomeLinha: 'A',
   sentidoId: 'ida', nomeSentido: 'ida', padraoOperacionalId: 'operacao-realtime', chavePadrao: 'p',

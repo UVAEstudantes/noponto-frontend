@@ -16,7 +16,7 @@ test('horário e prévia substituem o painel; cancelar preserva rascunho',()=>{
  form(h.render()).props.previa();assert.equal(nodes(h.render()).filter(n=>n.type==='PainelDemo').length,1);painel(h.render()).props.onFechar();assert.equal(form(h.render()).props.rotina.hora,'08:15');assert.equal(h.slots[0][0].hora,'06:30');
 });
 test('ativação é local; explicação e retorno não iniciam serviços',()=>{
- const h=harness(tela,{'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}});nodes(h.render()).find(n=>n.type==='Switch').props.onValueChange(false);assert.equal(h.slots[0][0].ativa,false);button(h.render(),'Entenda as Rotinas').props.onPress();assert.ok(nodes(h.render()).some(n=>n.type==='ExplicacaoRotinas'));painel(h.render()).props.onFechar();assert.equal(h.slots[2],null);
+ const h=harness(tela,{'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}});nodes(h.render()).find(n=>n.type==='Interruptor').props.onAlternar(false);assert.equal(h.slots[0][0].ativa,false);button(h.render(),'Entenda as Rotinas').props.onPress();assert.ok(nodes(h.render()).some(n=>n.type==='ExplicacaoRotinas'));painel(h.render()).props.onFechar();assert.equal(nodes(h.render()).some(n=>n.type==='ExplicacaoRotinas'),false);
 });
 test('dias equilibrados e inversão preservam o estado salvo',()=>{
  for(const width of [320,360,400])for(const fontScale of [1,1.5]) {

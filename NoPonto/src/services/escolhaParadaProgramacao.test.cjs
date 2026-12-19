@@ -32,3 +32,14 @@ test('cancelar devolve null e pedido novo cancela o anterior', async () => {
   servico.cancelarEscolhaParadaProgramacao();
   assert.equal(await segunda, null);
 });
+
+test('modo de escolha busca parada pelo nome e explica mapa sem marcadores', () => {
+  const mapa = fs.readFileSync(path.join(__dirname, '../../app/index.tsx'), 'utf8');
+  const secoes = fs.readFileSync(path.join(__dirname, '../components/searchSections.tsx'), 'utf8');
+  assert.match(mapa, /buscarParadasProgramacao\(busca, 1, controller\.signal\)/);
+  assert.match(mapa, /paradasBuscadas=\{pedidoEscolhaParada \? paradasBuscadas : \[\]\}/);
+  assert.match(mapa, /Carregando paradas no mapa/);
+  assert.match(mapa, /Nenhuma parada visível aqui\. Busque pelo nome ou aproxime o mapa\./);
+  assert.match(mapa, /const mostrarParadas = l\.mostrarParadas \|\| Boolean\(pedidoEscolhaParada\)/);
+  assert.match(secoes, /Confira o nome da parada ou toque numa parada no mapa\./);
+});

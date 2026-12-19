@@ -355,7 +355,7 @@ export async function buscarParadasProximas(
   if (!response.ok || !Array.isArray(response.data)) return [];
   return response.data
     .filter((parada) => parada?.paradaId && parada?.nome)
-    .sort((a, b) => a.distanciaMetros - b.distanciaMetros)
+    .sort((a, b) => (a.distanciaMetros ?? Infinity) - (b.distanciaMetros ?? Infinity))
     .slice(0, 5);
 }
 

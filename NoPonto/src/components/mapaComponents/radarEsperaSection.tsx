@@ -10,6 +10,7 @@ import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
 import { fundoIdentificador, textoSobreCor } from './radarVehicleCard';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
+import { textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from '@/src/services/apresentacaoRadar';
 
 const SEM_SENTIDOS: string[] = [];
 
@@ -35,6 +36,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const [iniciar, setIniciar] = useState(false);
   const [contexto, setContexto] = useState('');
   const [avisoFechado, setAvisoFechado] = useState<string | null>(null);
+  const [confirmacaoSalva, setConfirmacaoSalva] = useState(false);
   // Um salvamento intencional muda a chave do controlador; o rascunho aberto
   // acompanha essa mudança em vez de se declarar obsoleto.
   const [aplicandoRascunho, setAplicandoRascunho] = useState(false);
@@ -68,8 +70,8 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   // A prévia só avalia as linhas da seleção salva, dentro da antecedência
   // salva. Linha fora dela não foi avaliada, e prévia nula é consulta sem
   // resposta, pausada ou fora de contexto: nenhum dos dois é ausência de
-  // veículo. Já a linha avaliada sem candidato não distingue, nos dados que
-  // chegam aqui, ausência real de previsão além da janela ou GPS atrasado.
+  // veículo. A linha avaliada sem candidato mostra os fatos da consulta
+  // (frescor e idade do GPS), sem atribuir uma causa que o dado nao traz.
   const previaAtual = c.previa ?? null;
   const algumaSemPrevisaoConfiavel = previaAtual != null && c.disponiveis.some(l =>
     selecionadasAtuais.includes(l.linhaId)
@@ -122,6 +124,11 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     setIniciar(false);
     void ativarAtual();
   }, [iniciar, ativarAtual, chaveAtual]);
+  useEffect(() => {
+    if (!confirmacaoSalva) return;
+    const timer = setTimeout(() => setConfirmacaoSalva(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmacaoSalva]);
   useEffect(() => {
     if (!aviso) { setAvisoFechado(null); return; }
     const timer = setTimeout(() => setAvisoFechado(aviso), 6000);
@@ -177,6 +184,9 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
       ? c.aplicarConfiguracao(selecionadas, prioritarias, janela,
         ...(direcoesDisponiveis.length ? [sentidos] : [])) : null;
     if (editavel && selecionadas.length > 0) setAplicandoRascunho(true);
+    // Com o Radar ja ativo o painel nao fecha nem muda de estado: sem
+    // esta confirmacao nao da para saber se salvou.
+    if (ativa) setConfirmacaoSalva(true);
     // A ativação só fecha por ação explícita do usuário; erros permanecem visíveis.
     if (!ativa) {
       // No remoto, usa a configuração recém-aplicada no mesmo toque para não
@@ -225,6 +235,10 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
         </View>
         {tutorialRadar && <TutorialOverlay host="radar" docked />}
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+          {confirmacaoSalva && <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: cores.sucesso }}>
+            <Check size={17} strokeWidth={3} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Alterações do Radar salvas</Text>
+          </View>}
           {!contextoValido && <Text style={secundario}>O contexto mudou. Volte e reabra a configuração antes de salvar.</Text>}
           {c.outraParada && <Text style={secundario}>Monitorando {c.paradaNome}. Volte à parada acompanhada para editar. Para trocar o alvo, use o seletor de parada do Radar.</Text>}
           <TutorialTarget kind="radar" enabled={["radarLines", "notificationLines"].includes(tutorial.step ?? "")} dimmed={tutorialRadar && !["radarLines", "notificationLines"].includes(tutorial.step ?? "")} reveal clipRef={scrollRef} style={card}>
@@ -235,7 +249,16 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
               <Text style={{ ...texto, fontSize: 12 }}>A prioridade destaca a linha, sem esconder uma chegada mais próxima.</Text>
             </View>
             {c.disponiveis.length === 0 && <Text style={secundario}>Nenhuma linha disponível nesta parada.</Text>}
-            {algumaSemPrevisaoConfiavel && <Text style={secundario}>Sem previsão confiável pode ser nenhum veículo dentro da antecedência, previsão além dela ou GPS atrasado. Confira de novo em instantes ou aumente a antecedência e salve.</Text>}
+            {algumaSemPrevisaoConfiavel && <Text style={secundario}>
+              {`Sem previsão confiável em até ${c.preferencias.janelaMinutos} min nesta consulta.`}
+              {c.frescorConsulta ? ` ${textoFrescorConsulta(c.frescorConsulta.statusConsulta,
+                c.frescorConsulta.atualizadoEm, c.frescorConsulta.agora)}` : ''}
+              {c.frescorConsulta && textoProximaConsulta(c.frescorConsulta.statusConsulta,
+                c.frescorConsulta.proximaConsultaEm, c.frescorConsulta.agora)
+                ? ` ${textoProximaConsulta(c.frescorConsulta.statusConsulta,
+                    c.frescorConsulta.proximaConsultaEm, c.frescorConsulta.agora)}.` : ''}
+              {' Aumentar a antecedência e salvar também pode ajudar.'}
+            </Text>}
             {!c.outraParada && c.disponiveis.map(l => {
               const selecionada = selecionadas.includes(l.linhaId);
               const prioridade = prioritarias.includes(l.linhaId);
@@ -247,7 +270,11 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   ? selecionada ? 'Previsão após salvar a seleção' : 'Selecione para acompanhar a previsão'
                 : c.previa == null ? 'Sem consulta de previsão no momento · aguarde a parada atualizar'
                 : noTerminal ? 'Veículo no terminal · saída não confirmada'
-                : `Sem previsão confiável em até ${c.preferencias.janelaMinutos} min`;
+                : `Sem previsão confiável em até ${c.preferencias.janelaMinutos} min`
+                  + (c.frescorConsulta
+                    ? ` · ${textoIdadeGps(c.frescorConsulta.gpsPorLinha[l.linhaId],
+                        c.frescorConsulta.agora)}`
+                    : '');
               return <View key={l.linhaId} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: cores.bordaSuave, borderRadius: 12, padding: 4 }}>
                 <Pressable accessibilityRole="checkbox" accessibilityLabel={`Acompanhar linha ${l.linhaCodigo}`}
                   disabled={!edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20}

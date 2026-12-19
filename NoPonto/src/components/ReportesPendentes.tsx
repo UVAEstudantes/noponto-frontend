@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { TriangleAlert, X } from 'lucide-react-native';
 import { Portal } from 'react-native-paper';
+import { mostrarToast } from './ui/ToastAcao';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '../hooks/useTema';
 import {
@@ -125,7 +126,7 @@ export function ReportesPendentes({ ready }: { ready: boolean }) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Descartar o reporte guardado"
-                onPress={() => void descartarReporteGuardado(item.id)}
+                onPress={() => { void descartarReporteGuardado(item.id).then(() => mostrarToast({ tipo: 'neutro', titulo: 'Reporte descartado' })); }}
                 style={[styles.botao, { backgroundColor: cores.fundoSecundario }]}
               >
                 <Text style={[styles.textoBotao, { color: cores.perigo }]}>Descartar</Text>

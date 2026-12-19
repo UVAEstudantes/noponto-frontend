@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chegadasDoRadar, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta } from "./apresentacaoRadar";
+import { chegadasDoRadar, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from "./apresentacaoRadar";
 import type { EventoParadaDto } from "./eventosParada";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
@@ -126,4 +126,24 @@ test("sem conexao mostra o ultimo horario conhecido", () => {
     "Sem conexão. Nenhum dado recebido ainda.");
   assert.equal(textoFrescorConsulta("indisponivel", recebidoEm, recebidoEm, true),
     "Consulta indisponível neste contexto.");
+});
+
+test("gps mais recente casa linha sentido e padrao, sem emprestar de outro sentido", () => {
+  const agora = recebidoEm + 600_000;
+  const base = { ...evento, linhaId: "A", sentidoId: "ida", padraoVersaoId: "p1" };
+  const eventos = [
+    { ...base, eventId: "1", lastRealtimeEvidenceUtc: new Date(agora - 420_000).toISOString() },
+    { ...base, eventId: "2", sentidoId: "volta", lastRealtimeEvidenceUtc: new Date(agora - 5_000).toISOString() },
+    { ...base, eventId: "3", lastRealtimeEvidenceUtc: "invalido" },
+    { ...base, eventId: "4", lastRealtimeEvidenceUtc: new Date(agora + 60_000).toISOString() },
+  ];
+  const vinculos = [{ linhaId: "A", sentidoId: "ida", padraoVersaoId: "p1", destino: "Centro" },
+    { linhaId: "B", sentidoId: "ida", padraoVersaoId: "p2", destino: "Centro" }];
+  assert.deepEqual(gpsMaisRecentePorLinha(eventos, vinculos, agora),
+    { A: agora - 420_000, B: null });
+  assert.equal(textoIdadeGps(agora - 420_000, agora), "GPS mais recente há 7 min");
+  assert.equal(textoIdadeGps(null, agora), "sem horário de GPS nesta consulta");
+  assert.equal(textoProximaConsulta("sucesso", agora + 12_000, agora), "próxima consulta em 12 s");
+  assert.equal(textoProximaConsulta("pausado", agora + 12_000, agora), null);
+  assert.equal(textoProximaConsulta("atualizando", null, agora), "consultando agora");
 });

@@ -3,7 +3,7 @@ import type { LinhaSelecionadaInfo } from "../hooks/useMobilidadeRio";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
 import { localizarVeiculoDoEvento, rotuloQualidadeEvento, type EventoParadaDto } from "./eventosParada";
-import { instanteEventoRadar, type ParadaRadar } from "./radarParada";
+import { instanteEventoRadar, type ParadaRadar, type VinculoParada } from "./radarParada";
 import type { StatusConsultaParada } from "../hooks/useConsultaEventosParada";
 
 export function resumoConsultaParada(status: StatusConsultaParada, atualizadoEm: number | null) {
@@ -55,6 +55,52 @@ export function textoFrescorConsulta(
     return relativo == null ? "Consulta pausada." : `Consulta pausada · último dado ${relativo}.`;
   }
   return relativo == null ? "Nenhuma consulta concluída." : `Atualizado ${relativo}.`;
+}
+
+// GPS mais recente por linha nos eventos brutos da consulta, casando o
+// vinculo completo (linha, sentido e padrao). Eventos com GPS vencido ja
+// sairam da previa; e aqui que a idade dele continua visivel, sem virar
+// explicacao para a falta de previsao.
+export function gpsMaisRecentePorLinha(
+  eventos: readonly EventoParadaDto[],
+  vinculos: readonly VinculoParada[],
+  agora: number,
+): Record<string, number | null> {
+  const resultado: Record<string, number | null> = {};
+  for (const vinculo of vinculos) resultado[vinculo.linhaId] ??= null;
+  for (const evento of eventos) {
+    if (!vinculos.some((vinculo) => vinculo.linhaId === evento.linhaId
+      && vinculo.sentidoId === evento.sentidoId
+      && vinculo.padraoVersaoId === evento.padraoVersaoId)) continue;
+    const instante = evento.lastRealtimeEvidenceUtc
+      ? Date.parse(evento.lastRealtimeEvidenceUtc) : NaN;
+    if (!Number.isFinite(instante) || instante > agora) continue;
+    const atual = resultado[evento.linhaId];
+    if (atual == null || instante > atual) resultado[evento.linhaId] = instante;
+  }
+  return resultado;
+}
+
+export function textoIdadeGps(instante: number | null | undefined, agora: number) {
+  if (instante == null) return "sem horário de GPS nesta consulta";
+  const idadeMs = Math.max(0, agora - instante);
+  if (idadeMs < 10_000) return "GPS mais recente agora";
+  if (idadeMs < 60_000) return `GPS mais recente há ${Math.floor(idadeMs / 1000)} s`;
+  if (idadeMs < 3_600_000) return `GPS mais recente há ${Math.floor(idadeMs / 60_000)} min`;
+  return `GPS mais recente há ${Math.floor(idadeMs / 3_600_000)} h`;
+}
+
+export function textoProximaConsulta(
+  status: StatusConsultaParada,
+  proximaConsultaEm: number | null | undefined,
+  agora: number,
+) {
+  if (status === "carregando" || status === "atualizando") return "consultando agora";
+  if (status === "pausado" || status === "indisponivel") return null;
+  if (proximaConsultaEm == null) return null;
+  const faltamMs = proximaConsultaEm - agora;
+  if (faltamMs <= 0) return "próxima consulta em instantes";
+  return `próxima consulta em ${Math.ceil(faltamMs / 1000)} s`;
 }
 
 export function chegadasDoRadar(eventos: readonly EventoParadaDto[], parada: ParadaRadar | null,
