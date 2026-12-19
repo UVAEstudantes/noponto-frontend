@@ -239,6 +239,12 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
         </Pressable>
       </View>
       {compactos.map((row,index)=>{
+        // Identidade so aparece quando duas passagens ficariam iguais na
+        // tela; no caso comum o card fica com linha, tempo e destino.
+        const repetida = row.kind==='arrival' && compactos.some((outra,outroIndice)=>
+          outroIndice!==index && outra.kind==='arrival'
+          && outra.arrival.codigo===row.arrival.codigo
+          && Math.ceil((outra.arrival.etaSeg??-60)/60)===Math.ceil((row.arrival.etaSeg??-60)/60));
         if(row.kind==='physical')return renderTerminalPresenceSection([row.vehicle],radar.agora,cores,onTerminalVehicle,{first:index===0,dark:escuro,accent:cor,lineColors:Object.fromEntries(linhas.map(l=>[l.linhaId,l.cor]))});
         const chegada=row.arrival;
         const evento=radar.eventos.find(e => e.eventId === chegada.id)!;
@@ -259,12 +265,17 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           gpsHaSegundos: Number.isFinite(evidenciaGps) && evidenciaGps <= radar.agora
             ? (radar.agora - evidenciaGps) / 1000 : null,
         });
+        const identidadeCurta = repetida ? identidadeVeiculoRadar({
+          identificador: chegada.ordem ? `${evento.modal === 'trem' ? 'Trem' : 'Veículo'} ${chegada.ordem}` : null,
+          horarioPrevistoLocal: chegada.horarioPrevistoLocal,
+          distanciaMetros: chegada.distanciaMetros,
+        }) : undefined;
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
           onPress:()=>onEvento(evento),disabled:!localizavel(evento),
           accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{linha?.linhaCodigo??evento.codigoLinha}</Text>,
           title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
-          metadata:identidade?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidade}</Text>:undefined,
+          metadata:identidadeCurta?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidadeCurta}</Text>:undefined,
           trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
               {rotuloQualidadeEvento(evento)}
