@@ -3,7 +3,6 @@ import {
   Keyboard,
   Platform,
   ScrollView,
-  Switch,
   Text,
   View,
 } from "react-native";
@@ -23,6 +22,7 @@ import {
   PainelDemo,
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
+import Interruptor from "@/src/components/ui/Interruptor";
 import {
   exemplosRotinas,
   formatarHoraRotina,
@@ -254,11 +254,11 @@ export default function RotinasTela() {
                 {r.ativa ? "Ativa na prévia" : "Pausada"}
               </Text>
             </View>
-            <Switch
-              accessibilityLabel={`Ativar ${r.nome} na demonstração`}
-              value={r.ativa}
-              trackColor={{ true: "#D69C00" }}
-              onValueChange={(ativa) =>
+            <Interruptor
+              compacto
+              rotulo={`Ativar ${r.nome} na demonstração`}
+              valor={r.ativa}
+              onAlternar={(ativa) =>
                 setRotinas((list) =>
                   list.map((item) =>
                     item.id === r.id ? { ...item, ativa } : item,

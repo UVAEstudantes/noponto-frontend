@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Pressable, Switch, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
+import Interruptor from "./ui/Interruptor";
 import { Check, ChevronDown, ChevronUp, MapPin } from "lucide-react-native";
 import { SvgXml } from "react-native-svg";
 import { useTema } from "../hooks/useTema";
@@ -63,11 +64,9 @@ export default function IndicadoresConfiguracao() {
       </Pressable>
       <View className="flex-row items-center mt-3">
         <Text className="flex-1 text-sm pr-3" style={{ color: cores.textoPrimario }}>Mostrar direção dos veículos</Text>
-        <Switch value={preferencias.mostrarDirecao} disabled={carregando}
-          accessibilityLabel="Mostrar direção dos veículos"
-          onValueChange={(mostrarDirecao) => atualizar({ mostrarDirecao })}
-          trackColor={{ false: cores.bordaSuave, true: cores.fundoPrimarioSuave }}
-          thumbColor={preferencias.mostrarDirecao ? cores.fundoPrimario : cores.borda} />
+        <Interruptor compacto valor={preferencias.mostrarDirecao} desabilitado={carregando}
+          rotulo="Mostrar direção dos veículos"
+          onAlternar={(mostrarDirecao) => atualizar({ mostrarDirecao })} />
       </View>
       {aberto && (
         <View className="mt-1">
@@ -78,18 +77,12 @@ export default function IndicadoresConfiguracao() {
             >
               Usar mesmo estilo para todos
             </Text>
-            <Switch
-              value={preferencias.global}
-              disabled={carregando}
-              onValueChange={(global) => atualizar({ global })}
-              accessibilityLabel="Usar mesmo estilo para todos os veículos"
-              trackColor={{
-                false: cores.bordaSuave,
-                true: cores.fundoPrimarioSuave,
-              }}
-              thumbColor={
-                preferencias.global ? cores.fundoPrimario : cores.borda
-              }
+            <Interruptor
+              compacto
+              valor={preferencias.global}
+              desabilitado={carregando}
+              onAlternar={(global) => atualizar({ global })}
+              rotulo="Usar mesmo estilo para todos os veículos"
             />
           </View>
           <Text

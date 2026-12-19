@@ -4,7 +4,8 @@ import { useTutorial } from "../tutorial/TutorialProvider";
 import * as Speech from "expo-speech";
 import { Check, ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View } from "react-native";
+import { AppState, Modal, Pressable, ScrollView, StatusBar, Text, View } from "react-native";
+import Interruptor from '../ui/Interruptor';
 import { useTema } from "@/src/hooks/useTema";
 import {
   carregarPreferenciasVozRadar,
@@ -352,10 +353,11 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
           <ChevronDown size={17} color={cores.iconeSecundario} style={{ transform: [{ rotate: expandida ? "180deg" : "0deg" }] }} />
         </Pressable>
         <TutorialTarget kind="radar" enabled={tutorial.step === "voiceEnable"} reveal clipRef={tutorialScrollRef} style={{ alignItems: "center" }}>
-          <Switch
-            value={preferencias.enabled}
-            disabled={!preferenciasCarregadas}
-            onValueChange={(enabled) => {
+          <Interruptor
+            compacto
+            valor={preferencias.enabled}
+            desabilitado={!preferenciasCarregadas}
+            onAlternar={(enabled) => {
               salvar({ enabled });
               if (enabled) {
                 setExpandida(true);
@@ -365,7 +367,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
                 });
               }
             }}
-            accessibilityLabel="Ativar narração"
+            rotulo="Ativar narração"
           />
         </TutorialTarget>
       </TutorialTarget>
@@ -455,9 +457,9 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
                 <Text style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "600" }}>Avisar quando estiver chegando</Text>
                 <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>Um aviso extra quando faltar menos de 1 minuto.</Text>
               </View>
-              <Switch value={preferencias.announceArriving} disabled={!preferenciasCarregadas}
-                onValueChange={(announceArriving) => salvar({ announceArriving })}
-                accessibilityLabel="Avisar quando estiver chegando" />
+              <Interruptor compacto valor={preferencias.announceArriving} desabilitado={!preferenciasCarregadas}
+                onAlternar={(announceArriving) => salvar({ announceArriving })}
+                rotulo="Avisar quando estiver chegando" />
             </View>
           </TutorialTarget>
 
@@ -513,9 +515,9 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
                 <Text style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "600" }}>Som antes de falar</Text>
                 <Text style={{ color: cores.textoSecundario, fontSize: 10 }}>Um toque suave antes de cada aviso de voz.</Text>
               </View>
-              <Switch value={preferencias.soundBeforeSpeech} disabled={!preferenciasCarregadas}
-                onValueChange={(soundBeforeSpeech) => salvar({ soundBeforeSpeech })}
-                accessibilityLabel="Som antes de falar" />
+              <Interruptor compacto valor={preferencias.soundBeforeSpeech} desabilitado={!preferenciasCarregadas}
+                onAlternar={(soundBeforeSpeech) => salvar({ soundBeforeSpeech })}
+                rotulo="Som antes de falar" />
             </View>
           </View>
 
@@ -524,17 +526,19 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
               <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Somente com fones</Text>
               <Text style={{ color: cores.textoSecundario, fontSize: 11, marginTop: 2 }}>A prévia só toca em uma saída reconhecida ou autorizada.</Text>
             </View>
-            <Switch
-              value={preferencias.headphonesOnly}
-              disabled={!preferenciasCarregadas}
-              onValueChange={(headphonesOnly) => {
+            <Interruptor
+              compacto
+              semHaptic={preferencias.headphonesOnly}
+              valor={preferencias.headphonesOnly}
+              desabilitado={!preferenciasCarregadas}
+              onAlternar={(headphonesOnly) => {
                 if (headphonesOnly) {
                   salvar({ headphonesOnly: true });
                   return;
                 }
                 setConfirmarAltoFalante(true);
               }}
-              accessibilityLabel="Somente com fones"
+              rotulo="Somente com fones"
             />
           </TutorialTarget>
 

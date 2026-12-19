@@ -1,7 +1,6 @@
 import React from "react";
 import {
   Pressable,
-  Switch,
   Text,
   View,
   useWindowDimensions,
@@ -18,6 +17,7 @@ import {
   CampoDemo,
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
+import Interruptor from "@/src/components/ui/Interruptor";
 import { formatarHoraRotina, Rotina } from "@/src/services/rotinasDemo";
 
 export const diasRotina = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -243,11 +243,11 @@ export function FormularioRotina({
             <Text style={[texto, { fontWeight: "600" }]}>{label}</Text>
             <Text style={secundario}>{info}</Text>
           </View>
-          <Switch
-            accessibilityLabel={label}
-            value={r[key] ?? true}
-            onValueChange={(v) => atualizar({ ...r, [key]: v })}
-            trackColor={{ true: "#D69C00" }}
+          <Interruptor
+            compacto
+            rotulo={label}
+            valor={r[key] ?? true}
+            onAlternar={(v) => atualizar({ ...r, [key]: v })}
           />
         </View>
       ))}

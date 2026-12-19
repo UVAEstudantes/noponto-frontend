@@ -3,7 +3,8 @@ import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState } from "react";
-import { Linking, ScrollView, Switch, Text, View } from "react-native";
+import { Linking, ScrollView, Text, View } from "react-native";
+import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
@@ -296,7 +297,7 @@ const Configuracao = () => {
               onPress={() => atualizarMapa({ [item.chave]: !preferenciasMapa[item.chave] })}
               className="mt-4 flex-row items-center" style={{ minHeight: 48 }}>
               <View className="flex-1 pr-3"><Text className="text-base font-semibold" style={{ color: cores.textoPrimario }}>{item.titulo}</Text><Text className="text-sm" style={{ color: cores.textoSecundario }}>{item.descricao}</Text></View>
-              <View pointerEvents="none"><Switch value={preferenciasMapa[item.chave]} /></View>
+              <Interruptor somenteVisual compacto valor={preferenciasMapa[item.chave]} rotulo={item.titulo} />
             </PressablePadrao>
           ))}
           <View className="mt-5" style={{ borderTopWidth: 1, borderTopColor: cores.bordaSuave, paddingTop: 16 }}>
@@ -401,19 +402,13 @@ const Configuracao = () => {
               Válido na próxima inicialização.
             </Text>
           </View>
-          <Switch
-            value={animacaoAbertura}
-            disabled={carregandoAbertura}
-            trackColor={{
-              false: cores.bordaSuave,
-              true: cores.fundoPrimarioSuave,
-            }}
-            thumbColor={
-              animacaoAbertura ? cores.fundoPrimario : cores.borda
-            }
-            accessibilityLabel="Animação de abertura"
-            accessibilityHint="Exibir animação ao iniciar o aplicativo. Válido na próxima inicialização."
-            onValueChange={(ativada) => {
+          <Interruptor
+            compacto
+            valor={animacaoAbertura}
+            desabilitado={carregandoAbertura}
+            rotulo="Animação de abertura"
+            dica="Exibir animação ao iniciar o aplicativo. Válido na próxima inicialização."
+            onAlternar={(ativada) => {
               void definirAnimacaoAbertura(ativada).catch((error) => {
                 console.warn("Erro ao salvar animação de abertura:", error);
                 mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente alterar a opção novamente." });
