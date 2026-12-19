@@ -67,7 +67,7 @@ function CardProgramacao({
   const alternavel = ativa || p.estado === 'pausada';
   const proximaData = p.proximaExecucaoUtc ? new Date(p.proximaExecucaoUtc) : null;
   const proxima = proximaData
-    ? `Próx: ${DIAS_SEMANA[proximaData.getDay()]}, ${proximaData.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+    ? `Próxima ativação: ${DIAS_SEMANA[proximaData.getDay()]}, ${proximaData.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
     : p.estado === 'pausada'
       ? 'Pausada por você'
       : p.estado === 'erro'
@@ -119,8 +119,8 @@ function CardProgramacao({
       }}
     >
       <View style={{ paddingHorizontal: 18, paddingTop: 16, paddingBottom: 14, gap: 10, opacity: ativa ? 1 : 0.82 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 18, fontWeight: '800' }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+          <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 18, fontWeight: '800' }}>
             {p.nome}
           </Text>
           <View style={{
@@ -166,9 +166,9 @@ function CardProgramacao({
           </Text>
         </View>
 
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <MapPin size={15} color={cores.textoSecundario} />
-          <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 13 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+          <View style={{ paddingTop: 2 }}><MapPin size={15} color={cores.textoSecundario} /></View>
+          <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 13 }}>
             {paradaNome}
           </Text>
         </View>
@@ -201,8 +201,8 @@ function CardProgramacao({
         paddingBottom: 14,
         borderTopWidth: 1,
         borderColor: cores.bordaSuave,
-        flexDirection: 'row',
-        alignItems: 'center',
+        flexDirection: 'column',
+        alignItems: 'stretch',
         gap: 8,
       }}>
         {p.dataLocal ? (
@@ -239,12 +239,10 @@ function CardProgramacao({
             })}
           </View>
         )}
-        <Text numberOfLines={1} style={{
-          flex: 1,
+        <Text style={{
           color: ativa ? destaque : cores.textoSecundario,
           fontSize: 13,
           fontWeight: '800',
-          textAlign: 'right',
         }}>
           {proxima}
         </Text>
