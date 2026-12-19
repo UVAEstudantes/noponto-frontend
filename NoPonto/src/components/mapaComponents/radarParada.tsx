@@ -324,18 +324,36 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
             {!radar.manual && <Check size={17} color={cores.iconePrimario} />}
           </Pressable>
           <ScrollView keyboardShouldPersistTaps="handled">
-            {radar.candidatos.map((item) => <Pressable key={item.parada.paradaId} accessibilityRole="button"
-              onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
-              style={{ paddingVertical: 12, borderTopWidth: 1, borderColor: cores.bordaSuave }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "600" }}>{radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}</Text>
-                <Text style={{ fontSize: 11, color: cores.textoSecundario }}>{metros(item.distancia)}</Text>
-                {radar.parada?.parada.paradaId === item.parada.paradaId && !radar.foraContexto && <Check size={16} color={cores.iconePrimario} />}
-              </View>
-              <Text style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 4 }}>{[...new Set(item.vinculos.map((vinculo) => vinculo.destino))].join(" · ")}</Text>
-              {radar.metadados[item.parada.paradaId]?.plataforma && <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 3 }}>Plataforma {radar.metadados[item.parada.paradaId].plataforma}</Text>}
-              {item.parada.codigo && <Text style={{ fontSize: 10, color: cores.textoSecundario, marginTop: 3 }}>Parada {item.parada.codigo}</Text>}
-            </Pressable>)}
+            {radar.candidatos.map((item) => {
+              const selecionada = radar.parada?.parada.paradaId === item.parada.paradaId && !radar.foraContexto;
+              // Destino operacional vem como "Terminal :: Plataforma": na
+              // lista fica so o nome util, sem codigo cru da parada.
+              const destinos = [...new Set(item.vinculos
+                .map((vinculo) => vinculo.destino?.split('::')[0].trim())
+                .filter(Boolean))];
+              const codigos = [...new Set(item.vinculos
+                .map((vinculo) => linhas.find((linha) => linha.linhaId === vinculo.linhaId)?.linhaCodigo)
+                .filter(Boolean))];
+              const plataforma = radar.metadados[item.parada.paradaId]?.plataforma;
+              return <Pressable key={item.parada.paradaId} accessibilityRole="button"
+                accessibilityState={{ selected: selecionada }}
+                accessibilityLabel={`${radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}, a ${metros(item.distancia)}${selecionada ? ', selecionada' : ''}`}
+                onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
+                style={{ paddingVertical: 12, paddingHorizontal: 10, marginTop: 6, borderRadius: 14,
+                  borderWidth: 1, borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
+                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : 'transparent' }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, color: cores.textoPrimario, fontWeight: "700" }}>{radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}</Text>
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: cores.textoSecundario }}>{metros(item.distancia)}</Text>
+                  {selecionada && <Check size={17} color={cores.iconePrimario} />}
+                </View>
+                {!!codigos.length && <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario, marginTop: 4 }}>{codigos.join(" · ")}</Text>}
+                {!!destinos.length && <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 2 }}>
+                  {destinos.slice(0, 3).join(" · ")}{destinos.length > 3 ? ` · e mais ${destinos.length - 3}` : ''}
+                </Text>}
+                {!!plataforma && <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 3 }}>Plataforma {plataforma}</Text>}
+              </Pressable>;
+            })}
             {!radar.candidatos.length && <Text style={{ color: cores.textoSecundario, paddingVertical: 12 }}>Nenhuma parada elegível próxima.</Text>}
           </ScrollView>
         </TutorialTarget>
