@@ -217,14 +217,26 @@ test('pendente do receiver e tentado com app aberto, nao so na carga', () => {
   assert.match(receiver, /codigo=\$\{codigo/);
 });
 
-test('heads-up ocupa a altura disponivel sem cortar a base do texto', () => {
+test('heads-up cabe na altura do MIUI com duas linhas visiveis', () => {
   for (const nome of ['radar_aviso_previo_heads_up.xml', 'radar_notification_heads_up.xml']) {
     const layout = ler(`${modulo}/res/layout/${nome}`);
+    // Piso e respiro contidos: conteudo acima disso e cortado pelo
+    // container do heads-up e a barra aparece vazia.
     assert.match(layout, /android:minHeight="52dp"/);
-    assert.match(layout, /android:paddingTop="10dp"/);
-    assert.match(layout, /android:paddingBottom="10dp"/);
-    assert.doesNotMatch(layout, /includeFontPadding/);
+    assert.match(layout, /android:paddingTop="4dp"/);
+    assert.match(layout, /android:paddingBottom="4dp"/);
+    assert.doesNotMatch(layout, /android:layout_gravity=/);
+    assert.doesNotMatch(layout, /android:minHeight="(?:5[3-9]|[6-9]\d|\d{3,})dp"/);
+    const ids = [...layout.matchAll(/@\+id\/(\w+)/g)].map(m => m[1]);
+    assert.equal(new Set(ids).size, ids.length, `${nome} com id duplicado`);
   }
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  // A linha inteira some sem destaque, nao so a contagem.
+  assert.match(receiver, /R\.id\.aviso_heads_up_title, R\.id\.aviso_heads_up_row, R\.id\.aviso_heads_up_badge/);
+  assert.match(receiver, /nome, hora, destaque, destaque == null, mensagem/);
+  const nativo = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  // Terceira linha do Radar ativo nao entra no heads-up.
+  assert.match(nativo, /setViewVisibility\(R\.id\.heads_up_next, View\.GONE\)/);
 });
 
 test('parar radar pela notificacao encerra no backend com token assinado', () => {
