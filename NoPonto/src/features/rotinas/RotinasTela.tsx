@@ -272,7 +272,7 @@ export default function RotinasTela() {
               onPress={() => abrir(r)}
               android_ripple={{ color: "#80808030", borderless: true }}
               style={{
-                width: 44,
+                width: 48,
                 minHeight: 48,
                 justifyContent: "center",
                 alignItems: "center",
@@ -355,9 +355,24 @@ export default function RotinasTela() {
                 : "Disponível na versão Android do NoPonto."}
             </Text>
             {radarRemotoHabilitado && (
-              <View accessibilityLabel="Carregando Radar Programado" style={{ gap: 10 }}>
+              <View accessibilityLabel="Carregando Radar Programado" style={{ gap: 16 }}>
                 <Skeleton style={{ height: 18, width: "55%", borderRadius: 7 }} />
-                <Skeleton style={{ height: 96, borderRadius: 22 }} />
+                {[0, 1].map((i) => (
+                  <View key={i} style={[card, { gap: 10 }]}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Skeleton style={{ flex: 1, height: 18, borderRadius: 7, maxWidth: "58%" }} />
+                      <Skeleton style={{ width: 64, height: 23, borderRadius: 20 }} />
+                      <Skeleton style={{ width: 28, height: 28, borderRadius: 10 }} />
+                    </View>
+                    <Skeleton style={{ width: 74, height: 30, borderRadius: 8 }} />
+                    <Skeleton style={{ width: "70%", height: 12, borderRadius: 5 }} />
+                    <View style={{ flexDirection: "row", gap: 6 }}>
+                      {[58, 72, 48].map((w) => (
+                        <Skeleton key={w} style={{ width: w, height: 24, borderRadius: 8 }} />
+                      ))}
+                    </View>
+                  </View>
+                ))}
               </View>
             )}
           </View>
