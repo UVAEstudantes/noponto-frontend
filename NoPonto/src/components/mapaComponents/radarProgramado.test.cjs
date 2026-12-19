@@ -77,6 +77,7 @@ function montar(theme='claro',list=[],custom={}) {
   '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
   '../../utils/haptics':{hapticConfirmacao(){}},
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
+  '../ui/PressablePadrao':{__esModule:true,default:'Pressable'},
   '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
@@ -362,6 +363,13 @@ test('cartao da parada troca a parada escolhendo no mapa e limpa as linhas',asyn
  const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
  assert.ok(cartao);assert.equal(cartao.type,'Pressable');
  assert.match(cartao.props.accessibilityLabel,/Trocar parada no mapa/);
+ // Cartao coeso: style estatico em linha, nunca funcao (descartada pelo
+ // NativeWind no aparelho), icone ao lado dos textos e chevron a direita.
+ assert.equal(typeof cartao.props.style,'object');
+ assert.equal(cartao.props.style.flexDirection,'row');
+ assert.equal(cartao.props.style.alignItems,'center');
+ assert.equal(cartao.props.style.backgroundColor,temas.claro.cores.fundoPainel);
+ assert.ok(cartao.props.style.minHeight>=48);
  cartao.props.onPress();m.render();
  assert.ok(m.calls.some(c=>c.navegou==='/'));
  m.escolhaParada.resolver({paradaId:'nova',nome:'Parada nova',latitude:0,longitude:0,ordem:0,posicaoLinha:0});

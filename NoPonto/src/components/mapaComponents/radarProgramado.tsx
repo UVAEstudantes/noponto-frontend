@@ -26,6 +26,7 @@ import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { router } from 'expo-router';
+import PressablePadrao from '../ui/PressablePadrao';
 import { ALTURA_NAVBAR } from '../../constants/navegacao';
 import { solicitarEscolhaParadaProgramacao } from '../../services/escolhaParadaProgramacao';
 import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
@@ -764,14 +765,16 @@ export default function RadarProgramado({
           </TutorialTarget>}
           {draft && <>
             <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
-            <><Pressable accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
+            {/* PressablePadrao com style estatico: style em funcao e
+                descartado pelo NativeWind no aparelho e o cartao desmontava
+                em coluna, icone solto em cima e chevron sozinho embaixo. */}
+            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
               android_ripple={{color:'rgba(128,128,128,.15)'}}
-              style={({pressed}) => ({...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : pressed ? .72 : 1,backgroundColor:pressed ? cores.fundoSecundario : cores.fundoPainel})}>
+              style={{...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : 1}}>
               <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View>
               <View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text><Text style={{...muted,fontSize:12}}>Toque para trocar no mapa</Text></View>
               <ChevronRight size={19} color={cores.textoSecundario} />
-            </Pressable>
-</>
+            </PressablePadrao>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
               <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
