@@ -30,7 +30,7 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoEtaOperacional, textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
@@ -823,13 +823,12 @@ const ParadaSheet = ({
                   const confiancaLabel = formatConfianca(c.confianca);
                   const horarioLabel =
                     c.etaSeg == null ? 'Sem previsão' : c.horarioPrevistoLocal ?? formatEta(c.etaSeg);
-                  // O texto operacional completo repetia o horario/ETA do
-                  // rotulo principal; aqui fica so o tipo de evento, e sem
-                  // ETA nao ha segunda frase dizendo a mesma coisa.
-                  const etaLabel = c.etaSeg == null ? ''
-                    : textoEtaOperacional(c.operationalStatus, c.eventType, c.etaSeg,
-                      c.horarioPrevistoLocal, c.modal === "trem" || c.tipoRota === "trem")
-                      .replace(/\s+(?:em|às)\s+.+$/, '');
+                  // Coluna da direita: horario previsto, tempo restante e
+                  // distancia. Sem horario previsto o rotulo principal ja e
+                  // o tempo restante, entao ele nao se repete embaixo.
+                  const etaLabel = c.etaSeg == null || !c.horarioPrevistoLocal ? ''
+                    : c.etaSeg < 60 ? 'agora'
+                    : `em ${Math.ceil(c.etaSeg / 60)} min`;
                   // Destino pode vir como "Terminal :: Plataforma": a parte
                   // depois do separador ja aparece nos metadados e truncava
                   // o nome util na primeira linha.
