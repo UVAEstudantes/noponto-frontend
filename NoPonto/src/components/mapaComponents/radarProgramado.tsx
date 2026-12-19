@@ -15,6 +15,7 @@ import {
 } from '../../services/radarProgramacoesCache';
 import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
+import { fimSessaoRemota, mensagemExtensaoRecusada } from '../../services/radarRemotoCore';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
@@ -111,6 +112,7 @@ export default function RadarProgramado({
   // Troca de linha ou parada com a ocorrencia rodando: confirma antes
   // de aplicar na sessao corrente.
   const [confirmarEstrutural, pedirConfirmacaoEstrutural] = useState(false);
+  const [estendendoId, definirEstendendoId] = useState<string | null>(null);
   const marcarPendente = (item: RadarProgramacao) => {
     pendentesRef.current.set(item.id, item);
     definirPendentesIds(new Set(pendentesRef.current.keys()));
@@ -515,6 +517,26 @@ export default function RadarProgramado({
     abrirRascunho({ ...p, id: '', nome: `${p.nome.slice(0, 72)} (cópia)`, revisao: 0, estado: 'ativa' });
   }, []);
   const excluirCard = useCallback((p: RadarProgramacao) => { abrirMenu(null); confirmar(p); }, []);
+  // Estender a ocorrencia rodando: toast com o novo fim ou o motivo da
+  // recusa, e a lista reconcilia para o card mostrar o fim novo.
+  const estenderCard = useCallback((p: RadarProgramacao) => {
+    if (estendendoId) return;
+    definirEstendendoId(p.id);
+    const operacao = iniciarOperacaoToast();
+    void api.estender().then(resultado => {
+      if (resultado?.estendida) {
+        const fim = fimSessaoRemota(resultado.sessao);
+        confirmarSucesso(fim
+          ? `Radar estendido · até ${new Date(fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+          : 'Radar estendido por 30 min', operacao);
+      } else if (resultado) {
+        mostrarToast(mensagemExtensaoRecusada(resultado.motivo), false, operacao);
+      }
+      void sincronizar(false, true);
+    }).finally(() => definirEstendendoId(null));
+    // sincronizar e os toasts usam refs e setters estaveis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estendendoId]);
   function selecionarContexto(linhaId: string, sentidoId: string) {
     if (!draft) return;
     const old = draft.configuracao;
@@ -848,6 +870,8 @@ export default function RadarProgramado({
               onEditar={editarCard}
               onDuplicar={duplicarCard}
               onExcluir={excluirCard}
+              onEstender={estenderCard}
+              estendendo={estendendoId === card.programacao.id}
             />)}
           </TutorialTarget>}
           {draft && <>

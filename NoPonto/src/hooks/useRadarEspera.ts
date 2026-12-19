@@ -344,6 +344,11 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
         return resultado;
       });
+    }, estender: async () => {
+      if (!remotoHabilitado || !remoto) return undefined;
+      if (!iniciarOperacao('estender')) return undefined;
+      try { return await remoto.estender(); }
+      finally { concluirOperacao('estender'); }
     }, encerrar: () => {
       if (remotoHabilitado) {
         if (!iniciarOperacao('encerrar')) return Promise.resolve();

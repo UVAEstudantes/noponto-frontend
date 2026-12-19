@@ -25,6 +25,8 @@ interface Props {
   onEditar: (programacao: RadarProgramacao) => void;
   onDuplicar: (programacao: RadarProgramacao) => void;
   onExcluir: (programacao: RadarProgramacao) => void;
+  onEstender?: (programacao: RadarProgramacao) => void;
+  estendendo?: boolean;
 }
 
 const ROTULOS_ESTADO: Record<string, string> = {
@@ -50,6 +52,8 @@ function CardProgramacao({
   onEditar,
   onDuplicar,
   onExcluir,
+  onEstender,
+  estendendo = false,
 }: Props) {
   const { cores, temaAtual } = useTema();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
@@ -232,6 +236,23 @@ function CardProgramacao({
         }}>
           {ocorrencia.principal}
         </Text>
+        {ocorrencia.executando && onEstender && (
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel={`Estender acompanhamento de ${p.nome} por 30 minutos`}
+            accessibilityState={{ disabled: ocupado || estendendo, busy: estendendo }}
+            onPress={() => { if (!ocupado && !estendendo) onEstender(p); }}
+            android_ripple={{ color: 'rgba(128,128,128,.15)' }}
+            style={{
+              minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: cores.fundoSecundario, opacity: ocupado || estendendo ? 0.55 : 1,
+            }}
+          >
+            <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: '800' }}>
+              {estendendo ? 'Estendendo…' : 'Estender 30 min'}
+            </Text>
+          </PressablePadrao>
+        )}
         {!!ocorrencia.secundaria && (
           <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '600' }}>
             {ocorrencia.secundaria}

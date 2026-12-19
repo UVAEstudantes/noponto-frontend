@@ -12,7 +12,7 @@ function fixture() {
   let error: number | null = null, token = 'ExpoPushToken[synthetic]', removed = 0, registrations = 0, serial = 0;
   let conflictOnActivate = false;
   let programacoes: { estado: string }[] = [];
-  let credencialPerdida = false, tokenErro: string | null = null;
+  let credencialPerdida = false, tokenErro: string | null = null, extensaoErro: string | null = null;
   let nativeV1 = false, statusNativeV1: boolean | undefined, pendingNativeV1 = false;
   let tokenFingerprintServidor: string | undefined;
   const pedidosToken: boolean[] = [];
@@ -53,6 +53,13 @@ function fixture() {
         const ativa = (body as any)?.ativa === true;
         return { estado: ativa ? 'ativa' : 'pausada' } as T;
       }
+      if (route === '/radar/sessao/estender' && method === 'POST') {
+        if (extensaoErro) throw new ErroRadarRemoto(422, extensaoErro);
+        if (!current) throw new ErroRadarRemoto(404, 'sem_sessao_ativa');
+        const fim = new Date(Date.parse(current.fimUtc ?? current.expiraEm) + 1800000).toISOString();
+        current = { ...current, fimUtc: fim, expiraEm: fim, revisao: current.revisao + 1 };
+        return current as T;
+      }
       if (route === '/radar/sessao' && method === 'GET') return current as T;
       if (route === '/radar/sessao') {
         const data = body as any;
@@ -81,7 +88,7 @@ function fixture() {
     set programacoes(v: { estado: string }[]) { programacoes = v; },
     set pushRegistrado(v: boolean) { confirmed = v; },
     set credencialPerdida(v: boolean) { credencialPerdida = v; },
-    set tokenErro(v: string | null) { tokenErro = v; },
+    set tokenErro(v: string | null) { tokenErro = v; }, set extensaoErro(v: string | null) { extensaoErro = v; },
     set nativeV1(v: boolean) { nativeV1 = v; },
     set statusNativeV1(v: boolean | undefined) { statusNativeV1 = v; },
     set tokenFingerprintServidor(v: string | undefined) { tokenFingerprintServidor = v; },
@@ -481,4 +488,25 @@ test('ativar notifica na hora uma vez e antecipar tambem', async () => {
   assert.equal(resultado.antecipada, true);
   assert.deepEqual(f.startedLocally.slice(1), ['session-antecipada']);
   assert.equal(f.client.estado.modo, 'ativo');
+});
+
+test('remoto estender soma 30 minutos e aceita o fim novo da sessao', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  const fimAntes = f.current!.expiraEm;
+  const resultado = await f.client.estender();
+  assert.equal(resultado?.estendida, true);
+  assert.equal(Date.parse(f.client.estado.sessao!.fimUtc!) - Date.parse(fimAntes), 1800000);
+  assert.equal(f.client.estado.modo, 'ativo');
+});
+
+test('remoto estender recusado pelo teto explica e mantem a sessao', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  const sessao = f.current!.sessaoId;
+  f.extensaoErro = 'teto_extensao';
+  const resultado = await f.client.estender();
+  assert.equal(resultado?.estendida, false);
+  assert.equal(resultado?.motivo, 'teto_extensao');
+  assert.match(f.client.estado.mensagem!, /Limite de 4 horas/);
+  assert.equal(f.client.estado.modo, 'ativo');
+  assert.equal(f.client.estado.sessao?.sessaoId, sessao);
 });

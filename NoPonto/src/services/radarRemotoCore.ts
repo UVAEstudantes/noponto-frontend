@@ -28,7 +28,7 @@ export function sessaoRemotaAtiva(sessao: SessaoRemota | null | undefined, agora
 }
 export const MENSAGEM_SESSAO_JA_ATIVA =
   'Já há um radar ativo. Encerre o atual para ativar outro; nada foi substituído.';
-export type OperacaoRemota = 'reconciliar' | 'ativar' | 'atualizar' | 'confirmar' | 'encerrar';
+export type OperacaoRemota = 'reconciliar' | 'ativar' | 'atualizar' | 'confirmar' | 'encerrar' | 'estender';
 export interface EstadoRemoto {
   modo: 'inativo' | 'pendente' | 'ativo' | 'indisponivel' | 'expirado';
   sessao: SessaoRemota | null; mensagem: string | null; solicitando: boolean;
@@ -365,6 +365,31 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       if (config) await configure(config, true);
       else accept(await authenticated<SessaoRemota | null>('GET', '/radar/sessao'));
     }),
+    // Estende a sessao vigente em 30 minutos (teto de 4 horas no
+    // backend). Recusa volta como resultado com motivo, sem apagar a
+    // sessao conhecida; sucesso aceita a sessao nova e o fim dela.
+    estender: (): Promise<ResultadoEstenderSessao | undefined> =>
+      serial('estender', async (): Promise<ResultadoEstenderSessao> => {
+        if (!await credential())
+          return { estendida: false, sessao: null, motivo: 'sem_sessao_ativa' };
+        try {
+          const resposta = await authenticated<SessaoRemota | { sessao?: SessaoRemota }>(
+            'POST', '/radar/sessao/estender');
+          const sessao = resposta && typeof resposta === 'object'
+            && 'sessaoId' in resposta ? resposta as SessaoRemota
+            : (resposta as { sessao?: SessaoRemota } | null)?.sessao ?? null;
+          if (!sessao?.sessaoId)
+            return { estendida: false, sessao: state.sessao, motivo: null };
+          accept(sessao);
+          await port.clearNotifications(sessao);
+          notificarProgramacoesAlteradas();
+          return { estendida: true, sessao, motivo: null };
+        } catch (e) {
+          const motivo = e instanceof ErroRadarRemoto ? e.code : null;
+          emit({ mensagem: mensagemExtensaoRecusada(motivo) });
+          return { estendida: false, sessao: state.sessao, motivo };
+        }
+      }),
     encerrar: () => serial('encerrar', async () => {
       desired = null; await port.remove(PENDING);
       if (await credential()) {
@@ -399,4 +424,27 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         && sessaoRemotaAtiva(current, port.now());
     },
   };
+}
+
+export interface ResultadoEstenderSessao {
+  estendida: boolean;
+  sessao: SessaoRemota | null;
+  motivo: string | null;
+}
+// Recusa da extensao explicada: teto de 4 horas, sem sessao ou sessao
+// ja encerrada nao viram erro generico de conexao.
+export function mensagemExtensaoRecusada(codigo: string | null | undefined): string {
+  switch (codigo) {
+    case 'teto_extensao':
+    case 'limite_extensao':
+    case 'extensao_limite_atingido':
+    case 'duracao_maxima':
+      return 'Limite de 4 horas de acompanhamento atingido; não dá para estender mais.';
+    case 'sem_sessao_ativa':
+    case 'sessao_inexistente':
+    case 'sessao_encerrada':
+      return 'Não há radar ativo para estender.';
+    default:
+      return 'Não foi possível estender agora. Confira a conexão e tente novamente.';
+  }
 }
