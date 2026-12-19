@@ -67,13 +67,17 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       if (ROAD_PRESENCE_ENABLED && veiculosRef.current.length > 0)
         setPresenceNow(now);
       setVeiculos(prev => {
+        if (prev.length === 0) return prev;
         const recentes = reconciliarSnapshotsRodoviarios(prev, [], {enabled:true,now,
           retentionMs:ROAD_PRESENCE_ENABLED ? RETENTION_MS : LEGACY_RETENTION_MS});
         traceRoadReconciliation(prev,recentes,[],[...codigosVisiveisRef.current].sort().join(','),true);
         return recentes.length === prev.length ? prev : recentes;
       });
     };
-    const timer=setInterval(expirar, ROAD_PRESENCE_ENABLED ? 1000 : 15000);
+    // Snapshots do SignalR ja atualizam presenceNow ao chegar; este tick e
+    // so a expiracao quando o fluxo para. 1s re-renderizava a tela raiz sem
+    // mudar idade exibida (o WebView tem o proprio relogio de idade).
+    const timer=setInterval(expirar, ROAD_PRESENCE_ENABLED ? 5000 : 15000);
     const subscription=AppState.addEventListener('change',state=>{if(state==='active')expirar();});
     return ()=>{clearInterval(timer);subscription.remove();};
   },[enabled]);
@@ -100,6 +104,14 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
   }, []);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
+  // Espelhos para nao chamar setState a cada snapshot do SignalR (~2s)
+  // quando o valor nao muda.
+  const carregandoRef = useRef(true);
+  const erroRef = useRef<string | null>(null);
+  const marcarPronto = useCallback(() => {
+    if (erroRef.current !== null) { erroRef.current = null; setErro(null); }
+    if (carregandoRef.current) { carregandoRef.current = false; setCarregando(false); }
+  }, []);
 
   const itinerariosRef = useRef<Record<string, ItinerarioLinha | null>>({});
   const emAndamentoRef = useRef<
@@ -149,9 +161,8 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
         && mescladas.every((l) => idsPrev.has(l.id)) ? prev : mescladas;
     });
 
-    setErro(null);
-    setCarregando(false);
-  }, []);
+    marcarPronto();
+  }, [marcarPronto]);
 
   const handleLinhaEsvaziada = useCallback((codigoLinha: string) => {
     const codigo = normalizarCodigoLinha(codigoLinha);
@@ -162,9 +173,8 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
     for (const [id, evidence] of presenceEvidence.current) {
       if (evidence.lineCode === codigo) presenceEvidence.current.delete(id);
     }
-    setCarregando(false);
-    setErro(null);
-  }, []);
+    marcarPronto();
+  }, [marcarPronto]);
 
   useEffect(() => {
     if (!enabled) return;

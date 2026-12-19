@@ -308,3 +308,77 @@ test('atualizacao em segundo plano nao sobrescreve edicao do usuario',async()=>{
  await m.settle();
  assert.equal(nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Nome da programação (opcional)').props.value,'Meu nome');
 });
+
+test('toast acompanha o interruptor na hora e nao contradiz a reativacao',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ const pendentes=[];
+ m.api.requisitarProgramacoes=async(method,suffix)=>{m.calls.push({method,suffix});
+  if(method==='PUT'){const d=adiada();pendentes.push(d);return d.promise;}
+  throw new Error('sem rede');};
+ const interruptor=()=>nodes(m.h.output).find(n=>n.type==='Switch');
+ interruptor().props.onValueChange(false);m.render();
+ // Antes da rede responder, card e confirmacao ja dizem o mesmo.
+ assert.match(text(m.h.output),/Pausada/);assert.match(text(m.h.output),/Programação desativada/);
+ await m.settle();pendentes[0].resolve({});await m.settle();
+ interruptor().props.onValueChange(true);m.render();
+ assert.match(text(m.h.output),/Programação ativada/);
+ assert.equal(text(m.h.output).includes('Programação desativada'),false);
+ await m.settle();pendentes[1].resolve({});await m.settle();
+ assert.match(text(m.h.output),/Programação ativada/);
+});
+test('confirmacao antiga fora de ordem nao sobrescreve a acao mais nova',async()=>{
+ const outra={...saved,id:'outra',nome:'Outra',estado:'pausada',proximaExecucaoUtc:null};
+ const m=montar('claro',[saved,outra]);await m.open();
+ const pendentes={};
+ m.api.requisitarProgramacoes=async(method,suffix)=>{
+  if(method==='PUT'){const d=adiada();pendentes[suffix]=d;return d.promise;}
+  throw new Error('sem rede');};
+ m.find('Desativar programação Trabalho').props.onValueChange(false);m.render();
+ m.find('Ativar programação Outra').props.onValueChange(true);m.render();
+ assert.match(text(m.h.output),/Programação ativada/);
+ // A desativacao antiga termina depois: nao pode trocar a confirmacao.
+ await m.settle();pendentes['/outra'].resolve({});await m.settle();
+ pendentes['/saved'].resolve({});await m.settle();
+ assert.match(text(m.h.output),/Programação ativada/);
+ assert.equal(text(m.h.output).includes('Programação desativada'),false);
+});
+test('linhas mostram carregamento, falha com retry e vazio real distintos',async()=>{
+ const d=adiada();let chamadas=0;
+ const m=montar('claro',[],{linhasParada:async()=>{chamadas++;return chamadas===1?d.promise:[];}});
+ await m.open();m.tap('Nova programação');
+ assert.ok(m.find('Carregando linhas da parada'));
+ assert.equal(text(m.h.output).includes('Não há linhas disponíveis'),false);
+ d.reject(new Error('falha'));await m.settle();
+ assert.match(text(m.h.output),/Não foi possível consultar as linhas desta parada/);
+ assert.equal(text(m.h.output).includes('Não há linhas disponíveis'),false);
+ m.tap('Atualizar linhas');await m.settle();
+ assert.equal(chamadas,2);
+ assert.match(text(m.h.output),/Não há linhas disponíveis nesta parada/);
+});
+test('cartao da parada responde ao toque e explica a troca pelo mapa',async()=>{
+ const m=montar('claro',[],{props:{onEscolherParada:()=>{}}});
+ await m.open();m.tap('Nova programação');await m.settle();
+ const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
+ assert.ok(cartao);assert.equal(cartao.type,'Pressable');
+ assert.ok(cartao.props.style({pressed:true}).opacity<1);
+ assert.equal(cartao.props.style({pressed:false}).opacity,1);
+ cartao.props.onPress();m.render();
+ assert.match(text(m.h.output),/escolha outra parada no mapa/);
+ assert.match(text(m.h.output),/continua nesta parada/);
+});
+test('cartao da parada avisa quando a troca esta indisponivel',async()=>{
+ const m=montar('claro',[]);
+ await m.open();m.tap('Nova programação');await m.settle();
+ const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
+ cartao.props.onPress();m.render();
+ assert.match(text(m.h.output),/troca de parada não está disponível aqui/);
+});
+test('card mostra nome e proxima ativacao completos sem truncar',async()=>{
+ const nome='Testando mais um nome bem longo de programação';
+ const m=montar('claro',[{...saved,nome}]);await m.open();
+ const textoNome=nodes(m.h.output).find(n=>n.type==='Text'&&text(n.props.children)===nome);
+ assert.ok(textoNome);assert.equal(textoNome.props.numberOfLines,undefined);
+ const proxima=nodes(m.h.output).find(n=>n.type==='Text'&&text(n.props.children).startsWith('Próxima ativação:'));
+ assert.ok(proxima);assert.equal(proxima.props.numberOfLines,undefined);
+ assert.equal(text(m.h.output).includes('Próx:'),false);
+});

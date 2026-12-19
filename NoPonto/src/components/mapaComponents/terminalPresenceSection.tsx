@@ -11,7 +11,9 @@ export function renderTerminalPresenceSection(vehicles:TerminalRadarVehicle[],no
  cores:{textoPrimario:string;textoSecundario:string;bordaSuave:string;fundoCard?:string;iconePrimario?:string},onFocus?:(vehicle:TerminalRadarVehicle)=>void,
  options:{sheet?:boolean;first?:boolean;dark?:boolean;accent?:string;lineColors?:Record<string,string>;expandedKey?:string|null;infoKey?:string|null;onToggleInfo?:(key:string)=>void;forecasts?:string[];onToggle?:(key:string)=>void}={}){
  if(!vehicles.length)return null;
- const identityOf=(v:TerminalRadarVehicle)=>[v.key,v.lineId,v.terminalId].join('|');
+ // A chave identifica o veículo; linha e terminal são atribuições dele e
+ // mudam sem virar outro veículo, então não entram na identidade do cartão.
+ const identityOf=(v:TerminalRadarVehicle)=>v.key||v.order;
  const uniqueVehicles=[...vehicles.filter(v=>now>=v.physicalAt&&now-v.physicalAt<=300000&&now<=v.validUntil)
   .reduce((byIdentity,v)=>{
    const identity=identityOf(v),current=byIdentity.get(identity);
@@ -33,7 +35,11 @@ export function renderTerminalPresenceSection(vehicles:TerminalRadarVehicle[],no
    dark:!!options.dark,first:options.first??index===0,sheet:!!options.sheet,opacity:delayed?.65:1,
    badge:options.sheet?<BusFront size={19} color={accent}/>:<Text numberOfLines={1} style={{color:textoSobreCor(accent),fontSize:16,fontWeight:'800'}}>{v.code}</Text>,
    title:options.sheet?v.code:state,subtitle:options.sheet?state:v.directionName?`Sentido ${v.directionName.split('::')[0].trim()}`:undefined,subtitleLines:1,
-   metadata:options.sheet&&v.directionName?<Text numberOfLines={2} style={{fontSize:10,color:cores.textoSecundario,marginTop:3}}>Sentido {v.directionName.split('::')[0].trim()}</Text>:undefined,expanded:options.sheet?expanded:undefined,
+   // No compacto a ordem é o que diferencia dois veículos da mesma linha no
+   // mesmo estado; na folha ela já aparece ao expandir o cartão.
+   metadata:options.sheet
+    ?(v.directionName?<Text numberOfLines={2} style={{fontSize:10,color:cores.textoSecundario,marginTop:3}}>Sentido {v.directionName.split('::')[0].trim()}</Text>:undefined)
+    :(v.order?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>Veículo {v.order}</Text>:undefined),expanded:options.sheet?expanded:undefined,
    trailing:<View style={{alignItems:'flex-end',maxWidth:110}}>
     {estimate&&<Text style={{fontSize:12,fontWeight:'700',color:cores.textoPrimario}}>Chega em {estimate[0]}–{estimate[1]} min</Text>}
     {estimate&&<Text style={{fontSize:10,color:cores.textoSecundario}}>Estimativa GPS</Text>}

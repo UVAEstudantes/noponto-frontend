@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AppState } from "react-native";
 import { observePhysicalPresence } from "./gpsHub";
 import { physicalAge, physicalSnapshotIsNewer, type PhysicalVehicle } from "./physicalPresenceContract";
 export { physicalAge, type PhysicalVehicle } from "./physicalPresenceContract";
@@ -29,7 +30,7 @@ export function usePhysicalPresence(enabled = true): PhysicalVehicle[] {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!PHYSICAL_PRESENCE_ENABLED || !enabled) {
-      setSnapshots({});
+      setSnapshots(previous => Object.keys(previous).length === 0 ? previous : {});
       return;
     }
     const owner = Symbol("physical-presence-map-radar");
@@ -42,8 +43,20 @@ export function usePhysicalPresence(enabled = true): PhysicalVehicle[] {
       setSnapshots((previous) => !physicalSnapshotIsNewer(raw, previous[raw.facilityStopId])
         ? previous : { ...previous, [raw.facilityStopId]: raw });
     });
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => { stop(); clearInterval(timer); };
+    // Idade so precisa avancar com a tela visivel; em segundo plano o hub
+    // ja esta suspenso e o tick so acordava a JS thread.
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const iniciarRelogio = () => {
+      if (timer || AppState.currentState !== "active") return;
+      setNow(Date.now());
+      timer = setInterval(() => setNow(Date.now()), 15_000);
+    };
+    const pararRelogio = () => { if (timer) clearInterval(timer); timer = undefined; };
+    iniciarRelogio();
+    const subscription = AppState.addEventListener("change", state => {
+      if (state === "active") iniciarRelogio(); else pararRelogio();
+    });
+    return () => { stop(); pararRelogio(); subscription.remove(); };
   }, [enabled]);
   return useMemo(() => !enabled ? [] : Object.values(snapshots).flatMap((snapshot) => snapshot.vehicles.filter((v) => v && (snapshot.facilityStopId === "line:838" || v.facilityStopId === snapshot.facilityStopId)))
     .filter((vehicle) => Number.isFinite(vehicle.latitude) && Number.isFinite(vehicle.longitude)

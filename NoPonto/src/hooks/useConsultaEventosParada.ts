@@ -5,6 +5,10 @@ import { buscarEventosParada, type EventoParadaDto } from "../services/eventosPa
 import { chaveContextoRadar, eventosValidosRadar, type ParadaRadar } from "../services/radarParada";
 
 export const INTERVALO_RADAR_MS = 30000;
+// ETA e exibido em minutos e a consulta renova a cada 30s; acordar a tela
+// raiz a cada segundo so para o relogio era trabalho invisivel. Renders de
+// GPS/SignalR continuam lendo Date.now() na hora, este tick e o fallback.
+export const RELOGIO_RADAR_MS = 5000;
 const SEM_EVENTOS: EventoParadaDto[] = [];
 export type StatusConsultaParada = "indisponivel" | "carregando" | "atualizando" | "sucesso" | "erro" | "pausado";
 interface Consulta {
@@ -68,7 +72,7 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
     };
     atualizarRef.current = () => carregar();
     void carregar();
-    const relogio = setInterval(() => setAgora(Date.now()), 1000);
+    const relogio = setInterval(() => setAgora(Date.now()), RELOGIO_RADAR_MS);
     return () => {
       geracao.current = atual + 1;
       if (proximo) clearTimeout(proximo);

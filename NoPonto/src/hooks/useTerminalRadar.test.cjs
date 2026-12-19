@@ -79,3 +79,22 @@ test('missing official metadata retries at a bounded interval and cancels retry 
   enabled=false;h.render();assert.equal(h.timerCount,0);await h.avancar(60000);assert.equal(attempts,2);h.unmount();
  }finally{global.__DEV__=prior;}
 });
+
+test('catalogo terminal nao busca rede em segundo plano e retoma ao voltar',async()=>{
+ const h=criarHarness(),prior=global.__DEV__;global.__DEV__=false;
+ try{
+  let attempts=0;
+  const {useTerminalRadarCatalog}=h.carregar('./useTerminalRadar.ts',{'../services/unifiedLocation':{},'../services/estruturaV2':{listarLinhasV2:async()=>{attempts++;return [];}}});
+  h.appState.currentState='background';
+  h.render(()=>useTerminalRadarCatalog(true));await h.flush();
+  assert.equal(attempts,0);assert.equal(h.timerCount,0);
+  await h.avancar(60000);assert.equal(attempts,0);
+  h.estado('active');await h.flush();assert.equal(attempts,1);
+  // Falha agenda retry, mas sair do primeiro plano cancela o despertar.
+  assert.equal(h.timerCount,1);
+  h.estado('background');assert.equal(h.timerCount,0);
+  await h.avancar(60000);assert.equal(attempts,1);
+  h.estado('active');await h.flush();assert.equal(attempts,2);
+  h.unmount();
+ }finally{global.__DEV__=prior;}
+});

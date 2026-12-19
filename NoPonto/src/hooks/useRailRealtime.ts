@@ -115,15 +115,19 @@ export function useRailRealtime({
 
   useEffect(() => {
     if (!enabled || chaveLinhas === "") {
-      setVehicles([]);
+      setVehicles(previous => previous.length === 0 ? previous : []);
       return;
     }
-    setVehicles([]);
+    setVehicles(previous => previous.length === 0 ? previous : []);
     const ids = chaveLinhas === undefined ? null : new Set(chaveLinhas.split("\n"));
     let active = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let polling = false;
     const poll = async () => {
-      if (!active || AppState.currentState !== "active") return schedule();
+      // Fora do primeiro plano nao agenda novo despertar: o retorno ao
+      // 'active' abaixo dispara o poll na hora.
+      if (!active || polling || AppState.currentState !== "active") return;
+      polling = true;
       try {
         const snapshot = await fetchRailSnapshot({ linhaId, sentidoId, linhaIds: ids ? [...ids] : undefined });
         let values = (snapshot?.vehicles ?? []).filter((vehicle) => !ids || ids.has(vehicle.linhaId));
@@ -148,16 +152,29 @@ export function useRailRealtime({
         if (active)
           setVehicles(hydrated.filter((x): x is RailVehicleForMap => x !== null));
       } catch (error) {
-        if (active) setVehicles([]);
+        // Erro repetido com lista ja vazia nao precisa re-renderizar a raiz.
+        if (active) setVehicles(previous => previous.length === 0 ? previous : []);
         console.warn("Snapshot ferroviário temporariamente indisponível", error);
-      } finally { schedule(); }
+      } finally { polling = false; schedule(); }
     };
     const schedule = () => {
-      if (active) timer = setTimeout(poll, config.RAIL_POLL_INTERVAL_MS);
+      if (active && AppState.currentState === "active")
+        timer = setTimeout(poll, config.RAIL_POLL_INTERVAL_MS);
     };
+    const subscription = AppState.addEventListener("change", state => {
+      if (state !== "active") {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+      } else if (!polling) {
+        if (timer) clearTimeout(timer);
+        timer = undefined;
+        void poll();
+      }
+    });
     void poll();
     return () => {
       active = false;
+      subscription.remove();
       if (timer) clearTimeout(timer);
     };
   }, [enabled, linhaId, sentidoId, chaveLinhas, permitirDemo, demoPadraoVersaoId]);

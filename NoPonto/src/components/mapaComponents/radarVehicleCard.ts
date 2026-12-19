@@ -32,3 +32,28 @@ export function textoSobreCor(cor:string):string{
  const rgb=canaisCor(cor);if(!rgb)return '#FFFFFF';
  return luminancia(rgb)>=0.5?'#1E1E1E':'#FFFFFF';
 }
+/**
+ * O que diferencia duas passagens da mesma linha com a mesma previsão
+ * arredondada: identificador do veículo, horário previsto, distância e
+ * idade do GPS, só com o que o evento realmente traz. Sem nenhum desses
+ * dados não há o que exibir; passagens distintas nunca são escondidas aqui.
+ */
+export function identidadeVeiculoRadar(dados:{
+ identificador?:string|null;horarioPrevistoLocal?:string|null;
+ distanciaMetros?:number|null;gpsHaSegundos?:number|null;
+}):string|undefined{
+ const partes:string[]=[];
+ const identificador=dados.identificador?.trim();
+ if(identificador)partes.push(identificador);
+ if(dados.horarioPrevistoLocal)partes.push(`previsto às ${dados.horarioPrevistoLocal}`);
+ if(!identificador&&dados.distanciaMetros!=null&&Number.isFinite(dados.distanciaMetros)&&dados.distanciaMetros>=0){
+  const metros=Math.round(dados.distanciaMetros);
+  partes.push(metros>=1000?`a ${(metros/1000).toFixed(1).replace('.',',')} km`:`a ${metros} m`);
+ }
+ const gps=dados.gpsHaSegundos;
+ if(gps!=null&&Number.isFinite(gps)&&gps>=0){
+  const segundos=Math.floor(gps);
+  partes.push(`GPS há ${segundos<60?`${segundos} s`:`${Math.floor(segundos/60)} min ${segundos%60} s`}`);
+ }
+ return partes.length?partes.join(' · '):undefined;
+}

@@ -6,8 +6,10 @@ import { physicalAge, physicalFacilityName, physicalLocationLabel, type Physical
 // Same neutral presentation in the compact radar and the stop details, separate from arrivals.
 export function renderPhysicalPresenceSection(vehicles: PhysicalVehicle[], now: number,
   cores: { textoPrimario: string; textoSecundario: string; bordaSuave: string }) {
+  // A chave identifica o veículo; linha e instalação são atribuições dele,
+  // então o mesmo veículo não vira dois cartões ao trocar de atribuição.
   const uniqueVehicles = [...vehicles.reduce((byIdentity, vehicle) => {
-    const identity = [vehicle.key, vehicle.lineId ?? "", vehicle.facilityStopId].join("|");
+    const identity = vehicle.key || vehicle.originalVehicleId;
     const current = byIdentity.get(identity);
     if (!current || Date.parse(vehicle.physicalAt) > Date.parse(current.physicalAt)) byIdentity.set(identity, vehicle);
     return byIdentity;
@@ -19,7 +21,7 @@ export function renderPhysicalPresenceSection(vehicles: PhysicalVehicle[], now: 
     <Text style={{ color: cores.textoSecundario, fontSize: 10 }}>Instalação observada; sentido e próxima viagem não confirmados.</Text>
     {uniqueVehicles.map((vehicle) => {
       const age = physicalAge(vehicle, now);
-      return <View key={[vehicle.key, vehicle.lineId ?? "", vehicle.facilityStopId].join("|")} style={{ paddingVertical: 5, opacity: age.opacity }}>
+      return <View key={vehicle.key || vehicle.originalVehicleId} style={{ paddingVertical: 5, opacity: age.opacity }}>
         <Text style={{ color: cores.textoPrimario, fontSize: 12 }}>
           {vehicle.serviceCode ? `Linha ${vehicle.serviceCode} · ` : ""}Veículo {vehicle.originalVehicleId}
         </Text>

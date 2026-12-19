@@ -402,9 +402,11 @@ for(const sheetStyle of [false,true])test('terminal cards reuse arrival hierarch
  const vehicle={...terminalFixture(h.now),state:'Saindo do terminal',directionName:'Campo Grande',latitude:-22.9,longitude:-43.6};
  const before=JSON.stringify(vehicle);const output=section([vehicle],h.now,temas.claro.cores,()=>{}, {sheet:sheetStyle,accent:'#123456'});
  const copy=texto(output);assert.doesNotMatch(copy,/Partida não confirmada|Atendimento à parada não confirmado|Viagem confirmada|ITS_CURRENT|pela origem/);
- assert.doesNotMatch(copy,/D86286|GPS há/);assert.match(copy,/Saindo/);assert.match(copy,/Campo Grande/);assert.doesNotMatch(copy,/Chegada|Estimativa GPS/);
+ // No compacto a ordem diferencia veículos iguais; na folha ela fica na expansão.
+ if(sheetStyle)assert.doesNotMatch(copy,/D86286|GPS há/);else assert.match(copy,/Veículo D86286/);
+ assert.match(copy,/Saindo/);assert.match(copy,/Campo Grande/);assert.doesNotMatch(copy,/Chegada|Estimativa GPS/);
  const button=nodes(output).find(n=>n.type==='Pressable');assert.equal(button.props.disabled,false);
- const body=nodes(button).find(n=>n.type==='View'&&n.props.style?.flex===1);assert.equal(nodes(body).filter(n=>n.type==='Text').length,sheetStyle?3:2);
+ const body=nodes(button).find(n=>n.type==='View'&&n.props.style?.flex===1);assert.equal(nodes(body).filter(n=>n.type==='Text').length,3);
  assert.equal(JSON.stringify(vehicle),before);h.unmount();
 });
 

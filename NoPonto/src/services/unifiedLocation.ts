@@ -1,5 +1,6 @@
 import { gateway, gatewayBase } from './gateway';
 import { useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { createUnifiedCapabilityReader, selectUnifiedCodes, type UnifiedCapabilities } from './unifiedNetwork';
 import { observePhysicalPresence } from './gpsHub';
@@ -22,9 +23,21 @@ export function useUnifiedLocation(codes: readonly string[]) {
   useEffect(() => {
     if (!UNIFIED_NETWORK_ENABLED || !hasRoadLines) return;
     let active = true;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const refresh = () => { void readCapabilities().then(value => { if (active) setCapabilities(value); }); };
-    refresh(); const timer = setInterval(refresh, 30_000);
-    return () => { active = false; clearInterval(timer); };
+    // Capabilities nao sao consultadas com o app fora do primeiro plano;
+    // ao voltar, refresh imediato em vez de esperar o proximo ciclo.
+    const iniciar = () => {
+      if (timer || AppState.currentState !== 'active') return;
+      refresh();
+      timer = setInterval(refresh, 30_000);
+    };
+    const parar = () => { if (timer) clearInterval(timer); timer = undefined; };
+    iniciar();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') iniciar(); else parar();
+    });
+    return () => { active = false; parar(); subscription.remove(); };
   }, [hasRoadLines]);
   const legacy = [UNIFIED_LOCATION_ENABLED ? '838' : '', UNIFIED_LOCATION_843_ENABLED ? '843' : ''].filter(Boolean);
   const selected = selectUnifiedCodes(codes, UNIFIED_NETWORK_ENABLED ? capabilities : null, legacy).join(',');
@@ -64,7 +77,10 @@ export function useUnifiedLocation(codes: readonly string[]) {
       ...(v.operational?[Date.parse(v.operational.timestampGps)+60000,Date.parse(v.operational.timestampGps)+180000]:[]),
       ...(v.line.validatedAt?[Date.parse(v.line.validatedAt)+600000]:[]),
     ])).filter(t=>t>at).sort((a,b)=>a-b);
-    const timers=[...new Set(deadlines)].map(t=>setTimeout(()=>setNow(Date.now()),t-at+1));
+    // Agrupa fronteiras no mesmo segundo: sem isso cada veiculo agenda
+    // varios timers e cada um re-renderiza o mapa ao disparar.
+    const timers=[...new Set(deadlines.map(t=>Math.ceil(t/1000)*1000))]
+      .map(t=>setTimeout(()=>setNow(Date.now()),t-at+1));
     return ()=>timers.forEach(clearTimeout);
   },[current]);
   return { snapshots: current, now:Math.max(now,Date.now()) };
