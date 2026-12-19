@@ -12,7 +12,6 @@ import { fundoIdentificador, textoSobreCor } from './radarVehicleCard';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from '@/src/services/apresentacaoRadar';
 import type { ToastAcaoDados } from '@/src/components/ui/ToastAcao';
-import { fimSessaoRemota, mensagemExtensaoRecusada } from '@/src/services/radarSessao';
 
 // Toast global carregado sob demanda: o painel nao arrasta o host do
 // toast (e suas dependencias) so para avisar conflito e extensao.
@@ -425,23 +424,6 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             {mostrarProgressoAcao && <ActivityIndicator size="small" color={cores.textoSobrePrimario} />}
             <Text style={{ color: cores.textoSobrePrimario, fontWeight: '700' }}>{mostrarProgressoAcao ? rotuloCarregando : rotuloAcao}</Text>
           </Pressable>
-          {remoto && ativa && <Pressable accessibilityRole="button" accessibilityLabel="Estender acompanhamento por 30 minutos"
-            accessibilityState={{ disabled: c.solicitando, busy: c.operacaoRemota === 'estender' }}
-            disabled={c.solicitando}
-            onPress={() => { void (async () => {
-              const resultado = await c.estender();
-              if (resultado?.estendida) {
-                const fim = fimSessaoRemota(resultado.sessao);
-                mostrarToast({ tipo: 'sucesso', titulo: 'Radar estendido por 30 min',
-                  descricao: fim ? `Acompanhamento até ${new Date(fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : undefined });
-              } else if (resultado) {
-                mostrarToast({ tipo: 'erro', titulo: 'Não foi possível estender',
-                  descricao: mensagemExtensaoRecusada(resultado.motivo) });
-              }
-            })(); }}
-            style={{ ...toque, opacity: c.solicitando ? 0.5 : 1 }}>
-            <Text style={{ color: cores.textoPrimario, fontWeight: '700' }}>{c.operacaoRemota === 'estender' ? 'Estendendo…' : 'Estender 30 min'}</Text>
-          </Pressable>}
           {configurada && <Pressable accessibilityRole="button" accessibilityLabel="Encerrar acompanhamento"
             accessibilityState={{ disabled: c.solicitando, busy: c.solicitando }}
             disabled={c.solicitando} onPress={() => { void c.encerrar(); }}

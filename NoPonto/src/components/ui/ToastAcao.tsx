@@ -14,6 +14,8 @@ export interface ToastAcaoDados {
   descricao?: string;
   acaoRotulo?: string;
   onAcao?: () => void;
+  acaoSecundariaRotulo?: string;
+  onAcaoSecundaria?: () => void;
   duracaoMs?: number;
 }
 
@@ -102,6 +104,16 @@ export function ToastAcaoHost() {
               <Text style={[styles.descricao, { color: cores.textoSecundario }]}>{toast.descricao}</Text>
             ) : null}
           </View>
+          {toast.acaoSecundariaRotulo && toast.onAcaoSecundaria ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={toast.acaoSecundariaRotulo}
+              onPress={() => { fechar(); toast.onAcaoSecundaria?.(); }}
+              style={({ pressed }) => [styles.acao, { opacity: pressed ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.acaoTexto, { color: cores.textoSecundario }]}>{toast.acaoSecundariaRotulo}</Text>
+            </Pressable>
+          ) : null}
           {toast.acaoRotulo && toast.onAcao ? (
             <Pressable
               accessibilityRole="button"
