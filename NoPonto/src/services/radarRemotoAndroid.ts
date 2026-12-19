@@ -260,7 +260,7 @@ export const radarRemotoAndroid = criarRadarRemoto({
     // Apresentacao inicial sem previsao: o push seguinte substitui no
     // mesmo id com parada, linhas e token de parar.
     await native.startRadarNotification(session.sessaoId, JSON.stringify({
-      paradaNome: 'acompanhando', linhas: [], maisLinhas: 0, maisPrevisoes: 0,
+      paradaNome: 'acompanhando', linhas: [], maisLinhas: 0, maisPrevisoes: 0, buscando: true,
     }));
   },
 

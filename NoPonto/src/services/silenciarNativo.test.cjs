@@ -266,3 +266,16 @@ test('ativar voz pela notificacao liga a preferencia e o painel reconcilia', () 
   assert.match(programado, /import RadarAvisosPorVoz from '\.\/radarAvisosPorVoz'/);
   assert.match(programado, /<RadarAvisosPorVoz tutorialScrollRef=\{rolagem\} \/>/);
 });
+
+test('antecipar pela notificacao posta a notificacao do radar na hora', () => {
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  const nativo = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  assert.match(receiver, /postarNotificacaoImediata\(context, sessaoId, nome\)/);
+  assert.match(nativo, /fun postarNotificacaoImediata/);
+  assert.match(nativo, /buscando = true/);
+  assert.match(nativo, /Buscando previsões/);
+  // Header sem hora e alerta so na transicao para o heads-up.
+  assert.match(receiver, /setShowWhen\(false\)/);
+  assert.match(nativo, /setShowWhen\(false\)/);
+  assert.match(nativo, /onlyAlertOnce = !transicaoHeadsUp/);
+});

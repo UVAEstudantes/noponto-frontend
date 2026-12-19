@@ -19,6 +19,7 @@ internal object RadarNotificationSession {
   private const val KEY_CONTEXT_KEY = "context_key"
   private const val KEY_PARADA_ID = "parada_id"
   private const val KEY_PARAR_TOKEN = "parar_token"
+  private const val KEY_HEADS_UP = "heads_up"
   const val NOTIFICATION_ID = 748200
   private const val LOG_TAG = "RadarNativeProbe"
 
@@ -53,6 +54,7 @@ internal object RadarNotificationSession {
       .remove(KEY_CONTEXT_KEY)
       .remove(KEY_PARADA_ID)
       .remove(KEY_PARAR_TOKEN)
+      .remove(KEY_HEADS_UP)
       .apply()
     val manager = NotificationManagerCompat.from(context)
     listOf(748201, 748202, 748203, 748204).forEach { manager.cancel(it) }
@@ -69,9 +71,16 @@ internal object RadarNotificationSession {
     true
   }
 
+  fun eraHeadsUp(context: Context, sessionId: String) = synchronized(lock) {
+    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    preferences.getBoolean(KEY_ACTIVE, false)
+      && preferences.getString(KEY_SESSION_ID, null) == sessionId
+      && preferences.getBoolean(KEY_HEADS_UP, false)
+  }
+
   fun updateRemote(context: Context, sessionId: String, revision: Long, predictionVersion: Long,
     contextKey: String, paradaId: String, notification: Notification,
-    pararToken: String? = null) = synchronized(lock) {
+    pararToken: String? = null, headsUp: Boolean = false) = synchronized(lock) {
     val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
     val invalidated = preferences.getStringSet(KEY_INVALIDATED_SESSIONS, emptySet()).orEmpty().toMutableSet()
     if (sessionId in invalidated) {
@@ -123,6 +132,7 @@ internal object RadarNotificationSession {
       .putLong(KEY_PREDICTION_VERSION, predictionVersion)
       .putString(KEY_CONTEXT_KEY, contextKey)
       .putString(KEY_PARADA_ID, paradaId)
+      .putBoolean(KEY_HEADS_UP, headsUp)
       .apply { if (pararToken != null) putString(KEY_PARAR_TOKEN, pararToken) }
       .putStringSet(KEY_INVALIDATED_SESSIONS, invalidated)
       .commit()
@@ -166,6 +176,7 @@ internal object RadarNotificationSession {
       .remove(KEY_CONTEXT_KEY)
       .remove(KEY_PARADA_ID)
       .remove(KEY_PARAR_TOKEN)
+      .remove(KEY_HEADS_UP)
       .commit()
     if (!committed) return@synchronized false
     RadarVoicePlaybackService.stopForSession(context, stoppedSession)

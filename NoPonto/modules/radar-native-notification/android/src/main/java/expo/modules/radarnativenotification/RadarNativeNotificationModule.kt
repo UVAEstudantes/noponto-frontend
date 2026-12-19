@@ -44,6 +44,9 @@ internal data class RadarPresentation(
   val lines: List<RadarLinePresentation>,
   val moreLines: Int,
   val morePredictions: Int,
+  // Apresentacao inicial da ativacao, antes da primeira previsao:
+  // vazio aqui e "buscando", nao "sem previsoes".
+  val buscando: Boolean = false,
 )
 
 internal data class RadarRemoteItem(
@@ -387,6 +390,23 @@ class RadarNativeNotificationModule : Module() {
     }
   }
 
+  // Notificacao imediata da sessao recem-ativada pelo Antecipar com o
+  // processo morto, no mesmo id que o push atualiza depois. Se o push
+  // ja chegou antes, nao sobrescreve a apresentacao com previsoes.
+  internal fun postarNotificacaoImediata(context: Context, sessionId: String, paradaNome: String) {
+    if (RadarNotificationSession.isActive(context, sessionId)) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+      context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+        android.content.pm.PackageManager.PERMISSION_GRANTED) return
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    ensureChannel(context, CHANNEL_NORMAL, false)
+    val presentation = RadarPresentation(paradaNome.take(60).ifEmpty { "acompanhando" },
+      emptyList(), 0, 0, buscando = true)
+    val notification = buildNotification(context, presentation, CHANNEL_NORMAL, false,
+      sessionId, showVoiceAction = true)
+    RadarNotificationSession.start(context, sessionId, notification)
+  }
+
   fun receiveRemote(context: Context, data: Map<String, String>, effectivePriority: Int, sentTime: Long, ttlSeconds: Int) {
     val payload = try {
       parseRemotePayload(data, sentTime)
@@ -425,8 +445,13 @@ class RadarNativeNotificationModule : Module() {
       }
     }
     val notification = try {
+      // Alerta de novo so na transicao para o heads-up (chegando):
+      // atualizacao comum nao apita, e o peek nao fica suprimido
+      // porque a notificacao ja existia no canal normal.
+      val transicaoHeadsUp = headsUp &&
+        !RadarNotificationSession.eraHeadsUp(context, payload.sessionId)
       buildNotification(context, payload.presentation, channelId, false, payload.sessionId,
-        onlyAlertOnce = true, nativeHeadsUp = headsUp, showVoiceAction = true)
+        onlyAlertOnce = !transicaoHeadsUp, nativeHeadsUp = headsUp, showVoiceAction = true)
     } catch (error: Exception) {
       Log.e(LOG_TAG, "notification_build_exception type=${error.javaClass.simpleName}")
       return
@@ -434,7 +459,7 @@ class RadarNativeNotificationModule : Module() {
     try {
       val updated = RadarNotificationSession.updateRemote(context, payload.sessionId, payload.revision, payload.predictionVersion,
         payload.contextKey, payload.paradaId, notification,
-        data["pararToken"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 })
+        data["pararToken"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 }, headsUp)
       if (updated) RadarVoicePlaybackService.startIfEligible(context, payload, notification, effectivePriority, sentTime, ttlSeconds)
       if (updated) scheduleLocalRefresh(context, payload)
     } catch (error: Exception) {
@@ -633,6 +658,7 @@ class RadarNativeNotificationModule : Module() {
       .setPriority(if (headsUp || nativeHeadsUp) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
       .setAutoCancel(false)
       .setOngoing(true)
+      .setShowWhen(false)
       .setOnlyAlertOnce(onlyAlertOnce)
 
     if (headsUp) {
@@ -660,7 +686,8 @@ class RadarNativeNotificationModule : Module() {
         (0 until minOf(next.length(), 2)).mapNotNull { next.optString(it).trim().take(24).takeIf(String::isNotEmpty) })
     }
     return RadarPresentation(root.optString("paradaNome", "Parada").trim().take(60).ifEmpty { "Parada" },
-      lines, root.optInt("maisLinhas").coerceIn(0, 999), root.optInt("maisPrevisoes").coerceIn(0, 999))
+      lines, root.optInt("maisLinhas").coerceIn(0, 999), root.optInt("maisPrevisoes").coerceIn(0, 999),
+      root.optBoolean("buscando"))
   }
 
   private fun testPresentation(scenario: String) = if (scenario == "empty") {
@@ -723,7 +750,7 @@ class RadarNativeNotificationModule : Module() {
       // Recolhido nao tem altura para a linha de contexto (teto do
       // SystemUI); o detalhe aparece no expandido.
       setViewVisibility(R.id.collapsed_context, View.GONE)
-      setTextViewText(R.id.collapsed_empty, "Sem previsões válidas no momento")
+      setTextViewText(R.id.collapsed_empty, if (data.buscando) "Buscando previsões…" else "Sem previsões válidas no momento")
     }
 
   private fun headsUpView(context: Context, data: RadarPresentation) =
@@ -772,7 +799,7 @@ class RadarNativeNotificationModule : Module() {
       }
       setTextViewText(R.id.expanded_more, moreText(data) ?: "")
       setViewVisibility(R.id.expanded_more, if (moreText(data) == null) View.GONE else View.VISIBLE)
-      setTextViewText(R.id.empty_state, "Sem previsões válidas no momento")
+      setTextViewText(R.id.empty_state, if (data.buscando) "Buscando previsões…" else "Sem previsões válidas no momento")
       setOnClickPendingIntent(R.id.stop_action, stopPendingIntent(context, sessionId))
       setViewVisibility(R.id.voice_action, if (showVoiceAction) View.VISIBLE else View.GONE)
       if (showVoiceAction) {
@@ -851,6 +878,9 @@ class RadarNativeNotificationModule : Module() {
         .firstOrNull { it.id == RadarNotificationSession.NOTIFICATION_ID }?.notification
       val content = notification?.contentView
       val big = notification?.bigContentView
+      val headsUpView = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        notification?.headsUpContentView
+      } else null
       if (notification == null || big == null) {
         clearLocalRefresh()
         return
@@ -867,6 +897,7 @@ class RadarNativeNotificationModule : Module() {
         localText[line.index] = text
         content?.setTextViewText(LOCAL_COLLAPSED_ETA[line.index], text)
         big.setTextViewText(LOCAL_EXPANDED_ETA[line.index], text)
+        if (line.index == 0) headsUpView?.setTextViewText(R.id.heads_up_eta, text)
         changed = true
       }
       localHandler.removeCallbacks(localTick)

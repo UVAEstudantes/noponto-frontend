@@ -261,6 +261,7 @@ internal object RadarAvisoPrevioNativo {
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setCategory(NotificationCompat.CATEGORY_REMINDER)
       .setAutoCancel(true)
+      .setShowWhen(false)
       .setOnlyAlertOnce(falha != null)
       .setContentIntent(intentAbrirApp(context, rotulo, programacaoId, ocorrenciaUtc))
     if (tokenAntecipar != null) {
@@ -600,7 +601,8 @@ internal object RadarAvisoPrevioNativo {
   // Codigo de recusa do corpo (status do antecipar ou code do erro),
   // para a notificacao de falha dizer o motivo em vez de culpar a
   // conexao por qualquer recusa de negocio.
-  data class ResultadoRemoto(val resultado: ResultadoAcao, val codigo: String? = null)
+  data class ResultadoRemoto(val resultado: ResultadoAcao, val codigo: String? = null,
+    val sessaoId: String? = null)
 
   fun executarRemoto(context: Context, acao: AcaoAvisoPrevio, programacaoId: String,
     ocorrenciaUtc: String, token: String): ResultadoRemoto {
@@ -670,14 +672,16 @@ internal object RadarAvisoPrevioNativo {
     val corpo = runCatching { JSONObject(texto) }.getOrNull()
       ?: return ResultadoRemoto(ResultadoAcao.RECUSADO)
     val status = corpo.optString("status")
+    val sessaoId = corpo.optString("sessaoId").takeIf {
+      it.matches(Regex("[0-9a-fA-F-]{36}")) }
     return when (status) {
-      "ativada", "ja_ativada" -> ResultadoRemoto(ResultadoAcao.CONFIRMADO, status)
+      "ativada", "ja_ativada" -> ResultadoRemoto(ResultadoAcao.CONFIRMADO, status, sessaoId)
       "sessao_ja_ativa" -> ResultadoRemoto(ResultadoAcao.SESSAO_JA_ATIVA, status)
       "pulada", "cedo_demais", "expirada", "ocorrencia_invalida",
       "credencial_invalida" -> ResultadoRemoto(ResultadoAcao.RECUSADO, status)
-      "" -> if (corpo.optString("sessaoId").isNotEmpty()
+      "" -> if (sessaoId != null
         || corpo.optBoolean("antecipada") || corpo.optBoolean("ativada")) {
-        ResultadoRemoto(ResultadoAcao.CONFIRMADO)
+        ResultadoRemoto(ResultadoAcao.CONFIRMADO, sessaoId = sessaoId)
       } else {
         ResultadoRemoto(ResultadoAcao.RECUSADO)
       }
@@ -750,6 +754,14 @@ class RadarAvisoPrevioReceiver : BroadcastReceiver() {
           RadarAvisoPrevioNativo.ResultadoAcao.CONFIRMADO -> {
             RadarAvisoPrevioNativo.removerPendente(context, programacaoId, ocorrenciaUtc)
             RadarAvisoPrevioNativo.cancelar(context, rotulo)
+            // Antecipar e ativar: a notificacao do radar chega na
+            // hora, sem esperar o ciclo de previsao do backend.
+            if (acao == RadarAvisoPrevioNativo.AcaoAvisoPrevio.ANTECIPAR) {
+              remoto.sessaoId?.let { sessaoId ->
+                RadarNativeNotificationModule()
+                  .postarNotificacaoImediata(context, sessaoId, nome)
+              }
+            }
             Log.i(TAG, "aviso_previo_${acao.chavePendente}=confirmado")
           }
           RadarAvisoPrevioNativo.ResultadoAcao.SESSAO_JA_ATIVA -> {
