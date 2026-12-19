@@ -393,11 +393,11 @@ function openRailPopup(run,coord){
   var service=run.trainType?String(run.trainType).trim():'';
   var platform=run.platformLabel||run.platform;
   var heading=title+(service?' • '+service:'');
-  var destination=run.destinationName&&!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(run.destinationName)?run.destinationName:null;
+  var destination=run.destinationName&&!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(run.destinationName)?destinoPrincipal(run.destinationName):null;
   var departure=run.secondsToDeparture;
   var primary='';
   if(run.isAtOriginTerminal){primary=departure===0?'Saindo agora':typeof departure==='number'?'Saída em '+Math.max(1,Math.ceil(departure/60))+' min':'No terminal'}
-  else if(run.nextStationName){primary='Próxima: '+run.nextStationName+(typeof run.secondsToNextStation==='number'?' · '+Math.max(1,Math.ceil(run.secondsToNextStation/60))+' min':'')}
+  else if(run.nextStationName){primary='Próxima: '+destinoPrincipal(run.nextStationName)+(typeof run.secondsToNextStation==='number'?' · '+Math.max(1,Math.ceil(run.secondsToNextStation/60))+' min':'')}
   var railSeconds=typeof run.secondsToNextStation==='number'?run.secondsToNextStation:
     (isFinite(Date.parse(run.targetTimeUtc))?Math.max(0,(Date.parse(run.targetTimeUtc)-Date.now())/1000):null);
   var railMinutes=railSeconds===null?'':Math.max(1,Math.ceil(railSeconds/60))+' min';
@@ -415,7 +415,7 @@ function openRailPopup(run,coord){
     '<div class="popup-details" id="'+railDetailsId+'"><div class="popup-stats">'+
     '<div class="popup-stat"><i data-lucide="clock-3"></i><div class="popup-stat-value">'+escapeHtml(run.isAtOriginTerminal&&typeof departure==='number'?Math.max(1,Math.ceil(departure/60))+' min':railMinutes)+'</div><div class="popup-stat-label">Tempo estimado</div></div>'+
     '<div class="popup-stat"><i data-lucide="map-pin"></i><div class="popup-stat-value">'+escapeHtml(railDistanceLabel)+'</div><div class="popup-stat-label">Distância</div></div>'+
-    '<div class="popup-stat"><i data-lucide="flag"></i><div class="popup-stat-value">'+escapeHtml(run.nextStationName||destination||'-')+'</div><div class="popup-stat-label">Próxima estação</div></div></div>'+
+    '<div class="popup-stat"><i data-lucide="flag"></i><div class="popup-stat-value">'+escapeHtml(destinoPrincipal(run.nextStationName)||destination||'-')+'</div><div class="popup-stat-label">Próxima estação</div></div></div>'+
     (status==='Programado'?'<div class="popup-time">Viagem prevista pela grade e ainda não confirmada em tempo real.</div>':'')+'</div></div>';
   var signature=[status,title,destination,primary,run.platformLabel||run.platform||'',run.lastRealtimeEvidenceUtc||'',run.trainCode||''].join('|');
   if(activeRailPopup&&activeRailPopupIdentity===identity){
@@ -438,6 +438,9 @@ function openRailPopup(run,coord){
 function passengerStatusLabel(value){return value==='Na regi\u00e3o da origem'?'Localiza\u00e7\u00e3o aproximada':value}
 
 function escapeHtml(value){return String(value).replace(/[&<>"']/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]})}
+// Destino operacional vem como "Terminal :: plataforma"; o passageiro ve
+// so a parte principal, como nas demais telas.
+function destinoPrincipal(value){return value?String(value).split('::')[0].trim():value}
 function railElapsed(value){var seconds=Math.max(0,Math.floor((Date.now()-Date.parse(value))/1000));if(seconds<5)return'agora';if(seconds<60)return'há '+seconds+'s';var minutes=Math.floor(seconds/60),rest=seconds%60;return'há '+minutes+'min'+(rest?' '+rest+'s':'')}
 
 function startRailAnimation(){
@@ -1204,6 +1207,7 @@ function buildPopup(linha,p,vid,heading){
     if(segIdx===0)sentido='Sentido 1';
     else if(segIdx===1)sentido='Sentido 2';
   }
+  if(sentido)sentido=destinoPrincipal(sentido);
   if(sentido&&linha&&linha.nome&&sentido===linha.nome)sentido=null;
   if(!p.backendUnified&&!sentido&&linha&&linha.modoSentido){
     if(linha.modoSentido==='ida')sentido='Sentido 1';
@@ -1221,18 +1225,19 @@ function buildPopup(linha,p,vid,heading){
   var ordemRaw=p.ordem!=null?p.ordem:(p.id!=null?p.id:(p.codigo!=null?p.codigo:null));
   var ordemLabel=ordemRaw!=null?String(ordemRaw):'-';
   var speedHtml=speed!==null?Math.round(speed)+' km/h':'-';
-  var prox=p.proximaParadaNome?p.proximaParadaNome:'-';
+  var prox=p.proximaParadaNome?destinoPrincipal(p.proximaParadaNome):'-';
   if(p.proximaParadaNome&&p.contextConfidence&&p.contextConfidence!=='confirmed')prox+=' (prov\u00e1vel)';
   var dist=p.distanciaProximaParadaMetros!=null?Math.round(p.distanciaProximaParadaMetros)+' m':'-';
   var iconSvg=modalIconSvg(linha.modal);
   var roadStats='';
+  var roadStatCount=0;
   if(p.backendUnified&&movementDiagnostics&&window.__r28Debug===true){
-    roadStats+='<div class="popup-stat"><div class="popup-stat-label">Fonte GPS: '+escapeHtml(p.unifiedSource||'-')+'</div></div>';
+    roadStatCount++;roadStats+='<div class="popup-stat"><div class="popup-stat-label">Fonte GPS: '+escapeHtml(p.unifiedSource||'-')+'</div></div>';
     var contextLabel=p.contextConfidence==='confirmed'?'Viagem confirmada':p.contextConfidence==='retained'?'Contexto GTFS recente; viagem sem confirma\u00e7\u00e3o atual':p.contextConfidence==='inferred'?'Sentido estimado por deslocamento':null;
-    if(contextLabel)roadStats+='<div class="popup-stat"><div class="popup-stat-label">'+contextLabel+'</div></div>';
+    if(contextLabel){roadStatCount++;roadStats+='<div class="popup-stat"><div class="popup-stat-label">'+contextLabel+'</div></div>';}
   }
-  if(speed!==null)roadStats+='<div class="popup-stat" data-live-speed="true"><i data-lucide="gauge"></i><div class="popup-stat-value">'+speedHtml+'</div><div class="popup-stat-label" data-speed-label="true" data-speed-estimated="'+(estimatedSpeed?'true':'false')+'">'+(p.backendUnified&&(p.velocidade==null||Date.now()-(p.speedObservedAt||tsMs)>=gpsPolicy.currentSpeedMs)?'\u00daltima velocidade':'Velocidade')+(estimatedSpeed?' estimada':'')+'</div></div>';
-  if(p.distanciaProximaParadaMetros!=null)roadStats+='<div class="popup-stat"><i data-lucide="map-pin"></i><div class="popup-stat-value">'+dist+'</div><div class="popup-stat-label">Distância</div></div>';
+  if(speed!==null){roadStatCount++;roadStats+='<div class="popup-stat" data-live-speed="true"><i data-lucide="gauge"></i><div class="popup-stat-value">'+speedHtml+'</div><div class="popup-stat-label" data-speed-label="true" data-speed-estimated="'+(estimatedSpeed?'true':'false')+'">'+(p.backendUnified&&(p.velocidade==null||Date.now()-(p.speedObservedAt||tsMs)>=gpsPolicy.currentSpeedMs)?'\u00daltima velocidade':'Velocidade')+(estimatedSpeed?' estimada':'')+'</div></div>';}
+  if(p.distanciaProximaParadaMetros!=null){roadStatCount++;roadStats+='<div class="popup-stat"><i data-lucide="map-pin"></i><div class="popup-stat-value">'+dist+'</div><div class="popup-stat-label">Distância</div></div>';}
   if(p.proximaParadaNome)roadStats+='<div class="popup-stat" data-field="next-stop"><i data-lucide="bus-front"></i><div class="popup-stat-value">'+escapeHtml(prox)+'</div><div class="popup-stat-label">Próxima parada</div></div>';
   if(p.physicalOnly&&movementDiagnostics&&window.__r28Debug===true)roadStats+='<div class="popup-stat"><div class="popup-stat-label">Viagem não confirmada</div></div>';
   var motionKey=linha.modal+':'+linha.nome+':'+vid,dr=drState[motionKey];
@@ -1252,7 +1257,7 @@ function buildPopup(linha,p,vid,heading){
   html+='<div class="popup-toggle" data-target="'+detailsId+'" onclick="toggleDetails(this,event)">'+
         '<span class="toggle-label">Mais detalhes</span><span class="toggle-chevron"></span></div>';
   html+='<div class="popup-details" id="'+detailsId+'">';
-  html+='<div class="popup-stats">'+roadStats+'</div>';
+  html+='<div class="popup-stats" data-stat-count="'+roadStatCount+'">'+roadStats+'</div>';
   html+='</div>';
   html+='</div>';
   return html;

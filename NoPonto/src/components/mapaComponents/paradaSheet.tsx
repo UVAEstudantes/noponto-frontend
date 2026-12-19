@@ -99,6 +99,8 @@ interface Props {
   contextoIndisponivel?: boolean;
   onRecuperarContexto?: () => void;
   onMonitorarRadar?: () => void;
+  onConfirmarEscolhaParada?: () => void;
+  onCancelarEscolhaParada?: () => void;
   onAtualizar?: () => void | Promise<void>;
   nativeProbeEnabled?: boolean;
   nativeProbeReady?: boolean;
@@ -220,6 +222,8 @@ const ParadaSheet = ({
   contextoIndisponivel = false,
   onRecuperarContexto,
   onMonitorarRadar,
+  onConfirmarEscolhaParada,
+  onCancelarEscolhaParada,
   onAtualizar,
   nativeProbeEnabled = false,
   nativeProbeReady = false,
@@ -566,6 +570,23 @@ const ParadaSheet = ({
                 <X size={16} color={cores.textoSecundario} />
               </Pressable>
             </View>
+
+            {onConfirmarEscolhaParada && <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>
+              <Pressable onPress={onConfirmarEscolhaParada} accessibilityRole="button"
+                accessibilityLabel="Usar esta parada na programação"
+                style={{ minHeight: 52, borderRadius: 16, backgroundColor: "#FFC107",
+                  alignItems: "center", justifyContent: "center", paddingHorizontal: 16 }}>
+                <Text style={{ color: "#302600", fontSize: 15, fontWeight: "800" }}>
+                  Usar esta parada na programação
+                </Text>
+              </Pressable>
+              {onCancelarEscolhaParada && <Pressable onPress={onCancelarEscolhaParada}
+                accessibilityRole="button" accessibilityLabel="Cancelar escolha da parada"
+                style={{ minHeight: 48, borderRadius: 16, backgroundColor: cores.fundoSecundario,
+                  alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: "700" }}>Cancelar</Text>
+              </Pressable>}
+            </View>}
 
             {contextoIndisponivel && <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
               <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: cores.textoPrimario }}>

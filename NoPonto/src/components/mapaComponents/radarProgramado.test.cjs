@@ -14,6 +14,7 @@ function montar(theme='claro',list=[],custom={}) {
  const contextosMock=custom.contextos ?? (async(id,l)=>[{linhaId:l.linhaId,sentidoId:'S',padraoOperacionalId:'O',padraoVersaoId:'V',destino:'Centro'},{linhaId:l.linhaId,sentidoId:'S2',padraoOperacionalId:'O2',padraoVersaoId:'V2',destino:'Bairro'}]);
  const programacoes=h.carregar('../services/radarProgramacoes.ts');
  const avisoPrevio=h.carregar('../services/radarAvisoPrevio.ts');
+ const escolhaParada={pendente:null,solicitarEscolhaParadaProgramacao(pedido){escolhaParada.pedido=pedido;return new Promise(resolve=>{escolhaParada.resolver=resolve;});}};
  const repeticao=h.carregar('../components/mapaComponents/radarProgramado/repeticao.ts');
  const opcoesRepeticao=h.carregar('../components/mapaComponents/radarProgramado/OpcoesRepeticao.tsx',{
   'react-native':Object.fromEntries(['View','Text','Pressable'].map(n=>[n,n])),
@@ -69,6 +70,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarProgramacoesCache':cacheMock,
   '../../services/radarProgramacoesPreload':preloadMock,
   '../../services/radarAvisoPrevio':avisoPrevio,
+  '../../services/escolhaParadaProgramacao':escolhaParada,
+  'expo-router':{router:{navigate:(rota)=>calls.push({navegou:rota})}},
   './radarProgramado/CardProgramacao':cardProgramacao,
   '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
   '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
@@ -85,12 +88,12 @@ function montar(theme='claro',list=[],custom={}) {
  // Expande componentes-funcao filhos para o teste enxergar a arvore final.
  const expandir=v=>Array.isArray(v)?v.map(expandir):v&&typeof v==='object'
   ?typeof v.type==='function'?expandir(v.type(v.props)):{...v,props:{...v.props,children:expandir(v.props?.children)}}:v;
- const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],...(custom.props??{})})));
+ const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],atenderAbertura:true,...(custom.props??{})})));
  const find=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label || n.type==='Pressable' && text(n.props.children)===label);
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
  render();
- return {h,entry,api,calls,avisoPrevio,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
+ return {h,entry,api,calls,avisoPrevio,escolhaParada,render,find,tap,settle,async open(){avisoPrevio.solicitarAberturaRadarProgramado(null,h.now,{paradaAberta:entry.paradaAberta,linhas:entry.linhas,sugeridas:['L']});render();await settle();}};
 }
 for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascunho isolado no tema ${theme}`,async()=>{
  const m=montar(theme),before=JSON.stringify(m.entry);await m.open();assert.equal(m.find('Nova programação').props.style.backgroundColor,'#FFC107');m.tap('Nova programação');await m.settle();
@@ -105,7 +108,6 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
  assert.equal(m.find('Nova programação'),undefined);
- assert.equal(m.find('Abrir Radar Programado').props.style.flexDirection,'row');
  assert.deepEqual(nodes(m.h.output).find(n=>n.type==='SafeAreaView').props.edges,['top','right','bottom','left']);
  assert.equal(m.find('Diminuir antecedência').props.disabled,false);
  for(let i=0;i<3;i++)m.tap('Diminuir antecedência');assert.equal(m.find('Diminuir antecedência').props.disabled,true);
@@ -143,10 +145,14 @@ test('sem parada oferece escolher parada no mapa em vez de banner',async()=>{
  assert.match(text(m.h.output),/escolha primeiro a parada/);
  m.tap('Escolher parada no mapa');
  assert.equal(m.find('Salvar programação'),undefined);
+ m.escolhaParada.resolver({paradaId:'nova',nome:'Parada nova',latitude:0,longitude:0,ordem:0,posicaoLinha:0});
+ await m.settle();
+ assert.match(text(m.h.output),/Parada nova/);
+ assert.ok(m.find('Salvar programação'));
 });
 test('tela inicial mostra skeleton enquanto carrega programacoes',async()=>{
  const m=montar(),d=adiada();m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  assert.ok(m.find('Carregando programações'));
  assert.equal(text(m.h.output).includes('Seu Radar, na sua rotina'),false);
  d.resolve([]);await m.settle();
@@ -157,7 +163,7 @@ test('cache local abre a lista na hora sem skeleton e atualiza em segundo plano'
  const snapshot={atualizadoEm:Date.now(),lista:[saved],nomesParadas:{original:'Parada original'},nomesLinhas:{L:'838 · Linha sugerida'}};
  const m=montar('claro',[],{snapshot}),d=adiada();
  m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  // Antes de qualquer resposta de rede, o card conhecido ja esta na tela.
  assert.match(text(m.h.output),/Trabalho/);
  assert.equal(m.find('Carregando programações'),undefined);
@@ -168,7 +174,7 @@ test('cache vazio conhecido abre direto no estado vazio sem skeleton',async()=>{
  const snapshot={atualizadoEm:Date.now(),lista:[],nomesParadas:{},nomesLinhas:{}};
  const m=montar('claro',[],{snapshot}),d=adiada();
  m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  assert.equal(m.find('Carregando programações'),undefined);
  assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
  d.resolve([]);await m.settle();
@@ -235,8 +241,7 @@ test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  assert.equal(text(m.h.output).includes('Pausar'),false);
 });
 test('instancia global abre a lista e o menu pelo pedido do aviso previo',async()=>{
- const m=montar('claro',[saved],{props:{mostrarEntrada:false,atenderAbertura:true}});
- assert.equal(m.find('Abrir Radar Programado'),undefined);
+ const m=montar('claro',[saved],{props:{atenderAbertura:true}});
  m.avisoPrevio.solicitarAberturaRadarProgramado('saved',m.h.now);
  m.render();await m.settle();
  const modal=nodes(m.h.output).find(n=>n.type==='Modal');
@@ -355,23 +360,26 @@ test('linhas mostram carregamento, falha com retry e vazio real distintos',async
  assert.equal(chamadas,2);
  assert.match(text(m.h.output),/Não há linhas disponíveis nesta parada/);
 });
-test('cartao da parada responde ao toque e explica a troca pelo mapa',async()=>{
- const m=montar('claro',[],{props:{onEscolherParada:()=>{}}});
- await m.open();m.tap('Nova programação');await m.settle();
+test('cartao da parada troca a parada escolhendo no mapa e limpa as linhas',async()=>{
+ const m=montar('claro',[]);await m.open();m.tap('Nova programação');await m.settle();
  const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
  assert.ok(cartao);assert.equal(cartao.type,'Pressable');
- assert.ok(cartao.props.style({pressed:true}).opacity<1);
- assert.equal(cartao.props.style({pressed:false}).opacity,1);
+ assert.match(cartao.props.accessibilityLabel,/Trocar parada no mapa/);
  cartao.props.onPress();m.render();
- assert.match(text(m.h.output),/escolha outra parada no mapa/);
- assert.match(text(m.h.output),/continua nesta parada/);
+ assert.ok(m.calls.some(c=>c.navegou==='/'));
+ m.escolhaParada.resolver({paradaId:'nova',nome:'Parada nova',latitude:0,longitude:0,ordem:0,posicaoLinha:0});
+ await m.settle();
+ assert.match(text(m.h.output),/Parada nova/);
+ assert.ok(m.calls.some(c=>c.stop==='nova'));
+ assert.ok(m.find('Salvar programação'));
 });
-test('cartao da parada avisa quando a troca esta indisponivel',async()=>{
- const m=montar('claro',[]);
- await m.open();m.tap('Nova programação');await m.settle();
+test('cancelar a escolha no mapa reabre o formulario sem mudar a parada',async()=>{
+ const m=montar('claro',[]);await m.open();m.tap('Nova programação');await m.settle();
  const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
  cartao.props.onPress();m.render();
- assert.match(text(m.h.output),/troca de parada não está disponível aqui/);
+ m.escolhaParada.resolver(null);await m.settle();
+ assert.match(text(m.h.output),/Parada escolhida no mapa/);
+ assert.ok(m.find('Salvar programação'));
 });
 test('card mostra nome e proxima ativacao completos sem truncar',async()=>{
  const nome='Testando mais um nome bem longo de programação';

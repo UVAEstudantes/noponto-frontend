@@ -25,6 +25,7 @@ import {
   salvarRotinaLocal,
 } from "@/src/services/rotinasDemo";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
+import EntradaRadarProgramado from "@/src/components/mapaComponents/radarProgramado/EntradaRadarProgramado";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import {
@@ -127,6 +128,21 @@ export default function RotinasTela() {
             Entenda as Rotinas
           </BotaoDemo>
         </TutorialTarget>
+        <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+          Já disponível
+        </Text>
+        <Text style={secundario}>
+          O Radar Programado é a pré-rotina do NoPonto: você programa o
+          horário e a parada, e ele acompanha os veículos por você, com
+          aviso antes de começar.
+        </Text>
+        <EntradaRadarProgramado
+          subtitulo="Programe o acompanhamento da sua parada"
+          contexto={{ rotaRetorno: "/favoritos" }}
+        />
+        <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+          Prévia das Rotinas completas
+        </Text>
         <BotaoDemo onPress={() => abrir()}>Criar rotina</BotaoDemo>
         <Text style={secundario}>
           Prévia interativa · exemplos ilustrativos, sem viagens calculadas ou

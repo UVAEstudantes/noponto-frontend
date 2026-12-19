@@ -1,4 +1,11 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';
+import { router } from "expo-router";
+import {
+  assinarEscolhaParadaProgramacao,
+  cancelarEscolhaParadaProgramacao,
+  confirmarEscolhaParadaProgramacao,
+  type PedidoEscolhaParada,
+} from "@/src/services/escolhaParadaProgramacao";
 import TutorialTarget from '@/src/components/tutorial/TutorialTarget';
 import { radarBlocked, linePanelStep, transportSearchStep } from '@/src/components/tutorial/tutorialSteps';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
@@ -212,6 +219,19 @@ const Home = () => {
     null,
   );
   const [paradaExpandida, setParadaExpandida] = useState(false);
+  // Modo de escolha da parada do Radar Programado: banner no mapa e
+  // confirmacao na folha da parada; cancelar nao muda nada.
+  const [pedidoEscolhaParada, setPedidoEscolhaParada] =
+    useState<PedidoEscolhaParada | null>(null);
+  useEffect(() => assinarEscolhaParadaProgramacao(setPedidoEscolhaParada), []);
+  const encerrarEscolhaParada = useCallback((parada: Parada | null) => {
+    const retorno = pedidoEscolhaParada?.rotaRetorno;
+    setParadaSelecionada(null);
+    setParadaExpandida(false);
+    if (parada) confirmarEscolhaParadaProgramacao(parada);
+    else cancelarEscolhaParadaProgramacao();
+    if (retorno && retorno !== "/") router.navigate(retorno as never);
+  }, [pedidoEscolhaParada]);
   const [radarOpenRequest, setRadarOpenRequest] = useState(0);
   const radarOpenRequestSequence = useRef(0);
   const confirmarAberturaRadar = useCallback((request: number) => {
@@ -1095,6 +1115,22 @@ const Home = () => {
         modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />
+      {pedidoEscolhaParada && !paradaSelecionada && (
+        <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
+          zIndex: 21, padding: 12, borderRadius: 16, backgroundColor: cores.fundoPainel,
+          borderWidth: 1, borderColor: cores.bordaSuave,
+          flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Text accessibilityLiveRegion="polite" style={{ flex: 1, fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
+            Toque numa parada para acompanhar no Radar Programado
+          </Text>
+          <Pressable onPress={() => encerrarEscolhaParada(null)}
+            accessibilityRole="button" accessibilityLabel="Cancelar escolha da parada"
+            style={{ minHeight: 48, paddingHorizontal: 14, borderRadius: 12,
+              backgroundColor: cores.fundoSecundario, justifyContent: "center" }}>
+            <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>Cancelar</Text>
+          </Pressable>
+        </View>
+      )}
       {buscaAberta && (
         <TutorialTarget kind="results" enabled={!menuModalBuscaAberto && (totalContextoBusca > 0 || carregandoBusca)} pointerEvents={menuModalBuscaAberto ? "none" : "auto"}
           style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12, zIndex: 20,
@@ -1251,6 +1287,12 @@ const Home = () => {
           const evento = consultaDetalhe.eventosPorId.get(chegada.id);
           if (evento) focarEventoRadar(evento);
         }}
+        onConfirmarEscolhaParada={pedidoEscolhaParada && paradaSelecionada
+          ? () => encerrarEscolhaParada(paradaSelecionada)
+          : undefined}
+        onCancelarEscolhaParada={pedidoEscolhaParada
+          ? () => encerrarEscolhaParada(null)
+          : undefined}
         expandido={paradaExpandida}
         onToggleExpandir={() => setParadaExpandida((p) => !p)}
         onFechar={() => {

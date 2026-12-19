@@ -277,3 +277,16 @@ test('ack de apresentacao bloqueia o toast da ocorrencia ja postada', () => {
   assert.equal(interpretarApresentadas('nao-json', inicio).size, 0);
   assert.equal(interpretarApresentadas(null, inicio).size, 0);
 });
+
+test('pedido de abertura carrega o contexto de quem abriu', () => {
+  const agora = 2_000_000;
+  const contexto = {
+    paradaAberta: { paradaId: 'p-1', nome: 'Parada', latitude: 0, longitude: 0, ordem: 0, posicaoLinha: 0 },
+    sugeridas: ['L1'],
+    rotaRetorno: '/favoritos',
+  };
+  solicitarAberturaRadarProgramado(null, agora, contexto);
+  assert.deepEqual(consumirPedidoAberturaRadarProgramado(agora).contexto, contexto);
+  solicitarAberturaRadarProgramado('p9', agora);
+  assert.equal(consumirPedidoAberturaRadarProgramado(agora).contexto, undefined);
+});
