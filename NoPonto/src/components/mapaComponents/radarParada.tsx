@@ -28,6 +28,7 @@ import {fundoIdentificador,identidadeVeiculoRadar,textoSobreCor} from './radarVe
 import {terminalRadarVehicles,type TerminalPresence,type TerminalRadarVehicle} from '@/src/services/terminalTracking';
 import type { PreviaNotificacaoRadar } from '@/src/services/previaNotificacaoRadar';
 import RadarEsperaSection from './radarEsperaSection';
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
 
 interface Props {
@@ -348,8 +349,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ fontSize: 17, fontWeight: "800", color: cores.textoPrimario }}>Monitorar parada</Text>
-              {(!!resumoSeletor.codigosComuns.length || !!resumoSeletor.destinosComuns.length
-                || !!resumoSeletor.modaisComuns.length) && (
+              {(!!resumoSeletor.codigosComuns.length || !!resumoSeletor.destinosComuns.length) && (
                 <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 3, lineHeight: 16 }}>
                   {resumoSeletor.modaisComuns.map((item) => rotuloTipoBusca(item as CategoriaTransporteV2)).join(" · ")}
                   {!!resumoSeletor.modaisComuns.length && !!resumoSeletor.codigosComuns.length ? " · " : ""}
@@ -369,15 +369,14 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
               <X size={18} color={cores.iconeSecundario} />
             </Pressable>
           </View>
-          <Pressable onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }}
+          <PressablePadrao semEscala onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }}
             accessibilityRole="button" accessibilityState={{ selected: !radar.manual }}
             accessibilityLabel={`Seleção automática${!radar.manual ? ", selecionada" : ""}`}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12,
+            style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12,
               paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
               borderWidth: !radar.manual ? 2 : 1,
               borderColor: !radar.manual ? cores.iconePrimario : cores.bordaSuave,
-              backgroundColor: !radar.manual ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard,
-              opacity: pressed ? 0.75 : 1 })}>
+              backgroundColor: !radar.manual ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard }}>
             <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
               justifyContent: "center", backgroundColor: hexParaRgba(cores.iconePrimario, escuro ? 0.2 : 0.12) }}>
               <LocateFixed size={19} color={cores.iconePrimario} />
@@ -395,7 +394,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 </View>
               : <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12,
                   borderWidth: 2, borderColor: cores.borda }} />}
-          </Pressable>
+          </PressablePadrao>
           {!!radar.candidatos.length && (
             <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.6, color: cores.textoSecundario,
               marginTop: 14, marginBottom: 6 }}>PARADAS PERTO DE VOCÊ</Text>
@@ -412,7 +411,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
               const IconeModal = identidadeModal.Icon;
               const temDiferenca = !!diferenca.codigos.length || !!diferenca.destinos.length
                 || !!diferenca.modais.length;
-              return <Pressable key={item.parada.paradaId} accessibilityRole="button"
+              return <PressablePadrao semEscala key={item.parada.paradaId} accessibilityRole="button"
                 accessibilityState={{ selected: selecionada }}
                 accessibilityLabel={[nome, ...identidade.modais.map((m) => rotuloTipoBusca(m as CategoriaTransporteV2)),
                   identidade.codigos.length ? `suas linhas ${identidade.codigos.join(", ")}` : "",
@@ -420,12 +419,11 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                   plataforma ? `plataforma ${plataforma}` : "",
                   `a ${metros(item.distancia)}`, selecionada ? "selecionada" : ""].filter(Boolean).join(", ")}
                 onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
-                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10,
+                style={{ flexDirection: "row", alignItems: "center", gap: 10,
                   paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
                   borderWidth: selecionada ? 2 : 1,
                   borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
-                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard,
-                  opacity: pressed ? 0.75 : 1 })}>
+                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard }}>
                 <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
                   justifyContent: "center",
                   backgroundColor: `${identidadeModal.cor}${escuro ? "30" : "1F"}` }}>
@@ -487,7 +485,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                     : <View style={{ width: 24, height: 24, borderRadius: 12,
                         borderWidth: 2, borderColor: cores.borda }} />}
                 </View>
-              </Pressable>;
+              </PressablePadrao>;
             })}
             {!radar.candidatos.length && <Text style={{ color: cores.textoSecundario, paddingVertical: 12 }}>Nenhuma parada elegível próxima.</Text>}
           </ScrollView>
