@@ -147,6 +147,7 @@ test('paradas: toque de 48px sem aumentar o marcador visivel', () => {
   assert.match(css, /\.stop-pin\{width:11px;height:11px/);
   assert.match(css, /\.stop-train \.stop-pin\{width:14px;height:14px/);
   assert.match(css, /\.poi-marker:before\{[^}]*inset:-10px/);
+  assert.doesNotMatch(css.match(/\.poi-marker:after\{([^}]*)\}/)[1], /animation/);
 });
 
 test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () => {

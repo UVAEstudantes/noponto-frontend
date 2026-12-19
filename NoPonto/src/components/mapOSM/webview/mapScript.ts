@@ -878,7 +878,12 @@ function safeId(v){
   return String(v).replace(/[^a-zA-Z0-9_-]/g,'_');
 }
 
-function stopAnim(key){if(animFrames[key]){cancelAnimationFrame(animFrames[key]);delete animFrames[key]}}
+function stopAnim(key){
+  var anim=animFrames[key];if(!anim)return;
+  if(typeof anim==='number')cancelAnimationFrame(anim);
+  else{if(anim.raf)cancelAnimationFrame(anim.raf);if(anim.timer)clearTimeout(anim.timer)}
+  delete animFrames[key];
+}
 
 function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   stopAnim(key);
@@ -891,9 +896,16 @@ function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   // Saltos incompatíveis com movimento contínuo devem corrigir posição, não
   // atravessar visualmente bairros inteiros entre duas amostras.
   if(routeFrom==null&&distanceMeters({lat:start.lat,lng:start.lng},dest)>1500){marker.setLngLat([dest.lng,dest.lat]);return}
-  var t0=performance.now();
+  var t0=performance.now(),lastStep=0;
   function step(ts){
+    var now=typeof ts==='number'?ts:performance.now();
     var p=Math.max(0,Math.min((performance.now()-t0)/ms,1));
+    // Mesmo ritmo do trem: movimento real continua, sem RAF cheio por veiculo.
+    if(p<1&&lastStep&&now-lastStep<75){
+      animFrames[key]={timer:setTimeout(function(){animFrames[key]={raf:requestAnimationFrame(step)}},75-(now-lastStep))};
+      return;
+    }
+    lastStep=now;
     var eased=routeFrom!=null&&routeTo!=null?p+.5*p*(1-p)*(2*p-1):p*p*(3-2*p);
     var lat=start.lat+(dest.lat-start.lat)*eased;
     var lng=start.lng+(dest.lng-start.lng)*eased;
@@ -906,9 +918,9 @@ function animateTo(key,marker,dest,ms,routeFrom,routeTo){
     }
     marker.setLngLat([lng,lat]);
     if(dr)roadMovement.positionWrites++;
-    if(p<1)animFrames[key]=requestAnimationFrame(step);else delete animFrames[key];
+    if(p<1)animFrames[key]={raf:requestAnimationFrame(step)};else delete animFrames[key];
   }
-  animFrames[key]=requestAnimationFrame(step);
+  animFrames[key]={raf:requestAnimationFrame(step)};
 }
 
 // ── busIcon: gera o elemento DOM do marcador de veículo ──────────────────────
@@ -1333,6 +1345,8 @@ function ensureCamadasExtras(){
 // Depois do setStyle (troca claro/escuro), recria sources/layers do app e
 // reaplica os ultimos dados. Nao mexe em markers nem no indicador do usuario.
 function restaurarCamadas(){
+  // Estilo novo recria camadas: o proximo update precisa reaplicar o tema.
+  temaMapaSignature='';
   if(!map||!mapReady)return;
   ensureCamadasExtras();
   aplicarPinturaDestaqueRio();
@@ -1537,6 +1551,19 @@ function aplicarPersonalizacaoMapa(){
     var visivel=rotulosMapa&&(!ehPoi||pontosInteresseMapa);
     try{map.setLayoutProperty(camada.id,'visibility',visivel?'visible':'none')}catch(e){}
   });
+}
+var temaMapaSignature='';
+function aplicarTemaMapa(data){
+  setPersonalizacaoMapa(data);
+  var dark=Boolean(data.darkMode);
+  var traffic=data.showTraffic===undefined?trafficVisivel:Boolean(data.showTraffic);
+  var signature=[dark,estiloMapa,rotulosMapa,pontosInteresseMapa,traffic].join('|');
+  if(signature===temaMapaSignature)return;
+  temaMapaSignature=signature;
+  setDark(dark);
+  aplicarPersonalizacaoMapa();
+  setTraffic(traffic);
+  setLineOpacity(dark);
 }
 function setPersonalizacaoMapa(data){
   if(!data)return;
@@ -1984,9 +2011,7 @@ window.updateTemaMapa=function(data){
     lastMapData.pontosInteresseMapa=data.pontosInteresseMapa;
   }
   if(!map||!mapReady){isDark=Boolean(data.darkMode);return}
-  setDark(Boolean(data.darkMode));
-  aplicarPersonalizacaoMapa();
-  setLineOpacity(Boolean(data.darkMode));
+  aplicarTemaMapa(data);
 };
 
 window.updateMap=function(data){
@@ -2025,11 +2050,7 @@ window.updateMap=function(data){
     });
   }
 
-  setPersonalizacaoMapa(data);
-  setDark(Boolean(data.darkMode));
-  aplicarPersonalizacaoMapa();
-  setTraffic(Boolean(data.showTraffic));
-  setLineOpacity(Boolean(data.darkMode));
+  aplicarTemaMapa(data);
 
   if(data.userLocation)updateUser(data);
   if(structuralUpdate||!deltaUpdate||(data.railVehicles&&data.railVehicles.length)
