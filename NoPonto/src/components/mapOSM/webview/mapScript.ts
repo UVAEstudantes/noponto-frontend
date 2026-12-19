@@ -932,7 +932,15 @@ function animateTo(key,marker,dest,ms,routeFrom,routeTo){
     }
     marker.setLngLat([lng,lat]);
     if(dr)roadMovement.positionWrites++;
-    if(p<1)animFrames[key]={raf:requestAnimationFrame(step)};else delete animFrames[key];
+    if(p<1)animFrames[key]={raf:requestAnimationFrame(step)};
+    else{
+      delete animFrames[key];
+      // O loop de projecao para enquanto todos os veiculos animam, pois
+      // nenhum esta ativo para ele; sem religar aqui, o marcador fica na
+      // posicao do GPS ate o proximo delta com mudanca, que pode nao vir
+      // enquanto a fonte repete o mesmo fix.
+      startDR();
+    }
   }
   animFrames[key]={raf:requestAnimationFrame(step)};
 }

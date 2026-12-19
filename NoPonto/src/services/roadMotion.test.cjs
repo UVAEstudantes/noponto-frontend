@@ -4,14 +4,39 @@ function fixture(){
  const source=fs.readFileSync(path.join(__dirname,'../components/mapOSM/webview/mapScript.ts'),'utf8');
  const extract=name=>{const m=source.match(new RegExp('function '+name+'\\([^]*?\\n}'));assert.ok(m,name);return m[0];};
  const base=Date.parse('2026-11-15T12:00:00Z');let now=base,tick;const frames=new Map();let frameId=0;
- const c={Date:{now:()=>now},performance:{now:()=>now},drState:{},vehicleMarkers:{},vehiclePopups:{},vehicleHeadings:{},animFrames:{},window:{},motionTraceOrders:[],gpsPolicy:{baseProjectionMs:60000,maxProjectionMetres:250,delayedMs:180000,publicMs:480000},roadMovement:{accepted:0,repeated:0,routeSyncs:0,linearSyncs:0,positionWrites:0},drInterval:null,movementDiagnostics:false,roadMotionHorizonMs:60000,parseNum:x=>x==null?null:Number(x),distanceMeters:(a,b)=>Math.hypot(a.lat-b.lat,a.lng-b.lng)*111000,interpolarNaRota:(coords,p)=>[0,p],headingNaRota:()=>90,setHeading:()=>{},reportRoadMovement:()=>{},updateRoadFreshness:()=>{},setInterval:f=>{tick=f;return 1;},gpsMarkerOpacity:()=>1,requestAnimationFrame:f=>{frames.set(++frameId,ts=>{now=Math.max(now,ts);f(ts);});return frameId;},cancelAnimationFrame:id=>frames.delete(id)};
- vm.createContext(c);vm.runInContext(['roadIdentityChanged','roadVisualProgress','roadProjectionMetres','updateRoadHeading','updateRoadMotion','comprimentoRotaGraus','kmhParaGrausPorSeg','startDR','stopAnim','animateTo'].map(extract).join('\n'),c);
+ const c={Date:{now:()=>now},performance:{now:()=>now},mapaAtivo:true,drState:{},vehicleMarkers:{},vehiclePopups:{},vehicleHeadings:{},animFrames:{},window:{},motionTraceOrders:[],gpsPolicy:{baseProjectionMs:60000,maxProjectionMetres:250,delayedMs:180000,publicMs:480000},roadMovement:{accepted:0,repeated:0,routeSyncs:0,linearSyncs:0,positionWrites:0},drInterval:null,drWakeTimer:null,movementDiagnostics:false,roadMotionHorizonMs:60000,parseNum:x=>x==null?null:Number(x),distanceMeters:(a,b)=>Math.hypot(a.lat-b.lat,a.lng-b.lng)*111000,interpolarNaRota:(coords,p)=>[0,p],headingNaRota:()=>90,setHeading:()=>{},reportRoadMovement:()=>{},updateRoadFreshness:()=>{},setInterval:f=>{tick=f;return 1;},clearInterval:()=>{tick=undefined;},setTimeout:()=>1,clearTimeout:()=>{},gpsMarkerOpacity:()=>1,requestAnimationFrame:f=>{frames.set(++frameId,ts=>{now=Math.max(now,ts);f(ts);});return frameId;},cancelAnimationFrame:id=>frames.delete(id)};
+ vm.createContext(c);vm.runInContext(['roadIdentityChanged','roadVisualProgress','roadProjectionMetres','updateRoadHeading','updateRoadMotion','comprimentoRotaGraus','kmhParaGrausPorSeg','drVehicleActive','scheduleDrWake','startDR','stopAnim','animateTo'].map(extract).join('\n'),c);
  const marker={element:{style:{}},pos:{lng:0,lat:0},setLngLat(p){this.pos={lng:p[0],lat:p[1]};},getLngLat(){return this.pos;},getElement(){return this.element;},remove(){}};
  const p={backendUnified:true,backendValidUntil:base+480000,backendMotionEligible:true,projectionUntil:base+60000,projectionMaxMetres:250,comprimentoRotaMetros:111000,projectionSpeedKmh:6,latitude:0,longitude:0};
- const update=(over={},coords=[[0,0],[0,1]],timestamp=base,position=0,identity='line|direction|pattern|version')=>c.updateRoadMotion('bus',marker,{...p,...over},coords,timestamp,position,identity);
+ // updateMap religa o loop de projecao ao fim de cada update com mudanca.
+ const update=(over={},coords=[[0,0],[0,1]],timestamp=base,position=0,identity='line|direction|pattern|version')=>{c.updateRoadMotion('bus',marker,{...p,...over},coords,timestamp,position,identity);c.startDR();};
  const advance=ms=>{const until=now+ms;while(now<until){now+=100;tick?.();}};
  c.startDR();return{c,p,base,marker,update,advance,frames};
 }
+test('projecao retoma ao fim da animacao de reconciliacao sem esperar novo delta',()=>{
+ // O loop de projecao para enquanto o veiculo anima; ao terminar a
+ // animacao ele precisa religar sozinho, porque a fonte pode repetir o
+ // mesmo fix e nenhum delta novo chegar para religar pelo updateMap.
+ const f=fixture();
+ const legado={backendUnified:false,velocidade:30,velocidadeMedia:30};
+ f.update(legado,undefined,f.base,0);f.advance(20000);
+ const pos2=400/111000;
+ f.update({...legado,longitude:pos2},undefined,f.base+20000,pos2);
+ assert.ok(f.c.animFrames.bus);
+ f.advance(200);
+ assert.equal(f.c.drInterval,null,'loop para durante a animacao');
+ for(let t=0;t<20000&&f.frames.size;t+=100){
+  f.advance(100);
+  const pending=[...f.frames.entries()];f.frames.clear();
+  for(const[,frame]of pending)frame(f.c.Date.now());
+ }
+ assert.equal(f.c.animFrames.bus,undefined);
+ assert.ok(Math.abs(f.marker.pos.lng-pos2)<1e-9);
+ const reconciliado=f.marker.pos.lng;
+ f.advance(10000);
+ assert.ok((f.marker.pos.lng-reconciliado)*111000>50,'projecao continua apos a animacao');
+});
+
 test('late geometry uses the original fix and preserves deadline and projected budget',()=>{
  const f=fixture();f.update({backendMotionEligible:false},null,f.base,null);f.advance(30000);f.update();
  assert.ok(f.c.drState.bus.lineCoords);assert.equal(f.c.drState.bus.gpsTimestamp,f.base);assert.equal(f.c.drState.bus.projectionUntil,f.base+60000);
