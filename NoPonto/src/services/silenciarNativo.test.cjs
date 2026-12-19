@@ -220,9 +220,9 @@ test('pendente do receiver e tentado com app aberto, nao so na carga', () => {
 test('heads-up ocupa a altura disponivel sem cortar a base do texto', () => {
   for (const nome of ['radar_aviso_previo_heads_up.xml', 'radar_notification_heads_up.xml']) {
     const layout = ler(`${modulo}/res/layout/${nome}`);
-    assert.match(layout, /android:minHeight="44dp"/);
-    assert.match(layout, /android:paddingTop="8dp"/);
-    assert.match(layout, /android:paddingBottom="8dp"/);
+    assert.match(layout, /android:minHeight="52dp"/);
+    assert.match(layout, /android:paddingTop="10dp"/);
+    assert.match(layout, /android:paddingBottom="10dp"/);
     assert.doesNotMatch(layout, /includeFontPadding/);
   }
 });
