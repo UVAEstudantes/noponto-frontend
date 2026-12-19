@@ -4,7 +4,7 @@ const tela='src/features/rotinas/RotinasTela.tsx';
 const form=t=>nodes(t).find(n=>n.type==='FormularioRotina');
 const painel=t=>nodes(t).find(n=>n.type==='PainelDemo');
 test('Rotinas: criar validar editar e remover preservam outras rotinas',()=>{
- const h=harness(tela);button(h.render(),'Criar rotina').props.onPress();button(h.render(),'Salvar rotina').props.onPress();assert.match(form(h.render()).props.erro,/Preencha/);
+ const h=harness(tela);button(h.render(),'Criar rotina').props.onPress();button(h.render(),'Salvar rotina').props.onPress();assert.match(text(painel(h.render()).props.rodape),/Preencha nome, origem e destino/);
  let p=form(h.render()).props;p.atualizar({...p.rotina,nome:'Trabalho',origem:'Casa',destino:'Escritório'});button(h.render(),'Salvar rotina').props.onPress();assert.equal(h.slots[0].length,3);
  button(h.render(),'Configurar rotina Trabalho').props.onPress();p=form(h.render()).props;p.atualizar({...p.rotina,nome:'Novo trabalho'});button(h.render(),'Salvar rotina').props.onPress();assert.equal(h.slots[0][2].nome,'Novo trabalho');
  button(h.render(),'Configurar rotina Novo trabalho').props.onPress();button(h.render(),'Remover rotina da prévia').props.onPress();assert.equal(h.slots[0].length,2);assert.equal(h.slots[0][0].nome,'Faculdade');
@@ -20,7 +20,7 @@ test('ativação é local; explicação e retorno não iniciam serviços',()=>{
 });
 test('dias equilibrados e inversão preservam o estado salvo',()=>{
  for(const width of [320,360,400])for(const fontScale of [1,1.5]) {
- const h=harness('src/features/rotinas/FormularioRotina.tsx',{},width,fontScale);let r={id:1,nome:'A',origem:'Casa',destino:'Faculdade',hora:'07:00',dias:[0],voz:true,ativa:false};const props=()=>({rotina:r,atualizar:v=>r=v,horario(){},previa(){},erro:''});let t=h.render(props(),'FormularioRotina');
+ const h=harness('src/features/rotinas/FormularioRotina.tsx',{},width,fontScale);let r={id:1,nome:'A',origem:'Casa',destino:'Faculdade',hora:'07:00',dias:[0],voz:true,ativa:false};const props=()=>({rotina:r,atualizar:v=>r=v,horario(){},previa(){}});let t=h.render(props(),'FormularioRotina');
  const checks=nodes(t).filter(n=>n.props.accessibilityRole==='checkbox');assert.equal(checks.length,7);const rows=nodes(t).filter(n=>n.type==='View'&&require('react').Children.toArray(n.props.children).some(c=>c?.props?.accessibilityRole==='checkbox'));assert.deepEqual(rows.map(n=>require('react').Children.count(n.props.children)),width>=390&&fontScale===1?[7]:[4,3]);
  checks[1].props.onPress();assert.deepEqual(r.dias,[0,1]);button(h.render(props(),'FormularioRotina'),'Inverter origem e destino').props.onPress();assert.equal(r.origem,'Faculdade');assert.equal(r.destino,'Casa');
  }
