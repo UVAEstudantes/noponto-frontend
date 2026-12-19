@@ -48,12 +48,18 @@ function montar(theme='claro',list=[],custom={}) {
   const listaAtual=await api.requisitarProgramacoes('GET');
   return {atualizadoEm:Date.now(),lista:listaAtual,nomesParadas:{original:'Parada original'},nomesLinhas:{L:'838 · Linha sugerida'}};
  })};
+ const interruptor=h.carregar('../components/ui/Interruptor.tsx',{
+  'react-native':{View:'View'},
+  './PressablePadrao':{__esModule:true,default:'Pressable'},
+  '../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
+  '../../utils/haptics':{hapticConfirmacao(){}},
+ });
  const cardProgramacao=h.carregar('../components/mapaComponents/radarProgramado/CardProgramacao.tsx',{
-  'react-native':Object.fromEntries(['View','Text','Pressable','Switch'].map(n=>[n,n])),
+  'react-native':Object.fromEntries(['View','Text','Pressable'].map(n=>[n,n])),
   'lucide-react-native':Object.fromEntries(['CalendarClock','Copy','MapPin','MoreVertical','Pencil','Star','Trash2'].map(n=>[n,n])),
   '../../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
-  '../../../utils/haptics':{hapticTick(){},hapticConfirmacao(){}},
   '@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},
+  '@/src/components/ui/Interruptor':interruptor,
   './repeticao':repeticao,
  });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
@@ -236,7 +242,13 @@ test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  const interruptor=m.find('Desativar programação Trabalho');
  assert.ok(interruptor);assert.equal(interruptor.props.accessibilityRole,'switch');
  assert.equal(interruptor.props.accessibilityState.checked,true);
- assert.ok(interruptor.props.style.minHeight>=48);assert.ok(interruptor.props.style.minWidth>=48);
+ assert.ok(interruptor.props.style.height>=48);assert.ok(interruptor.props.style.width>=56);
+ assert.ok(interruptor.props.hitSlop>=8);assert.ok(interruptor.props.pressRetentionOffset>=32);
+ // Sem Switch nativo no card: ele capturava o toque e o corpo do
+ // interruptor nao clicava, so as bordas da area.
+ assert.equal(nodes(m.h.output).some(n=>n.type==='Switch'),false);
+ const trilho=nodes(interruptor).find(n=>n.props?.style?.width===54);
+ assert.equal(trilho.props.pointerEvents,'none');
  assert.equal(interruptor.props.disabled,undefined);
  interruptor.props.onPress();await m.settle();
  const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
@@ -260,7 +272,7 @@ test('card inteiro abre edicao e menu flutua sobre o card',async()=>{
  m.tap('Ações de Trabalho');
  const menu=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Opções de Trabalho');
  assert.ok(menu);assert.equal(menu.props.style.position,'absolute');assert.ok(menu.props.style.elevation>0);
- assert.equal(nodes(m.h.output).find(n=>n.type==='Switch').props.thumbColor,temas.claro.cores.fundoPainel);
+ assert.equal(nodes(m.h.output).find(n=>n.props?.style?.width===26).props.style.backgroundColor,temas.claro.cores.fundoPainel);
  m.tap('Editar programação Trabalho');await m.settle();
  assert.ok(m.find('Salvar programação'));
  assert.ok(m.find('Desativar programação'));assert.ok(m.find('Excluir programação'));
@@ -459,4 +471,15 @@ test('toast de desativada e neutro, ativada verde e excluida neutra',async()=>{
  assert.match(text(m.h.output),/Programação excluída/);
  assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
  assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.perigo);
+});
+
+test('interruptor em estado de erro consome o toque sem abrir a edicao',async()=>{
+ const m=montar('claro',[{...saved,estado:'erro',proximaExecucaoUtc:null,ultimoResultado:'contexto_incompativel'}]);await m.open();
+ const interruptor=nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ assert.ok(interruptor);
+ assert.equal(interruptor.props.accessibilityState.disabled,true);
+ assert.ok(interruptor.props.style.opacity<1);
+ interruptor.props.onPress();m.render();await m.settle();
+ assert.equal(m.find('Salvar programação'),undefined);
+ assert.equal(m.calls.some(c=>c.method==='PUT'),false);
 });
