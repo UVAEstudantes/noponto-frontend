@@ -25,6 +25,12 @@
         android:name="expo.modules.radarnativenotification.RadarAvisoPrevioReceiver"
         android:enabled="true"
         android:exported="false" />
+    <!-- Botoes Estender e Encerrar do aviso de fim proximo, mesmo
+         padrao do aviso previo. Nao exportado. -->
+    <receiver
+        android:name="expo.modules.radarnativenotification.RadarFimProximoReceiver"
+        android:enabled="true"
+        android:exported="false" />
     <!-- So registra o rastreio de primeiro plano na subida do processo. -->
     <provider
         android:name="expo.modules.radarnativenotification.RadarAppForegroundProvider"

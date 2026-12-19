@@ -81,6 +81,7 @@ internal object RadarAvisoPrevioNativo {
   private const val KEY_ORIGENS = "origens_api"
   private const val KEY_PENDENTES = "silenciar_pendentes"
   private const val KEY_PARAR_PENDENTES = "parar_pendentes"
+  private const val KEY_ESTENDER_PENDENTES = "estender_pendentes"
   private const val KEY_ABERTURA_PENDENTE = "abertura_pendente"
   private const val KEY_APRESENTADOS = "avisos_apresentados"
   // Extras do toque na notificacao: sem eles o launch intent so abre o
@@ -517,6 +518,98 @@ internal object RadarAvisoPrevioNativo {
   private fun salvarPararPendentes(context: Context, pendentes: List<JSONObject>): Boolean =
     context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
       .edit().putString(KEY_PARAR_PENDENTES, JSONArray(pendentes).toString()).commit()
+
+  // Estender pelo aviso de fim proximo que nao confirmou no backend:
+  // o JS tenta com a credencial ao abrir, so se a sessao vigente ainda
+  // for esta e o fim dela ainda nao passou. Sem o token, igual aos
+  // outros pendentes.
+  fun registrarEstenderPendente(context: Context, sessaoId: String, fimUtc: String?) {
+    val pendentes = lerEstenderPendentes(context)
+      .filterNot { it.optString("sessaoId") == sessaoId }
+      .takeLast(4)
+    val novo = JSONObject().put("sessaoId", sessaoId)
+    fimUtc?.let { novo.put("fimUtc", it) }
+    salvarEstenderPendentes(context, pendentes + novo)
+  }
+
+  fun estenderPendentesJson(context: Context): String =
+    JSONArray(lerEstenderPendentes(context)).toString()
+
+  fun limparEstenderPendente(context: Context, sessaoId: String): Boolean =
+    salvarEstenderPendentes(context,
+      lerEstenderPendentes(context).filterNot { it.optString("sessaoId") == sessaoId })
+
+  private fun lerEstenderPendentes(context: Context): List<JSONObject> {
+    val salvo = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(KEY_ESTENDER_PENDENTES, null) ?: return emptyList()
+    return runCatching {
+      val array = JSONArray(salvo)
+      (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+    }.getOrDefault(emptyList())
+  }
+
+  private fun salvarEstenderPendentes(context: Context, pendentes: List<JSONObject>): Boolean =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .edit().putString(KEY_ESTENDER_PENDENTES, JSONArray(pendentes).toString()).commit()
+
+  // Estende a sessao no backend com o token assinado de estender, nas
+  // origens sincronizadas pelo JS. Confirmado so com 2xx; recusa com
+  // codigo conhecido (teto de 4 horas, sessao encerrada) volta como
+  // RECUSADO para o aviso dizer o motivo, e falha transitoria tenta a
+  // proxima origem antes de virar pendente para o JS.
+  fun executarEstenderRemoto(context: Context, sessaoId: String, token: String): ResultadoRemoto {
+    for (origem in origens(context)) {
+      val resultado = runCatching { chamarEstender(origem, sessaoId, token) }.getOrNull()
+      if (resultado != null) return resultado
+    }
+    return ResultadoRemoto(ResultadoAcao.FALHA)
+  }
+
+  private fun chamarEstender(origem: String, sessaoId: String, token: String): ResultadoRemoto? {
+    val url = URL("$origem/radar/sessao/$sessaoId/estender-assinado")
+    val conexao = url.openConnection() as HttpURLConnection
+    try {
+      conexao.requestMethod = "POST"
+      conexao.connectTimeout = 8_000
+      conexao.readTimeout = 15_000
+      conexao.doOutput = true
+      conexao.setRequestProperty("Content-Type", "application/json")
+      val host = url.host.lowercase()
+      if (SUFIXOS_NGROK.any { host == it || host.endsWith(".$it") }) {
+        conexao.setRequestProperty("ngrok-skip-browser-warning", "1")
+      }
+      val corpo = JSONObject().put("token", token).toString()
+      conexao.outputStream.use { it.write(corpo.toByteArray(Charsets.UTF_8)) }
+      val status = conexao.responseCode
+      val texto = runCatching {
+        (if (status in 200..299) conexao.inputStream else conexao.errorStream)
+          ?.bufferedReader()?.use { it.readText() } ?: ""
+      }.getOrDefault("")
+      val codigo = codigoResposta(texto)
+      Log.i(TAG, "radar_estender status=$status codigo=${codigo ?: "-"}")
+      return when {
+        status in 200..299 -> ResultadoRemoto(ResultadoAcao.CONFIRMADO)
+        status == 422 || status == 409 ->
+          ResultadoRemoto(ResultadoAcao.RECUSADO, codigo)
+        else -> null
+      }
+    } finally {
+      conexao.disconnect()
+    }
+  }
+
+  // Mensagem de falha do estender por motivo: teto nao e falha de
+  // conexao e nao deve mandar conferir a rede.
+  fun falhaEstender(codigo: String?): Pair<String, String> = when (codigo) {
+    "teto_extensao", "limite_extensao", "extensao_limite_atingido", "duracao_maxima" ->
+      "limite de 4 horas" to
+        "Limite de 4 horas de acompanhamento atingido; não dá para estender mais."
+    "sem_sessao_ativa", "sessao_inexistente", "sessao_encerrada" ->
+      "sessão encerrada" to
+        "Esse acompanhamento já encerrou, então não dá mais para estender."
+    else -> "falha ao estender" to
+      "Não foi possível estender. Confira a conexão e toque em Estender 30 min de novo, ou abra o app."
+  }
 
   // Encerra a sessao no backend com o token assinado de parar, nas
   // origens sincronizadas pelo JS. Confirmado so com 2xx; qualquer

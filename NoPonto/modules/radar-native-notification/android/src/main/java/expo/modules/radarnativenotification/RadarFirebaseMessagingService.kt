@@ -18,7 +18,7 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     }
     val receivedKeys = (directData.keys + bodyData.orEmpty().keys).distinct().sorted().joinToString(",")
     Log.i(TAG, "fcm_entry keys=$receivedKeys mode_source=$modeSource")
-    val mode = data[MODE_KEY]
+    val mode = data[MODE_KEY] ?: data["tipo"]
     if (mode == MODE_AVISO_PREVIO) {
       // Fora de primeiro plano, quem monta a notificacao e o modulo
       // nativo: os botoes Antecipar e Silenciar viram PendingIntents
@@ -58,6 +58,26 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
         return
       }
       Log.w(TAG, "fcm_aviso_previo=payload_incompleto mode_source=$modeSource")
+    }
+    if (mode == MODE_FIM_PROXIMO) {
+      // Fora de primeiro plano, quem monta o aviso e o modulo nativo,
+      // em id proprio: os botoes Estender 30 min e Encerrar agora
+      // executam com o processo morto pelos tokens assinados, sem
+      // tocar a notificacao rica do Radar ativo. Em primeiro plano ou
+      // sem token, delega ao Expo: o JS suprime o banner e quem avisa
+      // e o toast com a acao de estender.
+      if (!RadarAppForeground.emPrimeiroPlano()
+        && RadarFimProximoNativo.mostrar(this, data)) {
+        Log.i(TAG, "fcm_fim_proximo=apresentacao_nativa mode_source=$modeSource")
+        return
+      }
+      val apresentavel = mensagemApresentavelFimProximo(remoteMessage, data)
+      if (apresentavel != null) {
+        Log.i(TAG, "fcm_fim_proximo=apresentacao_expo mode_source=$modeSource")
+        super.onMessageReceived(apresentavel)
+        return
+      }
+      Log.w(TAG, "fcm_fim_proximo=payload_incompleto mode_source=$modeSource")
     }
     if (mode != MODE_NATIVE_RADAR) {
       Log.i(TAG, "fcm_delegate=expo mode_source=$modeSource")
@@ -108,6 +128,38 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     return builder.build()
   }
 
+  // Mesmo caminho do aviso previo: titulo e texto dos dados, categoria
+  // e canal registrados no app, corpo original intacto para o JS ler
+  // tipo/sessaoId/fimUtc da resposta.
+  private fun mensagemApresentavelFimProximo(
+    remoteMessage: RemoteMessage,
+    data: Map<String, String>,
+  ): RemoteMessage? {
+    val titulo = data["titulo"]?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+      ?: "Radar termina em breve"
+    val mensagem = data["mensagem"]?.trim()?.takeIf { it.isNotEmpty() }?.take(300)
+      ?: "Faltam cerca de 10 min de acompanhamento. Estenda por 30 min ou encerre agora."
+    val sessaoId = (data["sessaoId"] ?: data["sessionId"])?.trim()
+      ?.takeIf { it.isNotEmpty() } ?: return null
+    val categoria = data["categoryId"]?.takeIf { it.matches(CATEGORIA_VALIDA) }
+      ?: CATEGORIA_FIM_PROXIMO
+    val canal = data["channelId"]?.takeIf { it.matches(CANAL_VALIDO) } ?: CANAL_FIM_PROXIMO
+    val rotulo = data["rotulo"]?.trim()?.takeIf { it.isNotEmpty() }
+      ?: RadarFimProximoNativo.rotulo(sessaoId)
+    val dados = remoteMessage.data.toMutableMap()
+    dados["title"] = titulo
+    dados["message"] = mensagem
+    dados["categoryId"] = categoria
+    dados["channelId"] = canal
+    dados["tag"] = rotulo
+    val builder = RemoteMessage.Builder(remoteMessage.from ?: packageName)
+      .setData(dados)
+      .setCollapseKey(rotulo)
+      .setTtl(remoteMessage.ttl.coerceIn(0, 86_400))
+    remoteMessage.messageId?.let { builder.setMessageId(it) }
+    return builder.build()
+  }
+
   private fun parseExpoBody(body: String?): Map<String, String>? {
     if (body == null) return null
     return try {
@@ -135,6 +187,9 @@ class RadarFirebaseMessagingService : ExpoFirebaseMessagingService() {
     private const val BODY_KEY = "body"
     private const val MODE_NATIVE_RADAR = "remote-radar-native-v1"
     private const val MODE_AVISO_PREVIO = "radar-aviso-previo"
+    private const val MODE_FIM_PROXIMO = "radar_fim_proximo"
+    private const val CATEGORIA_FIM_PROXIMO = "radar_fim_proximo"
+    private const val CANAL_FIM_PROXIMO = "radar-fim-proximo-v1"
     // Mesmos identificadores registrados no JS (radarAvisoPrevio.ts).
     private const val CATEGORIA_AVISO_PREVIO = "radar_aviso_previo"
     private const val CANAL_AVISO_PREVIO = "radar-aviso-previo-v1"

@@ -374,6 +374,17 @@ class RadarNativeNotificationModule : Module() {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarAvisoPrevioNativo.limparPararPendente(context, sessaoId)
     }
+    // Estender pelo aviso de fim proximo que nao confirmou no
+    // backend: o JS tenta com a credencial ao abrir e limpa o
+    // registro apos resolver.
+    AsyncFunction("obterEstenderPendente") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.estenderPendentesJson(context)
+    }
+    AsyncFunction("limparEstenderPendente") { sessaoId: String ->
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.limparEstenderPendente(context, sessaoId)
+    }
     // Toque na notificacao nativa do aviso previo: consome a abertura
     // pendente (JSON) uma unica vez. Na abertura com o processo morto os
     // extras ainda estao no intent da activity e sao registrados aqui.

@@ -9,7 +9,7 @@ import { carregarPreferenciasRadarEspera, salvarPreferenciasRadarEspera } from '
 import type { clienteRadarEspera } from '../services/notificacaoRadarLocal';
 import type { ResultadoLocal } from '../services/notificacaoLocalCanal';
 import type { DiagnosticoCandidatoRadar } from '../services/notificacoesRadar';
-import type { ConfiguracaoRemota, EstadoRemoto, OperacaoRemota } from '../services/radarRemotoCore';
+import { fimSessaoRemota, type ConfiguracaoRemota, type EstadoRemoto, type OperacaoRemota } from '../services/radarRemotoCore';
 import { configurarRadarRemoto, direcoesDisponiveisRadar } from '../services/radarRemotoContexto';
 import { diagnosticarRadar } from '../services/radarRemotoDiagnostico';
 import { garantirEnrollmentsPush } from '../services/pushEnrollment';
@@ -179,7 +179,7 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
   }, [estadoRemoto]);
   useEffect(() => {
     if (!remotoHabilitado || !estadoRemoto?.sessao || estadoRemoto.modo !== 'ativo') return;
-    const remaining = Date.parse(estadoRemoto.sessao.expiraEm) - Date.now();
+    const remaining = Date.parse(fimSessaoRemota(estadoRemoto.sessao) ?? estadoRemoto.sessao.expiraEm) - Date.now();
     const timer = setTimeout(() => remoto?.expirar(), Math.max(0, remaining));
     return () => clearTimeout(timer);
   }, [estadoRemoto]);
@@ -243,7 +243,12 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         entrada.consulta.eventosRecebidos ?? [], entrada.parada.vinculos,
         entrada.consulta.agora),
     },
-    modoRemoto: remotoHabilitado, estadoRemoto: estadoRemoto?.modo ?? 'inativo', expiraEm: estadoRemoto?.sessao?.expiraEm ?? null,
+    modoRemoto: remotoHabilitado, estadoRemoto: estadoRemoto?.modo ?? 'inativo',
+    expiraEm: fimSessaoRemota(estadoRemoto?.sessao),
+    origemSessao: estadoRemoto?.sessao?.origem ?? null,
+    programacaoIdSessao: estadoRemoto?.sessao?.programacaoId ?? null,
+    inicioSessao: estadoRemoto?.sessao?.inicioUtc ?? null,
+    conflitoSessaoAtivaEm: estadoRemoto?.conflitoSessaoAtivaEm ?? null,
     operacaoRemota: operacaoPendente ?? estadoRemoto?.operacao ?? null,
     paradaNome: ancoragem.current?.nome ?? entrada.parada?.parada.nome ?? 'Selecione uma parada',
     paradaIdMonitorada: ancoragem.current?.id ?? null,
@@ -339,6 +344,11 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
         return resultado;
       });
+    }, estender: async () => {
+      if (!remotoHabilitado || !remoto) return undefined;
+      if (!iniciarOperacao('estender')) return undefined;
+      try { return await remoto.estender(); }
+      finally { concluirOperacao('estender'); }
     }, encerrar: () => {
       if (remotoHabilitado) {
         if (!iniciarOperacao('encerrar')) return Promise.resolve();

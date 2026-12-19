@@ -12,7 +12,7 @@ function fixture() {
   let error: number | null = null, token = 'ExpoPushToken[synthetic]', removed = 0, registrations = 0, serial = 0;
   let conflictOnActivate = false;
   let programacoes: { estado: string }[] = [];
-  let credencialPerdida = false, tokenErro: string | null = null;
+  let credencialPerdida = false, tokenErro: string | null = null, extensaoErro: string | null = null;
   let nativeV1 = false, statusNativeV1: boolean | undefined, pendingNativeV1 = false;
   let tokenFingerprintServidor: string | undefined;
   const pedidosToken: boolean[] = [];
@@ -53,12 +53,19 @@ function fixture() {
         const ativa = (body as any)?.ativa === true;
         return { estado: ativa ? 'ativa' : 'pausada' } as T;
       }
+      if (route === '/radar/sessao/estender' && method === 'POST') {
+        if (extensaoErro) throw new ErroRadarRemoto(422, extensaoErro);
+        if (!current) throw new ErroRadarRemoto(404, 'sem_sessao_ativa');
+        const fim = new Date(Date.parse(current.fimUtc ?? current.expiraEm) + 1800000).toISOString();
+        current = { ...current, fimUtc: fim, expiraEm: fim, revisao: current.revisao + 1 };
+        return current as T;
+      }
       if (route === '/radar/sessao' && method === 'GET') return current as T;
       if (route === '/radar/sessao') {
         const data = body as any;
         if (method === 'POST' && conflictOnActivate) {
           conflictOnActivate = false;
-          current = { ...data, sessaoId: 'raced-session', instalacaoId: 'owner', revisao: 4,
+          current = { ...config, sessaoId: 'raced-session', instalacaoId: 'owner', revisao: 4, origem: 'programada',
             estado: 'ativa', expiraEm: new Date(now + 3600000).toISOString() };
           throw new ErroRadarRemoto(409, 'sessao_ja_ativa');
         }
@@ -75,13 +82,13 @@ function fixture() {
   const client = criarRadarRemoto(port);
   const proof = () => ({ mode: 'radar-enrollment', projectId: 'project',
     enrollmentId: JSON.parse(secure.get('radar.enrollment.v1')!).enrollmentId, proof: 'A'.repeat(64) });
-  return { port, client, secure, calls, proof, startedLocally, get current() { return current; }, get registrations() { return registrations; },
+  return { port, client, secure, calls, proof, startedLocally, get current() { return current; }, set current(v: SessaoRemota | null) { current = v; }, get registrations() { return registrations; },
     get removed() { return removed; }, set error(v: number | null) { error = v; }, set token(v: string) { token = v; },
     set conflictOnActivate(v: boolean) { conflictOnActivate = v; },
     set programacoes(v: { estado: string }[]) { programacoes = v; },
     set pushRegistrado(v: boolean) { confirmed = v; },
     set credencialPerdida(v: boolean) { credencialPerdida = v; },
-    set tokenErro(v: string | null) { tokenErro = v; },
+    set tokenErro(v: string | null) { tokenErro = v; }, set extensaoErro(v: string | null) { extensaoErro = v; },
     set nativeV1(v: boolean) { nativeV1 = v; },
     set statusNativeV1(v: boolean | undefined) { statusNativeV1 = v; },
     set tokenFingerprintServidor(v: string | undefined) { tokenFingerprintServidor = v; },
@@ -197,14 +204,61 @@ test('remoto falha ao reativar mantem expiracao visivel e a tentativa seguinte r
   assert.equal(f.calls.filter(c => c.method === 'POST' && c.route === '/radar/sessao').length, 2);
 });
 
-test('remoto ativacao concorrente aplica configuracao na sessao que ficou ativa', async () => {
+test('remoto ativacao concorrente nao aplica configuracao manual sobre a sessao que ficou ativa', async () => {
   const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
   f.advance(3600000); f.client.expirar(); f.conflictOnActivate = true;
   await f.client.ativar({ ...config, paradaId: 'raced-stop', antecedenciaMinutos: 15 });
-  assert.equal(f.client.estado.modo, 'ativo'); assert.equal(f.client.estado.mensagem, null);
+  assert.equal(f.client.estado.modo, 'ativo');
+  assert.match(f.client.estado.mensagem!, /Já há um radar ativo/);
+  assert.ok(f.client.estado.conflitoSessaoAtivaEm);
   assert.equal(f.client.estado.sessao?.sessaoId, 'raced-session');
-  assert.equal(f.current!.paradaId, 'raced-stop'); assert.equal(f.current!.antecedenciaMinutos, 15);
-  assert.equal(f.calls.filter(c => c.method === 'PUT' && c.route === '/radar/sessao').length, 1);
+  // A sessao que venceu a corrida fica intacta: nenhum PUT por cima.
+  assert.equal(f.current!.paradaId, 'stop'); assert.equal(f.current!.antecedenciaMinutos, 10);
+  assert.equal(f.calls.filter(c => c.method === 'PUT' && c.route === '/radar/sessao').length, 0);
+});
+
+test('remoto segunda ativacao manual com sessao ativa e recusada sem substituir', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  const sessao = f.current!.sessaoId;
+  f.calls.length = 0;
+  await f.client.ativar({ ...config, paradaId: 'outra-parada' });
+  assert.equal(f.client.estado.modo, 'ativo');
+  assert.equal(f.client.estado.sessao?.sessaoId, sessao);
+  assert.match(f.client.estado.mensagem!, /Já há um radar ativo/);
+  assert.ok(f.client.estado.conflitoSessaoAtivaEm);
+  assert.equal(f.calls.some(c => c.route === '/radar/sessao' && c.method !== 'GET'), false);
+  // Encerrar limpa o conflito e libera a ativacao seguinte.
+  await f.client.encerrar();
+  assert.equal(f.client.estado.conflitoSessaoAtivaEm, null);
+  await f.client.ativar({ ...config, paradaId: 'outra-parada' });
+  assert.equal(f.client.estado.modo, 'ativo');
+  assert.equal(f.current!.paradaId, 'outra-parada');
+});
+
+test('remoto atualizar sessao programada para outra parada e recusado; mesma parada segue', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  f.current = { ...f.current!, origem: 'programada', programacaoId: 'prog-1' };
+  await f.client.reconciliar();
+  f.calls.length = 0;
+  await f.client.atualizar({ ...config, paradaId: 'outra-parada' });
+  assert.match(f.client.estado.mensagem!, /Já há um radar ativo/);
+  assert.equal(f.calls.some(c => c.method === 'PUT'), false);
+  await f.client.atualizar({ ...config, antecedenciaMinutos: 15 });
+  assert.equal(f.current!.antecedenciaMinutos, 15);
+  assert.equal(f.current!.paradaId, 'stop');
+});
+
+test('remoto fimUtc do backend manda no estado; sessao encerrada nao ressuscita', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  // fimUtc no passado com expiraEm futuro: vale o fim do backend.
+  f.current = { ...f.current!, fimUtc: new Date(Date.parse(f.current!.expiraEm) - 7200000).toISOString() };
+  await f.client.reconciliar();
+  assert.equal(f.client.estado.modo, 'expirado');
+  // Backend sem sessao: reconciliar nao revive a anterior.
+  f.current = null;
+  await f.client.reconciliar();
+  assert.equal(f.client.estado.modo, 'inativo');
+  assert.equal(f.client.estado.sessao, null);
 });
 
 test('remoto encerramento impede prova tardia e filtra notificacoes vencidas ou de outra revisao', async () => {
@@ -434,4 +488,25 @@ test('ativar notifica na hora uma vez e antecipar tambem', async () => {
   assert.equal(resultado.antecipada, true);
   assert.deepEqual(f.startedLocally.slice(1), ['session-antecipada']);
   assert.equal(f.client.estado.modo, 'ativo');
+});
+
+test('remoto estender soma 30 minutos e aceita o fim novo da sessao', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  const fimAntes = f.current!.expiraEm;
+  const resultado = await f.client.estender();
+  assert.equal(resultado?.estendida, true);
+  assert.equal(Date.parse(f.client.estado.sessao!.fimUtc!) - Date.parse(fimAntes), 1800000);
+  assert.equal(f.client.estado.modo, 'ativo');
+});
+
+test('remoto estender recusado pelo teto explica e mantem a sessao', async () => {
+  const f = fixture(); await f.client.ativar(config); await f.client.confirmar(f.proof());
+  const sessao = f.current!.sessaoId;
+  f.extensaoErro = 'teto_extensao';
+  const resultado = await f.client.estender();
+  assert.equal(resultado?.estendida, false);
+  assert.equal(resultado?.motivo, 'teto_extensao');
+  assert.match(f.client.estado.mensagem!, /Limite de 4 horas/);
+  assert.equal(f.client.estado.modo, 'ativo');
+  assert.equal(f.client.estado.sessao?.sessaoId, sessao);
 });

@@ -47,3 +47,75 @@ test('editar erro ou concluida reativa; so pausada salva pausada', () => {
   assert.equal(pedidoProgramacao({ ...p, estado: 'concluida' }).ativa, true);
   assert.equal(pedidoProgramacao({ ...p, estado: 'pausada' }).ativa, false);
 });
+
+const { apresentacaoOcorrencia } = require('./radarProgramacoes.ts');
+const baseOcorrencia = { ...p, id: 'prog', dataLocal: null, dias: [1], estado: 'ativa',
+  proximaExecucaoUtc: '2026-12-21T11:00:00Z', ultimaOcorrenciaUtc: '2026-12-14T11:00:00Z',
+  ultimoResultado: null, estadoOcorrencia: null, motivoOcorrencia: null, fimOcorrenciaUtc: null };
+test('ocorrencia executando mostra rodando agora com fim e proxima', () => {
+  const a = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'executando',
+    fimOcorrenciaUtc: '2026-12-14T12:00:00Z' });
+  assert.equal(a.executando, true);
+  assert.equal(a.rotuloChip, 'Rodando agora');
+  assert.match(a.principal, /^Rodando agora · até \d{2}:\d{2}$/);
+  assert.match(a.secundaria, /^Próxima ativação: /);
+});
+test('ocorrencia aguardando, falhou e nao realizada mostram motivo e proxima', () => {
+  const aguardando = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'aguardando' });
+  assert.match(aguardando.principal, /Aguardando disponibilidade/);
+  const falhou = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'falhou',
+    motivoOcorrencia: 'contexto_incompativel' });
+  assert.equal(falhou.atencao, true);
+  assert.match(falhou.principal, /Última execução falhou: linhas ou sentidos incompatíveis/);
+  assert.match(falhou.secundaria, /Próxima ativação/);
+  const naoRealizada = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'nao_executada',
+    motivoOcorrencia: 'sessao_ja_ativa' });
+  assert.match(naoRealizada.principal, /não realizada: já havia um radar ativo/);
+});
+test('ocorrencia concluida e payload antigo mantem texto conhecido', () => {
+  const concluida = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'concluida' });
+  assert.match(concluida.principal, /^Última execução concluída às \d{2}:\d{2}$/);
+  const antigo = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: undefined });
+  assert.match(antigo.principal, /^Próxima ativação: /);
+  assert.equal(antigo.secundaria, null);
+  const pausada = apresentacaoOcorrencia({ ...baseOcorrencia, estado: 'pausada', proximaExecucaoUtc: null });
+  assert.equal(pausada.principal, 'Pausada por você');
+  const codigoCru = apresentacaoOcorrencia({ ...baseOcorrencia, estadoOcorrencia: 'falhou',
+    motivoOcorrencia: 'codigo_interno_novo' });
+  assert.equal(codigoCru.principal, 'Última execução falhou');
+});
+
+const { edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao,
+  mensagemEdicaoProgramacao } = require('./radarProgramacoes.ts');
+test('troca de parada ou de linhas e estrutural; horario e prioridade nao', () => {
+  const original = { ...baseOcorrencia };
+  assert.equal(edicaoEstruturalProgramacao(original,
+    { ...original, horaLocal: '09:00' }), false);
+  assert.equal(edicaoEstruturalProgramacao(original,
+    { ...original, configuracao: { ...original.configuracao, paradaId: 'outra' } }), true);
+  assert.equal(edicaoEstruturalProgramacao(original,
+    { ...original, configuracao: { ...original.configuracao,
+      contextos: [{ linhaId: 'outra-linha', sentidoId: 'ida', padraoOperacionalId: 'op', padraoVersaoId: 'v' }] } }), true);
+  assert.equal(edicaoEstruturalProgramacao(original,
+    { ...original, configuracao: { ...original.configuracao, linhasPrioritarias: [] } }), false);
+});
+test('pedido so leva confirmarEstrutural quando confirmado', () => {
+  assert.equal('confirmarEstrutural' in pedidoProgramacao(p), false);
+  assert.equal(pedidoProgramacao(p, { confirmarEstrutural: true }).confirmarEstrutural, true);
+});
+test('resposta da edicao distingue aplicou agora de vale das proximas', () => {
+  assert.deepEqual(interpretarRespostaEdicaoProgramacao(
+    { aplicouNaSessaoAtiva: true, estrutural: true }),
+    { aplicouNaSessaoAtiva: true, estrutural: true });
+  assert.deepEqual(interpretarRespostaEdicaoProgramacao(
+    { programacao: { id: 'x' }, aplicouNaSessaoAtiva: false }),
+    { aplicouNaSessaoAtiva: false, estrutural: null });
+  assert.deepEqual(interpretarRespostaEdicaoProgramacao({ id: 'x' }),
+    { aplicouNaSessaoAtiva: null, estrutural: null });
+  assert.match(mensagemEdicaoProgramacao(false,
+    { aplicouNaSessaoAtiva: true, estrutural: false }), /aplicada no acompanhamento atual/);
+  assert.match(mensagemEdicaoProgramacao(false,
+    { aplicouNaSessaoAtiva: false, estrutural: false }), /próximas ocorrências/);
+  assert.equal(mensagemEdicaoProgramacao(true,
+    { aplicouNaSessaoAtiva: null, estrutural: null }), 'Programação criada');
+});
