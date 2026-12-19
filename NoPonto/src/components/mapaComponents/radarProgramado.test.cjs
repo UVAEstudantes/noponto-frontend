@@ -265,12 +265,29 @@ test('card inteiro abre edicao e menu flutua sobre o card',async()=>{
  assert.ok(m.find('Salvar programação'));
  assert.ok(m.find('Desativar programação'));assert.ok(m.find('Excluir programação'));
 });
-test('desativar no fim da edicao pausa e volta para a lista',async()=>{
+test('desativar e ativar na edicao nao fecha a tela',async()=>{
  const m=montar('claro',[saved]);await m.open();
  m.tap('Editar programação Trabalho');await m.settle();
+ let estadoServidor='ativa';
+ const requisitarOriginal=m.api.requisitarProgramacoes;
+ m.api.requisitarProgramacoes=async(method,suffix,body)=>{
+   if(method==='PUT'&&suffix==='/saved') estadoServidor=body.ativa?'ativa':'pausada';
+   if(method==='GET'&&suffix==='/saved') return {...saved,estado:estadoServidor};
+   return requisitarOriginal(method,suffix,body);};
  m.tap('Desativar programação');await m.settle();
- const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
- assert.equal(sent.body.ativa,false);assert.equal(m.find('Salvar programação'),undefined);
+ let sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);assert.ok(sent);
+ assert.equal(sent.body.ativa,false);
+ // Continua editando, com o estado atualizado no lugar.
+ assert.ok(m.find('Salvar programação'));assert.ok(m.find('Ativar programação'));
+ m.tap('Ativar programação');await m.settle();
+ sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);
+ assert.equal(sent.body.ativa,true);
+ assert.ok(m.find('Salvar programação'));assert.ok(m.find('Desativar programação'));
+ // Salvar depois de alternar usa a revisao relida e ai sim fecha.
+ m.tap('Salvar programação');await m.settle();
+ sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);
+ assert.equal(sent.body.revisaoEsperada,7);
+ assert.equal(m.find('Salvar programação'),undefined);
 });
 
 test('menu de card pausado e opaco nos dois temas',async()=>{

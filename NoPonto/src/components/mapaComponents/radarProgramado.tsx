@@ -97,6 +97,10 @@ export default function RadarProgramado({
   // o toque ou deixar ele cair na edicao do card.
   const filaAlternanciaRef = useRef(new Map<string, boolean>());
   const alternarEstadoRef = useRef<((p: RadarProgramacao, ativa: boolean) => Promise<boolean>) | null>(null);
+  // Promessa da alternancia em andamento por programacao: salvar logo
+  // depois de ativar/desativar na edicao espera ela terminar para usar
+  // a revisao nova, em vez de bater em revisao desatualizada.
+  const pendenciaAlternanciaRef = useRef(new Map<string, Promise<boolean>>());
   // Salvamento otimista: card ja reflete na lista e a rede confirma em
   // segundo plano. Pendencia por id impede operacao concorrente no mesmo
   // item e protege o card de um GET de sincronizacao atrasado.
@@ -386,7 +390,7 @@ export default function RadarProgramado({
     await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
   }
   // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
-  const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
+  const executarAlternancia = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
     if (alternandoRef.current.has(p.id)) {
       filaAlternanciaRef.current.set(p.id, ativa);
       const operacaoFila = iniciarOperacaoToast();
@@ -418,6 +422,17 @@ export default function RadarProgramado({
           await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
         }
       }
+      // Editando esta programacao, a revisao do rascunho acompanha a
+      // do servidor sem tocar no que o usuario ja editou: salvar depois
+      // nao conflita com a propria alternancia.
+      if (draftRef.current?.id === p.id && !filaAlternanciaRef.current.has(p.id)) {
+        try {
+          const fresca = await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`);
+          editar(atual => atual?.id === p.id
+            ? { ...atual, revisao: fresca.revisao, estado: fresca.estado, proximaExecucaoUtc: fresca.proximaExecucaoUtc }
+            : atual);
+        } catch { /* salvar trata revisao desatualizada se precisar */ }
+      }
       void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
@@ -441,6 +456,11 @@ export default function RadarProgramado({
       }
     }
   }, []);
+  const alternarEstado = useCallback((p: RadarProgramacao, ativa: boolean) => {
+    const promessa = executarAlternancia(p, ativa);
+    pendenciaAlternanciaRef.current.set(p.id, promessa);
+    return promessa;
+  }, [executarAlternancia]);
   alternarEstadoRef.current = alternarEstado;
   // Transicao de layout firme e curta: easeOut de 180ms sem spring nem
   // overshoot, para a lista assentar de uma vez em vez de subir e descer
@@ -601,20 +621,25 @@ export default function RadarProgramado({
   }
   async function salvar() {
     if (!draft) return;
+    // Ativou/desativou na edicao e salvou em seguida: espera a
+    // alternancia confirmar e relê o rascunho com a revisao nova.
+    const pendencia = draft.id ? pendenciaAlternanciaRef.current.get(draft.id) : undefined;
+    let draftAtual = draft;
+    if (pendencia) { await pendencia; draftAtual = draftRef.current ?? draftAtual; }
     const operacao = iniciarOperacaoToast();
     // Linha selecionada sem sentidos carregados ainda não tem contexto:
     // salvar agora a descartaria do pedido ou geraria contexto_incompativel.
-    if (draft.configuracao.linhasSelecionadas.some(id => linhasCarregando[id])) { falhar('Aguarde carregar os sentidos das linhas selecionadas para salvar.'); return; }
-    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draft.horaLocal) || (!draft.dataLocal && !draft.dias.length)
-      || (draft.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dataLocal) || Number.isNaN(Date.parse(draft.dataLocal))))
-      || !draft.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
+    if (draftAtual.configuracao.linhasSelecionadas.some(id => linhasCarregando[id])) { falhar('Aguarde carregar os sentidos das linhas selecionadas para salvar.'); return; }
+    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draftAtual.horaLocal) || (!draftAtual.dataLocal && !draftAtual.dias.length)
+      || (draftAtual.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draftAtual.dataLocal) || Number.isNaN(Date.parse(draftAtual.dataLocal))))
+      || !draftAtual.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
     // Validacoes que a tela ja sabe viram erro instantaneo, sem fechar.
-    if (!draft.id && lista.length >= 20) { falhar('Você pode ter até 20 programações.'); return; }
-    if (lista.some(p => p.id !== draft.id && conflitoVisual(draft, p))) {
+    if (!draftAtual.id && lista.length >= 20) { falhar('Você pode ter até 20 programações.'); return; }
+    if (lista.some(p => p.id !== draftAtual.id && conflitoVisual(draft, p))) {
       falhar('Este horário conflita com outra programação. Cada programação ocupa uma hora; horários adjacentes são permitidos.');
       return;
     }
-    const rascunho = draft;
+    const rascunho = draftAtual;
     // Sem push confirmado e programacao ativa, o dialogo de permissao
     // precisa acontecer com a tela aberta: caminho bloqueante so nesse
     // caso raro. Pausada nao precisa de push.
@@ -863,9 +888,15 @@ export default function RadarProgramado({
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
             {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
               {draft.estado === 'ativa' || draft.estado === 'pausada' ? <Pressable accessibilityRole="button" accessibilityLabel={draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'} accessibilityState={{disabled:busy}} disabled={busy} onPress={() => {
+                // Ativar/desativar dentro da edicao nao fecha a tela: o
+                // estado muda no lugar e sair e so pelo voltar ou salvar.
+                // Edicoes nao salvas ficam no rascunho, nao vao junto.
                 const original = lista.find(p => p.id === draft.id) ?? draft;
-                editar(null);
-                void alternarEstado(original, draft.estado !== 'ativa');
+                const ativar = draft.estado !== 'ativa';
+                editar({ ...draft, estado: ativar ? 'ativa' : 'pausada' });
+                void alternarEstado(original, ativar).then(ok => {
+                  if (!ok) editar(atual => atual?.id === draft.id ? { ...atual, estado: original.estado } : atual);
+                });
               }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
                 <Power size={20} color={cores.textoSecundario} />
                 <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'}</Text>
