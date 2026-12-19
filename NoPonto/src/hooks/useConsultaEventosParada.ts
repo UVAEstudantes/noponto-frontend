@@ -23,6 +23,7 @@ interface Consulta {
 export function useConsultaEventosParada(parada: ParadaRadar | null, modal: string, enabled: boolean) {
   const [foreground, setForeground] = useState(AppState.currentState === "active");
   const [consulta, setConsulta] = useState<Consulta | null>(null);
+  const [proxima, setProxima] = useState<{ chave: string; em: number } | null>(null);
   const [agora, setAgora] = useState(Date.now());
   const geracao = useRef(0);
   const chave = chaveContextoRadar(parada, modal);
@@ -39,7 +40,7 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
   useEffect(() => {
     if (typeof __DEV__ !== "undefined" && __DEV__) diagnosticoEventosRadar.select(chave, paradaId ?? "");
     const atual = ++geracao.current;
-    if (!enabled || !foreground || !chave) setConsulta(null);
+    if (!enabled || !foreground || !chave) { setConsulta(null); setProxima(null); }
     if (!enabled || !foreground || !chave || !paradaId) return;
 
     let pendente = false;
@@ -49,6 +50,7 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
     const carregar = async () => {
       if (pendente || !vigente()) return;
       if (proximo) clearTimeout(proximo);
+      setProxima(null);
       pendente = true;
       setConsulta((anterior) => ({ chave, eventos: anterior?.chave === chave ? anterior.eventos : [],
         recebidoEm: anterior?.chave === chave ? anterior.recebidoEm : null,
@@ -67,7 +69,12 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
           erro: "Não foi possível atualizar os próximos veículos.", carregando: false }));
       } finally {
         pendente = false;
-        if (vigente()) proximo = setTimeout(carregar, INTERVALO_RADAR_MS);
+        if (vigente()) {
+          // Instante real do agendamento: a tela mostra a contagem sem
+          // inferir a partir da ultima resposta.
+          setProxima({ chave, em: Date.now() + INTERVALO_RADAR_MS });
+          proximo = setTimeout(carregar, INTERVALO_RADAR_MS);
+        }
       }
     };
     atualizarRef.current = () => carregar();
@@ -75,6 +82,7 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
     const relogio = setInterval(() => setAgora(Date.now()), RELOGIO_RADAR_MS);
     return () => {
       geracao.current = atual + 1;
+      setProxima(null);
       if (proximo) clearTimeout(proximo);
       clearInterval(relogio);
       atualizarRef.current = () => Promise.resolve();
@@ -109,5 +117,6 @@ export function useConsultaEventosParada(parada: ParadaRadar | null, modal: stri
   const atualizar = useCallback(() => atualizarRef.current(), []);
   return { foreground, contextoConsulta: chave, statusConsulta, eventos, eventosRecebidos, eventosPorId, recebidoEm,
     agora: agoraEfetivo, carregando, erro, temResposta, atualizadoEm: resposta?.recebidoEm ?? null,
-    consultaConcluida: statusConsulta === "sucesso", atualizar };
+    consultaConcluida: statusConsulta === "sucesso", atualizar,
+    proximaConsultaEm: enabled && foreground && proxima?.chave === chave ? proxima.em : null };
 }

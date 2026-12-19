@@ -13,6 +13,7 @@ import type { ConfiguracaoRemota, EstadoRemoto, OperacaoRemota } from '../servic
 import { configurarRadarRemoto, direcoesDisponiveisRadar } from '../services/radarRemotoContexto';
 import { diagnosticarRadar } from '../services/radarRemotoDiagnostico';
 import { garantirEnrollmentsPush } from '../services/pushEnrollment';
+import { gpsMaisRecentePorLinha } from '../services/apresentacaoRadar';
 
 const CONFIGURACAO_INDISPONIVEL = 'Não foi possível preparar a configuração remota. Aguarde os contextos desta parada carregarem e tente novamente.';
 
@@ -230,6 +231,18 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
   } : situacao;
   return { entradaProgramacao: entrada, ...situacaoAtual, previa, disponiveis, selecionadas: ids, preferencias, carregado, erroPreferencias, diagnosticos,
     sentidosDisponiveis, sentidosSelecionados,
+    // Fatos da consulta desta parada para a tela explicar a falta de
+    // previsao sem inventar causa. Outra parada visualizada nao empresta
+    // o dado dela ao alvo acompanhado.
+    frescorConsulta: mudouAutomaticamente || !entrada.parada ? null : {
+      statusConsulta: entrada.consulta.statusConsulta,
+      atualizadoEm: entrada.consulta.atualizadoEm ?? null,
+      proximaConsultaEm: entrada.consulta.proximaConsultaEm ?? null,
+      agora: entrada.consulta.agora,
+      gpsPorLinha: gpsMaisRecentePorLinha(
+        entrada.consulta.eventosRecebidos ?? [], entrada.parada.vinculos,
+        entrada.consulta.agora),
+    },
     modoRemoto: remotoHabilitado, estadoRemoto: estadoRemoto?.modo ?? 'inativo', expiraEm: estadoRemoto?.sessao?.expiraEm ?? null,
     operacaoRemota: operacaoPendente ?? estadoRemoto?.operacao ?? null,
     paradaNome: ancoragem.current?.nome ?? entrada.parada?.parada.nome ?? 'Selecione uma parada',

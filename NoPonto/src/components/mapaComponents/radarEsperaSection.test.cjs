@@ -9,7 +9,7 @@ function montar(estado = 'encerrado') {
  const c={estado,paradaNome:'Bom Repouso',carregado:true,podeConfigurar:true,podeSolicitarAtivacao:true,selecionadas:['A'],outraParada:false,
  preferencias:{prioritarias:[],janelaMinutos:10},destinos:{A:'Terminal Magarça',B:'Campo Grande'},
  disponiveis:[{linhaId:'A',linhaCodigo:'838',cor:'#007AFF'},{linhaId:'B',linhaCodigo:'884',cor:'#FF6600'}],
- aplicarConfiguracao:(...args)=>chamadas.push(['salvar',...args]),ativar:()=>chamadas.push(['ativar']),encerrar:()=>chamadas.push(['encerrar'])};
+ entradaProgramacao:{paradaAberta:null,linhas:[]},aplicarConfiguracao:(...args)=>chamadas.push(['salvar',...args]),ativar:()=>chamadas.push(['ativar']),encerrar:()=>chamadas.push(['encerrar'])};
  const Component=h.carregar('../components/mapaComponents/radarEsperaSection.tsx',{
  'react-native':Object.fromEntries(['ActivityIndicator','Modal','View','Text','Pressable','ScrollView','StatusBar'].map(n=>[n,n])),
  'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronRight','Headphones','Star','X'].map(n=>[n,n])),
@@ -18,7 +18,15 @@ function montar(estado = 'encerrado') {
  '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
  '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
  '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,setRadarDraftPending:()=>{},setRadarHost:()=>{}})},
- './radarProgramado':{__esModule:true,default:'RadarProgramado'},
+ './radarProgramado/EntradaRadarProgramado':{__esModule:true,default:'RadarProgramado'},
+ '@/src/services/apresentacaoRadar':{
+  textoFrescorConsulta:(status,atualizadoEm,agora)=>status==='erro'
+    ?`Falha ao atualizar · exibindo dados de há ${Math.floor((agora-atualizadoEm)/60000)} min.`
+    :`Atualizado há ${Math.floor((agora-atualizadoEm)/1000)} s.`,
+  textoIdadeGps:(instante,agora)=>instante==null?'sem horário de GPS nesta consulta'
+    :`GPS mais recente há ${Math.floor((agora-instante)/60000)} min`,
+  textoProximaConsulta:(status,proxima,agora)=>proxima==null?null
+    :`próxima consulta em ${Math.ceil((proxima-agora)/1000)} s`},
  './radarAvisosPorVoz':{__esModule:true,default:'Headphones'},
  '@/src/hooks/useTema':{useTema:()=>({cores:temas[tema].cores,temaAtual:tema})}}).default;
  const render=()=>h.render(()=>Component({controle:c})); const botao=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label);
@@ -93,14 +101,22 @@ test('sem previsao distingue consulta ausente selecao nao salva terminal e janel
  assert.match(texto(m.h.output),/Previsão após salvar a seleção/);
  // Com prévia, linha avaliada sem candidato fala da janela salva e da
  // ambiguidade que o dado não resolve, sem afirmar ausência real.
- m.c.selecionadas=['A','B'];m.c.previa={candidatos:[],conteudo:{}};m.render();m.abrir();
- assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,2);
- assert.match(texto(m.h.output),/GPS atrasado/);
+ m.c.selecionadas=['A','B'];m.c.previa={candidatos:[],conteudo:{}};
+ const agora=Date.parse('2026-12-19T12:00:00Z');
+ m.c.frescorConsulta={statusConsulta:'sucesso',atualizadoEm:agora-25000,
+  proximaConsultaEm:agora+12000,agora,gpsPorLinha:{A:agora-420000,B:null}};
+ m.render();m.abrir();
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,3);
+ assert.match(texto(m.h.output),/Atualizado há 25 s/);
+ assert.match(texto(m.h.output),/próxima consulta em 12 s/);
+ assert.match(texto(m.h.output),/GPS mais recente há 7 min/);
+ assert.match(texto(m.h.output),/sem horário de GPS nesta consulta/);
+ assert.doesNotMatch(texto(m.h.output),/GPS atrasado/);
  assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível|Nenhum veículo/);
  // Presença no terminal é informação própria, não falta de previsão.
  m.c.previa={candidatos:[],conteudo:{terminal:[{linhaId:'A'}]}};m.render();
  assert.match(texto(m.h.output),/Veículo no terminal · saída não confirmada/);
- assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,1);
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,2);
 });
 
 test('consulta indisponivel impede ativacao mas permite editar rascunho',()=>{
@@ -208,7 +224,15 @@ function montarSolicitacao(solicitacao) {
     '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
  '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
  '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,setRadarDraftPending:()=>{},setRadarHost:()=>{}})},
- './radarProgramado':{__esModule:true,default:'RadarProgramado'},
+ './radarProgramado/EntradaRadarProgramado':{__esModule:true,default:'RadarProgramado'},
+ '@/src/services/apresentacaoRadar':{
+  textoFrescorConsulta:(status,atualizadoEm,agora)=>status==='erro'
+    ?`Falha ao atualizar · exibindo dados de há ${Math.floor((agora-atualizadoEm)/60000)} min.`
+    :`Atualizado há ${Math.floor((agora-atualizadoEm)/1000)} s.`,
+  textoIdadeGps:(instante,agora)=>instante==null?'sem horário de GPS nesta consulta'
+    :`GPS mais recente há ${Math.floor((agora-instante)/60000)} min`,
+  textoProximaConsulta:(status,proxima,agora)=>proxima==null?null
+    :`próxima consulta em ${Math.ceil((proxima-agora)/1000)} s`},
  './radarAvisosPorVoz': 'RadarAvisosPorVoz',
   }).default;
   const controle = {
