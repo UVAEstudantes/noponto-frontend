@@ -266,9 +266,9 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         .map(destino => [destino.toLocaleLowerCase('pt-BR'), destino])).values()].join(' · ')])),
     aplicarConfiguracao(selecionadas: string[], prioritarias: string[], janelaMinutos: number, direcoes?: string[]) {
       if (!carregado || mudouAutomaticamente || !entrada.parada) return null;
-      // Toques repetidos não podem reaplicar o rascunho enquanto a operação
-      // anterior ainda aguarda a fila remota.
-      if (remotoHabilitado && operacaoPendenteRef.current) return null;
+      // Salvar de novo com a operacao anterior em voo nao bloqueia: a
+      // configuracao mais nova fica marcada e o efeito aplica ao
+      // terminar, em vez de descartar o toque.
       const novas = [...new Set(selecionadas)].filter(id => disponiveis.some(l => l.linhaId === id));
       const prioridades = prioritarias.filter(id => novas.includes(id));
       const configuration = remotoHabilitado

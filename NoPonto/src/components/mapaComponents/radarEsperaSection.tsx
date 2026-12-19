@@ -3,7 +3,7 @@ import TutorialTarget from "../tutorial/TutorialTarget";
 import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
 import { ArrowLeft, Bell, Check, Star, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
@@ -46,6 +46,10 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const [contexto, setContexto] = useState('');
   const [avisoFechado, setAvisoFechado] = useState<string | null>(null);
   const [confirmacaoSalva, setConfirmacaoSalva] = useState(false);
+  // Ativar e encerrar respondem na hora: a tela assume o estado pedido
+  // e a rede confirma em segundo plano. Se recusar, o estado volta e o
+  // aviso explica, sem spinner nem tela apagada no caminho.
+  const [ativaOtimista, setAtivaOtimista] = useState<boolean | null>(null);
   // Um salvamento intencional muda a chave do controlador; o rascunho aberto
   // acompanha essa mudança em vez de se declarar obsoleto.
   const [aplicandoRascunho, setAplicandoRascunho] = useState(false);
@@ -61,20 +65,19 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     janela: janelaAtual, chave: chaveAtual });
   const remoto = c.modoRemoto === true;
   const estadoRemoto = c.estadoRemoto ?? 'inativo';
-  const ativa = remoto ? estadoRemoto === 'ativo' : c.estado !== 'encerrado';
-  const expirada = remoto && estadoRemoto === 'expirado';
-  const pendente = remoto && estadoRemoto === 'pendente';
-  const indisponivel = remoto && estadoRemoto === 'indisponivel';
+  const ativaReal = remoto ? estadoRemoto === 'ativo' : c.estado !== 'encerrado';
+  const ativa = ativaOtimista ?? ativaReal;
+  const expirada = ativaOtimista == null && remoto && estadoRemoto === 'expirado';
+  const pendente = ativaOtimista == null && remoto && estadoRemoto === 'pendente';
+  const indisponivel = ativaOtimista == null && remoto && estadoRemoto === 'indisponivel';
   const configurada = remoto
     ? ativa || expirada || pendente || (indisponivel && c.expiraEm != null)
     : c.estado !== 'encerrado';
   const contextoValido = contexto === c.chaveConfiguracao || aplicandoRascunho;
   const editavel = c.podeConfigurar && contextoValido;
-  // Reconciliação em segundo plano não bloqueia o formulário; apenas a
-  // operação pedida pelo usuário (ou a confirmação de enrollment) o faz.
-  const operacaoBloqueante = c.solicitando && c.operacaoRemota !== 'reconciliar';
-  const mostrarProgressoAcao = operacaoBloqueante && c.operacaoRemota !== 'encerrar';
-  const edicaoHabilitada = editavel && !operacaoBloqueante;
+  // Nenhuma operacao bloqueia o formulario: editar e salvar seguem
+  // valendo enquanto a anterior confirma em segundo plano.
+  const edicaoHabilitada = editavel;
   const semLinhasDisponiveis = c.disponiveis.length === 0;
   // A prévia só avalia as linhas da seleção salva, dentro da antecedência
   // salva. Linha fora dela não foi avaliada, e prévia nula é consulta sem
@@ -99,17 +102,19 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     const opcoes = direcoesDisponiveis.filter(item => item.linhaId === linhaId);
     return opcoes.length === 0 || opcoes.some(item => sentidos.includes(item.chave));
   });
-  const podeSalvar = !operacaoBloqueante && (
-    (editavel && selecionadas.length > 0 && direcoesCompletas && (ativa || c.podeSolicitarAtivacao))
-    || podeAtivarPreservado);
-  const estado = remoto
+  const podeSalvar = (editavel && selecionadas.length > 0 && direcoesCompletas
+      && (ativa || c.podeSolicitarAtivacao))
+    || podeAtivarPreservado;
+  const estado = ativaOtimista != null ? ativaOtimista ? 'Ativo' : 'Desativado'
+    : remoto
     ? estadoRemoto === 'ativo' ? 'Ativo'
       : estadoRemoto === 'expirado' ? 'Sessão expirada'
       : estadoRemoto === 'pendente' ? 'Aguardando confirmação'
       : indisponivel && c.expiraEm ? 'Indisponível' : 'Desativado'
     : c.estado === 'encerrado' ? 'Desativado' : c.estado === 'ativo' ? 'Ativo'
       : c.estado === 'sem previsões' ? 'Sem previsões' : 'Pausado';
-  const resumo = remoto
+  const resumo = ativaOtimista != null ? ativaOtimista ? 'ativo' : 'desativado'
+    : remoto
     ? estadoRemoto === 'ativo' ? 'ativo' : estadoRemoto === 'expirado' ? 'expirado'
       : estadoRemoto === 'pendente' ? 'pendente' : indisponivel && c.expiraEm ? 'indisponível' : 'desativado'
     : c.estado === 'encerrado' ? 'desativado' : c.estado === 'ativo' ? 'ativo'
@@ -119,9 +124,6 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     : pendente ? 'Verificar ativação'
     : indisponivel && configurada ? 'Tentar novamente'
     : 'Ativar Radar';
-  const rotuloCarregando = c.operacaoRemota === 'atualizar' ? 'Salvando…'
-    : c.operacaoRemota === 'confirmar' || c.operacaoRemota === 'reconciliar' ? 'Atualizando…'
-    : !ativa && (expirada || podeAtivarPreservado) ? 'Reativando…' : 'Ativando…';
   useEffect(() => {
     if (!aplicandoRascunho) return;
     setAplicandoRascunho(false);
@@ -133,6 +135,13 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     setIniciar(false);
     void ativarAtual();
   }, [iniciar, ativarAtual, chaveAtual]);
+  // Operacao terminou: o estado real assume. Se ele nao bate com o
+  // pedido, foi recusa e o aviso da tela ja traz o motivo.
+  const solicitandoAtual = c.solicitando;
+  useEffect(() => {
+    if (ativaOtimista == null || solicitandoAtual) return;
+    setAtivaOtimista(null);
+  }, [ativaOtimista, solicitandoAtual, ativaReal]);
   useEffect(() => {
     if (!confirmacaoSalva) return;
     const timer = setTimeout(() => setConfirmacaoSalva(false), 4000);
@@ -217,8 +226,9 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     // Com o Radar ja ativo o painel nao fecha nem muda de estado: sem
     // esta confirmacao nao da para saber se salvou.
     if (ativa) setConfirmacaoSalva(true);
-    // A ativação só fecha por ação explícita do usuário; erros permanecem visíveis.
     if (!ativa) {
+      setAtivaOtimista(true);
+      mostrarToast({ tipo: 'sucesso', titulo: 'Radar ativado' });
       // No remoto, usa a configuração recém-aplicada no mesmo toque para não
       // depender do próximo efeito/render. Sem rascunho aplicável, o hook
       // reutiliza o alvo preservado.
@@ -400,7 +410,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             : 'Aguarde uma consulta válida desta parada para ativar.'}</Text>}
           {!!c.previa?.conteudo.terminal?.length && <Text style={secundario}>{c.previa.conteudo.terminal.length} veículos aguardando no terminal · presença não confirma saída.</Text>}
           {!remoto && c.estado === 'pausado' && c.mensagem && <Pressable accessibilityRole="button" accessibilityLabel="Retomar"
-            disabled={!c.podeAtivar || c.solicitando} accessibilityState={{ disabled: !c.podeAtivar || c.solicitando }}
+            disabled={!c.podeAtivar} accessibilityState={{ disabled: !c.podeAtivar }}
             onPress={() => { void c.ativar(); }} style={{ ...toque, backgroundColor: cores.fundoSecundario, borderRadius: 10 }}>
             <Text style={texto}>Retomar</Text>
           </Pressable>}
@@ -417,18 +427,20 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
           </View>}
           <TutorialTarget kind="radar" enabled={tutorial.step === "radarStart" || tutorial.step === "voiceSave"}>
           <Pressable accessibilityRole="button" accessibilityLabel={rotuloAcao}
-            accessibilityState={{ disabled: !podeSalvar, busy: mostrarProgressoAcao }}
+            accessibilityState={{ disabled: !podeSalvar }}
             disabled={!podeSalvar} onPress={salvar}
             style={{ height: 52, minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
               borderRadius: 12, backgroundColor: cores.fundoPrimario, opacity: podeSalvar ? 1 : 0.5 }}>
-            {mostrarProgressoAcao && <ActivityIndicator size="small" color={cores.textoSobrePrimario} />}
-            <Text style={{ color: cores.textoSobrePrimario, fontWeight: '700' }}>{mostrarProgressoAcao ? rotuloCarregando : rotuloAcao}</Text>
+            <Text style={{ color: cores.textoSobrePrimario, fontWeight: '700' }}>{rotuloAcao}</Text>
           </Pressable>
           {configurada && <Pressable accessibilityRole="button" accessibilityLabel="Encerrar acompanhamento"
-            accessibilityState={{ disabled: c.solicitando, busy: c.solicitando }}
-            disabled={c.solicitando} onPress={() => { void c.encerrar(); }}
-            style={{ ...toque, opacity: c.solicitando ? 0.5 : 1 }}>
-            <Text style={{ color: cores.perigo }}>{c.operacaoRemota === 'encerrar' ? 'Encerrando…' : 'Encerrar acompanhamento'}</Text>
+            onPress={() => {
+              setAtivaOtimista(false);
+              mostrarToast({ tipo: 'neutro', titulo: 'Radar encerrado' });
+              void c.encerrar();
+            }}
+            style={toque}>
+            <Text style={{ color: cores.perigo }}>Encerrar acompanhamento</Text>
           </Pressable>}
           </TutorialTarget>
         </View>
