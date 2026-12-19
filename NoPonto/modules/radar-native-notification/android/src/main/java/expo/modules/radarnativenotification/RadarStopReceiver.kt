@@ -58,6 +58,8 @@ internal object RadarNotificationSession {
       .apply()
     val manager = NotificationManagerCompat.from(context)
     listOf(748201, 748202, 748203, 748204).forEach { manager.cancel(it) }
+    // Sessao nova: aviso de fim da anterior nao vale mais.
+    RadarFimProximoNativo.cancelar(context)
     manager.notify(NOTIFICATION_ID, notification)
   }
 
@@ -182,6 +184,8 @@ internal object RadarNotificationSession {
     RadarVoicePlaybackService.stopForSession(context, stoppedSession)
     val manager = NotificationManagerCompat.from(context)
     listOf(NOTIFICATION_ID, 748201, 748202, 748203, 748204).forEach { manager.cancel(it) }
+    // Encerrar limpa tambem o aviso de fim proximo da sessao.
+    RadarFimProximoNativo.cancelar(context)
     true
   }
 }
