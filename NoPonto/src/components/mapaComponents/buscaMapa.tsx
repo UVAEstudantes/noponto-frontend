@@ -732,21 +732,21 @@ export default memo(function BuscaMapa({ value, onChangeText, onClose, onFocus, 
           accessibilityState={{ expanded: menuAberto }}
           style={{ width: 104, height: 44, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
           <View style={{ width: 104, height: 30, borderRadius: 11,
-            borderWidth: 1, borderColor: `${selecionado.cor}${escuro ? "66" : "55"}`,
-            backgroundColor: `${selecionado.cor}${escuro ? "20" : "0C"}`,
+            borderWidth: 1, borderColor: cores.bordaSuave,
+            backgroundColor: cores.fundoSecundario,
             flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 }}>
             <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: selecionado.cor }} />
             <IconSelecionado size={14} color={corSeletor} />
-            <Text numberOfLines={1} style={{ color: corSeletor, fontSize: 12, fontWeight: "600" }}>{nomeSelecionado}</Text>
-            <ChevronDown size={13} color={corSeletor} style={{ transform: [{ rotate: menuAberto ? "180deg" : "0deg" }] }} />
+            <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "700" }}>{nomeSelecionado}</Text>
+            <ChevronDown size={13} color={cores.textoSecundario} style={{ transform: [{ rotate: menuAberto ? "180deg" : "0deg" }] }} />
           </View>
         </Pressable>
         </TutorialTarget>
       </TutorialTarget>
       {menuAberto && <TutorialTarget kind="filter" enabled={transportSearchStep(tutorial.step)} style={{ position: "absolute", top: insets.top + 64,
         right: 12, width: 176, padding: 7, borderRadius: 16, borderWidth: 1,
-        borderColor: escuro ? "rgba(255,255,255,0.10)" : "rgba(255,255,255,0.65)",
-        backgroundColor: escuro ? "rgba(24,30,40,0.95)" : "rgba(255,255,255,0.88)",
+        borderColor: cores.bordaSuave,
+        backgroundColor: cores.fundoPainel,
         shadowColor: "#000", shadowOffset: { width: 0, height: 5 },
         shadowOpacity: escuro ? 0.3 : 0.1, shadowRadius: 12, elevation: 70, zIndex: 70,
         ...(sombraExternaAndroid ? { elevation: 0, shadowOpacity: 0,
@@ -755,24 +755,27 @@ export default memo(function BuscaMapa({ value, onChangeText, onClose, onFocus, 
         <View style={{ flexDirection: "row", justifyContent: "space-between",
           paddingHorizontal: 7, paddingTop: 3, paddingBottom: 7 }}>
           <Text style={{ fontSize: 9, fontWeight: "700", letterSpacing: 0.5, color: cores.textoSecundario }}>MODAIS</Text>
-          <Text style={{ fontSize: 8, fontWeight: "700", color: escuro ? "#FBBF24" : "#B87500" }}>FILTRAR</Text>
+          <Text style={{ fontSize: 8, fontWeight: "700", color: cores.textoSecundario }}>FILTRAR</Text>
         </View>
         {modais.map((modal) => {
-          const { Icon, cor, sobreCor } = identidadeModalMapa(modal.id);
+          const { Icon, cor, texto } = identidadeModalMapa(modal.id);
           const ativo = modal.id === modalSelecionadoId;
           return <Pressable key={modal.id} accessibilityRole="button"
             accessibilityLabel={modal.nome} accessibilityState={{ selected: ativo }}
             onPress={() => { onSelecionarModal(modal.id); setMenuAberto(false); }}
-            style={{ ...SEM_CAMADA_INTERNA, height: 48, paddingHorizontal: 8, borderRadius: 10,
+            style={{ ...SEM_CAMADA_INTERNA, height: 48, paddingHorizontal: 8, borderRadius: 12,
               marginBottom: 2, flexDirection: "row", alignItems: "center", gap: 8,
-              backgroundColor: ativo ? cor : "transparent" }}>
-            <View style={{ width: 23, height: 23, borderRadius: 7, alignItems: "center",
-              justifyContent: "center", backgroundColor: ativo ? "rgba(255,255,255,0.22)" : `${cor}${escuro ? "30" : "1F"}` }}>
-              <Icon size={14} color={ativo ? sobreCor : cor} />
+              borderWidth: 1, borderColor: ativo ? cores.borda : "transparent",
+              backgroundColor: ativo ? cores.fundoSecundario : "transparent" }}>
+            <View style={{ width: 3, height: 24, borderRadius: 2,
+              backgroundColor: ativo ? cor : "transparent" }} />
+            <View style={{ width: 30, height: 30, borderRadius: 10, alignItems: "center",
+              justifyContent: "center", backgroundColor: ativo ? cores.fundoCard : cores.fundoSecundario }}>
+              <Icon size={16} color={escuro ? cor : texto} />
             </View>
-            <Text style={{ ...SEM_CAMADA_INTERNA, flex: 1, fontSize: 12, fontWeight: "600",
-              color: ativo ? sobreCor : cores.textoPrimario }}>{modal.nome}</Text>
-            <CheckSelecao selecionado={ativo} tamanho={18} mostrarVazio={false} />
+            <Text style={{ ...SEM_CAMADA_INTERNA, flex: 1, fontSize: 13,
+              fontWeight: ativo ? "800" : "600", color: cores.textoPrimario }}>{modal.nome}</Text>
+            <CheckSelecao selecionado={ativo} tamanho={20} mostrarVazio={false} />
           </Pressable>;
         })}
       </TutorialTarget>}
