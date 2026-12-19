@@ -2,7 +2,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { buscarModais } from "@/src/services/mobilidadeRio";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import { Route, X } from "lucide-react-native";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
@@ -59,6 +59,7 @@ export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; n
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Ver linhas que passam nesta parada" accessibilityState={{ expanded: aberto }} onPress={() => setAbertaId(paradaId)} hitSlop={6} android_ripple={{ color: "rgba(16,185,129,.2)", borderless: true }} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: temaAtual === "escuro" ? "#173D36" : "#E0F3EC" }}><Route size={22} color={temaAtual === "escuro" ? "#8CE0BF" : "#14634C"}/></Pressable>
     <Modal visible={aberto} transparent animationType={reduced ? "none" : "fade"} statusBarTranslucent onRequestClose={() => setAbertaId(null)}>
+      <StatusBar barStyle={temaAtual === "escuro" ? "light-content" : "dark-content"} />
       <SafeAreaView style={{ flex: 1, backgroundColor: "rgba(0,0,0,.58)", justifyContent: "center", padding: 20 }}>
         <Pressable accessibilityLabel="Fechar linhas da parada" onPress={() => setAbertaId(null)} style={{ position: "absolute", inset: 0 }}/>
         <View accessibilityViewIsModal style={{ maxHeight: Math.min(560, (height - insets.top - insets.bottom - 40) * .82), width: "100%", maxWidth: 440, alignSelf: "center", borderRadius: 26, backgroundColor: cores.fundoPainel, padding: 20, gap: 14 }}>

@@ -4,7 +4,7 @@ import { useTutorial } from "../tutorial/TutorialProvider";
 import * as Speech from "expo-speech";
 import { Check, ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
-import { AppState, Modal, Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { AppState, Modal, Pressable, ScrollView, StatusBar, Switch, Text, View } from "react-native";
 import { useTema } from "@/src/hooks/useTema";
 import {
   carregarPreferenciasVozRadar,
@@ -61,7 +61,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
   const previewOwned = useRef(false);
   const previousConfirmation = useRef(false);
   const tutorialWasActive = useRef(false);
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
   // Com preferencias ja conhecidas nesta sessao, o painel entra na hora
   // com os controles ativos; sem elas, espera a leitura local uma vez.
   const [preferencias, setPreferencias] = useState<PreferenciasVozRadar>(
@@ -600,6 +600,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
         animationType="fade"
         statusBarTranslucent
         onRequestClose={() => setConfirmarAltoFalante(false)}>
+        <StatusBar barStyle={temaAtual === "escuro" ? "light-content" : "dark-content"} />
         <View style={{ flex: 1, justifyContent: tutorial.chapter === 5 ? "flex-start" : "center", padding: 24, backgroundColor: "rgba(0,0,0,0.72)" }}>
           <Pressable
             onPress={() => setConfirmarAltoFalante(false)}
