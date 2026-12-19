@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
+import {AppState} from 'react-native';
 import {listarLinhasV2,listarSentidosV2,listarPadroesV2,obterItinerarioPadraoVersaoV2} from '../services/estruturaV2';
 import {rotuloSentidoPublico} from '../types/estruturaV2';
 import {geometryForMap,stopsForMap} from '../services/hybridGps';
@@ -38,16 +39,27 @@ export function useTerminalRadarCatalog(enabled:boolean){
  const [catalog,setCatalog]=useState(EMPTY_TERMINAL_CATALOG);
  useEffect(()=>{
   if(!enabled)return;
-  let active=true,timer:ReturnType<typeof setTimeout>|undefined;
-  const load=()=>{void loadCatalog().then(c=>{
-   if(active){setCatalog(c);if(__DEV__)delete (globalThis as typeof globalThis&{__nopontoTerminalCatalogError?:string}).__nopontoTerminalCatalogError;}
-  }).catch(()=>{
-   if(active){
-    if(__DEV__){const target=globalThis as typeof globalThis&{__nopontoTerminalCatalogError?:string};target.__nopontoTerminalCatalogError='official_terminal_or_route_metadata_unavailable';}
-    timer=setTimeout(load,30000);
-   }
-  });};
-  load();return()=>{active=false;if(timer)clearTimeout(timer);};
+  let active=true,timer:ReturnType<typeof setTimeout>|undefined,carregado=false,pendente=false;
+  const load=()=>{
+   // Retry de rede nao roda com o app fora do primeiro plano; o retorno
+   // ao 'active' retoma na hora se ainda faltar o catalogo.
+   if(AppState.currentState!=='active'){pendente=true;return;}
+   pendente=false;
+   void loadCatalog().then(c=>{
+    carregado=true;
+    if(active){setCatalog(c);if(__DEV__)delete (globalThis as typeof globalThis&{__nopontoTerminalCatalogError?:string}).__nopontoTerminalCatalogError;}
+   }).catch(()=>{
+    if(active){
+     if(__DEV__){const target=globalThis as typeof globalThis&{__nopontoTerminalCatalogError?:string};target.__nopontoTerminalCatalogError='official_terminal_or_route_metadata_unavailable';}
+     if(AppState.currentState==='active')timer=setTimeout(load,30000);
+     else pendente=true;
+    }
+   });};
+  const subscription=AppState.addEventListener('change',state=>{
+   if(state==='active'){if(pendente&&!carregado)load();}
+   else if(timer){clearTimeout(timer);timer=undefined;if(!carregado)pendente=true;}
+  });
+  load();return()=>{active=false;subscription.remove();if(timer)clearTimeout(timer);};
  },[enabled]);
  return catalog;
 }
