@@ -25,13 +25,13 @@ import {
   Search,
   Sparkles,
   UserRound,
-  X,
 } from "lucide-react-native";
 import { FormularioReporte } from "../FormularioReporte";
 import { solicitarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
 import type { TipoReporte } from "@/src/services/reportes";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTema } from "@/src/hooks/useTema";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { useRotaTutorial, useTutorial } from "./TutorialProvider";
 import {
   CHAPTER7_STEPS,
@@ -274,14 +274,7 @@ export default function TutorialOverlay({
               </Text>
             </View>
             {secondary("Pular", () => t.advance("skip"))}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Encerrar tutorial"
-              onPress={t.end}
-              style={styles.close}
-            >
-              <X size={16} color={cores.textoSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Encerrar tutorial" onPress={t.end} tamanho={32} />
           </View>
               <Text
                 accessibilityRole="header"
@@ -519,12 +512,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 5,
-  },
-  close: {
-    minHeight: 44,
-    minWidth: 32,
-    alignItems: "center",
-    justifyContent: "center",
   },
   primary: {
     flex: 1,

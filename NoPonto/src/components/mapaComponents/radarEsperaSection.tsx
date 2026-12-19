@@ -4,9 +4,10 @@ import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
-import { ArrowLeft, Bell, Check, X } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check } from 'lucide-react-native';
 import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import CheckSelecao from '@/src/components/ui/CheckSelecao';
+import BotaoFechar from '@/src/components/ui/BotaoFechar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
@@ -418,10 +419,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             borderRadius: 10, borderWidth: 1, borderColor: cores.perigo, backgroundColor: cores.fundoCard,
             paddingLeft: 10, paddingRight: 4, paddingVertical: 4 }}>
             <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: cores.perigo, fontSize: 12 }}>{aviso}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" onPress={() => setAvisoFechado(aviso)}
-              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <X size={16} color={cores.textoSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar aviso" onPress={() => setAvisoFechado(aviso)} tamanho={32} />
           </View>}
           <TutorialTarget kind="radar" enabled={tutorial.step === "radarStart" || tutorial.step === "voiceSave"}>
           <Pressable accessibilityRole="button" accessibilityLabel={rotuloAcao}

@@ -3,7 +3,8 @@ import { buscarModais } from "@/src/services/mobilidadeRio";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
-import { Route, X } from "lucide-react-native";
+import { Route } from "lucide-react-native";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
 type Linha = { linhaId: string; codigo: string; nome: string; modalId?: string; sentidoId: string; sentido: string };
@@ -66,7 +67,7 @@ export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; n
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}><View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 20, fontWeight: "800" }}>Linhas nesta parada</Text>
             <Text style={{ color: temaAtual === "escuro" ? "#B8C2CC" : "#596575", fontSize: 14, lineHeight: 21, marginTop: 5 }}>{nome ?? "Parada"}{linhas !== null && !erro ? ` · ${grupos.length} ${grupos.length === 1 ? "linha" : "linhas"}` : ""}</Text>
-          </View><Pressable accessibilityRole="button" accessibilityLabel="Fechar" onPress={() => setAbertaId(null)} style={{ width: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}><X size={21} color={cores.textoPrimario}/></Pressable></View>
+          </View><BotaoFechar rotulo="Fechar" onPress={() => setAbertaId(null)} /></View>
           <ScrollView nestedScrollEnabled style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 36 }}>
             {erro ? <Pressable onPress={() => setTentativa(v => v + 1)} style={{ paddingVertical: 20 }}><Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível consultar. Toque para tentar novamente.</Text></Pressable>
               : linhas === null ? <View accessibilityLabel="Carregando linhas da parada" style={{ paddingVertical: 6 }}>

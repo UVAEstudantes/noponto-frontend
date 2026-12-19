@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bug, CheckCircle2, Lightbulb, MessageCircle, X } from 'lucide-react-native';
+import { Bug, CheckCircle2, Lightbulb, MessageCircle } from 'lucide-react-native';
+import BotaoFechar from './ui/BotaoFechar';
 import { useTema } from '../hooks/useTema';
 import { LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, TIPOS_REPORTE, validarReporte, type TipoReporte } from '../services/reportes';
 import { ErroLimiteReporte, guardarReportePendente, textoAguardarReporte } from '../services/reportesApi';
@@ -207,15 +208,7 @@ export function FormularioReporte({
           >
           <View style={styles.cabecalho}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Fechar formulário"
-              hitSlop={8}
-              onPress={fechar}
-              style={[styles.fechar, { backgroundColor: cores.fundoSecundario }]}
-            >
-              <X size={18} color={cores.textoSecundario} strokeWidth={2} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar formulário" onPress={fechar} />
           </View>
 
           {estado === 'sucesso' ? (
@@ -387,7 +380,6 @@ const styles = StyleSheet.create({
   conteudo: { padding: 22, gap: 10 },
   cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titulo: { fontSize: 18, fontWeight: '700' },
-  fechar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   descricao: { fontSize: 14, lineHeight: 19 },
   campoTexto: {
     minHeight: 120,

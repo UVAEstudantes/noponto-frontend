@@ -6,6 +6,7 @@ import { useTutorial } from "../tutorial/TutorialProvider";
 import { lineModalStep } from "../tutorial/tutorialSteps";
 import BotaoFavorito from "@/src/components/botaoFavorito";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
@@ -26,7 +27,6 @@ import {
   Train,
   TrainFront,
   Trash2,
-  X,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
@@ -583,11 +583,7 @@ function LinhasContainer({
   );
 
   const botaoFecharConfig = (
-    <Pressable accessibilityRole="button" accessibilityLabel="Fechar personalização da linha" hitSlop={8}
-      onPress={() => { setLinhaConfigId(null); tutorial.setLineModalOpen(false); }}
-      style={{ width: 32, height: 32, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-      <X size={16} color={cores.textoSecundario} />
-    </Pressable>
+    <BotaoFechar rotulo="Fechar personalização da linha" tamanho={32} onPress={() => { setLinhaConfigId(null); tutorial.setLineModalOpen(false); }} />
   );
   const tutorialOwned = React.useRef(false);
   React.useEffect(() => {
@@ -725,22 +721,7 @@ function LinhasContainer({
                 {visualizacaoFavoritos ? `${favoritos.linhas.length} favoritas` : `${linhasSelecionadas.length}/${MAX_LINHAS_VIEW}`}
               </Text>
             </View>
-            <Pressable
-              onPress={aoToggleAberto}
-              accessibilityRole="button"
-              accessibilityLabel="Fechar lista de linhas"
-              hitSlop={8}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 10,
-                alignItems: "center",
-                justifyContent: "center",
-                backgroundColor: cores.fundoSecundario,
-              }}
-            >
-              <X size={16} color={cores.textoSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar lista de linhas" tamanho={32} onPress={aoToggleAberto} />
           </View>
         </View>
 

@@ -7,8 +7,9 @@ import {passengerRadar} from '@/src/services/radarPassenger';
 import type { PhysicalVehicle } from "@/src/services/physicalPresenceContract";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw, X } from "lucide-react-native";
+import { ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw } from "lucide-react-native";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { hexParaRgba } from "@/src/utils/cores";
@@ -364,11 +365,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
                 </Text>
               )}
             </View>
-            <Pressable onPress={() => setSeletor(false)} accessibilityLabel="Fechar seletor de paradas" accessibilityRole="button" hitSlop={8}
-              style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
-                backgroundColor: hexParaRgba(cores.bordaSuave, escuro ? 0.7 : 0.45) }}>
-              <X size={18} color={cores.iconeSecundario} />
-            </Pressable>
+            <BotaoFechar rotulo="Fechar seletor de paradas" onPress={() => setSeletor(false)} />
           </View>
           <PressablePadrao semEscala onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }}
             accessibilityRole="button" accessibilityState={{ selected: !radar.manual }}
