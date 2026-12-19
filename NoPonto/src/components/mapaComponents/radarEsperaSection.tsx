@@ -11,6 +11,7 @@ import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
 import { fundoIdentificador, textoSobreCor } from './radarVehicleCard';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from '@/src/services/apresentacaoRadar';
+import { mostrarToast } from '@/src/components/ui/ToastAcao';
 
 const SEM_SENTIDOS: string[] = [];
 
@@ -129,6 +130,27 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     const timer = setTimeout(() => setConfirmacaoSalva(false), 4000);
     return () => clearTimeout(timer);
   }, [confirmacaoSalva]);
+  // Segunda ativacao recusada pela sessao unica: explica e oferece
+  // encerrar o radar vigente, sem substituir nada em silencio.
+  const conflitoEm = c.conflitoSessaoAtivaEm;
+  const encerrarAtual = c.encerrar;
+  const conflitoMostrado = useRef<number | null>(null);
+  useEffect(() => {
+    if (!conflitoEm || conflitoMostrado.current === conflitoEm) return;
+    conflitoMostrado.current = conflitoEm;
+    mostrarToast({
+      tipo: 'neutro',
+      titulo: 'Já há um radar ativo',
+      descricao: c.expiraEm
+        ? `O acompanhamento atual vai até ${new Date(c.expiraEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Encerre ele para ativar outro.`
+        : 'Encerre o acompanhamento atual para ativar outro.',
+      acaoRotulo: 'Encerrar atual',
+      onAcao: () => { void encerrarAtual(); },
+      duracaoMs: 8000,
+    });
+    // c.expiraEm lido na abertura do aviso; o gatilho e o conflito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conflitoEm, encerrarAtual]);
   useEffect(() => {
     if (!aviso) { setAvisoFechado(null); return; }
     const timer = setTimeout(() => setAvisoFechado(aviso), 6000);

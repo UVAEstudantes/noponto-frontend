@@ -5,14 +5,37 @@ export interface ConfiguracaoRemota {
   paradaId: string; contextos: ContextoRemoto[]; linhasSelecionadas: string[];
   linhasPrioritarias: string[]; antecedenciaMinutos: number;
 }
+export type OrigemSessaoRemota = 'manual' | 'programada' | 'antecipada';
 export interface SessaoRemota extends ConfiguracaoRemota {
   sessaoId: string; instalacaoId: string; revisao: number; estado: string; expiraEm: string;
+  // Campos da sessao unica; backend anterior nao manda e o app segue
+  // com expiraEm e origem desconhecida.
+  origem?: OrigemSessaoRemota | string | null;
+  programacaoId?: string | null;
+  inicioUtc?: string | null;
+  fimUtc?: string | null;
 }
+// Fim exibido e usado nas guardas: fimUtc quando o backend manda,
+// expiraEm no payload antigo. Um so lugar para os dois nao divergirem.
+export function fimSessaoRemota(sessao: SessaoRemota | null | undefined): string | null {
+  if (!sessao) return null;
+  return sessao.fimUtc && Number.isFinite(Date.parse(sessao.fimUtc))
+    ? sessao.fimUtc : sessao.expiraEm;
+}
+export function sessaoRemotaAtiva(sessao: SessaoRemota | null | undefined, agora: number): boolean {
+  const fim = fimSessaoRemota(sessao);
+  return sessao?.estado === 'ativa' && fim !== null && Date.parse(fim) > agora;
+}
+export const MENSAGEM_SESSAO_JA_ATIVA =
+  'Já há um radar ativo. Encerre o atual para ativar outro; nada foi substituído.';
 export type OperacaoRemota = 'reconciliar' | 'ativar' | 'atualizar' | 'confirmar' | 'encerrar';
 export interface EstadoRemoto {
   modo: 'inativo' | 'pendente' | 'ativo' | 'indisponivel' | 'expirado';
   sessao: SessaoRemota | null; mensagem: string | null; solicitando: boolean;
   operacao: OperacaoRemota | null;
+  // Instante da ultima recusa por sessao ja ativa; a tela usa para
+  // mostrar o aviso com acao de encerrar uma vez por tentativa.
+  conflitoSessaoAtivaEm?: number | null;
 }
 interface Registro { credencial: string; instalacaoId: string; credencialExpiraEm: string }
 interface Pendente { enrollmentId: string; token: string; expires: number; nativeV1?: boolean }
@@ -34,7 +57,7 @@ const CREDENTIAL = 'radar.installation.v1', PENDING = 'radar.enrollment.v1', TOK
 
 /** Fila de comandos, sem polling de chegadas. Fonte de verdade e prazo são os do backend. */
 export function criarRadarRemoto(port: PortaRadarRemoto) {
-  let state: EstadoRemoto = { modo: 'inativo', sessao: null, mensagem: null, solicitando: false, operacao: null };
+  let state: EstadoRemoto = { modo: 'inativo', sessao: null, mensagem: null, solicitando: false, operacao: null, conflitoSessaoAtivaEm: null };
   let registration: Registro | null = null, queue = Promise.resolve<unknown>(undefined);
   const listeners = new Set<(s: EstadoRemoto) => void>();
   async function startLocalNotification(session: SessaoRemota) {
@@ -90,7 +113,10 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         if (e instanceof ErroRadarRemoto) diagnosticarRadar(`fila.${operacao}`, `status_${e.status}`);
         // Preserva o modo/sessão conhecidos: uma falha de rede ao salvar não
         // deve transformar uma sessão ativa em "pausada" nem apagar o alvo.
-        emit({ mensagem: e instanceof ErroRadarRemoto && e.status === 403
+        emit({ ...(e instanceof ErroRadarRemoto && e.code === 'sessao_ja_ativa'
+            ? { conflitoSessaoAtivaEm: port.now() } : {}),
+          mensagem: e instanceof ErroRadarRemoto && e.code === 'sessao_ja_ativa' ? MENSAGEM_SESSAO_JA_ATIVA
+          : e instanceof ErroRadarRemoto && e.status === 403
           ? `Instalação de teste aguardando autorização: ${registration?.instalacaoId ?? ''}`
           : e instanceof ErroRadarRemoto && e.status === 401 ? 'Credencial revogada. Ative novamente para registrar este aparelho.'
           : e instanceof ErroRadarRemoto && e.code === 'permissao_negada' ? 'Permissão de notificações negada. Autorize nas configurações Android e tente novamente.'
@@ -107,9 +133,26 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
     return work;
   }
   function accept(session: SessaoRemota | null) {
-    const active = session?.estado === 'ativa' && Date.parse(session.expiraEm) > port.now();
+    const active = sessaoRemotaAtiva(session, port.now());
     if (!active && state.sessao?.sessaoId) void stopLocalSession(state.sessao.sessaoId);
-    emit({ sessao: session, modo: active ? 'ativo' : session?.estado === 'expirada' || session?.estado === 'ativa' ? 'expirado' : 'inativo' });
+    emit({ sessao: session,
+      ...(active ? {} : { conflitoSessaoAtivaEm: null }),
+      modo: active ? 'ativo' : session?.estado === 'expirada' || session?.estado === 'ativa' ? 'expirado' : 'inativo' });
+  }
+  // Recusa da sessao unica: mantem a sessao vigente como esta e marca
+  // o conflito para a tela oferecer encerrar o ativo. Nada e aplicado
+  // por cima em silencio.
+  function recusarSessaoJaAtiva() {
+    emit({ mensagem: MENSAGEM_SESSAO_JA_ATIVA, conflitoSessaoAtivaEm: port.now() });
+  }
+  function mesmaConfiguracao(a: ConfiguracaoRemota, b: ConfiguracaoRemota): boolean {
+    const contextos = (c: ConfiguracaoRemota) => c.contextos
+      .map(x => [x.linhaId, x.sentidoId, x.padraoOperacionalId, x.padraoVersaoId].join('|'))
+      .sort().join(';');
+    return a.paradaId === b.paradaId
+      && a.antecedenciaMinutos === b.antecedenciaMinutos
+      && contextos(a) === contextos(b)
+      && [...a.linhasPrioritarias].sort().join(';') === [...b.linhasPrioritarias].sort().join(';');
   }
   async function enroll(ask: boolean, preserveSession = false) {
     const status = await authenticated<{ registered: boolean; possessionConfirmed: boolean; nativeV1?: boolean; tokenFingerprint?: string }>('GET', '/radar/instalacao/push');
@@ -157,11 +200,29 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
   }
   let pushConfirmado = false;
   let desired: ConfiguracaoRemota | null = null;
-  async function configure(config: ConfiguracaoRemota, allowActivation = false) {
+  // intencao distingue ativar (sessao nova) de atualizar (editar a
+  // sessao vigente). Ativar com sessao ativa e outra configuracao e
+  // recusado: a sessao vigente, manual ou programada, nao e
+  // substituida em silencio. Atualizar sessao programada ou antecipada
+  // para outra parada tambem e recusado; editar a mesma parada segue.
+  async function configure(config: ConfiguracaoRemota, allowActivation = false,
+    intencao: 'ativar' | 'atualizar' = allowActivation ? 'ativar' : 'atualizar') {
     const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
     accept(current);
-    const active = current?.estado === 'ativa' && Date.parse(current.expiraEm) > port.now();
+    const active = sessaoRemotaAtiva(current, port.now());
     if (!active && !allowActivation) return;
+    if (active && current) {
+      if (intencao === 'ativar' && !mesmaConfiguracao(config, current)) {
+        recusarSessaoJaAtiva();
+        return;
+      }
+      if (intencao === 'atualizar'
+        && (current.origem === 'programada' || current.origem === 'antecipada')
+        && config.paradaId !== current.paradaId) {
+        recusarSessaoJaAtiva();
+        return;
+      }
+    }
     // O modo real (ativo/expirado) permanece visível; `solicitando` já informa
     // a operação em andamento. "pendente" é reservado ao enrollment push.
     await port.clearNotifications();
@@ -173,23 +234,15 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       if (!active) await startLocalNotification(next);
     } catch (e) {
       if (!(e instanceof ErroRadarRemoto) || e.status !== 409) throw e;
-      let latest = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
+      const latest = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
       accept(latest);
-      if (!active && latest?.estado === 'ativa') {
-        // A sessão ficou ativa entre o GET e o POST (reconexão/corrida). Em vez
-        // de exigir que o usuário troque de parada para tentar de novo, aplica
-        // a configuração desejada sobre a sessão que já existe.
-        try {
-          const next = await authenticated<SessaoRemota>('PUT', '/radar/sessao', {
-            ...config, revisaoEsperada: latest.revisao, sessaoId: latest.sessaoId,
-          });
-          accept(next); await port.clearNotifications(next);
-          await startLocalNotification(next); return;
-        } catch (retry) {
-          if (!(retry instanceof ErroRadarRemoto) || retry.status !== 409) throw retry;
-          latest = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
-          accept(latest);
-        }
+      if (!active && sessaoRemotaAtiva(latest, port.now())) {
+        // A sessao ficou ativa entre o GET e o POST (programacao no
+        // horario, antecipacao ou outra ativacao). A configuracao
+        // manual nao e aplicada sobre ela: recusa explicada, com a
+        // sessao vigente intacta para encerrar se quiser trocar.
+        recusarSessaoJaAtiva();
+        return;
       }
       emit({ mensagem: 'A sessão mudou. Confira a configuração antes de salvar novamente.' });
     }
@@ -270,7 +323,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         const sessao = await authenticated<SessaoRemota | null>('GET', '/radar/sessao')
           .catch(() => null);
         if (sessao && sessao.sessaoId === resultado.sessaoId
-          && sessao.estado === 'ativa' && Date.parse(sessao.expiraEm) > port.now()) {
+          && sessaoRemotaAtiva(sessao, port.now())) {
           accept(sessao);
           await startLocalNotification(sessao);
         }
@@ -295,7 +348,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       if (await enroll(true)) { desired = null; await configure(config, true); }
     }),
     atualizar: (config: ConfiguracaoRemota) => serial('atualizar', async () => {
-      if (state.sessao?.estado !== 'ativa' || Date.parse(state.sessao.expiraEm) <= port.now()) return;
+      if (!sessaoRemotaAtiva(state.sessao, port.now())) return;
       await configure(config); // nunca renova sessão expirada como efeito de preferências
     }),
     confirmar: (data: Record<string, unknown>) => serial('confirmar', async () => {
@@ -319,12 +372,12 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
         if (session) await authenticated('DELETE', `/radar/sessao/${session.sessaoId}`);
       }
       await stopLocalSession(state.sessao?.sessaoId);
-      await port.clearNotifications(); emit({ modo: 'inativo', sessao: null });
+      await port.clearNotifications(); emit({ modo: 'inativo', sessao: null, conflitoSessaoAtivaEm: null });
     }),
     expirar() {
-      if (state.sessao?.estado === 'ativa' && Date.parse(state.sessao.expiraEm) <= port.now()) {
+      if (state.sessao?.estado === 'ativa' && !sessaoRemotaAtiva(state.sessao, port.now())) {
         void stopLocalSession(state.sessao.sessaoId);
-        emit({ modo: 'expirado' });
+        emit({ modo: 'expirado', conflitoSessaoAtivaEm: null });
       }
     },
     async autorizarNotificacao(data: Record<string, unknown>) {
@@ -334,7 +387,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       try {
         const current = await authenticated<SessaoRemota | null>('GET', '/radar/sessao');
         if (!current || current.sessaoId !== data.sessionId || current.revisao !== data.revision
-          || current.estado !== 'ativa' || Date.parse(current.expiraEm) <= port.now()) return false;
+          || !sessaoRemotaAtiva(current, port.now())) return false;
         accept(current);
         return true;
       } catch { return false; }
@@ -343,7 +396,7 @@ export function criarRadarRemoto(port: PortaRadarRemoto) {
       const current = state.sessao;
       return current != null && data.mode === 'remote-radar' && state.modo === 'ativo' && current.sessaoId === data.sessionId
         && current.revisao === data.revision && Date.parse(String(data.validUntil)) > port.now()
-        && Date.parse(current.expiraEm) > port.now();
+        && sessaoRemotaAtiva(current, port.now());
     },
   };
 }
