@@ -1,4 +1,4 @@
-import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
+import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { useTutorial } from "./tutorial/TutorialProvider";
 import TutorialTarget from "./tutorial/TutorialTarget";
 import { useTema } from "@/src/hooks/useTema";
@@ -147,7 +147,7 @@ export default function NavBar() {
     return () => animacao.stop();
   }, [tecladoPesquisaVisivel, movimentoReduzido, deslocamento]);
   const cx = width / 2;
-  const height = ALTURA_NAVBAR + bottom;
+  const height = alturaTotalNavBar(bottom);
   const extra = 14;
   // Raio de 32dp: círculo de 25dp + folga real de 7dp, sem máscara.
   const d = `M 0 ${extra} L ${cx - 49} ${extra} C ${cx - 39} ${extra}, ${cx - 32} 17, ${cx - 32} 33 A 32 32 0 0 0 ${cx + 32} 33 C ${cx + 32} 17, ${cx + 39} ${extra}, ${cx + 49} ${extra} L ${width} ${extra} L ${width} ${height + extra} L 0 ${height + extra} Z`;

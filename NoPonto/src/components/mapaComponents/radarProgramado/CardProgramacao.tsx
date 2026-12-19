@@ -80,12 +80,14 @@ function CardProgramacao({
   // Chip mostra so o codigo da linha; o nome completo fica na edicao.
   const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
 
+  // Acao do menu nunca fica disabled: toque em controle desabilitado
+  // atravessa para o card e abre a edicao. Ocupado so ignora a acao.
   const acao = (rotulo: string, Icone: LucideIcon, executar: () => void, destrutiva = false) => (
     <PressablePadrao
       accessibilityRole="button"
       accessibilityLabel={rotulo}
-      disabled={ocupado}
-      onPress={executar}
+      accessibilityState={{ disabled: ocupado }}
+      onPress={() => { if (!ocupado) executar(); }}
       android_ripple={{ color: 'rgba(128,128,128,.15)' }}
       style={{
         flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54,
@@ -103,8 +105,8 @@ function CardProgramacao({
     <PressablePadrao
       accessibilityRole="button"
       accessibilityLabel={`Editar programação ${p.nome}`}
-      disabled={ocupado}
-      onPress={() => onEditar(p)}
+      accessibilityState={{ disabled: ocupado }}
+      onPress={() => { if (!ocupado) onEditar(p); }}
       android_ripple={{ color: 'rgba(128,128,128,.12)' }}
       style={{
         backgroundColor: cores.fundoPainel,
@@ -136,15 +138,34 @@ function CardProgramacao({
               {ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
           </View>
-          <View style={{ minHeight: 48, justifyContent: 'center' }}><Switch
+          {/* Area tocavel propria de 48dp que sempre consome o toque:
+              switch desabilitado durante a confirmacao na rede deixava
+              o toque atravessar para o card e abrir a edicao. Alternando
+              nao bloqueia: a troca nova entra na fila do pai. */}
+          <PressablePadrao
+            accessibilityRole="switch"
             accessibilityLabel={`${ativa ? 'Desativar' : 'Ativar'} programação ${p.nome}`}
-            accessibilityState={{ checked: ativa, disabled: ocupado || alternando || !alternavel }}
-            value={ativa}
-            disabled={ocupado || alternando || !alternavel}
-            onValueChange={valor => { hapticConfirmacao(); onAlternar(p, valor); }}
-            trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
-            thumbColor={cores.fundoPainel}
-          /></View>
+            accessibilityState={{ checked: ativa, disabled: ocupado || !alternavel }}
+            semRipple
+            semEscala
+            onPress={() => {
+              if (ocupado || !alternavel) return;
+              hapticConfirmacao();
+              onAlternar(p, !ativa);
+            }}
+            style={{ minWidth: 56, minHeight: 48, alignItems: 'center', justifyContent: 'center', opacity: alternando ? 0.75 : 1 }}
+          >
+            <Switch
+              pointerEvents="none"
+              accessible={false}
+              importantForAccessibility="no-hide-descendants"
+              value={ativa}
+              disabled={ocupado || !alternavel}
+              onValueChange={() => {}}
+              trackColor={{ false: cores.fundoSecundario, true: '#FFC107' }}
+              thumbColor={cores.fundoPainel}
+            />
+          </PressablePadrao>
           <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel={`Ações de ${p.nome}`}

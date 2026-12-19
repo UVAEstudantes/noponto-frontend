@@ -52,6 +52,8 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { alturaTotalNavBar } from "../../constants/navegacao";
 
 const MAX_LINHAS_VIEW = 10;
 
@@ -511,6 +513,7 @@ function LinhasContainer({
   limiteLinhasAtingido = false,
 }: Props) {
   const { cores, temaAtual } = useTema();
+  const insets = useSafeAreaInsets();
   const favoritos = useFavoritos();
   const [remocao, setRemocao] = React.useState<{ linhaId: string; linhaCodigo: string; favorita: boolean } | null>(null);
   const confirmarRemocao = (linha: { linhaId: string; linhaCodigo: string }) => {
@@ -793,7 +796,10 @@ function LinhasContainer({
         <ScrollView ref={listRef}
           key={visualizacaoFavoritos ? "favoritos" : "modal"}
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingTop: 4, paddingBottom: 124 }}
+          contentContainerStyle={{
+            paddingTop: 4,
+            paddingBottom: alturaTotalNavBar(insets.bottom) + 18,
+          }}
           showsVerticalScrollIndicator={false}
         >
           <EstadoFavoritos {...favoritos} />

@@ -26,7 +26,9 @@ import OpcoesRepeticao from './radarProgramado/OpcoesRepeticao';
 import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { router } from 'expo-router';
-import { ALTURA_NAVBAR } from '../../constants/navegacao';
+import PressablePadrao from '../ui/PressablePadrao';
+import { alturaTotalNavBar } from '../../constants/navegacao';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { solicitarEscolhaParadaProgramacao } from '../../services/escolhaParadaProgramacao';
 import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
@@ -55,6 +57,10 @@ export default function RadarProgramado({
   const [entrada, definirEntrada] = useState<EntradaRadarProgramado>({ linhas: [] });
   const [sugeridas, definirSugeridas] = useState<readonly string[]>([]);
   const { cores, temaAtual } = useTema();
+  const insets = useSafeAreaInsets();
+  // Rodape de acao fica acima da NavBar em qualquer navegacao do
+  // aparelho: gesto, tres botoes ou sem inset, sem sobra gigante.
+  const recuoNavBar = alturaTotalNavBar(insets.bottom);
   const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
@@ -80,9 +86,21 @@ export default function RadarProgramado({
   const [push, estadoPush] = useState<'inicial' | 'pendente' | 'pronto'>(api.pushConfirmado ? 'pronto' : 'inicial');
   const [carregandoLista, carregarLista] = useState(false);
   const [linhasCarregando, marcarLinhaCarregando] = useState<Record<string, boolean>>({});
-  const [toast, definirToast] = useState<{ mensagem: string; sucesso: boolean } | null>(null);
+  // Tipo do toast comunica o resultado: sucesso verde so para o que
+  // liga/cria/salva, neutro para desativar e excluir (feito, mas nao e
+  // conquista nem erro) e vermelho para falha.
+  const [toast, definirToast] = useState<{ mensagem: string; tipo: 'sucesso' | 'neutro' | 'erro'; icone?: 'power' | 'trash' } | null>(null);
   const [alternandoIds, definirAlternandoIds] = useState<ReadonlySet<string>>(new Set());
   const alternandoRef = useRef(new Set<string>());
+  // Troca pedida enquanto a anterior ainda confirma na rede: guarda o
+  // estado desejado mais novo e aplica ao terminar, em vez de ignorar
+  // o toque ou deixar ele cair na edicao do card.
+  const filaAlternanciaRef = useRef(new Map<string, boolean>());
+  const alternarEstadoRef = useRef<((p: RadarProgramacao, ativa: boolean) => Promise<boolean>) | null>(null);
+  // Promessa da alternancia em andamento por programacao: salvar logo
+  // depois de ativar/desativar na edicao espera ela terminar para usar
+  // a revisao nova, em vez de bater em revisao desatualizada.
+  const pendenciaAlternanciaRef = useRef(new Map<string, Promise<boolean>>());
   // Salvamento otimista: card ja reflete na lista e a rede confirma em
   // segundo plano. Pendencia por id impede operacao concorrente no mesmo
   // item e protege o card de um GET de sincronizacao atrasado.
@@ -288,12 +306,12 @@ export default function RadarProgramado({
     limparToast();
     return toastSeq.current;
   }
-  function mostrarToast(mensagem: string, sucesso = false, operacao?: number) {
+  function mostrarToast(mensagem: string, sucesso = false, operacao?: number, icone?: 'power' | 'trash') {
     if (operacao !== undefined && operacao !== toastSeq.current) return false;
     if (operacao === undefined) toastSeq.current += 1;
     const sequencia = toastSeq.current;
     if (toastTimer.current) clearTimeout(toastTimer.current);
-    definirToast({ mensagem, sucesso });
+    definirToast({ mensagem, tipo: sucesso ? 'sucesso' : icone ? 'neutro' : 'erro', icone });
     toastTimer.current = setTimeout(() => {
       if (toastSeq.current === sequencia) definirToast(null);
       toastTimer.current = null;
@@ -302,6 +320,13 @@ export default function RadarProgramado({
   }
   function confirmarSucesso(mensagem: string, operacao?: number) {
     if (mostrarToast(mensagem, true, operacao)) hapticConfirmacao();
+  }
+  function confirmarNeutro(mensagem: string, operacao: number | undefined, icone: 'power' | 'trash') {
+    if (mostrarToast(mensagem, false, operacao, icone)) hapticConfirmacao();
+  }
+  function confirmarAlternancia(ativa: boolean, operacao: number) {
+    if (ativa) confirmarSucesso('Programação ativada', operacao);
+    else confirmarNeutro('Programação desativada', operacao, 'power');
   }
   function abrirRascunho(value: RadarProgramacao) {
     mostrarTodas(false); expandir(null); abrirMenu(null); falhar(''); limparToast(); editar(value);
@@ -365,8 +390,16 @@ export default function RadarProgramado({
     await garantirEnrollmentsPush({ solicitarPermissao: false, incluirRadar: false }).catch(() => false);
   }
   // Interruptor do card: retorno visual imediato e reversao se o servidor recusar.
-  const alternarEstado = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
-    if (alternandoRef.current.has(p.id)) return false;
+  const executarAlternancia = useCallback(async (p: RadarProgramacao, ativa: boolean) => {
+    if (alternandoRef.current.has(p.id)) {
+      filaAlternanciaRef.current.set(p.id, ativa);
+      const operacaoFila = iniciarOperacaoToast();
+      listar(old => old.map(item => item.id === p.id
+        ? { ...item, estado: ativa ? 'ativa' : 'pausada', proximaExecucaoUtc: ativa ? item.proximaExecucaoUtc : null }
+        : item));
+      confirmarAlternancia(ativa, operacaoFila);
+      return true;
+    }
     alternandoRef.current.add(p.id);
     definirAlternandoIds(new Set(alternandoRef.current));
     falhar('');
@@ -376,7 +409,7 @@ export default function RadarProgramado({
       : item));
     // Confirmacao junto da mudanca otimista do card: esperar a rede
     // deixava o toast da acao anterior contradizendo o estado novo.
-    confirmarSucesso(ativa ? 'Programação ativada' : 'Programação desativada', operacao);
+    confirmarAlternancia(ativa, operacao);
     try {
       if (ativa) await prepararPush();
       const estado = ativa ? 'ativa' : 'pausada';
@@ -389,10 +422,24 @@ export default function RadarProgramado({
           await api.requisitarProgramacoes('PUT', `/${p.id}`, pedidoProgramacao({ ...fresca, estado }));
         }
       }
+      // Editando esta programacao, a revisao do rascunho acompanha a
+      // do servidor sem tocar no que o usuario ja editou: salvar depois
+      // nao conflita com a propria alternancia.
+      if (draftRef.current?.id === p.id && !filaAlternanciaRef.current.has(p.id)) {
+        try {
+          const fresca = await api.requisitarProgramacoes<RadarProgramacao>('GET', `/${p.id}`);
+          editar(atual => atual?.id === p.id
+            ? { ...atual, revisao: fresca.revisao, estado: fresca.estado, proximaExecucaoUtc: fresca.proximaExecucaoUtc }
+            : atual);
+        } catch { /* salvar trata revisao desatualizada se precisar */ }
+      }
       void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
-      listar(old => old.map(item => item.id === p.id ? p : item));
+      const desejado = filaAlternanciaRef.current.get(p.id);
+      listar(old => old.map(item => item.id === p.id
+        ? desejado === undefined ? p : { ...p, estado: desejado ? 'ativa' : 'pausada' }
+        : item));
       mostrarToast(mensagemProgramacao(e), false, operacao);
       falhar(mensagemProgramacao(e));
       if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
@@ -401,8 +448,20 @@ export default function RadarProgramado({
     } finally {
       alternandoRef.current.delete(p.id);
       definirAlternandoIds(new Set(alternandoRef.current));
+      const desejado = filaAlternanciaRef.current.get(p.id);
+      filaAlternanciaRef.current.delete(p.id);
+      if (desejado !== undefined && desejado !== ativa) {
+        const atual = listaRef.current.find(item => item.id === p.id) ?? p;
+        void alternarEstadoRef.current?.(atual, desejado);
+      }
     }
   }, []);
+  const alternarEstado = useCallback((p: RadarProgramacao, ativa: boolean) => {
+    const promessa = executarAlternancia(p, ativa);
+    pendenciaAlternanciaRef.current.set(p.id, promessa);
+    return promessa;
+  }, [executarAlternancia]);
+  alternarEstadoRef.current = alternarEstado;
   // Transicao de layout firme e curta: easeOut de 180ms sem spring nem
   // overshoot, para a lista assentar de uma vez em vez de subir e descer
   // molenga. Com movimento reduzido, a troca e instantanea.
@@ -562,20 +621,25 @@ export default function RadarProgramado({
   }
   async function salvar() {
     if (!draft) return;
+    // Ativou/desativou na edicao e salvou em seguida: espera a
+    // alternancia confirmar e relê o rascunho com a revisao nova.
+    const pendencia = draft.id ? pendenciaAlternanciaRef.current.get(draft.id) : undefined;
+    let draftAtual = draft;
+    if (pendencia) { await pendencia; draftAtual = draftRef.current ?? draftAtual; }
     const operacao = iniciarOperacaoToast();
     // Linha selecionada sem sentidos carregados ainda não tem contexto:
     // salvar agora a descartaria do pedido ou geraria contexto_incompativel.
-    if (draft.configuracao.linhasSelecionadas.some(id => linhasCarregando[id])) { falhar('Aguarde carregar os sentidos das linhas selecionadas para salvar.'); return; }
-    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draft.horaLocal) || (!draft.dataLocal && !draft.dias.length)
-      || (draft.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draft.dataLocal) || Number.isNaN(Date.parse(draft.dataLocal))))
-      || !draft.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
+    if (draftAtual.configuracao.linhasSelecionadas.some(id => linhasCarregando[id])) { falhar('Aguarde carregar os sentidos das linhas selecionadas para salvar.'); return; }
+    if (!/^([01]\d|2[0-3]):[0-5]\d(:00)?$/.test(draftAtual.horaLocal) || (!draftAtual.dataLocal && !draftAtual.dias.length)
+      || (draftAtual.dataLocal && (!/^\d{4}-\d{2}-\d{2}$/.test(draftAtual.dataLocal) || Number.isNaN(Date.parse(draftAtual.dataLocal))))
+      || !draftAtual.configuracao.contextos.length) { falhar('Confira horário, data/dias e selecione ao menos uma linha e sentido compatível.'); return; }
     // Validacoes que a tela ja sabe viram erro instantaneo, sem fechar.
-    if (!draft.id && lista.length >= 20) { falhar('Você pode ter até 20 programações.'); return; }
-    if (lista.some(p => p.id !== draft.id && conflitoVisual(draft, p))) {
+    if (!draftAtual.id && lista.length >= 20) { falhar('Você pode ter até 20 programações.'); return; }
+    if (lista.some(p => p.id !== draftAtual.id && conflitoVisual(draft, p))) {
       falhar('Este horário conflita com outra programação. Cada programação ocupa uma hora; horários adjacentes são permitidos.');
       return;
     }
-    const rascunho = draft;
+    const rascunho = draftAtual;
     // Sem push confirmado e programacao ativa, o dialogo de permissao
     // precisa acontecer com a tela aberta: caminho bloqueante so nesse
     // caso raro. Pausada nao precisa de push.
@@ -631,7 +695,7 @@ export default function RadarProgramado({
     excluidosRef.current.add(alvo.id);
     confirmar(null); editar(null); abrirMenu(null);
     listar(old => old.filter(item => item.id !== alvo.id));
-    confirmarSucesso('Programação excluída', operacao);
+    confirmarNeutro('Programação excluída', operacao, 'trash');
     void (async () => {
       try {
         await api.requisitarProgramacoes('DELETE', `/${alvo.id}?revisaoEsperada=${alvo.revisao}`);
@@ -658,7 +722,7 @@ export default function RadarProgramado({
   const end = (time: string) => `${String((Number(time.slice(0,2)) + 1) % 24).padStart(2, '0')}:${time.slice(3,5)}`;
   const transition = animarLayout;
   const iconButton = (label: string, Icon: LucideIcon, action: () => void, color = cores.textoSecundario, disabled = busy) =>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:44, minHeight:44, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={action} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ width:48, minHeight:48, borderRadius:14, justifyContent:'center', alignItems:'center', opacity:disabled ? .35 : 1 }}><Icon size={21} color={color}/></Pressable>;
   const primary = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={busy} accessibilityState={{disabled:busy}} onPress={action}
     android_ripple={{color:'rgba(128,128,128,.15)'}} style={{ height:52, minHeight:52, borderRadius:16, backgroundColor:'#FFC107', alignItems:'center', justifyContent:'center', flexDirection:'row', gap:8, paddingHorizontal:20, opacity:busy ? .6 : 1 }}>{busy ? <ActivityIndicator color="#302600"/> : <>{label === 'Salvar programação' ? <Check size={19} color="#302600"/> : <Plus size={19} color="#302600"/>}<Text style={{color:'#302600',fontSize:16,fontWeight:'800'}}>{label}</Text></>}</Pressable>;
   const sectionTitle = (title: string, detail?: string) => <View style={{gap:3,marginBottom:12}}><Text style={{...txt,fontSize:16,fontWeight:'800'}}>{title}</Text>{detail && <Text style={muted}>{detail}</Text>}</View>;
@@ -764,14 +828,16 @@ export default function RadarProgramado({
           </TutorialTarget>}
           {draft && <>
             <View style={{gap:6}}><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>NOME DA PROGRAMAÇÃO</Text><TextInput accessibilityLabel="Nome da programação (opcional)" placeholder="Ex.: Ida para o trabalho" placeholderTextColor={cores.textoSecundario} editable={!busy} value={draft.nome} maxLength={80} onChangeText={nome => editar({...draft,nome})} style={{...txt,minHeight:52,borderRadius:14,borderWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,paddingHorizontal:14,paddingVertical:8}}/></View>
-            <><Pressable accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
+            {/* PressablePadrao com style estatico: style em funcao e
+                descartado pelo NativeWind no aparelho e o cartao desmontava
+                em coluna, icone solto em cima e chevron sozinho embaixo. */}
+            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel={`Parada monitorada: ${nomeParada(draft.configuracao.paradaId)}. Trocar parada no mapa`} accessibilityState={{disabled:busy}} disabled={busy} onPress={trocarParada}
               android_ripple={{color:'rgba(128,128,128,.15)'}}
-              style={({pressed}) => ({...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : pressed ? .72 : 1,backgroundColor:pressed ? cores.fundoSecundario : cores.fundoPainel})}>
+              style={{...surface,minHeight:64,padding:15,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .5 : 1}}>
               <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><MapPin size={21} color={destaque}/></View>
               <View style={{flex:1,gap:3}}><Text style={{...muted,fontSize:11}}>PARADA MONITORADA</Text><Text style={{...txt,fontWeight:'700'}}>{nomeParada(draft.configuracao.paradaId)}</Text><Text style={{...muted,fontSize:12}}>Toque para trocar no mapa</Text></View>
               <ChevronRight size={19} color={cores.textoSecundario} />
-            </Pressable>
-</>
+            </PressablePadrao>
             <View style={{...surface,padding:18,gap:16}}>
               <Pressable accessibilityRole="button" accessibilityLabel={`Horário de início: ${draft.horaLocal.slice(0,5)}`} disabled={busy} onPress={() => abrirSeletor('hora')} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><View><Text style={{...muted,fontSize:11,fontWeight:'700',letterSpacing:0.6}}>COMEÇAR ÀS</Text><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Text style={{...txt,fontSize:48,fontWeight:'800',letterSpacing:-2}}>{draft.horaLocal.slice(0,5)}</Text><Pencil size={18} color={cores.textoSecundario} /></View></View><View style={{borderRadius:14,paddingHorizontal:12,paddingVertical:10,backgroundColor:cores.fundoSecundario,flexDirection:'row',alignItems:'center',gap:8}}><Clock3 size={18} color={destaque}/><View><Text style={{...txt,fontSize:12,fontWeight:'700'}}>1 hora de radar</Text><Text style={{...muted,fontSize:12}}>até {end(draft.horaLocal)}</Text></View></View></Pressable>
               <OpcoesRepeticao dias={draft.dias} dataLocal={draft.dataLocal} disabled={busy}
@@ -803,7 +869,7 @@ export default function RadarProgramado({
                     <View style={{width:22,height:22,borderRadius:7,borderWidth:1.5,borderColor:selected ? '#FFC107' : cores.borda,backgroundColor:selected ? '#FFC107' : 'transparent',alignItems:'center',justifyContent:'center'}}>{selected && <Check size={15} color="#302600"/>}</View>
                     <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
                   </Pressable>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:busy || !selected}} disabled={busy || !selected} onPress={() => priorizar(l.linhaId)} style={{width:44,minHeight:44,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><Star size={20} color={priority ? destaque : cores.textoSecundario} fill={priority ? '#FFC107' : 'transparent'}/></Pressable>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:busy || !selected}} disabled={busy || !selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><Star size={20} color={priority ? destaque : cores.textoSecundario} fill={priority ? '#FFC107' : 'transparent'}/></Pressable>
                   {iconButton(`Sentidos da linha ${l.codigo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
                 </View>
                 {expanded && (linhasCarregando[l.linhaId] && !opcoes.some(c => c.linhaId === l.linhaId)
@@ -822,9 +888,15 @@ export default function RadarProgramado({
             {lista.some(p => conflitoVisual(draft,p)) && <Text accessibilityRole="alert" style={{color:cores.perigo,lineHeight:20}}>Este horário pode conflitar com outra programação. Cada programação ocupa uma hora.</Text>}
             {!!draft.id && <View style={{...surface,padding:8,gap:2}}>
               {draft.estado === 'ativa' || draft.estado === 'pausada' ? <Pressable accessibilityRole="button" accessibilityLabel={draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'} accessibilityState={{disabled:busy}} disabled={busy} onPress={() => {
+                // Ativar/desativar dentro da edicao nao fecha a tela: o
+                // estado muda no lugar e sair e so pelo voltar ou salvar.
+                // Edicoes nao salvas ficam no rascunho, nao vao junto.
                 const original = lista.find(p => p.id === draft.id) ?? draft;
-                editar(null);
-                void alternarEstado(original, draft.estado !== 'ativa');
+                const ativar = draft.estado !== 'ativa';
+                editar({ ...draft, estado: ativar ? 'ativa' : 'pausada' });
+                void alternarEstado(original, ativar).then(ok => {
+                  if (!ok) editar(atual => atual?.id === draft.id ? { ...atual, estado: original.estado } : atual);
+                });
               }} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{minHeight:52,borderRadius:14,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:12,opacity:busy ? .45 : 1}}>
                 <Power size={20} color={cores.textoSecundario} />
                 <Text style={{...txt,fontWeight:'700'}}>{draft.estado === 'ativa' ? 'Desativar programação' : 'Ativar programação'}</Text>
@@ -845,13 +917,13 @@ export default function RadarProgramado({
           </View>
           {!draft && rodape}
         </ScrollView>
-        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:ALTURA_NAVBAR + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,gap:10}}>{!entrada.paradaAberta
+        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:recuoNavBar + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,gap:10}}>{!entrada.paradaAberta
           ? <><Text style={{...muted,textAlign:'center'}}>Para criar, escolha primeiro a parada que você quer acompanhar.</Text>{primary('Escolher parada no mapa',escolherParada)}</>
           : primary('Nova programação',novo)}</View></TutorialTarget>}
-        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:ALTURA_NAVBAR + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
+        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:recuoNavBar + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
-        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:ALTURA_NAVBAR + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.sucesso ? cores.sucesso : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={20} color="#FFFFFF"/>}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
+        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.tipo === 'sucesso' ? cores.sucesso : toast.tipo === 'neutro' ? (temaAtual === 'escuro' ? '#3A4048' : '#3C4043') : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.tipo === 'sucesso' ? <Check size={20} color="#FFFFFF"/> : toast.icone === 'trash' ? <Trash2 size={20} color="#FFFFFF"/> : toast.icone === 'power' ? <Power size={20} color="#FFFFFF"/> : null}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
       <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
   </View>;
 }

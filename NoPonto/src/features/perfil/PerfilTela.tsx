@@ -5,7 +5,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { alturaTotalNavBar } from "../../constants/navegacao";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { MessageCircle, Sparkles, Star, Users } from "lucide-react-native";
@@ -36,6 +37,7 @@ import {
 
 export default function PerfilTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
+  const insets = useSafeAreaInsets();
   const [perfil, setPerfil] = useState<PerfilLocal>(perfilVazio);
   const [draft, setDraft] = useState<PerfilLocal | null>(null);
   const [pronto, setPronto] = useState(false);
@@ -100,7 +102,11 @@ export default function PerfilTela() {
     >
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={{ padding: 18, paddingBottom: 130, gap: 18 }}
+        contentContainerStyle={{
+          padding: 18,
+          paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
+          gap: 18,
+        }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           <AvatarIniciais perfil={perfil} />

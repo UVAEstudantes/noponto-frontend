@@ -71,12 +71,14 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarAvisoPrevio':avisoPrevio,
   '../../services/escolhaParadaProgramacao':escolhaParada,
   'expo-router':{router:{navigate:(rota)=>calls.push({navegou:rota})}},
-  '../../constants/navegacao':{ALTURA_NAVBAR:58},
+  '../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:inset=>58+Math.max(0,inset)},
+  'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:custom.insetInferior ?? 48})},
   './radarProgramado/CardProgramacao':cardProgramacao,
   '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
   '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
   '../../utils/haptics':{hapticConfirmacao(){}},
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
+  '../ui/PressablePadrao':{__esModule:true,default:'Pressable'},
   '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
@@ -104,6 +106,9 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  assert.equal(scroll.props.overScrollMode,'never');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
+ // Rodape acima da NavBar com inset de tres botoes (48): 58 + 48 + 12.
+ const rodapeSalvar=nodes(m.h.output).find(n=>n.props?.style?.paddingBottom===118);
+ assert.ok(rodapeSalvar,'rodape de salvar acima da NavBar com inset');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
  assert.equal(m.find('Nova programação'),undefined);
   assert.equal(m.find('Diminuir antecedência').props.disabled,false);
@@ -229,8 +234,11 @@ test('salvar aguarda sentidos de linha selecionada carregando',async()=>{
 test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  const m=montar('claro',[saved]);await m.open();
  const interruptor=m.find('Desativar programação Trabalho');
- assert.ok(interruptor);assert.equal(interruptor.type,'Switch');assert.equal(interruptor.props.value,true);
- interruptor.props.onValueChange(false);await m.settle();
+ assert.ok(interruptor);assert.equal(interruptor.props.accessibilityRole,'switch');
+ assert.equal(interruptor.props.accessibilityState.checked,true);
+ assert.ok(interruptor.props.style.minHeight>=48);assert.ok(interruptor.props.style.minWidth>=48);
+ assert.equal(interruptor.props.disabled,undefined);
+ interruptor.props.onPress();await m.settle();
  const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
  assert.equal(sent.body.ativa,false);
  m.tap('Ações de Trabalho');
@@ -252,17 +260,34 @@ test('card inteiro abre edicao e menu flutua sobre o card',async()=>{
  m.tap('Ações de Trabalho');
  const menu=nodes(m.h.output).find(n=>n.props?.accessibilityLabel==='Opções de Trabalho');
  assert.ok(menu);assert.equal(menu.props.style.position,'absolute');assert.ok(menu.props.style.elevation>0);
- assert.equal(m.find('Desativar programação Trabalho').props.thumbColor,temas.claro.cores.fundoPainel);
+ assert.equal(nodes(m.h.output).find(n=>n.type==='Switch').props.thumbColor,temas.claro.cores.fundoPainel);
  m.tap('Editar programação Trabalho');await m.settle();
  assert.ok(m.find('Salvar programação'));
  assert.ok(m.find('Desativar programação'));assert.ok(m.find('Excluir programação'));
 });
-test('desativar no fim da edicao pausa e volta para a lista',async()=>{
+test('desativar e ativar na edicao nao fecha a tela',async()=>{
  const m=montar('claro',[saved]);await m.open();
  m.tap('Editar programação Trabalho');await m.settle();
+ let estadoServidor='ativa';
+ const requisitarOriginal=m.api.requisitarProgramacoes;
+ m.api.requisitarProgramacoes=async(method,suffix,body)=>{
+   if(method==='PUT'&&suffix==='/saved') estadoServidor=body.ativa?'ativa':'pausada';
+   if(method==='GET'&&suffix==='/saved') return {...saved,estado:estadoServidor};
+   return requisitarOriginal(method,suffix,body);};
  m.tap('Desativar programação');await m.settle();
- const sent=m.calls.find(c=>c.method==='PUT'&&c.suffix==='/saved');assert.ok(sent);
- assert.equal(sent.body.ativa,false);assert.equal(m.find('Salvar programação'),undefined);
+ let sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);assert.ok(sent);
+ assert.equal(sent.body.ativa,false);
+ // Continua editando, com o estado atualizado no lugar.
+ assert.ok(m.find('Salvar programação'));assert.ok(m.find('Ativar programação'));
+ m.tap('Ativar programação');await m.settle();
+ sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);
+ assert.equal(sent.body.ativa,true);
+ assert.ok(m.find('Salvar programação'));assert.ok(m.find('Desativar programação'));
+ // Salvar depois de alternar usa a revisao relida e ai sim fecha.
+ m.tap('Salvar programação');await m.settle();
+ sent=m.calls.filter(c=>c.method==='PUT'&&c.suffix==='/saved').at(-1);
+ assert.equal(sent.body.revisaoEsperada,7);
+ assert.equal(m.find('Salvar programação'),undefined);
 });
 
 test('menu de card pausado e opaco nos dois temas',async()=>{
@@ -317,12 +342,12 @@ test('toast acompanha o interruptor na hora e nao contradiz a reativacao',async(
  m.api.requisitarProgramacoes=async(method,suffix)=>{m.calls.push({method,suffix});
   if(method==='PUT'){const d=adiada();pendentes.push(d);return d.promise;}
   throw new Error('sem rede');};
- const interruptor=()=>nodes(m.h.output).find(n=>n.type==='Switch');
- interruptor().props.onValueChange(false);m.render();
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();
  // Antes da rede responder, card e confirmacao ja dizem o mesmo.
  assert.match(text(m.h.output),/Pausada/);assert.match(text(m.h.output),/Programação desativada/);
  await m.settle();pendentes[0].resolve({});await m.settle();
- interruptor().props.onValueChange(true);m.render();
+ interruptor().props.onPress();m.render();
  assert.match(text(m.h.output),/Programação ativada/);
  assert.equal(text(m.h.output).includes('Programação desativada'),false);
  await m.settle();pendentes[1].resolve({});await m.settle();
@@ -335,8 +360,8 @@ test('confirmacao antiga fora de ordem nao sobrescreve a acao mais nova',async()
  m.api.requisitarProgramacoes=async(method,suffix)=>{
   if(method==='PUT'){const d=adiada();pendentes[suffix]=d;return d.promise;}
   throw new Error('sem rede');};
- m.find('Desativar programação Trabalho').props.onValueChange(false);m.render();
- m.find('Ativar programação Outra').props.onValueChange(true);m.render();
+ m.find('Desativar programação Trabalho').props.onPress();m.render();
+ m.find('Ativar programação Outra').props.onPress();m.render();
  assert.match(text(m.h.output),/Programação ativada/);
  // A desativacao antiga termina depois: nao pode trocar a confirmacao.
  await m.settle();pendentes['/outra'].resolve({});await m.settle();
@@ -362,6 +387,13 @@ test('cartao da parada troca a parada escolhendo no mapa e limpa as linhas',asyn
  const cartao=nodes(m.h.output).find(n=>n.props?.accessibilityLabel?.startsWith('Parada monitorada:'));
  assert.ok(cartao);assert.equal(cartao.type,'Pressable');
  assert.match(cartao.props.accessibilityLabel,/Trocar parada no mapa/);
+ // Cartao coeso: style estatico em linha, nunca funcao (descartada pelo
+ // NativeWind no aparelho), icone ao lado dos textos e chevron a direita.
+ assert.equal(typeof cartao.props.style,'object');
+ assert.equal(cartao.props.style.flexDirection,'row');
+ assert.equal(cartao.props.style.alignItems,'center');
+ assert.equal(cartao.props.style.backgroundColor,temas.claro.cores.fundoPainel);
+ assert.ok(cartao.props.style.minHeight>=48);
  cartao.props.onPress();m.render();
  assert.ok(m.calls.some(c=>c.navegou==='/'));
  m.escolhaParada.resolver({paradaId:'nova',nome:'Parada nova',latitude:0,longitude:0,ordem:0,posicaoLinha:0});
@@ -386,4 +418,45 @@ test('card mostra nome e proxima ativacao completos sem truncar',async()=>{
  const proxima=nodes(m.h.output).find(n=>n.type==='Text'&&text(n.props.children).startsWith('Próxima ativação:'));
  assert.ok(proxima);assert.equal(proxima.props.numberOfLines,undefined);
  assert.equal(text(m.h.output).includes('Próx:'),false);
+});
+
+test('desativar logo apos ativar enfileira a troca sem abrir a edicao',async()=>{
+ const m=montar('claro',[{...saved,estado:'pausada',proximaExecucaoUtc:null}]);await m.open();
+ const pendentes=[];
+ m.api.requisitarProgramacoes=async(method,suffix,body)=>{m.calls.push({method,suffix,body});
+  if(method==='PUT'){const d=adiada();pendentes.push(d);return d.promise;}
+  throw new Error('sem rede');};
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();
+ assert.match(text(m.h.output),/Programação ativada/);
+ // Rede ainda nao confirmou: o segundo toque nao abre edicao, enfileira.
+ assert.equal(interruptor().props.disabled,undefined);
+ interruptor().props.onPress();m.render();
+ assert.equal(m.find('Salvar programação'),undefined);
+ assert.match(text(m.h.output),/Programação desativada/);
+ await m.settle();pendentes[0].resolve({});await m.settle();
+ // A troca enfileirada sai sozinha ao terminar a primeira.
+ const puts=m.calls.filter(c=>c.method==='PUT');
+ assert.equal(puts.length,2);
+ assert.equal(puts[0].body.ativa,true);assert.equal(puts[1].body.ativa,false);
+ pendentes[1].resolve({});await m.settle();
+ assert.equal(m.find('Salvar programação'),undefined);
+});
+
+test('toast de desativada e neutro, ativada verde e excluida neutra',async()=>{
+ const m=montar('claro',[saved]);await m.open();
+ m.api.requisitarProgramacoes=async(method)=>{if(method==='GET')throw new Error('sem rede');return {};};
+ const toast=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='alert'&&n.props?.style?.position==='absolute');
+ const interruptor=()=>nodes(m.h.output).find(n=>n.props?.accessibilityRole==='switch');
+ interruptor().props.onPress();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação desativada/);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.perigo);
+ interruptor().props.onPress();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação ativada/);
+ assert.equal(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ m.tap('Ações de Trabalho');m.tap('Excluir');nodes(m.h.output).find(n=>n.type==='Confirmacao').props.onConfirmar();m.render();await m.settle();
+ assert.match(text(m.h.output),/Programação excluída/);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.sucesso);
+ assert.notEqual(toast().props.style.backgroundColor,temas.claro.cores.perigo);
 });

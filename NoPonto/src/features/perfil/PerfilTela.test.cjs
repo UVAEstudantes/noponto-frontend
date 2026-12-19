@@ -1,7 +1,7 @@
 const test=require('node:test');const assert=require('node:assert/strict');
 const {harness,nodes,text,button}=require('../../../scripts/interface-test-harness.cjs');
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
-function perfil(storage={getItem:async()=>null,setItem:async()=>{}},fav={status:'pronto',linhas:[]}) { const navega=[]; const h=harness('src/features/perfil/PerfilTela.tsx',{'@react-native-async-storage/async-storage':storage,'expo-router':{router:{navigate:v=>navega.push(v)}},'@/src/hooks/useFavoritos':{useFavoritos:()=>fav}}); return {...h,navega}; }
+function perfil(storage={getItem:async()=>null,setItem:async()=>{}},fav={status:'pronto',linhas:[]}) { const navega=[]; const h=harness('src/features/perfil/PerfilTela.tsx',{'@react-native-async-storage/async-storage':storage,'expo-router':{router:{navigate:v=>navega.push(v)}},'@/src/hooks/useFavoritos':{useFavoritos:()=>fav},'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}}); return {...h,navega}; }
 test('Perfil abre neutro, cancela edição sem gravar e mostra favoritos vazios reais',async()=>{
  let writes=0;const h=perfil({getItem:async()=>null,setItem:async()=>{writes++;}});h.render();h.flushEffects();await settle();assert.match(text(h.render()),/Seu perfil/);assert.match(text(h.render()),/ainda não favoritou/);
  button(h.render(),'Editar perfil').props.onPress();nodes(h.render()).find(n=>n.type==='CampoDemo').props.onChangeText('Ana Clara');button(h.render(),'Cancelar').props.onPress();assert.equal(writes,0);assert.equal(h.slots[0].nome,'');
