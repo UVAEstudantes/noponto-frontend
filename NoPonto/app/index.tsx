@@ -253,11 +253,11 @@ const Home = () => {
     if (tutorial.initialLocationPending) return;
     try {
       const { granted } = await requestForegroundPermissionsAsync();
-      if (!granted) { mostrarToast({ titulo: 'Localização desativada', descricao: 'Autorize a localização nas configurações do aparelho para centralizar o mapa.' }); return; }
+      if (!granted) { mostrarToast({ tipo: 'neutro', titulo: 'Localização desativada', descricao: 'Autorize a localização nas configurações do aparelho para centralizar o mapa.' }); return; }
       const loc = await getCurrentPositionAsync();
       setLocation(loc);
       mapRef.current?.fitToCoordinates([loc.coords]);
-    } catch { mostrarToast({ titulo: 'Localização indisponível', descricao: 'Não foi possível obter sua posição. Tente novamente.' }); }
+    } catch { mostrarToast({ tipo: 'erro', titulo: 'Localização indisponível', descricao: 'Não foi possível obter sua posição. Tente novamente.' }); }
   }, [tutorial.initialLocationPending]);
 
   const normalizarNome = useCallback((valor: string) => {
@@ -505,7 +505,7 @@ const Home = () => {
       if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && linhasSelecionadas.length >= MAX_LINHAS) {
         selecionandoBuscaRef.current = false;
         fecharBusca();
-        mostrarToast({ titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
+        mostrarToast({ tipo: 'neutro', titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
       }
       const linhaCodigo = linha.codigo || linha.nome;
       const modal = categoriaLinhaV2({
@@ -588,6 +588,8 @@ const Home = () => {
       setLinhasSelecionadas((prev) =>
         prev.filter((l) => l.linhaId !== linhaId),
       );
+      if (linha) mostrarToast({ tipo: "neutro",
+        titulo: `Linha ${linha.linhaCodigo} removida da lista` });
     },
     [linhasSelecionadas, removerItinerario, favoritos.linhas],
   );
@@ -617,13 +619,13 @@ const Home = () => {
     const ids = favoritasNoMapa.map((linha) => linha.linhaId);
     if (ids.includes(id)) setEscolhaFavoritas(ids.filter((item) => item !== id));
     else if (ids.length < LIMITE_FAVORITAS_VISIVEIS) setEscolhaFavoritas([...ids, id]);
-    else mostrarToast({ titulo: "Limite de favoritas visíveis", descricao: "Oculte uma linha para mostrar outra. Seus favoritos serão preservados." });
+    else mostrarToast({ tipo: "neutro", titulo: "Limite de favoritas visíveis", descricao: "Oculte uma linha para mostrar outra. Seus favoritos serão preservados." });
   }, [favoritasNoMapa]);
   const adicionarFavoritaSelecionadas = useCallback((id: string) => {
     const linha = favoritasConfiguradas.find((item) => item.linhaId === id);
     if (!linha || linhasSelecionadas.some((item) => item.linhaId === id)) return;
     if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ titulo: "Limite de linhas", descricao: "Remova uma linha da lista normal antes de adicionar outra." }); return;
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: "Remova uma linha da lista normal antes de adicionar outra." }); return;
     }
     setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || prev.length >= MAX_LINHAS
       ? prev : [...prev, { ...linha }]);
@@ -657,7 +659,7 @@ const Home = () => {
 
   const adicionarLinha = useCallback(() => {
     if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.` });
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.` });
       return;
     }
     // A busca conserva sua categoria independente da visualização.
@@ -717,7 +719,7 @@ const Home = () => {
     try {
       const { iniciarNotificacaoRadarNativa } = await import("@/src/services/notificacaoNativaTeste");
       if (!await iniciarNotificacaoRadarNativa(session.id, nativeProbePresentation)) {
-        mostrarToast({ titulo: "Notificação indisponível", descricao: "Autorize notificações e tente novamente." });
+        mostrarToast({ tipo: "neutro", titulo: "Notificação indisponível", descricao: "Autorize notificações e tente novamente." });
         return;
       }
       if (!telaAtiva || AppState.currentState !== "active") {

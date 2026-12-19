@@ -130,6 +130,7 @@ test('ativar salvar e encerrar mantem configuracao aberta ate acao explicita',()
  assert.ok(nodes(m.h.output).some(n=>n.type==='Modal'));assert.deepEqual(m.chamadas,[['salvar',['A'],[],10],['ativar']]);
  m.c.estado='ativo';m.render();m.botao('Salvar alterações').props.onPress();m.render();
  assert.ok(nodes(m.h.output).some(n=>n.type==='Modal'));assert.deepEqual(m.chamadas.at(-1),['salvar',['A'],[],10]);
+ assert.match(texto(m.h.output),/Alterações do Radar salvas/);
  m.botao('Encerrar acompanhamento').props.onPress();m.render();
  assert.ok(nodes(m.h.output).some(n=>n.type==='Modal'));assert.deepEqual(m.chamadas.at(-1),['encerrar']);
  m.botao('Voltar do Radar de Espera').props.onPress();m.render();

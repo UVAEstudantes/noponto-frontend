@@ -2,11 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
 import { Portal } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { X } from "lucide-react-native";
+import { AlertCircle, Check, Info, X } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 
 export interface ToastAcaoDados {
+  // Verde so para sucesso, neutro para desativar/remover/descartar e
+  // vermelho so para erro, como no toast do Radar Programado.
+  tipo?: "sucesso" | "neutro" | "erro";
   titulo: string;
   descricao?: string;
   acaoRotulo?: string;
@@ -54,7 +57,8 @@ export function ToastAcaoHost() {
     animacao.start();
     temporizador.current = setTimeout(
       () => setToast((atual) => (atual?.id === toast.id ? null : atual)),
-      toast.duracaoMs ?? (toast.onAcao ? 6000 : 5000),
+      toast.duracaoMs ?? (toast.onAcao ? 6000
+        : toast.tipo === "sucesso" || toast.tipo === "neutro" ? 3000 : 5000),
     );
     return () => {
       animacao.stop();
@@ -80,6 +84,18 @@ export function ToastAcaoHost() {
             transform: [{ translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
           }]}
         >
+          {toast.tipo ? (
+            <View style={[styles.iconeTipo, {
+              backgroundColor: toast.tipo === "sucesso" ? cores.sucesso
+                : toast.tipo === "erro" ? cores.perigo : cores.fundoSecundario,
+            }]}>
+              {toast.tipo === "sucesso"
+                ? <Check size={17} strokeWidth={3} color="#FFFFFF" />
+                : toast.tipo === "erro"
+                ? <AlertCircle size={17} color="#FFFFFF" />
+                : <Info size={17} color={cores.textoSecundario} />}
+            </View>
+          ) : null}
           <View style={styles.textos}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{toast.titulo}</Text>
             {toast.descricao ? (
@@ -118,6 +134,7 @@ const styles = StyleSheet.create({
     shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 12, elevation: 7,
   },
   textos: { flex: 1, gap: 4 },
+  iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },
   descricao: { fontSize: 12, lineHeight: 17 },
   acao: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },

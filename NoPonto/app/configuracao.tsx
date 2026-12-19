@@ -41,11 +41,11 @@ const Configuracao = () => {
   const atualizarMapa = (mudanca: Partial<PreferenciasMapa>) => {
     const proximas = { ...preferenciasMapa, ...mudanca };
     setPreferenciasMapa(proximas);
-    void salvarPreferenciasMapa(proximas).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
+    void salvarPreferenciasMapa(proximas).catch(() => mostrarToast({ tipo: "erro", titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
   };
   const escolherTeclado = (modo: ModoTecladoPesquisa) => {
     setModoTeclado(modo);
-    void salvarModoTecladoPesquisa(modo).catch(() => mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
+    void salvarModoTecladoPesquisa(modo).catch(() => mostrarToast({ tipo: "erro", titulo: "Não foi possível salvar", descricao: "Tente novamente." }));
   };
   const {
     temaAtual,
@@ -174,7 +174,7 @@ const Configuracao = () => {
                     borderColor: selecionado ? fundoSelecionado : cores.borda,
                     borderWidth: 1,
                   }}
-                  onPress={() => definirPreferenciaTema(opcao.id)}
+                  onPress={() => { void definirPreferenciaTema(opcao.id).catch(() => mostrarToast({ tipo: "erro", titulo: "Não foi possível salvar", descricao: "Tente novamente." })); }}
                   accessibilityRole="radio"
                   accessibilityLabel={`Tema ${opcao.titulo.toLowerCase()}`}
                   accessibilityState={{ selected: selecionado }}
@@ -255,7 +255,7 @@ const Configuracao = () => {
                       : cores.borda,
                     borderWidth: 1,
                   }}
-                  onPress={() => definirPreferenciaLateralidade(opcao)}
+                  onPress={() => { void definirPreferenciaLateralidade(opcao).catch(() => mostrarToast({ tipo: "erro", titulo: "Não foi possível salvar", descricao: "Tente novamente." })); }}
                   accessibilityRole="radio"
                   accessibilityLabel={`Usar controles no lado ${opcao}`}
                   accessibilityState={{ selected: selecionado }}
@@ -308,7 +308,7 @@ const Configuracao = () => {
               { titulo: "© CARTO", descricao: "Estilos Voyager, Positron e Dark Matter.", url: "https://carto.com/attribution/", rotulo: "Abrir créditos da CARTO" },
             ] as const).map((credito) => (
               <PressablePadrao key={credito.url} accessibilityRole="link" accessibilityLabel={credito.rotulo}
-                onPress={() => { void Linking.openURL(credito.url).catch(() => mostrarToast({ titulo: "Não foi possível abrir o link", descricao: "Tente novamente em instantes." })); }}
+                onPress={() => { void Linking.openURL(credito.url).catch(() => mostrarToast({ tipo: "erro", titulo: "Não foi possível abrir o link", descricao: "Tente novamente em instantes." })); }}
                 style={{ minHeight: 48, marginTop: 8, paddingVertical: 8, flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <View className="flex-1">
                   <Text className="text-sm font-semibold" style={{ color: cores.textoPrimario, textDecorationLine: "underline" }}>{credito.titulo}</Text>
@@ -409,9 +409,15 @@ const Configuracao = () => {
             rotulo="Animação de abertura"
             dica="Exibir animação ao iniciar o aplicativo. Válido na próxima inicialização."
             onAlternar={(ativada) => {
-              void definirAnimacaoAbertura(ativada).catch((error) => {
+              void definirAnimacaoAbertura(ativada).then(() => {
+                mostrarToast({
+                  tipo: ativada ? "sucesso" : "neutro",
+                  titulo: ativada ? "Animação de abertura ativada" : "Animação de abertura desativada",
+                  descricao: "Vale na próxima abertura do app.",
+                });
+              }).catch((error) => {
                 console.warn("Erro ao salvar animação de abertura:", error);
-                mostrarToast({ titulo: "Não foi possível salvar", descricao: "Tente alterar a opção novamente." });
+                mostrarToast({ tipo: "erro", titulo: "Não foi possível salvar", descricao: "Tente alterar a opção novamente." });
               });
             }}
           />

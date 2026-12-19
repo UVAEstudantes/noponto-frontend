@@ -36,6 +36,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const [iniciar, setIniciar] = useState(false);
   const [contexto, setContexto] = useState('');
   const [avisoFechado, setAvisoFechado] = useState<string | null>(null);
+  const [confirmacaoSalva, setConfirmacaoSalva] = useState(false);
   // Um salvamento intencional muda a chave do controlador; o rascunho aberto
   // acompanha essa mudança em vez de se declarar obsoleto.
   const [aplicandoRascunho, setAplicandoRascunho] = useState(false);
@@ -124,6 +125,11 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     void ativarAtual();
   }, [iniciar, ativarAtual, chaveAtual]);
   useEffect(() => {
+    if (!confirmacaoSalva) return;
+    const timer = setTimeout(() => setConfirmacaoSalva(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirmacaoSalva]);
+  useEffect(() => {
     if (!aviso) { setAvisoFechado(null); return; }
     const timer = setTimeout(() => setAvisoFechado(aviso), 6000);
     return () => clearTimeout(timer);
@@ -178,6 +184,9 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
       ? c.aplicarConfiguracao(selecionadas, prioritarias, janela,
         ...(direcoesDisponiveis.length ? [sentidos] : [])) : null;
     if (editavel && selecionadas.length > 0) setAplicandoRascunho(true);
+    // Com o Radar ja ativo o painel nao fecha nem muda de estado: sem
+    // esta confirmacao nao da para saber se salvou.
+    if (ativa) setConfirmacaoSalva(true);
     // A ativação só fecha por ação explícita do usuário; erros permanecem visíveis.
     if (!ativa) {
       // No remoto, usa a configuração recém-aplicada no mesmo toque para não
@@ -226,6 +235,10 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
         </View>
         {tutorialRadar && <TutorialOverlay host="radar" docked />}
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+          {confirmacaoSalva && <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: cores.sucesso }}>
+            <Check size={17} strokeWidth={3} color="#FFFFFF" />
+            <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Alterações do Radar salvas</Text>
+          </View>}
           {!contextoValido && <Text style={secundario}>O contexto mudou. Volte e reabra a configuração antes de salvar.</Text>}
           {c.outraParada && <Text style={secundario}>Monitorando {c.paradaNome}. Volte à parada acompanhada para editar. Para trocar o alvo, use o seletor de parada do Radar.</Text>}
           <TutorialTarget kind="radar" enabled={["radarLines", "notificationLines"].includes(tutorial.step ?? "")} dimmed={tutorialRadar && !["radarLines", "notificationLines"].includes(tutorial.step ?? "")} reveal clipRef={scrollRef} style={card}>
