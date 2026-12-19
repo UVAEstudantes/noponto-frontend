@@ -25,3 +25,14 @@ test('cabecalho do seletor nao mostra modal solto e lista rola sem cortar', () =
   assert.match(fonte, /maxHeight: Math\.min\(height \* 0\.78/);
   assert.match(seletor, /<ScrollView[^>]*style=\{\{ flexShrink: 1, minHeight: 0 \}\}/);
 });
+
+test('automatica e parada resolvida marcadas juntas, cores do tema', () => {
+  // Os dois checks sao o comportamento: automatica selecionada e a
+  // parada atual dela tambem. Cor fora do padrao (bege e dourado) nao.
+  assert.match(seletor, /accessibilityState=\{\{ selected: !radar\.manual \}\}/);
+  assert.match(seletor, /const selecionada = radar\.parada\?\.parada\.paradaId === item\.parada\.paradaId/);
+  assert.match(seletor, /borderColor: !radar\.manual \? cores\.fundoPrimario/);
+  assert.match(seletor, /borderColor: selecionada \? cores\.fundoPrimario/);
+  assert.doesNotMatch(seletor, /iconePrimario/);
+  assert.doesNotMatch(seletor, /#DCFCE7|#14532D/);
+});
