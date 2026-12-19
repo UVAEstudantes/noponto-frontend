@@ -71,7 +71,8 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarAvisoPrevio':avisoPrevio,
   '../../services/escolhaParadaProgramacao':escolhaParada,
   'expo-router':{router:{navigate:(rota)=>calls.push({navegou:rota})}},
-  '../../constants/navegacao':{ALTURA_NAVBAR:58},
+  '../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:inset=>58+Math.max(0,inset)},
+  'react-native-safe-area-context':{useSafeAreaInsets:()=>({bottom:custom.insetInferior ?? 48})},
   './radarProgramado/CardProgramacao':cardProgramacao,
   '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
   '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
@@ -105,6 +106,9 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  assert.equal(scroll.props.overScrollMode,'never');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
+ // Rodape acima da NavBar com inset de tres botoes (48): 58 + 48 + 12.
+ const rodapeSalvar=nodes(m.h.output).find(n=>n.props?.style?.paddingBottom===118);
+ assert.ok(rodapeSalvar,'rodape de salvar acima da NavBar com inset');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
  assert.equal(m.find('Nova programação'),undefined);
   assert.equal(m.find('Diminuir antecedência').props.disabled,false);

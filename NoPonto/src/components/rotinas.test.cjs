@@ -4,19 +4,19 @@ const tela='src/features/rotinas/RotinasTela.tsx';
 const form=t=>nodes(t).find(n=>n.type==='FormularioRotina');
 const painel=t=>nodes(t).find(n=>n.type==='PainelDemo');
 test('Rotinas: criar validar editar e remover preservam outras rotinas',()=>{
- const h=harness(tela);button(h.render(),'Criar rotina').props.onPress();button(h.render(),'Salvar rotina').props.onPress();assert.match(text(painel(h.render()).props.rodape),/Preencha nome, origem e destino/);
+ const h=harness(tela,{'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}});button(h.render(),'Criar rotina').props.onPress();button(h.render(),'Salvar rotina').props.onPress();assert.match(text(painel(h.render()).props.rodape),/Preencha nome, origem e destino/);
  let p=form(h.render()).props;p.atualizar({...p.rotina,nome:'Trabalho',origem:'Casa',destino:'Escritório'});button(h.render(),'Salvar rotina').props.onPress();assert.equal(h.slots[0].length,3);
  button(h.render(),'Configurar rotina Trabalho').props.onPress();p=form(h.render()).props;p.atualizar({...p.rotina,nome:'Novo trabalho'});button(h.render(),'Salvar rotina').props.onPress();assert.equal(h.slots[0][2].nome,'Novo trabalho');
  button(h.render(),'Configurar rotina Novo trabalho').props.onPress();button(h.render(),'Remover rotina da prévia').props.onPress();assert.equal(h.slots[0].length,2);assert.equal(h.slots[0][0].nome,'Faculdade');
 });
 test('horário e prévia substituem o painel; cancelar preserva rascunho',()=>{
- const h=harness(tela);button(h.render(),'Configurar rotina Faculdade').props.onPress();form(h.render()).props.horario();let t=h.render();assert.equal(nodes(t).filter(n=>n.type==='PainelDemo').length,1);
+ const h=harness(tela,{'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}});button(h.render(),'Configurar rotina Faculdade').props.onPress();form(h.render()).props.horario();let t=h.render();assert.equal(nodes(t).filter(n=>n.type==='PainelDemo').length,1);
  nodes(t).find(n=>n.type==='SeletorHorario').props.onChange([23,59]);button(h.render(),'Cancelar').props.onPress();assert.equal(form(h.render()).props.rotina.hora,'06:30');
  form(h.render()).props.horario();nodes(h.render()).find(n=>n.type==='SeletorHorario').props.onChange([8,15]);button(h.render(),'Confirmar horário').props.onPress();assert.equal(form(h.render()).props.rotina.hora,'08:15');
  form(h.render()).props.previa();assert.equal(nodes(h.render()).filter(n=>n.type==='PainelDemo').length,1);painel(h.render()).props.onFechar();assert.equal(form(h.render()).props.rotina.hora,'08:15');assert.equal(h.slots[0][0].hora,'06:30');
 });
 test('ativação é local; explicação e retorno não iniciam serviços',()=>{
- const h=harness(tela);nodes(h.render()).find(n=>n.type==='Switch').props.onValueChange(false);assert.equal(h.slots[0][0].ativa,false);button(h.render(),'Entenda as Rotinas').props.onPress();assert.ok(nodes(h.render()).some(n=>n.type==='ExplicacaoRotinas'));painel(h.render()).props.onFechar();assert.equal(h.slots[2],null);
+ const h=harness(tela,{'../../constants/navegacao':{ALTURA_NAVBAR:58,alturaTotalNavBar:i=>58+Math.max(0,i)},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:0,bottom:48,left:0,right:0})}});nodes(h.render()).find(n=>n.type==='Switch').props.onValueChange(false);assert.equal(h.slots[0][0].ativa,false);button(h.render(),'Entenda as Rotinas').props.onPress();assert.ok(nodes(h.render()).some(n=>n.type==='ExplicacaoRotinas'));painel(h.render()).props.onFechar();assert.equal(h.slots[2],null);
 });
 test('dias equilibrados e inversão preservam o estado salvo',()=>{
  for(const width of [320,360,400])for(const fontScale of [1,1.5]) {

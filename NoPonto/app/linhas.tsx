@@ -1,7 +1,7 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
-import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
+import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
 import { ROAD_PRESENCE_ENABLED } from '@/src/services/roadPresence';
@@ -224,6 +224,7 @@ interface PainelPoiProps {
 
 function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
   const { cores } = useTema();
+  const insets = useSafeAreaInsets();
   const Icon = iconeParaCategoria(poi.categoria);
   const cor = COR_PRIORIDADE[Math.min(poi.prioridade - 1, 2)];
 
@@ -233,7 +234,7 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
       exiting={FadeOutDown.duration(250)}
       style={{
         position: "absolute",
-        bottom: 90,
+        bottom: alturaTotalNavBar(insets.bottom) + 16,
         left: 16,
         right: 16,
         backgroundColor: cores.fundoCard,

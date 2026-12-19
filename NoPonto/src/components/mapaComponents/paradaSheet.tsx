@@ -35,6 +35,7 @@ import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
 import { hapticEncaixe } from "../../utils/haptics";
+import { alturaTotalNavBar } from "../../constants/navegacao";
 
 export interface LinhaParadaInfo {
   linhaId: string;
@@ -322,7 +323,17 @@ const ParadaSheet = ({
   const navSpacer = bottomInset + 88;
   // Alturas estaveis da folha: recolhida e o peek sobre o mapa (mapa
   // continua interativo), expandida mostra detalhes e chegadas.
-  const COLLAPSED_H = Math.min(screenH * 0.32, 260);
+  // Escolhendo parada para a programacao, a folha recolhida mostra
+  // cabecalho e os botoes Usar/Cancelar: a altura cresce o bastante
+  // para os dois ficarem inteiros acima da NavBar, com o inset real
+  // do aparelho (tres botoes pede bem mais que gesto).
+  const alturaEscolhaParada = onConfirmarEscolhaParada
+    ? 196 + alturaTotalNavBar(insets.bottom) + 12
+    : 0;
+  const COLLAPSED_H = Math.max(
+    Math.min(screenH * 0.32, 260),
+    Math.min(alturaEscolhaParada, screenH * 0.55),
+  );
   const EXPANDED_H = Math.min(screenH * 0.74, 620);
   const alturasFolha = { recolhida: COLLAPSED_H, expandida: EXPANDED_H };
   // A folha tem altura fixa e se move por transform: animar height

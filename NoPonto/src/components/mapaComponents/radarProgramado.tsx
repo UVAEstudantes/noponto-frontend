@@ -27,7 +27,8 @@ import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { router } from 'expo-router';
 import PressablePadrao from '../ui/PressablePadrao';
-import { ALTURA_NAVBAR } from '../../constants/navegacao';
+import { alturaTotalNavBar } from '../../constants/navegacao';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { solicitarEscolhaParadaProgramacao } from '../../services/escolhaParadaProgramacao';
 import { assinarAberturaRadarProgramado, assinarOcorrenciaAntecipada, assinarOcorrenciaSilenciada, consumirPedidoAberturaRadarProgramado } from '../../services/radarAvisoPrevio';
 
@@ -56,6 +57,10 @@ export default function RadarProgramado({
   const [entrada, definirEntrada] = useState<EntradaRadarProgramado>({ linhas: [] });
   const [sugeridas, definirSugeridas] = useState<readonly string[]>([]);
   const { cores, temaAtual } = useTema();
+  const insets = useSafeAreaInsets();
+  // Rodape de acao fica acima da NavBar em qualquer navegacao do
+  // aparelho: gesto, tres botoes ou sem inset, sem sobra gigante.
+  const recuoNavBar = alturaTotalNavBar(insets.bottom);
   const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
@@ -848,13 +853,13 @@ export default function RadarProgramado({
           </View>
           {!draft && rodape}
         </ScrollView>
-        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:ALTURA_NAVBAR + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,gap:10}}>{!entrada.paradaAberta
+        {!draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{paddingHorizontal:20,paddingTop:12,paddingBottom:recuoNavBar + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel,gap:10}}>{!entrada.paradaAberta
           ? <><Text style={{...muted,textAlign:'center'}}>Para criar, escolha primeiro a parada que você quer acompanhar.</Text>{primary('Escolher parada no mapa',escolherParada)}</>
           : primary('Nova programação',novo)}</View></TutorialTarget>}
-        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:ALTURA_NAVBAR + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
+        {draft && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledHow'}><View style={{gap:8,paddingHorizontal:20,paddingTop:12,paddingBottom:recuoNavBar + 12,borderTopWidth:1,borderColor:cores.bordaSuave,backgroundColor:cores.fundoPainel}}>{!!erro && <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{color:cores.perigo,fontSize:13,lineHeight:18}}>{erro}</Text>}{primary('Salvar programação',() => void salvar())}</View></TutorialTarget>}
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
-        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:ALTURA_NAVBAR + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.sucesso ? cores.sucesso : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={20} color="#FFFFFF"/>}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
+        {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.sucesso ? cores.sucesso : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.sucesso && <Check size={20} color="#FFFFFF"/>}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
       <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
   </View>;
 }

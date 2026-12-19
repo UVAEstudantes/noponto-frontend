@@ -7,7 +7,8 @@ import {
   Text,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { alturaTotalNavBar } from "../../constants/navegacao";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
@@ -74,6 +75,7 @@ export default function RotinasTela() {
   const [TelaRadar, setTelaRadar] = useState<TelaRadarProgramado | null>(null);
   const [carregarRadar, setCarregarRadar] = useState(false);
   const focado = useIsFocused();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (focado) setCarregarRadar(true);
@@ -333,7 +335,11 @@ export default function RotinasTela() {
       ) : (
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ padding: 20, paddingBottom: 130, gap: 16 }}
+          contentContainerStyle={{
+            padding: 20,
+            paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
+            gap: 16,
+          }}
         >
           {cabecalho}
           <View style={{ gap: 8 }}>
