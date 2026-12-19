@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chegadasDoRadar, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from "./apresentacaoRadar";
+import { chegadasDoRadar, diferenciarCandidatasSeletor, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from "./apresentacaoRadar";
 import type { EventoParadaDto } from "./eventosParada";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
@@ -146,4 +146,24 @@ test("gps mais recente casa linha sentido e padrao, sem emprestar de outro senti
   assert.equal(textoProximaConsulta("sucesso", agora + 12_000, agora), "próxima consulta em 12 s");
   assert.equal(textoProximaConsulta("pausado", agora + 12_000, agora), null);
   assert.equal(textoProximaConsulta("atualizando", null, agora), "consultando agora");
+});
+
+test("seletor de parada sobe o comum pro cabecalho e deixa so a diferenca no card", () => {
+  const igual = { codigos: ["SV866", "838", "855"], destinos: ["Campo Grande"], modais: ["onibus"] };
+  const resultado = diferenciarCandidatasSeletor([
+    igual,
+    { ...igual },
+    { codigos: ["SV866", "838", "855", "397"], destinos: ["Campo Grande", "Candelaria"], modais: ["onibus", "brt"] },
+  ]);
+  assert.deepEqual(resultado.codigosComuns, ["SV866", "838", "855"]);
+  assert.deepEqual(resultado.destinosComuns, ["Campo Grande"]);
+  assert.deepEqual(resultado.modaisComuns, ["onibus"]);
+  assert.deepEqual(resultado.itens[0], { codigos: [], destinos: [], modais: [] });
+  assert.deepEqual(resultado.itens[2], { codigos: ["397"], destinos: ["Candelaria"], modais: ["brt"] });
+  // Uma candidata so: tudo e comum e o card fica limpo.
+  const unica = diferenciarCandidatasSeletor([igual]);
+  assert.deepEqual(unica.codigosComuns, igual.codigos);
+  assert.deepEqual(unica.itens[0], { codigos: [], destinos: [], modais: [] });
+  assert.deepEqual(diferenciarCandidatasSeletor([]),
+    { codigosComuns: [], destinosComuns: [], modaisComuns: [], itens: [] });
 });

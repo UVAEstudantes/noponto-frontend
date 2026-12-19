@@ -777,8 +777,7 @@ class RadarNativeNotificationModule : Module() {
         setTextViewText(R.id.heads_up_eta, it.eta)
         val detail = it.detail ?: nextText(it)
         setTextViewText(R.id.heads_up_next, detail)
-        // Segunda linha com os proximos horarios: preenche a altura do
-        // heads-up em vez de espremer tudo numa linha so.
+        // Linha dos proximos horarios abaixo do chip e do ETA.
         setViewVisibility(R.id.heads_up_next,
           if (detail.isNullOrBlank()) View.GONE else View.VISIBLE)
       }

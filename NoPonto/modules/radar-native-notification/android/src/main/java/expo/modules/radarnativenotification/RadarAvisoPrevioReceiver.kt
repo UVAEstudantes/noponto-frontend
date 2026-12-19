@@ -253,8 +253,8 @@ internal object RadarAvisoPrevioNativo {
         R.id.aviso_collapsed_countdown, R.id.aviso_collapsed_message,
         nome, hora, destaque, contagem == null, mensagem))
       .setCustomBigContentView(visaoExpandida(context, nome, hora, destaque, contagem == null, mensagem))
-      // Heads-up e uma linha so: sem destaque some so a contagem, o
-      // chip e o nome continuam.
+      // Heads-up espelha o recolhido: sem destaque some so a
+      // contagem, o chip e o nome continuam.
       .setCustomHeadsUpContentView(visao(context, R.layout.radar_aviso_previo_heads_up,
         R.id.aviso_heads_up_title, R.id.aviso_heads_up_countdown, R.id.aviso_heads_up_badge,
         R.id.aviso_heads_up_countdown, R.id.aviso_heads_up_message,
