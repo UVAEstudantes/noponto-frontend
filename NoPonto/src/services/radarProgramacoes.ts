@@ -15,9 +15,12 @@ export interface RadarProgramacao {
 export interface RadarProgramacaoRequest {
   nome: string; fuso: string; horaLocal: string; dataLocal: string | null; dias: number[];
   ativa: boolean; revisaoEsperada: number;
+  // So vai quando a troca estrutural foi confirmada na tela; backend
+  // anterior nao recebe campo novo sem necessidade.
+  confirmarEstrutural?: boolean;
   configuracao: ConfiguracaoRemota & { revisaoEsperada: 0; sessaoId: null };
 }
-export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecucaoUtc' | 'ultimaOcorrenciaUtc' | 'ultimoResultado' | 'estadoOcorrencia' | 'motivoOcorrencia' | 'fimOcorrenciaUtc'>): RadarProgramacaoRequest {
+export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecucaoUtc' | 'ultimaOcorrenciaUtc' | 'ultimoResultado' | 'estadoOcorrencia' | 'motivoOcorrencia' | 'fimOcorrenciaUtc'>, opcoes?: { confirmarEstrutural?: boolean }): RadarProgramacaoRequest {
   // Contextos são a fonte única da seleção: linhas ainda carregando sentidos
   // ou dessincronizadas no rascunho não entram no pedido (evita o 422
   // contexto_incompativel) e prioridade só vale para linha selecionada.
@@ -26,6 +29,7 @@ export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecu
   return { nome: p.nome.trim() || `Radar ${p.horaLocal.slice(0, 5)}`, fuso: p.fuso,
     horaLocal: p.horaLocal.length === 5 ? `${p.horaLocal}:00` : p.horaLocal,
     dataLocal: p.dataLocal, dias: p.dataLocal ? [] : p.dias, ativa: p.estado !== 'pausada', revisaoEsperada: p.revisao,
+    ...(opcoes?.confirmarEstrutural ? { confirmarEstrutural: true } : {}),
     configuracao: { ...p.configuracao, linhasSelecionadas,
       linhasPrioritarias: p.configuracao.linhasPrioritarias.filter(id => linhasSelecionadas.includes(id)),
       revisaoEsperada: 0, sessaoId: null } };
@@ -41,7 +45,9 @@ export function mensagemProgramacao(e: unknown): string {
     contexto_incompativel: 'As linhas e sentidos selecionados não combinam com esta parada. Feche, reabra a parada e selecione as linhas de novo.',
     contexto_incompativel_ou_desatualizado: 'Os dados desta parada mudaram desde a seleção. Feche, reabra a parada e selecione as linhas de novo.',
     parada_inexistente: 'Esta parada não foi encontrada. Abra uma parada no mapa e crie a programação de novo.',
-    prioridade_nao_selecionada: 'Uma linha prioritária não está selecionada. Selecione a linha ou retire a prioridade dela e tente de novo.' } as Record<string, string>)[code ?? ''] ?? 'Não foi possível concluir. Confira a conexão e a compatibilidade da parada e tente novamente.';
+    prioridade_nao_selecionada: 'Uma linha prioritária não está selecionada. Selecione a linha ou retire a prioridade dela e tente de novo.',
+    sessao_ja_ativa: 'Já há um radar ativo. Encerre o atual para ativar outro; nada foi substituído.',
+    edicao_estrutural_requer_confirmacao: 'Trocar linha ou parada durante o acompanhamento precisa de confirmação.' } as Record<string, string>)[code ?? ''] ?? 'Não foi possível concluir. Confira a conexão e a compatibilidade da parada e tente novamente.';
 }
 
 /** Prévia no mesmo fuso; o servidor resolve também fusos diferentes e transições de horário. */
@@ -143,4 +149,51 @@ export function apresentacaoOcorrencia(p: RadarProgramacao): ApresentacaoOcorren
     return { rotuloChip: null, executando: false, atencao: false, principal: 'Concluída', secundaria: null };
   return { rotuloChip: null, executando: false, atencao: false,
     principal: proxima ?? 'Sem próxima ativação', secundaria: null };
+}
+
+// Troca estrutural: outra parada ou outro conjunto de linhas. Horario,
+// nome, antecedencia e prioridade nao mudam o alvo da sessao vigente.
+export function edicaoEstruturalProgramacao(
+  original: RadarProgramacao,
+  rascunho: RadarProgramacao,
+): boolean {
+  if (original.configuracao.paradaId !== rascunho.configuracao.paradaId) return true;
+  const linhas = (p: RadarProgramacao) =>
+    [...new Set(p.configuracao.contextos.map(c => c.linhaId))].sort().join(';');
+  return linhas(original) !== linhas(rascunho);
+}
+
+export interface ResultadoEdicaoProgramacao {
+  aplicouNaSessaoAtiva: boolean | null;
+  estrutural: boolean | null;
+}
+// Resposta da edicao: DTO direto ou embrulhado, campos opcionais.
+// Ausente vira null e a tela usa a mensagem generica de sempre.
+export function interpretarRespostaEdicaoProgramacao(resposta: unknown): ResultadoEdicaoProgramacao {
+  const dados = resposta && typeof resposta === 'object'
+    ? resposta as Record<string, unknown> : {};
+  const interna = dados.programacao && typeof dados.programacao === 'object'
+    ? dados.programacao as Record<string, unknown> : null;
+  const booleano = (campo: string): boolean | null => {
+    const valor = dados[campo] ?? interna?.[campo];
+    return typeof valor === 'boolean' ? valor : null;
+  };
+  return {
+    aplicouNaSessaoAtiva: booleano('aplicouNaSessaoAtiva'),
+    estrutural: booleano('estrutural'),
+  };
+}
+
+// Mensagem do salvar: distingue valer ja no acompanhamento atual de
+// valer so das proximas ocorrencias.
+export function mensagemEdicaoProgramacao(
+  criada: boolean,
+  resultado: ResultadoEdicaoProgramacao,
+): string {
+  if (criada) return 'Programação criada';
+  if (resultado.aplicouNaSessaoAtiva === true)
+    return 'Programação salva e aplicada no acompanhamento atual';
+  if (resultado.aplicouNaSessaoAtiva === false)
+    return 'Programação salva; vale a partir das próximas ocorrências';
+  return 'Programação salva';
 }

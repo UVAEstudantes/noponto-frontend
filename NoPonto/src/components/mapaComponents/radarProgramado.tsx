@@ -16,7 +16,7 @@ import {
 import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
-import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
+import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { useMovimentoReduzido } from '../demo/InterfaceDemo';
@@ -108,6 +108,9 @@ export default function RadarProgramado({
   const [pendentesIds, definirPendentesIds] = useState<ReadonlySet<string>>(new Set());
   const pendentesRef = useRef(new Map<string, RadarProgramacao>());
   const [rascunhoErro, guardarRascunhoErro] = useState<RadarProgramacao | null>(null);
+  // Troca de linha ou parada com a ocorrencia rodando: confirma antes
+  // de aplicar na sessao corrente.
+  const [confirmarEstrutural, pedirConfirmacaoEstrutural] = useState(false);
   const marcarPendente = (item: RadarProgramacao) => {
     pendentesRef.current.set(item.id, item);
     definirPendentesIds(new Set(pendentesRef.current.keys()));
@@ -621,7 +624,7 @@ export default function RadarProgramado({
     const ids = draft.configuracao.linhasPrioritarias;
     editar({...draft,configuracao:{...draft.configuracao,linhasPrioritarias:ids.includes(id) ? ids.filter(v => v !== id) : [...ids,id]}});
   }
-  async function salvar() {
+  async function salvar(estruturalConfirmada = false) {
     if (!draft) return;
     // Ativou/desativou na edicao e salvou em seguida: espera a
     // alternancia confirmar e relê o rascunho com a revisao nova.
@@ -642,21 +645,32 @@ export default function RadarProgramado({
       return;
     }
     const rascunho = draftAtual;
+    const original = rascunho.id ? lista.find(p => p.id === rascunho.id) ?? null : null;
+    const executando = original?.estadoOcorrencia === 'executando';
+    if (!estruturalConfirmada && original && executando
+      && edicaoEstruturalProgramacao(original, rascunho)) {
+      pedirConfirmacaoEstrutural(true);
+      return;
+    }
+    const pedido = () => pedidoProgramacao(rascunho, { confirmarEstrutural: estruturalConfirmada });
     // Sem push confirmado e programacao ativa, o dialogo de permissao
     // precisa acontecer com a tela aberta: caminho bloqueante so nesse
     // caso raro. Pausada nao precisa de push.
     if (rascunho.estado !== 'pausada' && !api.pushConfirmado) {
       await executar(async () => {
         await prepararPush();
-        await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
-        editar(null); confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada', operacao); void atualizar(true).catch(() => persistirListaLocal());
+        const resposta = await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST', rascunho.id ? `/${rascunho.id}` : '', pedido());
+        editar(null);
+        confirmarSucesso(mensagemEdicaoProgramacao(!rascunho.id,
+          interpretarRespostaEdicaoProgramacao(resposta)), operacao);
+        void atualizar(true).catch(() => persistirListaLocal());
       });
       return;
     }
     // Otimista: fecha na hora, lista ja reflete, servidor valida em
     // segundo plano. Erro reverte e guarda o rascunho para reabrir com
     // tudo digitado, sem perder nada.
-    const anterior = rascunho.id ? lista.find(p => p.id === rascunho.id) ?? null : null;
+    const anterior = original;
     const otimista: RadarProgramacao = {
       ...rascunho,
       id: rascunho.id || `local:${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -670,12 +684,16 @@ export default function RadarProgramado({
     guardarRascunhoErro(null);
     falhar('');
     editar(null);
-    confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada', operacao);
+    if (!executando) confirmarSucesso(rascunho.id ? 'Programação salva' : 'Programação criada', operacao);
     void (async () => {
       try {
-        await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
-          rascunho.id ? `/${rascunho.id}` : '', pedidoProgramacao(rascunho));
+        const resposta = await api.requisitarProgramacoes(rascunho.id ? 'PUT' : 'POST',
+          rascunho.id ? `/${rascunho.id}` : '', pedido());
         limparPendente(otimista.id);
+        const resultado = interpretarRespostaEdicaoProgramacao(resposta);
+        if (executando || resultado.aplicouNaSessaoAtiva !== null) {
+          confirmarSucesso(mensagemEdicaoProgramacao(!rascunho.id, resultado), operacao);
+        }
         void atualizar(true).catch(() => persistirListaLocal());
       } catch (e) {
         limparPendente(otimista.id);
@@ -683,6 +701,10 @@ export default function RadarProgramado({
           ? old.map(item => item.id === otimista.id ? anterior : item)
           : old.filter(item => item.id !== otimista.id));
         guardarRascunhoErro(rascunho);
+        if ((e as { code?: string }).code === 'edicao_estrutural_requer_confirmacao') {
+          editar(rascunho);
+          pedirConfirmacaoEstrutural(true);
+        }
         mostrarToast(mensagemProgramacao(e), false, operacao);
         falhar(mensagemProgramacao(e));
         if ((e as { code?: string }).code === 'push_pendente') estadoPush('pendente');
@@ -927,6 +949,11 @@ export default function RadarProgramado({
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.tipo === 'sucesso' ? cores.sucesso : toast.tipo === 'neutro' ? (temaAtual === 'escuro' ? '#3A4048' : '#3C4043') : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.tipo === 'sucesso' ? <Check size={20} color="#FFFFFF"/> : toast.icone === 'trash' ? <Trash2 size={20} color="#FFFFFF"/> : toast.icone === 'power' ? <Power size={20} color="#FFFFFF"/> : null}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
+      <Confirmacao visivel={confirmarEstrutural} titulo="Aplicar no acompanhamento atual?"
+        descricao="Você trocou linha ou parada enquanto esta programação está rodando. Confirmando, a troca vale já para o acompanhamento atual; sem confirmar, nada é salvo."
+        variante="aviso" confirmarTexto="Aplicar agora" cancelarTexto="Voltar"
+        onCancelar={() => pedirConfirmacaoEstrutural(false)}
+        onConfirmar={() => { pedirConfirmacaoEstrutural(false); void salvar(true); }}/>
       <Confirmacao visivel={!!excluir} titulo="Excluir programação?" descricao={excluir?.nome ?? ''} variante="destrutiva" confirmarTexto="Excluir" processando={false} onCancelar={() => confirmar(null)} onConfirmar={() => {if (excluir) excluirOtimista(excluir);}}/>
   </View>;
 }
