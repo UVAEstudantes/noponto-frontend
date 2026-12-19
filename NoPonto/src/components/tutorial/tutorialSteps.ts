@@ -299,11 +299,11 @@ export function tutorialPresentation(
     journeyDone: {title: "Pronto para seguir viagem!", description: "Agora você já conhece os principais recursos do NoPonto. Falta só um capítulo curto: Radar Programado, como falar com a gente e o que vem aí.", progress: 6},
     scheduledIntro: {title: "Radar Programado", description: "E se o Radar ligasse sozinho no seu horário de sempre? Você programa uma vez e o NoPonto acompanha a parada por 1 hora, nos dias e no horário que você escolher.", progress: 0},
     scheduledList: {title: "Suas programações, num lugar só", description: "Aqui ficam as programações que você criar, com horário, parada, linhas e o próximo alerta. O interruptor de cada uma pausa ou reativa sem apagar nada.", progress: 1},
-    scheduledHow: {title: "Programe e esqueça", description: "Para criar, toque em Nova programação e escolha a parada no mapa, ou abra o Radar Programado na tela de Rotinas: escolha as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de antecipar o início ou silenciar só daquela vez. Criar agora é opcional.", progress: 2},
+    scheduledHow: {title: "Programe e esqueça", description: "Para criar, toque em Escolher parada no mapa, ou em Nova programação se a parada já estiver escolhida: depois selecione as linhas, o horário e os dias. Meia hora antes, o NoPonto avisa que vai começar, com opção de antecipar o início ou silenciar só daquela vez. Criar agora é opcional.", progress: 2},
     reportIntro: {title: "Viu algo errado? Conta pra gente", description: "O botão de bandeira na tela do mapa abre o formulário para relatar um problema ou sugerir uma melhoria, sem precisar sair do app.", progress: 3},
     reportHow: {title: "Problema, sugestão ou outro assunto", description: "Este é o formulário de verdade, aberto do mesmo jeito que pelo botão de bandeira. Primeiro escolha o tipo: problema, sugestão de melhoria ou outro assunto.", progress: 4},
     reportFields: {title: "Título, descrição e enviar", description: "Dê um título curto e descreva o que aconteceu. Nenhum dado pessoal é pedido e a versão do app vai junto automaticamente. Também dá para abrir pelo menu Mais, em Reportar problema. Enviar é opcional.", progress: 5},
-    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Aqui já vive o Radar Programado, a pré-rotina que acompanha sua parada no horário programado. O restante da tela é a prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada.", progress: 6},
+    routinesIntro: {title: "Rotinas: seu caminho de sempre", description: "Você já está nela: no topo vive o Radar Programado, a pré-rotina que acompanha sua parada no horário programado. Abaixo fica a prévia do que vem aí: organizar o trajeto que você faz todo dia e receber ajuda em cada etapa, do embarque à chegada.", progress: 6},
     routinesFeedback: {title: "O que você quer nas Rotinas?", description: "Sua opinião ajuda a decidir o que construir primeiro. O que pode melhorar ou ser adicionado aqui? Envie como sugestão de melhoria, leva menos de um minuto.", progress: 7},
     profileIntro: {title: "Perfil: sua jornada no transporte", description: "Aqui ficam suas linhas favoritas e, em breve, um resumo da sua mobilidade, conquistas e uma retrospectiva dos seus caminhos. Sem conta ou login: só nome e cor do avatar, salvos neste aparelho.", progress: 8},
     profileFeedback: {title: "O que você quer no Perfil?", description: "O que pode melhorar ou ser adicionado nesta tela? Envie como sugestão de melhoria e ajude a desenhar o Perfil do seu jeito.", progress: 9},
@@ -472,31 +472,30 @@ export function tutorialPresentation(
 }
 
 export const CHAPTER7_STEPS: NonNullable<Step>[] = ["scheduledIntro", "scheduledList", "scheduledHow", "reportIntro", "reportHow", "reportFields", "routinesIntro", "routinesFeedback", "profileIntro", "profileFeedback", "chapter7Done"];
-// Passos do capitulo 7 que acontecem dentro de um modal real: o componente
-// abre sozinho ao entrar no passo e o card guia de dentro dele, no padrao
-// dos hosts do capitulo 5. A introducao de cada assunto fica fora do modal,
-// mas o card continua visivel se a pessoa abrir o componente por conta propria.
-export type Chapter7Host = "root" | "scheduled" | "report";
+// Passos do capitulo 7 dentro de um modal real: so o formulario de
+// reporte. O Radar Programado vive embutido em Rotinas, entao os passos
+// dele acontecem na propria tela, com o card na raiz.
+export type Chapter7Host = "root" | "report";
 export function chapter7ModalHost(step: Step): Exclude<Chapter7Host, "root"> | null {
-  if (step === "scheduledIntro" || step === "scheduledList" || step === "scheduledHow") return "scheduled";
   if (step === "reportIntro" || step === "reportHow" || step === "reportFields") return "report";
   return null;
 }
 // Passos que abrem o modal automaticamente, sem depender de um botao no card.
 export function chapter7AutoOpenStep(step: Step): boolean {
-  return step === "scheduledList" || step === "scheduledHow" || step === "reportHow" || step === "reportFields";
+  return step === "reportHow" || step === "reportFields";
 }
 // Qual modal o passo abre sozinho. Quem hospeda um modal so abre no passo
 // do proprio assunto: usar chapter7AutoOpenStep sozinho fazia os passos de
-// reporte (reportHow/reportFields) reabrirem o Radar Programado, e como o
-// host ja nao era "scheduled" o efeito de fechar nao rodava de novo, entao
-// ele ficava aberto por cima de Rotinas e Perfil.
+// reporte reabrirem outro componente, que seguia aberto por cima das
+// telas seguintes.
 export function chapter7AutoOpenHost(step: Step): Exclude<Chapter7Host, "root"> | null {
   return chapter7AutoOpenStep(step) ? chapter7ModalHost(step) : null;
 }
-// Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto.
+// Passos do capitulo 7 que acontecem fora do mapa, na tela de cada assunto:
+// Radar Programado e Rotinas na aba Rotinas, Perfil na aba dele.
 export function tutorialStepRoute(step: Step): "/favoritos" | "/perfil" | null {
-  if (step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";
+  if (step === "scheduledIntro" || step === "scheduledList" || step === "scheduledHow"
+    || step === "routinesIntro" || step === "routinesFeedback") return "/favoritos";
   if (step === "profileIntro" || step === "profileFeedback") return "/perfil";
   return null;
 }

@@ -11,6 +11,15 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     useEffect(fn,deps) { const i=index++; const prev=slots[i]; if (!prev || deps.some((v,n) => v !== prev.deps[n])) { const next={deps}; slots[i]=next; effects.push(()=>{prev?.cleanup?.();next.cleanup=fn();}); } },
   };
   const visual = { cores: { textoPrimario:'#1E1E1E', textoSecundario:'#596575', sucesso:'#038B0F' }, texto:{},secundario:{color:'#596575'},card:{} };
+  // Servico puro da previa de Rotinas: carrega o arquivo real transpilado,
+  // resolvendo o alias @/ que o Node nao conhece.
+  const moduloReal = (relative) => {
+    const file = path.resolve(__dirname, '..', relative);
+    const m = new Module(file, module); m.filename = file;
+    m.paths = Module._nodeModulePaths(path.dirname(file));
+    m._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText, file);
+    return m.exports;
+  };
   const mocks = {
     react,
     'react-native': new Proxy({ Keyboard:{dismiss(){}}, useWindowDimensions:()=>({width,fontScale}) },{get:(o,k)=>k in o?o[k]:String(k)}),
@@ -24,6 +33,12 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     '@/src/components/tutorial/TutorialTarget': {__esModule:true,default:'TutorialTarget'},
     '@/src/components/tutorial/TutorialProvider': {useTutorial:()=>({step:null,pendingStep:null,chapter:0})},
     '@/src/components/ui/PressablePadrao': {__esModule:true,default:'Pressable'},
+    '@/src/components/ui/Skeleton': {__esModule:true,default:'Skeleton'},
+    'expo-constants': {__esModule:true,default:{expoConfig:{extra:{radarRemoteEnabled:true}}}},
+    'expo-router': {router:{navigate(){}}},
+    '@react-navigation/native': {useIsFocused:()=>true},
+    '@/src/services/radarAvisoPrevio': {assinarAberturaRadarProgramado:()=>()=>{}},
+    '@/src/services/rotinasDemo': moduloReal('src/services/rotinasDemo.ts'),
     './ConteudoPerfil': {AvatarIniciais:'AvatarIniciais',ResumoMobilidade:'ResumoMobilidade',EstatisticasPerfil:'EstatisticasPerfil',ConquistasPerfil:'ConquistasPerfil',FavoritaPerfil:'FavoritaPerfil'},
     ...overrides,
   };

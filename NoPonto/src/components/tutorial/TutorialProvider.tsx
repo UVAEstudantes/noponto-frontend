@@ -83,8 +83,8 @@ function useController() {
   const [radarTarget, setRadarTargetState] = useState<{step: Step; host: string; rect: Rect | null} | null>(null);
   const setRadarTarget = useCallback((rect: Rect | null) => setRadarTargetState({step, host: radarHost, rect}), [step, radarHost]);
   const [lineModalOpen, setLineModalOpen] = useState(false);
-  // Qual modal do capitulo 7 esta hospedando o card (Radar Programado ou
-  // formulario de reporte); root quando nenhum esta aberto.
+  // Qual modal do capitulo 7 esta hospedando o card (formulario de
+  // reporte); root quando nenhum esta aberto.
   const [chapter7Host, setChapter7Host] = useState<Chapter7Host>("root");
   const [lineTarget, setLineTargetState] = useState<{
     step: Step;
@@ -439,10 +439,10 @@ function useController() {
               ? "linesIntro"
               : "welcome",
     );
-    router.navigate("/");
+    router.navigate(chapter === 7 ? "/favoritos" : "/");
   }, [save]);
   useEffect(() => {
-    if (replayRequested && pathname === "/") {
+    if (replayRequested && pathname === (tutorialStepRoute(replayRequested) ?? "/")) {
       setStep(replayRequested);
       setReplayRequested(null);
     }

@@ -1,33 +1,17 @@
-import React, { useEffect, useState, type ComponentType } from 'react';
+import { useEffect } from 'react';
 import { InteractionManager, Platform } from 'react-native';
 import Constants from 'expo-constants';
 
-// Hospedeiro global e unico da tela do Radar Programado. Rotinas, Radar
-// de Espera, toast e push pedem a abertura; o pedido pendente e entregue
-// ao montar, com o contexto de quem abriu.
+// Pre-carga ociosa das programacoes do Radar. A tela em si vive embutida
+// em Rotinas; aqui so o cache local e aquecido depois da abertura e do
+// mapa pronto, sem competir com linhas/itinerarios urgentes, para a
+// lista abrir instantanea. Se o mapa demorar, um prazo maior garante a
+// pre-carga mesmo assim. Falha aqui e silenciosa: a tela tenta de novo
+// ao focar e mostra o erro la.
 export function RadarProgramadoGlobal({ ready, mapaPronto = false }: {
   ready: boolean;
   mapaPronto?: boolean;
 }) {
-  const [Tela, definirTela] = useState<ComponentType<{
-    atenderAbertura: boolean;
-  }> | null>(null);
-
-  useEffect(() => {
-    if (!ready || Platform.OS !== 'android'
-      || Constants.expoConfig?.extra?.radarRemoteEnabled !== true) return;
-    let ativo = true;
-    void import('./mapaComponents/radarProgramado')
-      .then(modulo => { if (ativo) definirTela(() => modulo.default); })
-      .catch(() => {});
-    return () => { ativo = false; };
-  }, [ready]);
-
-  // Pre-carga ociosa: depois da abertura e do mapa pronto, sem competir
-  // com linhas/itinerarios urgentes, busca as programacoes e grava o
-  // cache local. Abrir a lista depois e instantaneo; se o mapa demorar,
-  // um prazo maior garante a pre-carga mesmo assim. Falha aqui e
-  // silenciosa: a abertura da lista tenta de novo e mostra o erro la.
   useEffect(() => {
     if (!ready || Platform.OS !== 'android'
       || Constants.expoConfig?.extra?.radarRemoteEnabled !== true) return;
@@ -42,6 +26,5 @@ export function RadarProgramadoGlobal({ ready, mapaPronto = false }: {
     return () => { tarefa.cancel(); if (timer) clearTimeout(timer); };
   }, [ready, mapaPronto]);
 
-  if (!Tela) return null;
-  return <Tela atenderAbertura />;
+  return null;
 }

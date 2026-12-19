@@ -9,9 +9,9 @@ import {
   type ContextoAberturaRadarProgramado,
 } from '../../../services/radarAvisoPrevio';
 
-// Entrada leve do Radar Programado: a tela em si vive numa instancia unica
-// global, entao Rotinas, Radar de Espera, toast e push abrem o mesmo lugar
-// sem duplicar estado nem rascunho.
+// Entrada leve do Radar Programado: a tela vive embutida em Rotinas numa
+// instancia unica, entao Radar de Espera, toast e push caem na mesma aba
+// com o contexto de quem chamou, sem duplicar estado nem rascunho.
 export default function EntradaRadarProgramado({
   contexto,
   subtitulo = 'Seu próximo embarque, no horário certo',

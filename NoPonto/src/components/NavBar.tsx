@@ -190,7 +190,7 @@ export default function NavBar() {
               key={tab.href}
               kind={tab.href === "/linhas" ? "line" : "chapter7"}
               enabled={(tab.href === "/linhas" && tutorial.step === "lineTab") ||
-                (tab.href === "/favoritos" && ["routinesIntro", "routinesFeedback"].includes(tutorial.pendingStep ?? tutorial.step ?? "")) ||
+                (tab.href === "/favoritos" && ["scheduledIntro", "scheduledList", "scheduledHow", "routinesIntro", "routinesFeedback"].includes(tutorial.pendingStep ?? tutorial.step ?? "")) ||
                 (tab.href === "/perfil" && ["profileIntro", "profileFeedback"].includes(tutorial.pendingStep ?? tutorial.step ?? ""))}
               style={{ width: width / 5 }}
             >
