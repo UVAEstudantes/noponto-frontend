@@ -203,7 +203,7 @@ test("capitulo 7 liga Radar Programado, reporte, Rotinas e Perfil apos o 6", () 
   assert.equal(tutorialStepRoute("routinesIntro"), "/favoritos");
   assert.equal(tutorialStepRoute("routinesFeedback"), "/favoritos");
   assert.equal(tutorialStepRoute("profileFeedback"), "/perfil");
-  assert.equal(tutorialStepRoute("scheduledHow"), null);
+  assert.equal(tutorialStepRoute("scheduledHow"), "/favoritos");
   assert.equal(tutorialStepRoute(null), null);
 });
 
@@ -216,7 +216,7 @@ test("persistencia aceita o capitulo 7 sem perder os anteriores", async () => {
 test("chapter seven steps route to their screens and report card stays clear of the flag", () => {
   assert.equal(tutorialStepRoute("routinesIntro"), "/favoritos");
   assert.equal(tutorialStepRoute("profileFeedback"), "/perfil");
-  assert.equal(tutorialStepRoute("scheduledIntro"), null);
+  assert.equal(tutorialStepRoute("scheduledIntro"), "/favoritos");
   assert.equal(tutorialCardRegion("reportIntro"), "top");
   assert.equal(tutorialCardRegion("reportHow"), "top");
   assert.equal(tutorialCardRegion("reportFields"), "top");
@@ -246,15 +246,15 @@ test("card cresce para caber o texto sem cobrir teclado nem controles", () => {
   assert.equal(tutorialCardMaxHeight("radarStop", base), 256);
 });
 
-test("passos do Radar Programado abrem o modal e guiam de dentro dele", () => {
+test("passos do Radar Programado vivem em Rotinas e so o reporte abre modal", () => {
   const { chapter7ModalHost, chapter7AutoOpenStep } = m.exports;
-  assert.equal(chapter7ModalHost("scheduledIntro"), "scheduled");
-  assert.equal(chapter7ModalHost("scheduledList"), "scheduled");
-  assert.equal(chapter7ModalHost("scheduledHow"), "scheduled");
+  assert.equal(chapter7ModalHost("scheduledIntro"), null);
+  assert.equal(chapter7ModalHost("scheduledList"), null);
+  assert.equal(chapter7ModalHost("scheduledHow"), null);
   assert.equal(chapter7ModalHost("routinesIntro"), null);
   assert.equal(chapter7AutoOpenStep("scheduledIntro"), false);
-  assert.equal(chapter7AutoOpenStep("scheduledList"), true);
-  assert.equal(chapter7AutoOpenStep("scheduledHow"), true);
+  assert.equal(chapter7AutoOpenStep("scheduledList"), false);
+  assert.equal(chapter7AutoOpenStep("scheduledHow"), false);
   assert.equal(chapter7AutoOpenStep("reportIntro"), false);
   assert.equal(chapter7ModalHost("reportHow"), "report");
   assert.equal(chapter7ModalHost("reportFields"), "report");
@@ -269,8 +269,8 @@ test("cada passo do capitulo 7 abre so o modal do proprio assunto", () => {
   // Rotinas e Perfil.
   const esperado = {
     scheduledIntro: null,
-    scheduledList: "scheduled",
-    scheduledHow: "scheduled",
+    scheduledList: null,
+    scheduledHow: null,
     reportIntro: null,
     reportHow: "report",
     reportFields: "report",
@@ -282,9 +282,11 @@ test("cada passo do capitulo 7 abre so o modal do proprio assunto", () => {
   };
   for (const passo of CHAPTER7_STEPS)
     assert.equal(chapter7AutoOpenHost(passo), esperado[passo], passo);
-  // Quem hospeda cada modal usa o host, nao so "passo de abertura".
+  // O Radar vive em Rotinas sem modal; quem hospeda o modal do reporte
+  // usa o host, nao so "passo de abertura".
   const radar = fs.readFileSync(path.join(__dirname, "../mapaComponents/radarProgramado.tsx"), "utf8");
-  assert.match(radar, /chapter7AutoOpenHost\(passoTutorial\) !== 'scheduled'/);
+  assert.doesNotMatch(radar, /<Modal/);
+  assert.match(radar, /router\.navigate\('\/favoritos'\)/);
   const bandeira = fs.readFileSync(path.join(__dirname, "../BotaoReporteFlutuante.tsx"), "utf8");
   assert.match(bandeira, /chapter7AutoOpenHost\(passoTutorial\) === 'report'/);
 });

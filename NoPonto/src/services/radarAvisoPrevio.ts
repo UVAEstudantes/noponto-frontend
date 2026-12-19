@@ -260,9 +260,10 @@ export function interpretarAberturaAvisoPrevio(
   return { programacaoId, ocorrenciaUtc };
 }
 
-// Solicitacao de abertura da tela do Radar Programado, vinda de Rotinas,
-// do Radar de Espera, do toast ou do toque no push. A tela e uma instancia
-// unica global; o pedido fica pendente por pouco tempo ate ela montar.
+// Solicitacao de abertura do Radar Programado, vinda do Radar de Espera,
+// do toast ou do toque no push. A tela vive embutida em Rotinas numa
+// instancia unica; o pedido fica pendente por pouco tempo ate ela montar
+// e quem escuta navega para a aba.
 // Contexto de quem abriu a lista: parada ja conhecida (Radar de Espera)
 // permite criar direto nela; sem contexto, criar pede a escolha no mapa.
 // rotaRetorno e para onde voltar ao escolher a parada no mapa.

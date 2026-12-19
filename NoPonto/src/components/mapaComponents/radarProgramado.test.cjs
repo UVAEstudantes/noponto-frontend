@@ -57,9 +57,8 @@ function montar(theme='claro',list=[],custom={}) {
   './repeticao':repeticao,
  });
  const Component=h.carregar('../components/mapaComponents/radarProgramado.tsx',{
-  'react-native':{...Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState},
+  'react-native':{...Object.fromEntries(['ActivityIndicator','View','Text','TextInput','Pressable','ScrollView'].map(n=>[n,n])),AppState:h.appState,BackHandler:{addEventListener:()=>({remove(){}})}},
   'lucide-react-native':Object.fromEntries(['ArrowLeft','CalendarClock','Clock3','Pencil','Power','Trash2','Star','MapPin','Plus','Minus','RefreshCw','BellRing','Check','ChevronRight','ChevronDown'].map(n=>[n,n])),
-  'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
   '../../hooks/useTema':{useTema:()=>({cores:temas[theme].cores,temaAtual:theme})},
   '../Confirmacao':{__esModule:true,default:'Confirmacao'},
   '../../services/radarProgramacoesSelecao':{linhasParadaProgramacao:linhasMock,contextosLinhaProgramacao:contextosMock},
@@ -72,13 +71,12 @@ function montar(theme='claro',list=[],custom={}) {
   '../../services/radarAvisoPrevio':avisoPrevio,
   '../../services/escolhaParadaProgramacao':escolhaParada,
   'expo-router':{router:{navigate:(rota)=>calls.push({navegou:rota})}},
+  '../../constants/navegacao':{ALTURA_NAVBAR:58},
   './radarProgramado/CardProgramacao':cardProgramacao,
   '@/src/components/ui/Skeleton':{__esModule:true,default:'Skeleton'},
   '../demo/InterfaceDemo':{useMovimentoReduzido:()=>false},
   '../../utils/haptics':{hapticConfirmacao(){}},
   '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
-  '../tutorial/TutorialOverlay':{__esModule:true,default:'TutorialOverlay'},
-  '../tutorial/tutorialSteps':{chapter7ModalHost:()=>null,chapter7AutoOpenHost:()=>null},
   '../tutorial/TutorialProvider':{useTutorial:()=>({step:null,chapter:0})},
   './radarProgramado/OpcoesRepeticao':opcoesRepeticao,
   './radarProgramado/SeletorHorario':seletorHorario,
@@ -88,7 +86,7 @@ function montar(theme='claro',list=[],custom={}) {
  // Expande componentes-funcao filhos para o teste enxergar a arvore final.
  const expandir=v=>Array.isArray(v)?v.map(expandir):v&&typeof v==='object'
   ?typeof v.type==='function'?expandir(v.type(v.props)):{...v,props:{...v.props,children:expandir(v.props?.children)}}:v;
- const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],atenderAbertura:true,...(custom.props??{})})));
+ const render=()=>h.render(()=>expandir(Component({ativo:true,...(custom.props??{})})));
  const find=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label || n.type==='Pressable' && text(n.props.children)===label);
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
@@ -101,15 +99,14 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  const ordemTela=text(m.h.output);
  assert.ok(ordemTela.indexOf('NOME DA PROGRAMAÇÃO') < ordemTela.indexOf('PARADA MONITORADA'));
  assert.ok(ordemTela.indexOf('NOME DA PROGRAMAÇÃO') < ordemTela.indexOf('Começar às'));
- assert.ok(nodes(m.h.output).some(n=>n.type==='SafeAreaView' && n.props.style.backgroundColor===temas[theme].cores.fundoApp));
+ assert.ok(nodes(m.h.output).some(n=>n.type==='View' && n.props.style?.backgroundColor===temas[theme].cores.fundoApp));
  const scroll=nodes(m.h.output).find(n=>n.type==='ScrollView');
  assert.equal(scroll.props.overScrollMode,'never');
  assert.equal(nodes(scroll).some(n=>n.props?.accessibilityLabel==='Salvar programação'),false);
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
  assert.equal(m.find('Nova programação'),undefined);
- assert.deepEqual(nodes(m.h.output).find(n=>n.type==='SafeAreaView').props.edges,['top','right','bottom','left']);
- assert.equal(m.find('Diminuir antecedência').props.disabled,false);
+  assert.equal(m.find('Diminuir antecedência').props.disabled,false);
  for(let i=0;i<3;i++)m.tap('Diminuir antecedência');assert.equal(m.find('Diminuir antecedência').props.disabled,true);
  for(let i=0;i<13;i++)m.tap('Aumentar antecedência');assert.equal(m.find('Aumentar antecedência').props.disabled,true);assert.equal(m.find('Buscar parada por nome'),undefined);
  assert.ok(m.calls.some(c=>c.stop==='manual'));assert.equal(m.calls.some(c=>c.stop==='automatica'),false);
@@ -240,12 +237,12 @@ test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  assert.match(text(m.h.output),/Editar/);assert.match(text(m.h.output),/Duplicar/);assert.match(text(m.h.output),/Excluir/);
  assert.equal(text(m.h.output).includes('Pausar'),false);
 });
-test('instancia global abre a lista e o menu pelo pedido do aviso previo',async()=>{
- const m=montar('claro',[saved],{props:{atenderAbertura:true}});
+test('pedido do aviso previo cai em Rotinas com a lista e o menu abertos',async()=>{
+ const m=montar('claro',[saved]);
  m.avisoPrevio.solicitarAberturaRadarProgramado('saved',m.h.now);
  m.render();await m.settle();
- const modal=nodes(m.h.output).find(n=>n.type==='Modal');
- assert.equal(modal.props.visible,true);
+ assert.equal(nodes(m.h.output).some(n=>n.type==='Modal'),false);
+ assert.ok(m.calls.some(c=>c.navegou==='/favoritos'));
  assert.match(text(m.h.output),/Trabalho/);
  assert.match(text(m.h.output),/Editar/);
 });

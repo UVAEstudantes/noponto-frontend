@@ -1050,24 +1050,18 @@ test('overflow indicator exposes long explanations while title and navigation st
   assert.equal(nodes(body).includes(title), false); assert.equal(nodes(body).includes(next), false);
 });
 
-test('chapter seven card lives inside the scheduled modal while it hosts the guide', () => {
-  const state = tutorial({step: 'scheduledList', chapter: 7, chapter7Host: 'scheduled', advance: () => {}});
-  // Com o modal aberto, o card da raiz some e o docked guia de dentro.
-  assert.equal(render(overlay, state), null);
-  const docked = render(overlay, state, {host: 'scheduled', docked: true});
-  assert.match(text(docked), /Suas programações, num lugar só/);
+test('chapter seven scheduled steps guide on the Rotinas screen itself', () => {
+  const state = tutorial({step: 'scheduledList', chapter: 7, chapter7Host: 'root', advance: () => {}});
+  const root = render(overlay, state);
+  assert.match(text(root), /Suas programações, num lugar só/);
   assert.equal(steps.CHAPTER7_STEPS.length, 11);
   assert.equal(steps.tutorialPresentation('scheduledList', false).progress, 1);
-  assert.equal(nodes(docked).some(n => n.props?.style?.position === 'absolute'), false);
-  // Fechou o modal na mao: card volta para a raiz com botao de reabrir.
-  const root = render(overlay, {...state, chapter7Host: 'root'});
-  assert.match(text(root), /Abrir Radar Programado/);
-  // A tela real hospeda o card docked e destaca lista e rodape em sequencia.
+  assert.equal(steps.tutorialStepRoute('scheduledList'), '/favoritos');
+  // A tela real destaca lista e rodape em sequencia, sem modal.
   const tela = fs.readFileSync(path.resolve(__dirname, '../mapaComponents/radarProgramado.tsx'), 'utf8');
-  assert.match(tela, /<TutorialOverlay host="scheduled" docked \/>/);
+  assert.doesNotMatch(tela, /<Modal/);
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledList'\}/);
   assert.match(tela, /enabled=\{tutorial\.step === 'scheduledHow'\}/);
-  assert.match(tela, /chapter7AutoOpenHost\(passoTutorial\) !== 'scheduled'/);
 });
 
 test('chapter seven report steps guide from inside the real form', () => {

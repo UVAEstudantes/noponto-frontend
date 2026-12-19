@@ -1,5 +1,6 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
+import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
@@ -1339,14 +1340,11 @@ const Linhas = () => {
           onStopPress={aoTocarParadaMapa}
         />
       ) : (
-        <View accessibilityLabel="Carregando mapa" style={{ flex: 1, backgroundColor: cores.fundoApp, alignItems: "center", justifyContent: "center" }}>
-          <Skeleton style={{ width: "72%", height: 18, borderRadius: 9 }} />
-        </View>
+        <SkeletonMapa />
       )}
       {jaFocou && !mapaPronto && (
-        <View pointerEvents="none" accessibilityLabel="Carregando mapa" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: cores.fundoApp, alignItems: "center", paddingTop: 120, gap: 14 }}>
-          <Skeleton style={{ width: "72%", height: 18, borderRadius: 9 }} />
-          <Skeleton style={{ width: "52%", height: 14, borderRadius: 7 }} />
+        <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
+          <SkeletonMapa />
         </View>
       )}
 

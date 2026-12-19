@@ -3,7 +3,7 @@
 export const MAP_WEBVIEW_STYLES = `
     .tutorial-vehicle-focus{outline:2px solid #FFC107;outline-offset:4px}
     /* R28: content only; marker anchoring and popup positioning stay unchanged. */
-    .popup-card[data-road]{max-height:min(48vh,300px);overflow-y:auto;overscroll-behavior:contain;gap:8px}
+    .popup-card[data-road]{max-height:min(48vh,270px);overflow-y:auto;overscroll-behavior:contain;gap:7px}
     .popup-card[data-road] .popup-title-row{flex-wrap:nowrap}
     .popup-card[data-road] .popup-vehicle{min-width:0;max-width:110px;overflow:hidden;text-overflow:ellipsis}
     .gps-freshness{margin-left:auto;flex:0 0 22px;width:22px;height:22px}
@@ -18,7 +18,7 @@ export const MAP_WEBVIEW_STYLES = `
     .gps-freshness-signal{width:24px;height:24px;flex-shrink:0}.gps-freshness-signal svg{width:24px;height:24px}
     .gps-freshness-note{color:var(--popup-muted);font-size:11px}
     .popup-card[data-road] .popup-sub{white-space:normal;overflow-wrap:break-word;max-width:100%}
-    .popup-card[data-road] .popup-details.open{max-height:min(30vh,190px);overflow-y:auto}
+    .popup-card[data-road] .popup-details.open{max-height:min(30vh,150px);overflow-y:auto}
     .popup-card[data-road][data-empty-details="true"] .popup-toggle,.popup-card[data-road][data-empty-details="true"] .popup-details{display:none}
     .popup-card[data-road] .popup-stat-value{white-space:normal;overflow-wrap:break-word}
     /* Grade do veiculo rodoviario: duas colunas reais (velocidade e
@@ -26,10 +26,10 @@ export const MAP_WEBVIEW_STYLES = `
        lado; a proxima parada ocupa a linha inteira abaixo. */
     .popup-card[data-road] .popup-stats{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:0}
     .popup-card[data-road] .popup-stats[data-stat-count="1"]{grid-template-columns:minmax(0,1fr)}
-    .popup-card[data-road] .popup-stat{padding:2px 12px}
+    .popup-card[data-road] .popup-stat{padding:1px 10px}
     .popup-card[data-road] .popup-stat:nth-child(odd){padding-left:0}
     .popup-card[data-road] .popup-stat:nth-child(even){border-right:0}
-    .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:8px;padding:10px 0 0}
+    .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding:7px 0 0}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
     .popup-status[data-stale="true"]:before{background:#b7791f}
     .gps-warning{font-size:10px;color:#92400e}.gps-warning:empty{display:none}
@@ -103,33 +103,38 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-pin:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;border:1px solid var(--stop-color,#2196F3);transform:translate(-50%,-50%);opacity:.25}
     @keyframes iconPulse{0%{transform:translate(-50%,-50%) scale(.8);opacity:.5}70%{transform:translate(-50%,-50%) scale(1.9);opacity:0}100%{opacity:0}}
 
-    .popup-card{display:flex;flex-direction:column;gap:10px}
-    .popup-header{display:flex;align-items:center;gap:11px}
-    .popup-indicator{width:46px;height:46px;position:relative;flex:0 0 46px;border-radius:50%;background:color-mix(in srgb,var(--c,#07883f) 15%,var(--popup-surface));color:color-mix(in srgb,var(--c,#07883f) 82%,var(--popup-fg));display:flex;align-items:center;justify-content:center}
-    .popup-indicator:after{content:'';position:absolute;left:50%;top:50%;width:42px;height:42px;border-radius:50%;border:2px solid currentColor;transform:translate(-50%,-50%);opacity:.16}
-    .popup-indicator svg{width:24px;height:24px;stroke:currentColor;stroke-width:2;fill:none}
+    .popup-card{display:flex;flex-direction:column;gap:7px}
+    .popup-header{display:flex;align-items:center;gap:9px}
+    .popup-indicator{width:40px;height:40px;position:relative;flex:0 0 40px;border-radius:50%;background:color-mix(in srgb,var(--c,#07883f) 15%,var(--popup-surface));color:color-mix(in srgb,var(--c,#07883f) 82%,var(--popup-fg));display:flex;align-items:center;justify-content:center}
+    .popup-indicator:after{content:'';position:absolute;left:50%;top:50%;width:36px;height:36px;border-radius:50%;border:2px solid currentColor;transform:translate(-50%,-50%);opacity:.16}
+    .popup-indicator svg{width:21px;height:21px;stroke:currentColor;stroke-width:2;fill:none}
     .popup-title-row{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
     .popup-title{font-weight:800;font-size:18px;color:var(--popup-fg);min-width:0}
     .popup-sub{font-size:12px;color:var(--popup-muted)}
     .popup-service{font-size:10px;color:#64748b}
     .popup-time{font-size:12px;color:var(--popup-muted)}
     .popup-main{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-    .popup-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--popup-border)}
+    .popup-meta{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding-top:6px;border-top:1px solid var(--popup-border)}
     .popup-status{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;background:#dcfce7;color:#087a3d;font-size:10px;font-weight:800}
     .popup-status:before{content:'';width:7px;height:7px;border-radius:50%;background:#10b981}
     .popup-meta .popup-time{padding-left:9px;border-left:1px solid var(--popup-border)}
     .popup-vehicle{padding:3px 7px;border-radius:999px;background:color-mix(in srgb,var(--c,#07883f) 14%,var(--popup-surface));color:color-mix(in srgb,var(--c,#07883f) 82%,var(--popup-fg));font-size:11px;font-weight:800;white-space:nowrap}
     .popup-platform{padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--popup-muted) 14%,var(--popup-surface));color:var(--popup-fg);font-size:10px;font-weight:800;white-space:nowrap}
     .popup-train-code{font-size:11px;font-weight:700;color:var(--popup-muted)}
-    .popup-toggle{display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--popup-muted) 10%,var(--popup-surface));color:var(--popup-fg);font-weight:700;font-size:12px;cursor:pointer;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    .popup-toggle{display:flex;align-items:center;justify-content:center;gap:10px;padding:7px 12px;border-radius:12px;background:color-mix(in srgb,var(--popup-muted) 10%,var(--popup-surface));color:var(--popup-fg);font-weight:700;font-size:12px;cursor:pointer;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     .popup-toggle .toggle-chevron{width:8px;height:8px;border:2px solid currentColor;border-left:0;border-top:0;transform:rotate(45deg);transition:transform .2s ease}
     .popup-toggle.open .toggle-chevron{transform:rotate(-135deg)}
     .popup-details{max-height:0;opacity:0;overflow:hidden;border-top:1px solid var(--popup-border);padding-top:0;transition:max-height .25s ease,opacity .2s ease,padding-top .2s ease}
-    .popup-details.open{max-height:190px;opacity:1;padding-top:10px}
-    .popup-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:0}
-    .popup-stat{padding:2px 9px;border-right:1px solid var(--popup-border);min-width:0}.popup-stat:last-child{border-right:0}
-    .popup-stat svg{width:17px;height:17px;stroke:var(--popup-fg);margin-bottom:3px}
-    .popup-stat-value{font-size:13px;font-weight:800;color:var(--popup-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.popup-stat-label{font-size:10px;color:var(--popup-muted)}
+    .popup-details.open{max-height:150px;opacity:1;padding-top:8px}
+    .popup-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
+    /* Icone ao lado dos textos: valor e rotulo empilhados a direita dele,
+       sem a linha extra que o icone ocupava em cima de cada estatistica. */
+    .popup-stat{display:grid;grid-template-columns:20px minmax(0,1fr);column-gap:7px;align-items:center;padding:1px 9px;border-right:1px solid var(--popup-border);min-width:0}.popup-stat:last-child{border-right:0}
+    .popup-stat>svg,.popup-stat>i{grid-row:1/3;width:18px;height:18px;stroke:var(--popup-fg)}
+    .popup-stat-value{grid-column:2;font-size:13px;line-height:1.15;font-weight:800;color:var(--popup-fg);white-space:normal;overflow-wrap:break-word}
+    .popup-stat-label{grid-column:2;font-size:10px;line-height:1.15;color:var(--popup-muted)}
+    .popup-stat>.popup-stat-label:only-child{grid-column:1/-1}
+    .popup-stat[data-field="next-station"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding:7px 0 0}
     .popup-row{display:flex;gap:6px;color:#555}
     .popup-label{font-weight:600;color:#333;min-width:86px}
 

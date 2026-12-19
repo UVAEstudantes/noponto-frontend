@@ -50,7 +50,7 @@ export default function TutorialOverlay({
   inLineModal = false,
   host = "root",
   docked = false,
-}: { inLineModal?: boolean; host?: "root" | "radar" | "stopPicker" | "confirmation" | "scheduled" | "report"; docked?: boolean } = {}) {
+}: { inLineModal?: boolean; host?: "root" | "radar" | "stopPicker" | "confirmation" | "report"; docked?: boolean } = {}) {
   const t = useTutorial();
   const pathname = useRotaTutorial();
   const { cores, temaAtual } = useTema();

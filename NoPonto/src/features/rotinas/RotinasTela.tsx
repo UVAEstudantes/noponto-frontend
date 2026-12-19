@@ -1,12 +1,16 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState, type ComponentType } from "react";
 import {
   Keyboard,
+  Platform,
   ScrollView,
   Switch,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import Constants from "expo-constants";
+import { router } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import {
   CalendarDays,
   Clock3,
@@ -25,9 +29,10 @@ import {
   salvarRotinaLocal,
 } from "@/src/services/rotinasDemo";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
-import EntradaRadarProgramado from "@/src/components/mapaComponents/radarProgramado/EntradaRadarProgramado";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import Skeleton from "@/src/components/ui/Skeleton";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
+import { assinarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
 import {
   diasRotina,
   FormularioRotina,
@@ -40,6 +45,21 @@ import {
 } from "./PercursoRotina";
 
 type Painel = "formulario" | "horario" | "percurso" | "ajuda" | null;
+type TelaRadarProgramado = ComponentType<{
+  ativo: boolean;
+  cabecalho: React.ReactNode;
+  rodape: React.ReactNode;
+  rolagemRef: React.RefObject<ScrollView | null>;
+}>;
+
+// O Radar Programado real vive nesta tela, como a pre-rotina funcional.
+// Ele carrega sob demanda no primeiro foco (ou num pedido de abertura de
+// toast, push ou Radar de Espera) para nao pesar a abertura do app; a
+// previa das Rotinas completas fica abaixo, separada do que ja funciona.
+const radarRemotoHabilitado =
+  Platform.OS === "android" &&
+  Constants.expoConfig?.extra?.radarRemoteEnabled === true;
+
 export default function RotinasTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
   const [rotinas, setRotinas] = useState(exemplosRotinas);
@@ -51,6 +71,47 @@ export default function RotinasTela() {
   const [tempo, setTempo] = useState<[number, number]>([7, 0]);
   const [erro, setErro] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [TelaRadar, setTelaRadar] = useState<TelaRadarProgramado | null>(null);
+  const [carregarRadar, setCarregarRadar] = useState(false);
+  const focado = useIsFocused();
+
+  useEffect(() => {
+    if (focado) setCarregarRadar(true);
+  }, [focado]);
+  // Pedido de abertura vindo de fora (toast, push, Radar de Espera,
+  // tutorial): carrega o Radar e cai nesta aba. O pedido continua
+  // pendente ate a tela do Radar montar e consumir o contexto.
+  useEffect(
+    () =>
+      assinarAberturaRadarProgramado(() => {
+        setCarregarRadar(true);
+        router.navigate("/favoritos");
+      }),
+    [],
+  );
+  useEffect(() => {
+    if (
+      tutorial.step === "scheduledIntro" ||
+      tutorial.step === "scheduledList" ||
+      tutorial.step === "scheduledHow"
+    )
+      setCarregarRadar(true);
+  }, [tutorial.step]);
+  useEffect(() => {
+    if (!carregarRadar || !radarRemotoHabilitado || TelaRadar) return;
+    let ativo = true;
+    void import(
+      "@/src/components/mapaComponents/radarProgramado"
+    )
+      .then((modulo) => {
+        if (ativo) setTelaRadar(() => modulo.default);
+      })
+      .catch(() => {});
+    return () => {
+      ativo = false;
+    };
+  }, [carregarRadar, TelaRadar]);
+
   const abrir = (r?: Rotina) => {
     setErro("");
     setFeedback("");
@@ -101,161 +162,202 @@ export default function RotinasTela() {
     percurso: previa?.nome ?? "Percurso",
     ajuda: "O que são Rotinas?",
   };
+
+  const cabecalho = (
+    <View style={{ gap: 6 }}>
+      <Text
+        accessibilityRole="header"
+        style={[texto, { fontSize: 30, fontWeight: "800" }]}
+      >
+        Rotinas
+      </Text>
+      <Text style={secundario}>
+        Seus caminhos de sempre, com ajuda em cada etapa.
+      </Text>
+    </View>
+  );
+
+  // Previa do futuro, abaixo do Radar real: exemplos locais, sem viagem
+  // calculada nem alerta de verdade. Dias da previa contam 0 como
+  // segunda e nao se misturam com os do Radar, em que 0 e domingo.
+  const previaFuturo = (
+    <View style={{ gap: 14 }}>
+      <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+        O que vem aí nas Rotinas
+      </Text>
+      <TutorialTarget
+        kind="chapter7"
+        enabled={tutorial.step === "routinesIntro"}
+        reveal
+        clipRef={scrollRef}
+        style={card}
+      >
+        <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
+          Seu caminho, acompanhado do início ao fim.
+        </Text>
+        <EsquemaPercurso />
+        <BotaoDemo secundario onPress={() => setPainel("ajuda")}>
+          Entenda as Rotinas
+        </BotaoDemo>
+      </TutorialTarget>
+      <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+        Prévia das Rotinas completas
+      </Text>
+      <BotaoDemo onPress={() => abrir()}>Criar rotina</BotaoDemo>
+      <Text style={secundario}>
+        Prévia interativa · exemplos ilustrativos, sem viagens calculadas ou
+        alertas reais.
+      </Text>
+      {!!feedback && (
+        <Text accessibilityLiveRegion="polite" style={texto}>
+          {feedback}
+        </Text>
+      )}
+      <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+        Minhas rotinas (prévia)
+      </Text>
+      {!rotinas.length && (
+        <View style={card}>
+          <Repeat2 color="#B48200" size={30} />
+          <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
+            Seu próximo caminho começa aqui
+          </Text>
+          <Text style={secundario}>
+            Organize um trajeto habitual e explore como o NoPonto poderá
+            ajudar.
+          </Text>
+          <BotaoDemo onPress={() => abrir()}>Criar primeira rotina</BotaoDemo>
+        </View>
+      )}
+      {rotinas.map((r, indice) => (
+        <TutorialTarget
+          key={r.id}
+          kind="chapter7"
+          enabled={indice === 0 && tutorial.step === "routinesFeedback"}
+          reveal
+          clipRef={scrollRef}
+          style={card}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
+                {r.nome}
+              </Text>
+              <Text
+                style={[
+                  secundario,
+                  { color: r.ativa ? cores.sucesso : secundario.color },
+                ]}
+              >
+                {r.ativa ? "Ativa na prévia" : "Pausada"}
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel={`Ativar ${r.nome} na demonstração`}
+              value={r.ativa}
+              trackColor={{ true: "#D69C00" }}
+              onValueChange={(ativa) =>
+                setRotinas((list) =>
+                  list.map((item) =>
+                    item.id === r.id ? { ...item, ativa } : item,
+                  ),
+                )
+              }
+            />
+            <PressablePadrao
+              accessibilityRole="button"
+              accessibilityLabel={`Configurar rotina ${r.nome}`}
+              onPress={() => abrir(r)}
+              android_ripple={{ color: "#80808030", borderless: true }}
+              style={{
+                width: 44,
+                minHeight: 48,
+                justifyContent: "center",
+                alignItems: "center",
+              }}
+            >
+              <SlidersHorizontal size={21} color={cores.textoPrimario} />
+            </PressablePadrao>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={[texto, { flex: 1 }]}>{r.origem}</Text>
+            <Text style={{ color: "#159875" }}>● ─── ●</Text>
+            <Text
+              style={[texto, { flex: 1, textAlign: "right", fontWeight: "600" }]}
+            >
+              {r.destino}
+            </Text>
+          </View>
+          <View
+            style={{
+              flexDirection: "row",
+              gap: 8,
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <CalendarDays size={16} color={secundario.color} />
+            <Text style={secundario}>
+              {r.dias.join() === "0,1,2,3,4"
+                ? "Dias úteis"
+                : r.dias.map((d) => diasRotina[d]).join(" · ")}
+            </Text>
+            <Clock3 size={16} color={secundario.color} />
+            <Text style={[texto, { fontWeight: "800" }]}>{r.hora}</Text>
+          </View>
+          <Text style={secundario}>A pé · ônibus · trem · exemplo</Text>
+          <BotaoDemo
+            secundario
+            label={`Ver percurso ${r.nome}`}
+            onPress={() => verPercurso(r)}
+          >
+            Ver percurso →
+          </BotaoDemo>
+        </TutorialTarget>
+      ))}
+    </View>
+  );
+
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={{ padding: 18, paddingBottom: 130, gap: 14 }}
-      >
-        <Text
-          accessibilityRole="header"
-          style={[texto, { fontSize: 30, fontWeight: "800" }]}
-        >
-          Rotinas
-        </Text>
-        <Text style={secundario}>
-          Seus caminhos de sempre, com ajuda em cada etapa.
-        </Text>
-        <TutorialTarget kind="chapter7" enabled={tutorial.step === "routinesIntro"} style={card}>
-          <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
-            Seu caminho, acompanhado do início ao fim.
-          </Text>
-          <EsquemaPercurso />
-          <BotaoDemo secundario onPress={() => setPainel("ajuda")}>
-            Entenda as Rotinas
-          </BotaoDemo>
-        </TutorialTarget>
-        <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-          Já disponível
-        </Text>
-        <Text style={secundario}>
-          O Radar Programado é a pré-rotina do NoPonto: você programa o
-          horário e a parada, e ele acompanha os veículos por você, com
-          aviso antes de começar.
-        </Text>
-        <EntradaRadarProgramado
-          subtitulo="Programe o acompanhamento da sua parada"
-          contexto={{ rotaRetorno: "/favoritos" }}
+      {TelaRadar ? (
+        <TelaRadar
+          ativo={focado}
+          cabecalho={cabecalho}
+          rodape={previaFuturo}
+          rolagemRef={scrollRef}
         />
-        <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-          Prévia das Rotinas completas
-        </Text>
-        <BotaoDemo onPress={() => abrir()}>Criar rotina</BotaoDemo>
-        <Text style={secundario}>
-          Prévia interativa · exemplos ilustrativos, sem viagens calculadas ou
-          alertas reais.
-        </Text>
-        {!!feedback && (
-          <Text accessibilityLiveRegion="polite" style={texto}>
-            {feedback}
-          </Text>
-        )}
-        <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-          Minhas rotinas
-        </Text>
-        {!rotinas.length && (
-          <View style={card}>
-            <Repeat2 color="#B48200" size={30} />
-            <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
-              Seu próximo caminho começa aqui
+      ) : (
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={{ padding: 20, paddingBottom: 130, gap: 16 }}
+        >
+          {cabecalho}
+          <View style={{ gap: 8 }}>
+            <Text
+              accessibilityRole="header"
+              style={[texto, { fontSize: 23, fontWeight: "800" }]}
+            >
+              Radar Programado
             </Text>
             <Text style={secundario}>
-              Organize um trajeto habitual e explore como o NoPonto poderá
-              ajudar.
+              {radarRemotoHabilitado
+                ? "Alertas automáticos na sua parada"
+                : "Disponível na versão Android do NoPonto."}
             </Text>
-            <BotaoDemo onPress={() => abrir()}>Criar primeira rotina</BotaoDemo>
-          </View>
-        )}
-        {rotinas.map((r, indice) => (
-          <TutorialTarget key={r.id} kind="chapter7" enabled={indice === 0 && tutorial.step === "routinesFeedback"} reveal clipRef={scrollRef} style={card}>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-                  {r.nome}
-                </Text>
-                <Text
-                  style={[
-                    secundario,
-                    { color: r.ativa ? cores.sucesso : secundario.color },
-                  ]}
-                >
-                  {r.ativa ? "Ativa na prévia" : "Pausada"}
-                </Text>
+            {radarRemotoHabilitado && (
+              <View accessibilityLabel="Carregando Radar Programado" style={{ gap: 10 }}>
+                <Skeleton style={{ height: 18, width: "55%", borderRadius: 7 }} />
+                <Skeleton style={{ height: 96, borderRadius: 22 }} />
               </View>
-              <Switch
-                accessibilityLabel={`Ativar ${r.nome} na demonstração`}
-                value={r.ativa}
-                trackColor={{ true: "#D69C00" }}
-                onValueChange={(ativa) =>
-                  setRotinas((list) =>
-                    list.map((item) =>
-                      item.id === r.id ? { ...item, ativa } : item,
-                    ),
-                  )
-                }
-              />
-              <PressablePadrao
-                accessibilityRole="button"
-                accessibilityLabel={`Configurar rotina ${r.nome}`}
-                onPress={() => abrir(r)}
-                android_ripple={{ color: "#80808030", borderless: true }}
-                style={{
-                  width: 44,
-                  minHeight: 48,
-                  justifyContent: "center",
-                  alignItems: "center",
-                }}
-              >
-                <SlidersHorizontal size={21} color={cores.textoPrimario} />
-              </PressablePadrao>
-            </View>
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
-            >
-              <Text style={[texto, { flex: 1 }]}>{r.origem}</Text>
-              <Text style={{ color: "#159875" }}>● ─── ●</Text>
-              <Text
-                style={[
-                  texto,
-                  { flex: 1, textAlign: "right", fontWeight: "600" },
-                ]}
-              >
-                {r.destino}
-              </Text>
-            </View>
-            <View
-              style={{
-                flexDirection: "row",
-                gap: 8,
-                flexWrap: "wrap",
-                alignItems: "center",
-              }}
-            >
-              <CalendarDays size={16} color={secundario.color} />
-              <Text style={secundario}>
-                {r.dias.join() === "0,1,2,3,4"
-                  ? "Dias úteis"
-                  : r.dias.map((d) => diasRotina[d]).join(" · ")}
-              </Text>
-              <Clock3 size={16} color={secundario.color} />
-              <Text style={[texto, { fontWeight: "800" }]}>{r.hora}</Text>
-            </View>
-            <Text style={secundario}>A pé · ônibus · trem · exemplo</Text>
-            <BotaoDemo
-              secundario
-              label={`Ver percurso ${r.nome}`}
-              onPress={() => verPercurso(r)}
-            >
-              Ver percurso →
-            </BotaoDemo>
-          </TutorialTarget>
-        ))}
-      </ScrollView>
+            )}
+          </View>
+          {previaFuturo}
+        </ScrollView>
+      )}
       {painel && (
         <PainelDemo
           titulo={titulos[painel]}
