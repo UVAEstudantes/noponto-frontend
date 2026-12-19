@@ -8,6 +8,14 @@ import {
   ROTULO_ANTECIPAR_AVISO_PREVIO,
   ROTULO_SILENCIAR_AVISO_PREVIO,
 } from './radarAvisoPrevio';
+import {
+  ACAO_ENCERRAR_FIM_PROXIMO,
+  ACAO_ESTENDER_FIM_PROXIMO,
+  CANAL_PUSH_FIM_PROXIMO,
+  CATEGORIA_PUSH_FIM_PROXIMO,
+  ROTULO_ENCERRAR_FIM_PROXIMO,
+  ROTULO_ESTENDER_FIM_PROXIMO,
+} from './radarFimProximo';
 import { registrarEventoDiagnostico } from './diagnostico';
 
 // Canal e acoes do push de aviso previo. O registro fica fora do modulo do
@@ -34,6 +42,27 @@ export async function registrarCanalECategoriaAvisoPrevio(): Promise<void> {
       {
         identifier: ACAO_SILENCIAR_AVISO_PREVIO,
         buttonTitle: ROTULO_SILENCIAR_AVISO_PREVIO,
+        options: { opensAppToForeground: false },
+      },
+    ]);
+    // Fim proximo da sessao: canal e categoria proprios, botoes
+    // Estender 30 min e Encerrar agora. Com o app fechado quem executa
+    // e o receiver nativo com os tokens assinados do push.
+    await Notifications.setNotificationChannelAsync(CANAL_PUSH_FIM_PROXIMO, {
+      name: 'Radar terminando',
+      importance: Notifications.AndroidImportance.HIGH,
+      lightColor: '#FFC107',
+      showBadge: false,
+    });
+    await Notifications.setNotificationCategoryAsync(CATEGORIA_PUSH_FIM_PROXIMO, [
+      {
+        identifier: ACAO_ESTENDER_FIM_PROXIMO,
+        buttonTitle: ROTULO_ESTENDER_FIM_PROXIMO,
+        options: { opensAppToForeground: false },
+      },
+      {
+        identifier: ACAO_ENCERRAR_FIM_PROXIMO,
+        buttonTitle: ROTULO_ENCERRAR_FIM_PROXIMO,
         options: { opensAppToForeground: false },
       },
     ]);

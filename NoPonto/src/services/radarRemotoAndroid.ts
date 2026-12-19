@@ -10,7 +10,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { configurarRecebimentoRemoto } from './notificacaoLocalCanal';
 import { registrarDispositivoAvisos } from './avisosApi';
 import { clienteRadarEspera, IDENTIFICADOR_RADAR_ESPERA } from './notificacaoRadarLocal';
-import { criarRadarRemoto, ErroRadarRemoto } from './radarRemotoCore';
+import {
+  criarRadarRemoto, ErroRadarRemoto, fimSessaoRemota, mensagemExtensaoRecusada,
+  sessaoRemotaAtiva,
+} from './radarRemotoCore';
+import {
+  ACAO_ENCERRAR_FIM_PROXIMO,
+  ACAO_ESTENDER_FIM_PROXIMO,
+  ROTULO_ESTENDER_FIM_PROXIMO,
+  interpretarPushFimProximo,
+  textoFimProximo,
+} from './radarFimProximo';
+import { mostrarToast } from '../components/ui/ToastAcao';
 import {
   ACAO_ABRIR_AVISO_PREVIO,
   ACAO_ANTECIPAR_AVISO_PREVIO,
@@ -224,19 +235,25 @@ export const radarRemotoAndroid = criarRadarRemoto({
 
           const keep =
             data?.mode === 'remote-radar' &&
-            current?.estado === 'ativa' &&
-            Date.parse(current.expiraEm) > Date.now() &&
-            data.sessionId === current.sessaoId &&
-            data.revision === current.revisao &&
+            sessaoRemotaAtiva(current, Date.now()) &&
+            data.sessionId === current?.sessaoId &&
+            data.revision === current?.revisao &&
             Date.parse(String(data.validUntil)) >
               Date.now();
+          const fimProximo = interpretarPushFimProximo(data);
+          const keepFimProximo = fimProximo !== null
+            && sessaoRemotaAtiva(current, Date.now())
+            && fimProximo.sessaoId === current?.sessaoId
+            && fimProximo.fimUtc !== null
+            && fimProximo.fimUtc === fimSessaoRemota(current);
 
           return (
-            !keep &&
+            !keep && !keepFimProximo &&
             (
               ['remote-radar', 'radar-enrollment'].includes(
                 String(data?.mode)
               ) ||
+              fimProximo !== null ||
               n.request.identifier ===
                 IDENTIFICADOR_RADAR_ESPERA
             )
@@ -277,7 +294,7 @@ diagnosticarRadar('modulo.android', 'carregado');
 
 configurarRecebimentoRemoto(data =>
   // Aviso previo com o app aberto quem mostra e o toast, sem duplicar banner.
-  data.mode === MODO_PUSH_AVISO_PREVIO
+  data.mode === MODO_PUSH_AVISO_PREVIO || interpretarPushFimProximo(data)
     ? false
     : data.mode === 'aviso' ||
       data.mode === 'atualizacao' ||
@@ -301,6 +318,31 @@ Notifications.addNotificationReceivedListener(
     // agendado a partir da lista antiga.
     if (interpretarPushAvisoPrevio(dados)) {
       notificarProgramacoesAlteradas();
+    }
+    // Fim proximo com o app aberto: toast com Estender, sem banner
+    // duplicado. Fechado, quem posta e o modulo nativo.
+    const fimProximo = interpretarPushFimProximo(dados);
+    if (fimProximo && AppState.currentState === 'active') {
+      const texto = textoFimProximo(fimProximo.fimUtc, Date.now());
+      mostrarToast({
+        tipo: 'neutro',
+        titulo: texto.titulo,
+        descricao: texto.descricao,
+        acaoRotulo: ROTULO_ESTENDER_FIM_PROXIMO,
+        duracaoMs: 15000,
+        onAcao: () => {
+          void radarRemotoAndroid.estender().then(resultado => {
+            if (resultado?.estendida) {
+              const fim = fimSessaoRemota(resultado.sessao);
+              mostrarToast({ tipo: 'sucesso', titulo: 'Radar estendido por 30 min',
+                descricao: fim ? `Acompanhamento até ${new Date(fim).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : undefined });
+            } else if (resultado) {
+              mostrarToast({ tipo: 'erro', titulo: 'Não foi possível estender',
+                descricao: mensagemExtensaoRecusada(resultado.motivo) });
+            }
+          });
+        },
+      });
     }
   }
 );
@@ -376,6 +418,25 @@ function tratarRespostaNotificacao(
       solicitarAberturaRadarProgramado(avisoPrevio.programacaoId);
     }
   }
+  const fimProximoResposta = interpretarPushFimProximo(dados);
+  if (fimProximoResposta) {
+    if (response?.actionIdentifier === ACAO_ESTENDER_FIM_PROXIMO) {
+      void radarRemotoAndroid.estender().then(resultado => {
+        if (resultado?.estendida) {
+          return Notifications.dismissNotificationAsync(
+            response.notification.request.identifier);
+        }
+        return undefined;
+      }).catch(() => {});
+    } else if (response?.actionIdentifier === ACAO_ENCERRAR_FIM_PROXIMO) {
+      void radarRemotoAndroid.encerrar()
+        .then(() => Notifications.dismissNotificationAsync(
+          response.notification.request.identifier))
+        .catch(() => {});
+    } else {
+      void radarRemotoAndroid.reconciliar();
+    }
+  }
   // Toque em push de aviso ou resposta de reporte abre o link, quando houver.
   if (
     (dados.mode === 'aviso' ||
@@ -417,6 +478,8 @@ interface ModuloSilenciarNativo {
   limparSilenciarPendente: (programacaoId: string, ocorrenciaUtc: string) => Promise<boolean>;
   obterPararPendente?: () => Promise<string>;
   limparPararPendente?: (sessaoId: string) => Promise<boolean>;
+  obterEstenderPendente?: () => Promise<string>;
+  limparEstenderPendente?: (sessaoId: string) => Promise<boolean>;
   consumirAberturaAvisoPrevio?: () => Promise<string>;
   addListener?: (evento: string, ouvinte: () => void) => { remove: () => void };
 }
@@ -564,6 +627,35 @@ async function sincronizarSilenciarNativo(forcar = false): Promise<void> {
           await nativo.limparPararPendente(sessaoId);
         } catch {
           diagnosticarRadar('radar.parar-pendente', 'falha');
+        }
+      }
+    }
+    // Estender pelo aviso de fim proximo que nao confirmou no
+    // backend: tenta com a credencial, so se a sessao vigente ainda
+    // for a do aviso e o fim dela ainda nao passou.
+    if (nativo.obterEstenderPendente && nativo.limparEstenderPendente) {
+      const estenderPendentes = JSON.parse(
+        await nativo.obterEstenderPendente()) as {
+        sessaoId?: unknown; fimUtc?: unknown;
+      }[];
+      for (const pendente of Array.isArray(estenderPendentes) ? estenderPendentes : []) {
+        const sessaoId = pendente.sessaoId;
+        if (typeof sessaoId !== 'string' || !sessaoId) continue;
+        try {
+          await radarRemotoAndroid.reconciliar();
+          const atual = radarRemotoAndroid.estado.sessao;
+          const fimPendente = typeof pendente.fimUtc === 'string'
+            ? Date.parse(pendente.fimUtc) : NaN;
+          if (atual?.sessaoId === sessaoId
+            && radarRemotoAndroid.estado.modo === 'ativo'
+            && (!Number.isFinite(fimPendente) || fimPendente > Date.now())) {
+            const resultado = await radarRemotoAndroid.estender();
+            diagnosticarRadar('radar.estender-pendente',
+              resultado?.estendida ? 'confirmado' : 'recusado');
+          }
+          await nativo.limparEstenderPendente(sessaoId);
+        } catch {
+          diagnosticarRadar('radar.estender-pendente', 'falha');
         }
       }
     }
