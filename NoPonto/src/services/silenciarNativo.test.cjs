@@ -226,3 +226,22 @@ test('heads-up ocupa a altura disponivel sem cortar a base do texto', () => {
     assert.doesNotMatch(layout, /includeFontPadding/);
   }
 });
+
+test('parar radar pela notificacao encerra no backend com token assinado', () => {
+  const stop = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarStopReceiver.kt`);
+  const receiver = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarAvisoPrevioReceiver.kt`);
+  const nativo = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  const android = ler('./radarRemotoAndroid.ts');
+  // Token vem do payload do push e fica guardado na sessao nativa.
+  assert.match(nativo, /data\["pararToken"\]/);
+  assert.match(stop, /KEY_PARAR_TOKEN/);
+  assert.match(stop, /pararToken\(context, sessionId\)/);
+  // Some local na hora e chama a rota assinada; sem confirmar, pendente.
+  assert.match(receiver, /\/radar\/sessao\/\$sessaoId\/parar-assinado/);
+  assert.match(stop, /executarPararRemoto\(context, sessionId, token\)/);
+  assert.match(stop, /registrarPararPendente\(context, sessionId\)/);
+  // JS resolve o pendente com a credencial, so na mesma sessao.
+  assert.match(nativo, /AsyncFunction\("obterPararPendente"\)/);
+  assert.match(android, /obterPararPendente/);
+  assert.match(android, /estado\.sessao\?\.sessaoId === sessaoId/);
+});

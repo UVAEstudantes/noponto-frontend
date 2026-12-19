@@ -319,6 +319,16 @@ class RadarNativeNotificationModule : Module() {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
       RadarAvisoPrevioNativo.limparPendente(context, programacaoId, ocorrenciaUtc)
     }
+    // Parar radar que nao confirmou no backend: o JS encerra com a
+    // credencial ao abrir e limpa o registro apos confirmar.
+    AsyncFunction("obterPararPendente") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.pararPendentesJson(context)
+    }
+    AsyncFunction("limparPararPendente") { sessaoId: String ->
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarAvisoPrevioNativo.limparPararPendente(context, sessaoId)
+    }
     // Toque na notificacao nativa do aviso previo: consome a abertura
     // pendente (JSON) uma unica vez. Na abertura com o processo morto os
     // extras ainda estao no intent da activity e sao registrados aqui.
@@ -381,7 +391,8 @@ class RadarNativeNotificationModule : Module() {
     }
     try {
       val updated = RadarNotificationSession.updateRemote(context, payload.sessionId, payload.revision, payload.predictionVersion,
-        payload.contextKey, payload.paradaId, notification)
+        payload.contextKey, payload.paradaId, notification,
+        data["pararToken"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 })
       if (updated) RadarVoicePlaybackService.startIfEligible(context, payload, notification, effectivePriority, sentTime, ttlSeconds)
       if (updated) scheduleLocalRefresh(context, payload)
     } catch (error: Exception) {
