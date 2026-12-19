@@ -245,3 +245,24 @@ test('parar radar pela notificacao encerra no backend com token assinado', () =>
   assert.match(android, /obterPararPendente/);
   assert.match(android, /estado\.sessao\?\.sessaoId === sessaoId/);
 });
+
+test('ativar voz pela notificacao liga a preferencia e o painel reconcilia', () => {
+  const stop = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarStopReceiver.kt`);
+  const nativo = ler(`${modulo}/java/expo/modules/radarnativenotification/RadarNativeNotificationModule.kt`);
+  const preferencias = ler('./preferenciasVozRadar.ts');
+  const programado = ler('../components/mapaComponents/radarProgramado.tsx');
+  // Primeira ativacao sem painel: preferencia ligada, alto-falante.
+  assert.match(nativo, /fun enableFromNotification/);
+  assert.match(nativo, /headphonesOnly = if \(jaConfigurou\) atuais\.headphonesOnly else false/);
+  assert.match(stop, /enableFromNotification\(context\)/);
+  // Rotulo segue o estado real, nao so o silencio.
+  assert.match(nativo, /fun isVoiceActive/);
+  assert.match(nativo, /val ativa = RadarVoicePreferencesStore\.isVoiceActive\(context\)/);
+  // Painel le o nativo e nao apaga a ativacao feita na notificacao.
+  assert.match(nativo, /AsyncFunction\("getVoicePreferences"\)/);
+  assert.match(preferencias, /getVoicePreferences/);
+  assert.match(preferencias, /nativas\.enabled !== preferencias\.enabled/);
+  // Mesma secao de voz do Radar de Espera dentro do Programado.
+  assert.match(programado, /import RadarAvisosPorVoz from '\.\/radarAvisosPorVoz'/);
+  assert.match(programado, /<RadarAvisosPorVoz tutorialScrollRef=\{rolagem\} \/>/);
+});

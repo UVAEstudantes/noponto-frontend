@@ -141,6 +141,43 @@ internal object RadarVoicePreferencesStore {
       .edit().putString(SETTINGS, normalized.toString()).commit()
   }
 
+  // Voz falando de verdade: preferencia ligada e sem silencio. O
+  // rotulo do botao da notificacao segue este estado, nao so o
+  // silencio: quem nunca ativou a voz via "Silenciar voz" sem voz
+  // nenhuma falando.
+  fun isVoiceActive(context: Context): Boolean =
+    load(context).enabled && !isMuted(context)
+
+  // Ativar voz pela notificacao liga a preferencia, nao so tira o
+  // silencio: primeira ativacao sem nunca ter aberto o painel nasce
+  // falando no alto-falante; quem ja configurou mantem as escolhas,
+  // inclusive somente com fones.
+  fun enableFromNotification(context: Context): Boolean {
+    val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    val jaConfigurou = preferences.getString(SETTINGS, null) != null
+    val atuais = load(context)
+    val novas = atuais.copy(
+      enabled = true,
+      headphonesOnly = if (jaConfigurou) atuais.headphonesOnly else false)
+    val json = JSONObject()
+      .put("enabled", novas.enabled)
+      .put("voiceId", novas.voiceId)
+      .put("announcementStyle", novas.announcementStyle)
+      .put("advanceMinutes", novas.advanceMinutes)
+      .put("announceArriving", novas.announceArriving)
+      .put("vehicleSelection", novas.vehicleSelection)
+      .put("announcementFrequency", novas.announcementFrequency)
+      .put("headphonesOnly", novas.headphonesOnly)
+      .put("soundBeforeSpeech", novas.soundBeforeSpeech)
+    return save(context, json.toString()) && setMuted(context, false)
+  }
+
+  // Preferencias salvas no nativo, para o painel reconciliar quando a
+  // voz foi ativada pela notificacao com o app fechado.
+  fun settingsJson(context: Context): String? =
+    context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+      .getString(SETTINGS, null)
+
   fun load(context: Context): RadarVoicePreferences {
     val value = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).getString(SETTINGS, null)
       ?: return defaultPreferences()
@@ -279,6 +316,10 @@ class RadarNativeNotificationModule : Module() {
       }
       RadarVoicePlaybackService.preferencesChanged(context, RadarVoicePreferencesStore.load(context))
       true
+    }
+    AsyncFunction("getVoicePreferences") {
+      val context = appContext.reactContext ?: error("Contexto Android indisponível")
+      RadarVoicePreferencesStore.settingsJson(context)
     }
     AsyncFunction("isVoiceMuted") {
       val context = appContext.reactContext ?: error("Contexto Android indisponível")
@@ -735,12 +776,12 @@ class RadarNativeNotificationModule : Module() {
       setOnClickPendingIntent(R.id.stop_action, stopPendingIntent(context, sessionId))
       setViewVisibility(R.id.voice_action, if (showVoiceAction) View.VISIBLE else View.GONE)
       if (showVoiceAction) {
-        val muted = RadarVoicePreferencesStore.isMuted(context)
-        val actionLabel = if (muted) "Ativar voz" else "Silenciar voz"
+        val ativa = RadarVoicePreferencesStore.isVoiceActive(context)
+        val actionLabel = if (ativa) "Silenciar voz" else "Ativar voz"
         setTextViewText(R.id.voice_action_label, actionLabel)
-        setImageViewResource(R.id.voice_action_icon, if (muted) R.drawable.radar_voice_on else R.drawable.radar_voice_mute)
+        setImageViewResource(R.id.voice_action_icon, if (ativa) R.drawable.radar_voice_mute else R.drawable.radar_voice_on)
         setContentDescription(R.id.voice_action, actionLabel)
-        setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, muted))
+        setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, !ativa))
       }
     }
 
@@ -858,17 +899,17 @@ class RadarNativeNotificationModule : Module() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    internal fun refreshVoiceAction(context: Context, sessionId: String, muted: Boolean) {
+    internal fun refreshVoiceAction(context: Context, sessionId: String, ativa: Boolean) {
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || !RadarNotificationSession.isActive(context, sessionId)) return
       val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       val notification = manager.activeNotifications.firstOrNull { it.id == RadarNotificationSession.NOTIFICATION_ID }?.notification
         ?: return
       val expanded = notification.bigContentView ?: return
-      val actionLabel = if (muted) "Ativar voz" else "Silenciar voz"
+      val actionLabel = if (ativa) "Silenciar voz" else "Ativar voz"
       expanded.setTextViewText(R.id.voice_action_label, actionLabel)
-      expanded.setImageViewResource(R.id.voice_action_icon, if (muted) R.drawable.radar_voice_on else R.drawable.radar_voice_mute)
+      expanded.setImageViewResource(R.id.voice_action_icon, if (ativa) R.drawable.radar_voice_mute else R.drawable.radar_voice_on)
       expanded.setContentDescription(R.id.voice_action, actionLabel)
-      expanded.setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, muted))
+      expanded.setOnClickPendingIntent(R.id.voice_action, voicePendingIntent(context, sessionId, !ativa))
       NotificationManagerCompat.from(context).notify(RadarNotificationSession.NOTIFICATION_ID, notification)
     }
   }

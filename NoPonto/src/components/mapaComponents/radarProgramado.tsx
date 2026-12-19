@@ -18,6 +18,7 @@ import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { conflitoVisual, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
+import RadarAvisosPorVoz from './radarAvisosPorVoz';
 import { useMovimentoReduzido } from '../demo/InterfaceDemo';
 import { hapticConfirmacao } from '../../utils/haptics';
 import TutorialTarget from '../tutorial/TutorialTarget';
@@ -912,6 +913,7 @@ export default function RadarProgramado({
               </Pressable>
             </View>}
           </>}
+          {!draft && <RadarAvisosPorVoz tutorialScrollRef={rolagem} />}
           <View style={{paddingHorizontal:4,gap:6}}>
             <View style={{flexDirection:'row',alignItems:'center',gap:6}}><BellRing size={15} color={push === 'pronto' ? destaque : cores.textoSecundario}/><Text accessibilityLiveRegion="polite" style={muted}>{push === 'pronto' ? 'Notificações prontas' : push === 'pendente' ? 'Aguardando confirmação neste aparelho' : 'Prepare as notificações para seu Radar'}</Text></View>
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}

@@ -30,6 +30,7 @@ function radarNativoConfigurado() {
 
 type ModuloRadarVoz = {
   saveVoicePreferences?: (json: string) => Promise<boolean>;
+  getVoicePreferences?: () => Promise<string | null>;
   isVoiceMuted?: () => Promise<boolean>;
   setVoiceMuted?: (muted: boolean) => Promise<boolean>;
   getVoiceOutputRouteStatus?: () => Promise<RotaSaidaVozRadar>;
@@ -66,6 +67,21 @@ export async function carregarPreferenciasVozRadar() {
       preferencias = { ...PREFERENCIAS_VOZ_RADAR_PADRAO };
     }
   }
+  // Voz ativada pela notificacao com o app fechado muda so o nativo:
+  // sem reconciliar, o painel abriria desligado e o proximo salvamento
+  // apagaria a ativacao. Divergindo o ligado/desligado, vale o nativo.
+  try {
+    const native = await moduloRadarVoz();
+    const salvoNativo = native?.getVoicePreferences
+      ? await native.getVoicePreferences().catch(() => null) : null;
+    if (salvoNativo) {
+      const nativas = normalizarPreferenciasVozRadar(JSON.parse(salvoNativo));
+      if (nativas.enabled !== preferencias.enabled) {
+        preferencias = nativas;
+        await AsyncStorage.setItem(CHAVE, JSON.stringify(preferencias));
+      }
+    }
+  } catch { /* sem nativo, vale o AsyncStorage */ }
   preferenciasEmMemoria = { ...preferencias };
   return preferencias;
 }

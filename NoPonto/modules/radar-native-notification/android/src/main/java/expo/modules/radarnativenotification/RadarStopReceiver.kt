@@ -214,11 +214,20 @@ class RadarStopReceiver : BroadcastReceiver() {
       return
     }
     if (!RadarNotificationSession.isActive(context, sessionId)) return
-    val muted = action == ACTION_MUTE_VOICE
-    if (RadarVoicePreferencesStore.setMuted(context, muted)) {
+    // Ativar liga a preferencia inteira, nao so tira o silencio: sem
+    // isso, quem nunca ativou a voz no painel tocava em Ativar voz e
+    // nada falava. Silenciar continua sendo so o silencio da sessao,
+    // sem desligar a preferencia salva.
+    val salvou = if (action == ACTION_UNMUTE_VOICE) {
+      RadarVoicePreferencesStore.enableFromNotification(context)
+    } else {
+      RadarVoicePreferencesStore.setMuted(context, true)
+    }
+    if (salvou) {
       RadarVoicePlaybackService.preferencesChanged(context, RadarVoicePreferencesStore.load(context))
-      RadarNativeNotificationModule.refreshVoiceAction(context, sessionId, muted)
-      Log.i(TAG, "voice_muted=$muted")
+      val ativa = RadarVoicePreferencesStore.isVoiceActive(context)
+      RadarNativeNotificationModule.refreshVoiceAction(context, sessionId, ativa)
+      Log.i(TAG, "voice_active=$ativa")
     } else Log.e(TAG, "voice_mute_save_failed")
   }
 
