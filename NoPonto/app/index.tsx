@@ -28,6 +28,12 @@ import { MapaOSMRef } from "@/src/components/mapOSM/types";
 import type { TutorialMapEvent } from "@/src/components/tutorial/tutorialMapContract";
 import SearchSections from "@/src/components/searchSections";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import type { LinhaFocoParada } from "@/src/components/mapaComponents/linhasDaParada";
+import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -126,9 +132,14 @@ const Home = () => {
   const [escolhaFavoritas, setEscolhaFavoritas] = useState<string[] | null>(null);
   const favoritasConfiguradas = useMemo(() => configurarFavoritas(favoritos.linhas, linhasSelecionadas, temporarias),
     [favoritos.linhas, linhasSelecionadas, temporarias]);
-  const linhasSelecionadasFiltradas = useMemo(() => linhasEfetivas(viewMode, normalModal,
+  const [linhaFoco, setLinhaFoco] = useState<LinhaSelecionadaInfo | null>(null);
+  const focoRequestRef = useRef(0);
+  const linhasBaseEfetivas = useMemo(() => linhasEfetivas(viewMode, normalModal,
     linhasSelecionadas, favoritasConfiguradas, escolhaFavoritas),
     [viewMode, normalModal, linhasSelecionadas, favoritasConfiguradas, escolhaFavoritas]);
+  const linhasSelecionadasFiltradas = useMemo(
+    () => linhaFoco ? [linhaFoco] : linhasBaseEfetivas,
+    [linhaFoco, linhasBaseEfetivas]);
   const rodoviariasVisiveis = useMemo(() => linhasSelecionadasFiltradas.filter((linha) => linha.ativa && !ehFerroviaria(linha)),
     [linhasSelecionadasFiltradas]);
   const {
@@ -154,6 +165,11 @@ const Home = () => {
         && Date.parse(v.physicalAt)>Date.parse(operational.atualizadoEm||''));
     });
   }, [physicalVehicles, veiculos]);
+  const physicalVehiclesMapa = useMemo(() => !linhaFoco ? physicalVehiclesVisible
+    : physicalVehiclesVisible.filter((veiculo) => veiculo.modal === linhaFoco.modal
+      && (veiculo.lineId === linhaFoco.linhaId
+        || veiculo.serviceCode === linhaFoco.linhaCodigo)),
+  [linhaFoco, physicalVehiclesVisible]);
 
   // ─── Modal ativo do mapa ──────────────────────────────────────────────────
   const [modais, setModais] = useState<ModalTransporteDto[]>([]);
@@ -223,6 +239,10 @@ const Home = () => {
   const [paradaSelecionada, setParadaSelecionada] = useState<Parada | null>(
     null,
   );
+  // Card com o nome da parada no mapa. Ele e separado da folha de
+  // proximos veiculos: fechar a folha mantem o card, e o card so sai
+  // tocando no mapa ou em outra coisa, como um veiculo.
+  const [paradaCard, setParadaCard] = useState<Parada | null>(null);
   const [paradaExpandida, setParadaExpandida] = useState(false);
   // Modo de escolha da parada do Radar Programado: banner no mapa e
   // confirmacao na folha da parada; cancelar nao muda nada.
@@ -476,11 +496,12 @@ const Home = () => {
 
   // ─── Linhas selecionadas ──────────────────────────────────────────────────
 
-  const terminalRadarEnabled=telaAtiva&&(viewMode==='favoritos'||normalModal==='onibus');
+  const terminalRadarEnabled=telaAtiva&&(linhaFoco ? linhaFoco.modal==='onibus'
+    : viewMode==='favoritos'||normalModal==='onibus');
   const terminalCatalog=useTerminalRadarCatalog(terminalRadarEnabled&&!!location);
   const radarLines=useMemo(()=>mergeTerminalRadarLines(linhasSelecionadasFiltradas,terminalCatalog),[linhasSelecionadasFiltradas,terminalCatalog]);
   const radarItineraries=useMemo(()=>({...itinerariosPorId,...terminalCatalog.itineraries}),[itinerariosPorId,terminalCatalog]);
-  const radarConsultado = useRadarParada({ linhas: radarLines, modal: viewMode === "favoritos" ? "todos" : normalModal,
+  const radarConsultado = useRadarParada({ linhas: radarLines, modal: linhaFoco?.modal ?? (viewMode === "favoritos" ? "todos" : normalModal),
     paradaVisualizada: paradaSelecionada,
     itinerarios: radarItineraries, realtime: estruturasRealtimePorVersao,
     local: location?.coords ?? null,
@@ -539,6 +560,10 @@ const Home = () => {
         tipoRota: linha.tipoRota ?? "",
         modal: linha.modal ?? "",
       }) as ModalApiTransporte;
+      focoRequestRef.current += 1;
+      setLinhaFoco(null);
+      mapRef.current?.fecharCardParada();
+      setParadaCard(null);
       tutorial.setLineId(linha.id);
       // A linha escolhida precisa estar na visao do mapa, mesmo vindo de
       // Todos ou Favoritos; sem isso a camera voava para uma rota filtrada.
@@ -662,6 +687,8 @@ const Home = () => {
     setContainerAberto((p) => !p);
   }, []);
   const selecionarModalPainel = useCallback((id: string) => {
+    focoRequestRef.current += 1;
+    setLinhaFoco(null);
     if (id === "favoritos") {
       if (viewMode === "favoritos") return;
       categoriaAlteradaPeloUsuario.current = true;
@@ -676,6 +703,8 @@ const Home = () => {
   }, [viewMode]);
   const selecionarCategoriaBusca = useCallback((id: string) => {
     if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro") return;
+    focoRequestRef.current += 1;
+    setLinhaFoco(null);
     categoriaAlteradaPeloUsuario.current = true;
     setSearchCategory(id);
     tutorial.filterSelected(id);
@@ -704,7 +733,7 @@ const Home = () => {
 
   // ─── Paradas ──────────────────────────────────────────────────────────────
 
-  const modalRadar = viewMode === "favoritos" ? "todos" : normalModal;
+  const modalRadar = linhaFoco?.modal ?? (viewMode === "favoritos" ? "todos" : normalModal);
   const contextoDetalhe = paradaSelecionada ? radarConsultado.parada : null;
   const paradaSelecionadaId = paradaSelecionada?.paradaId;
   const contextoDetalheId = contextoDetalhe?.parada.paradaId;
@@ -876,6 +905,12 @@ const Home = () => {
     setBuscaAberta(true);
     setPedidoFocoBusca((pedido) => pedido + 1);
   }, [tutorial.step, telaAtiva]);
+  useEffect(() => {
+    if (tutorial.step || pedidoEscolhaParada) {
+      focoRequestRef.current += 1;
+      setLinhaFoco(null);
+    }
+  }, [tutorial.step, pedidoEscolhaParada]);
   useEffect(() => {
     const open = linePanelStep(tutorial.step) && Boolean(tutorial.lineContext);
     if (tutorial.step || tutorialPanelWasOpen.current) {
@@ -1108,6 +1143,8 @@ const Home = () => {
   const focarEventoRadar = (evento: EventoParadaDto) => {
     const referencia = localizarVeiculoDoEvento(evento, veiculos, railVehiclesVisiveis);
     if (referencia) {
+      mapRef.current?.fecharCardParada();
+      setParadaCard(null);
       setParadaSelecionada(null);
       setParadaExpandida(false);
       mapRef.current?.focarVeiculo({ ...referencia, zoom: 17 });
@@ -1117,6 +1154,7 @@ const Home = () => {
   const linhasPendentes = linhasSelecionadasFiltradas.filter((linha) => linha.ativa);
   const focarVeiculoOrigem=(vehicle:TerminalPresence)=>{
     const target=terminalVehicleFocus(vehicle,Date.now());if(!target)return;
+    mapRef.current?.fecharCardParada();setParadaCard(null);
     setParadaSelecionada(null);setParadaExpandida(false);
     mapRef.current?.focarVeiculo(target);
   };
@@ -1151,12 +1189,86 @@ const Home = () => {
   const stopTutorialRef = useRef(tutorial.stopSelected);
   stopTutorialRef.current = tutorial.stopSelected;
   const onEventoTutorialMapa = useCallback((event: TutorialMapEvent) => eventoTutorialMapaRef.current(event), []);
-  const onParadaMapaPress = useCallback((parada: Parada) => {
+  const onParadaMapaPress = useCallback((parada: Parada, abrirFolha = false) => {
     setHomonimasEscolha(null);
-    setParadaSelecionada(parada);
-    setParadaExpandida(false);
+    // Busca abre a folha direto, sem popup no mapa para manter depois.
+    setParadaCard(abrirFolha && !pedidoEscolhaParada ? null : parada);
+    if (abrirFolha || pedidoEscolhaParada || tutorial.step) {
+      setParadaSelecionada(parada);
+      setParadaExpandida(false);
+    } else {
+      setParadaSelecionada(null);
+      setParadaExpandida(false);
+    }
     if (tutorialLine?.paradas.some((item) => item.paradaId === parada.paradaId)) stopTutorialRef.current();
-  }, [tutorialLine]);
+  }, [pedidoEscolhaParada, tutorial.step, tutorialLine]);
+  const onParadaCardPress = useCallback((parada: Parada) => {
+    setHomonimasEscolha(null);
+    setParadaCard(parada);
+    setParadaSelecionada(parada);
+    setParadaExpandida(!pedidoEscolhaParada);
+  }, [pedidoEscolhaParada]);
+  const onParadaCardClose = useCallback((paradaId: string) => {
+    setParadaCard((atual) => atual?.paradaId === paradaId ? null : atual);
+    setParadaSelecionada((atual) => atual?.paradaId === paradaId ? null : atual);
+    setParadaExpandida((atual) => paradaCard?.paradaId === paradaId ? false : atual);
+  }, [paradaCard?.paradaId]);
+  const focarLinhaDaParada = useCallback((linha: LinhaFocoParada) => {
+    const existente = [...linhasSelecionadas, ...favoritasConfiguradas].find((item) =>
+      linha.linhaIds.includes(item.linhaId)
+      || (item.modal === linha.modal && item.linhaCodigo === linha.codigo));
+    const config: LinhaSelecionadaInfo = existente
+      ? { ...existente, ativa: true, modoSentido: "ambos", mostrarParadas: true }
+      : {
+          linhaId: linha.linhaId,
+          linhaCodigo: linha.codigo || linha.nome,
+          nomeExibicao: linha.nome,
+          subtitulo: linha.nome,
+          modal: linha.modal,
+          cor: linha.modal === "trem"
+            ? (corRamalTrem(linha.nome) ?? identidadeModalMapa(linha.modal).cor)
+            : identidadeModalMapa(linha.modal).cor,
+          ativa: true,
+          modoSentido: "ambos",
+          mostrarParadas: true,
+        };
+    const request = ++focoRequestRef.current;
+    setLinhaFoco(config);
+    setContainerAberto(false);
+    fecharBusca();
+    setParadaSelecionada(null);
+    setParadaExpandida(false);
+    void garantirItinerario(config.linhaId, config.linhaCodigo, config.modal, true)
+      .then((itinerario) => {
+        if (focoRequestRef.current !== request || !itinerario) return;
+        const coordenadas = itinerario.segmentos.flatMap((segmento) =>
+          segmento.map(([latitude, longitude]) => ({ latitude, longitude })));
+        if (coordenadas.length > 1) mapRef.current?.fitToCoordinates(coordenadas);
+      })
+      .catch(() => {});
+  }, [linhasSelecionadas, favoritasConfiguradas, corRamalTrem, fecharBusca, garantirItinerario]);
+  const sairDoFoco = useCallback(() => {
+    focoRequestRef.current += 1;
+    setLinhaFoco(null);
+  }, []);
+  const linhaFocoNaLista = Boolean(linhaFoco && linhasSelecionadas.some((linha) =>
+    linha.linhaId === linhaFoco.linhaId
+    || (linha.modal === linhaFoco.modal && linha.linhaCodigo === linhaFoco.linhaCodigo)));
+  const adicionarLinhaFoco = useCallback(() => {
+    if (!linhaFoco) return;
+    if (linhaFocoNaLista) { sairDoFoco(); return; }
+    if (linhasSelecionadas.length >= MAX_LINHAS) {
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas",
+        descricao: "Remova uma linha da lista normal antes de adicionar outra." });
+      return;
+    }
+    setLinhasSelecionadas((prev) => prev.some((linha) => linha.linhaId === linhaFoco.linhaId)
+      || prev.length >= MAX_LINHAS ? prev : [...prev, { ...linhaFoco }]);
+    setViewMode("normal");
+    setNormalModal(linhaFoco.modal);
+    sairDoFoco();
+    mostrarToast({ tipo: "sucesso", titulo: `Linha ${linhaFoco.linhaCodigo} adicionada à lista` });
+  }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas.length, sairDoFoco]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
     const indice = homonimasEscolha.indice + delta;
@@ -1189,9 +1301,11 @@ const Home = () => {
         location={location}
         linhasParaMostrar={dadosParaMapa}
         railVehicles={railVehiclesVisiveis}
-        physicalVehicles={physicalVehiclesVisible}
+        physicalVehicles={physicalVehiclesMapa}
         darkMode={temaAtual === "escuro"}
         onStopPress={onParadaMapaPress}
+        onStopCardPress={onParadaCardPress}
+        onStopCardClose={onParadaCardClose}
         posicaoCreditoMapa={preferenciaLateralidade === "canhoto" ? "acima-navbar-direita" : "acima-navbar"}
       />
 
@@ -1256,7 +1370,7 @@ const Home = () => {
                   paradaId: parada.paradaId, nome: parada.nome,
                   latitude: parada.latitude, longitude: parada.longitude,
                   ordem: 0, posicaoLinha: 0, distanciaMetros: parada.distanciaMetros,
-                });
+                }, true);
                 setHomonimasEscolha(pedidoEscolhaParada
                   ? paradasComMesmoNome(paradasBuscadasClassificadas, parada)
                   : null);
@@ -1303,7 +1417,7 @@ const Home = () => {
             Escolha até 10 favoritas para o mapa · {favoritasNoMapa.length}/10 visíveis
           </Text>
         </Pressable>}
-      <MapControls
+      {!linhaFoco && <MapControls
         radarBottom={radarControlsBottom}
         lateralidade={preferenciaLateralidade}
         modalAtivo={viewMode === "favoritos" ? "favoritos" : modalSelecionadoNome}
@@ -1312,7 +1426,7 @@ const Home = () => {
         mapRef={mapRef}
         onOpenLines={abrirLinhasMapa}
         disabled={Boolean(paradaSelecionada) || containerAberto || buscaAberta}
-      />
+      />}
       <LinhasContainer
         visualizacaoFavoritos={viewMode === "favoritos"}
         favoritasConfiguradas={favoritasConfiguradas}
@@ -1320,7 +1434,7 @@ const Home = () => {
         aoEscolherVisibilidadeFavorita={escolherVisibilidadeFavorita}
         aoAdicionarFavorita={adicionarFavoritaSelecionadas}
         todasLinhasSelecionadas={linhasSelecionadas}
-        linhasSelecionadas={linhasSelecionadasFiltradas}
+        linhasSelecionadas={linhasBaseEfetivas}
         aoRemoverLinha={removerLinha}
         aoToggleAtiva={toggleAtiva}
         aoToggleSentido={toggleSentido}
@@ -1340,15 +1454,69 @@ const Home = () => {
         limiteLinhasAtingido={linhasSelecionadas.length >= MAX_LINHAS}
       />
 
-      <RadarParada bloqueadoPeloTutorial={radarBlocked(tutorial.step)} viewportHeight={alturaAreaMapa} onControlsBottomChange={atualizarPosicaoControlesRadar} radar={radar} linhas={linhasSelecionadasFiltradas} modal={viewMode === "favoritos" ? "todos" : normalModal}
+      {linhaFoco && (() => {
+        const identidade = identidadeModalMapa(linhaFoco.modal);
+        const IconeFoco = identidade.Icon;
+        return <View style={{ position: "absolute", left: 12, right: 12,
+          bottom: alturaTotalNavBar(insets.bottom) + 34, zIndex: 34,
+          padding: 14, borderRadius: 20, borderWidth: 1, borderColor: cores.bordaSuave,
+          backgroundColor: cores.fundoPainel, shadowColor: cores.sombra,
+          shadowOpacity: temaAtual === "escuro" ? 0.3 : 0.14, shadowRadius: 14,
+          elevation: 10, gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+            <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: "center",
+              justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+              <IconeFoco size={21} color={temaAtual === "escuro" ? identidade.cor : identidade.texto} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
+                {linhaFoco.linhaCodigo}
+              </Text>
+              <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
+                {linhaFoco.nomeExibicao}
+              </Text>
+              <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700" }}>
+                Modo foco · {linhaFocoNaLista ? "Na lista normal" : "Temporária"}
+              </Text>
+            </View>
+            <BotaoFechar rotulo="Sair do modo foco" tamanho={36} onPress={sairDoFoco} />
+          </View>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <PressablePadrao semEscala disabled={linhaFocoNaLista}
+              accessibilityRole="button"
+              accessibilityLabel={linhaFocoNaLista ? "Linha já está na lista normal" : "Adicionar linha à lista normal"}
+              accessibilityState={{ disabled: linhaFocoNaLista }}
+              onPress={adicionarLinhaFoco}
+              style={{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: "row",
+                alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 12,
+                backgroundColor: linhaFocoNaLista ? cores.fundoSecundario : cores.fundoPrimario }}>
+              {linhaFocoNaLista && <CheckSelecao selecionado tamanho={20} />}
+              <Text style={{ color: linhaFocoNaLista ? cores.textoPrimario : cores.textoSobrePrimario,
+                fontSize: 13, fontWeight: "800" }}>
+                {linhaFocoNaLista ? "Na lista normal" : "Adicionar à lista"}
+              </Text>
+            </PressablePadrao>
+            <PressablePadrao semEscala accessibilityRole="button"
+              accessibilityLabel="Sair do modo foco" onPress={sairDoFoco}
+              style={{ minHeight: 48, borderRadius: 14, alignItems: "center",
+                justifyContent: "center", paddingHorizontal: 16,
+                backgroundColor: cores.fundoSecundario }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "800" }}>
+                Sair do foco
+              </Text>
+            </PressablePadrao>
+          </View>
+        </View>;
+      })()}
+      <RadarParada bloqueadoPeloTutorial={radarBlocked(tutorial.step)} viewportHeight={alturaAreaMapa} onControlsBottomChange={atualizarPosicaoControlesRadar} radar={radar} linhas={linhasSelecionadasFiltradas} modal={modalRadar}
         acompanhamento={acompanhamento}
         abrirRadarSolicitacao={radarOpenRequest}
         onAberturaRadarConcluida={confirmarAberturaRadar}
         terminalPresence={radarTerminalPresence}
         onTerminalVehicle={focarVeiculoOrigem}
-        physicalVehicles={physicalVehiclesVisible}
+        physicalVehicles={physicalVehiclesMapa}
         lateralidade={preferenciaLateralidade}
-        visivel={telaAtiva && !buscaAberta && !menuModalBuscaAberto && !containerAberto && (!paradaSelecionada || tutorial.chapter === 5)}
+        visivel={telaAtiva && !linhaFoco && !buscaAberta && !menuModalBuscaAberto && !containerAberto && (!paradaSelecionada || tutorial.chapter === 5)}
         localizavel={(evento) => localizarVeiculoDoEvento(evento, veiculos, railVehiclesVisiveis) != null}
         onEvento={focarEventoRadar}
         onVerTodos={() => {
@@ -1362,7 +1530,7 @@ const Home = () => {
         vinculos={contextoFicha?.vinculos}
         terminalPresence={radarTerminalPresence}
         onTerminalVehicle={focarVeiculoOrigem}
-        physicalVehicles={physicalVehiclesVisible}
+        physicalVehicles={physicalVehiclesMapa}
         physicalModal={modalRadar}
         visivel={!!paradaSelecionada && tutorial.chapter !== 5}
         parada={paradaSelecionada}
@@ -1396,6 +1564,7 @@ const Home = () => {
           const evento = consultaDetalhe.eventosPorId.get(chegada.id);
           if (evento) focarEventoRadar(evento);
         }}
+        onFocarLinha={!pedidoEscolhaParada && !tutorial.step ? focarLinhaDaParada : undefined}
         onConfirmarEscolhaParada={pedidoEscolhaParada && paradaSelecionada
           ? () => encerrarEscolhaParada(paradaSelecionada)
           : undefined}

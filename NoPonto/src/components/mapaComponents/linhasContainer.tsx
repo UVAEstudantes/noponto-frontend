@@ -7,6 +7,8 @@ import { lineModalStep } from "../tutorial/tutorialSteps";
 import BotaoFavorito from "@/src/components/botaoFavorito";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
@@ -801,40 +803,107 @@ function LinhasContainer({
               const selecionada = todasLinhasSelecionadas.find((linha) => linha.linhaId === favorita.linhaId);
               const config = favoritasConfiguradas.find((linha) => linha.linhaId === favorita.linhaId);
               const visivel = favoritasVisiveisIds.has(favorita.linhaId);
+              const rotuloModal = favorita.modal === "onibus" ? "Ônibus"
+                : favorita.modal === "brt" ? "BRT"
+                : favorita.modal === "trem" ? "Trem" : "Metrô";
+              const rotuloVisibilidade = visivel ? "Visível no mapa"
+                : !config?.ativa ? "Inativa" : "Oculta";
+              const abrirConfig = () => {
+                setLinhaConfigId(favorita.linhaId);
+                if (tutorial.step === "lineControls" && tutorial.lineId === favorita.linhaId) {
+                  tutorial.advance("next");
+                }
+              };
+              const chip = (texto: string, destaque = false) => (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5,
+                  paddingHorizontal: 9, paddingVertical: 5, borderRadius: 999,
+                  backgroundColor: cores.fundoSecundario }}>
+                  {destaque && <View style={{ width: 7, height: 7, borderRadius: 4,
+                    backgroundColor: visivel ? cores.sucesso : cores.textoSecundario }} />}
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: cores.textoPrimario }}>
+                    {texto}
+                  </Text>
+                </View>
+              );
               return <TutorialTarget key={favorita.linhaId} kind="line" clipRef={listRef} dimmed={tutorial.chapter === 4 && tutorial.lineId !== favorita.linhaId}
                 enabled={tutorial.lineId === favorita.linhaId && tutorial.step === "lineControls"}
                 onLayout={event => { rowOffsets.current[favorita.linhaId] = event.nativeEvent.layout.y; }}
-                style={{ marginHorizontal: 16, marginBottom: 8,
-                padding: 10, borderRadius: 16, borderWidth: 1, borderColor: cores.bordaSuave,
-                backgroundColor: cores.fundoCard, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center",
-                  backgroundColor: misturar(identidade.cor, cores.fundoCard, 0.12) }}>
-                  <Icon size={20} color={temaAtual === "escuro" ? identidade.cor : identidade.texto} />
+                style={{ marginHorizontal: 16, marginBottom: 10, padding: 12,
+                  borderRadius: 18, borderWidth: 1, borderColor: cores.bordaSuave,
+                  backgroundColor: cores.fundoCard, gap: 11 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 11 }}>
+                  <View style={{ width: 4, alignSelf: "stretch", borderRadius: 2,
+                    backgroundColor: identidade.cor, opacity: config?.ativa ? 1 : 0.45 }} />
+                  <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: "center",
+                    justifyContent: "center", backgroundColor: cores.fundoSecundario,
+                    opacity: config?.ativa ? 1 : 0.55 }}>
+                    <Icon size={21} color={temaAtual === "escuro" ? identidade.cor : identidade.texto} />
+                  </View>
+                  <PressablePadrao semEscala onPress={abrirConfig} accessibilityRole="button"
+                    accessibilityLabel={`Configurar ${favorita.nome}`}
+                    style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center", gap: 2,
+                      opacity: config?.ativa ? 1 : 0.62 }}>
+                    <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "800", color: cores.textoPrimario }}>
+                      {favorita.codigo || favorita.nome}
+                    </Text>
+                    <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, color: cores.textoSecundario }}>
+                      {favorita.nome}
+                    </Text>
+                  </PressablePadrao>
+                  <TutorialTarget kind="line" clipRef={listRef} enabled={tutorial.step === "lineFavorite" && tutorial.lineId === favorita.linhaId}>
+                    <BotaoFavorito favorita nome={favorita.nome} disabled={favoritos.status !== "pronto"}
+                      onPress={() => favoritos.removerComDesfazer(favorita.linhaId)} />
+                  </TutorialTarget>
                 </View>
-                <Pressable onPress={() => { setLinhaConfigId(favorita.linhaId); if (tutorial.step === "lineControls" && tutorial.lineId === favorita.linhaId) tutorial.advance("next"); }} accessibilityRole="button"
-                  accessibilityLabel={`Configurar ${favorita.nome}`} style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: "center" }}>
-                  <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>{favorita.codigo || favorita.nome}</Text>
-                  <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario }}>{favorita.nome}</Text>
-                  <Text style={{ marginTop: 3, fontSize: 11, color: cores.textoSecundario }}>
-                    {visivel ? "Visível" : !config?.ativa ? "Inativa nas configurações" : "Oculta nesta visualização"} · {favorita.modal === "onibus" ? "Ônibus" : favorita.modal === "brt" ? "BRT" : favorita.modal === "trem" ? "Trem" : "Metrô"}
-                    {!selecionada ? " · Temporária" : " · Configuração salva"}
-                  </Text>
-                  {!selecionada && <Pressable onPress={(event) => { event.stopPropagation(); aoAdicionarFavorita?.(favorita.linhaId); }}
-                    accessibilityRole="button" accessibilityLabel={`Adicionar ${favorita.nome} à lista normal`}
-                    style={{ minHeight: 44, justifyContent: "center" }}>
-                    <Text style={{ color: cores.textoPrimario, fontSize: 11 }}>+ Adicionar à lista normal</Text>
-                  </Pressable>}
-                </Pressable>
-                <Pressable onPress={() => aoEscolherVisibilidadeFavorita?.(favorita.linhaId)} disabled={!config?.ativa}
-                  accessibilityRole="button" accessibilityLabel={`${visivel ? "Ocultar" : "Mostrar"} ${favorita.nome} nesta visualização`}
-                  accessibilityState={{ selected: visivel, disabled: !config?.ativa }}
-                  style={{ width: 44, height: 44, justifyContent: "center", alignItems: "center", opacity: config?.ativa ? 1 : 0.4 }}>
-                  {visivel ? <Eye size={19} color={cores.textoPrimario} /> : <EyeOff size={19} color={cores.textoSecundario} />}
-                </Pressable>
-                <TutorialTarget kind="line" clipRef={listRef} enabled={tutorial.step === "lineFavorite" && tutorial.lineId === favorita.linhaId}>
-                <BotaoFavorito favorita nome={favorita.nome} disabled={favoritos.status !== "pronto"}
-                  onPress={() => favoritos.removerComDesfazer(favorita.linhaId)} />
-                </TutorialTarget>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {chip(rotuloModal)}
+                  {chip(rotuloVisibilidade, true)}
+                  {chip(selecionada ? "Na lista normal" : "Temporária")}
+                </View>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <PressablePadrao semEscala onPress={abrirConfig} accessibilityRole="button"
+                    accessibilityLabel={`Configurar ${favorita.nome}`}
+                    style={{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: "row",
+                      alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 10,
+                      backgroundColor: cores.fundoSecundario }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+                      Configurar
+                    </Text>
+                    <ChevronRight size={16} color={cores.textoSecundario} />
+                  </PressablePadrao>
+                  <PressablePadrao semEscala
+                    onPress={() => aoEscolherVisibilidadeFavorita?.(favorita.linhaId)}
+                    disabled={!config?.ativa} accessibilityRole="button"
+                    accessibilityLabel={`${visivel ? "Ocultar" : "Mostrar"} ${favorita.nome} nesta visualização`}
+                    accessibilityState={{ selected: visivel, disabled: !config?.ativa }}
+                    style={{ width: 48, minHeight: 48, borderRadius: 14, alignItems: "center",
+                      justifyContent: "center", backgroundColor: cores.fundoSecundario,
+                      opacity: config?.ativa ? 1 : 0.4 }}>
+                    {visivel
+                      ? <Eye size={20} color={cores.textoPrimario} />
+                      : <EyeOff size={20} color={cores.textoSecundario} />}
+                  </PressablePadrao>
+                  {selecionada ? <View accessible accessibilityLabel={`${favorita.nome} já está na lista normal`}
+                    style={{ flex: 1.25, minHeight: 48, borderRadius: 14, flexDirection: "row",
+                      alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 10,
+                      backgroundColor: cores.fundoSecundario }}>
+                    <CheckSelecao selecionado tamanho={20} />
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+                      Na lista
+                    </Text>
+                  </View> : <PressablePadrao semEscala
+                    onPress={() => aoAdicionarFavorita?.(favorita.linhaId)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Adicionar ${favorita.nome} à lista normal`}
+                    style={{ flex: 1.25, minHeight: 48, borderRadius: 14, flexDirection: "row",
+                      alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: 10,
+                      backgroundColor: cores.fundoPrimario }}>
+                    <Plus size={17} color={cores.textoSobrePrimario} />
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoSobrePrimario }}>
+                      Adicionar à lista
+                    </Text>
+                  </PressablePadrao>}
+                </View>
               </TutorialTarget>;
             })}
           </> : <>

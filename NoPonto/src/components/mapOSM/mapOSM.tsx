@@ -43,6 +43,8 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       darkMode = false,
       showTraffic = false,
       onStopPress,
+      onStopCardPress,
+      onStopCardClose,
       railVehicles = EMPTY_RAIL,
       physicalVehicles = EMPTY_PHYSICAL,
       posicaoCreditoMapa = "separacao-infos",
@@ -155,6 +157,12 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
         injectWebViewCommand(
           webViewRef,
           `if(window.limparConexaoPoi) window.limparConexaoPoi();`,
+        );
+      },
+      fecharCardParada: () => {
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.fecharCardParada) window.fecharCardParada();`,
         );
       },
     }));
@@ -437,6 +445,12 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
             }
             if (payload?.type === "stop_click" && payload.parada) {
               onStopPress?.(payload.parada);
+            }
+            if (payload?.type === "stop_card_click" && payload.parada) {
+              onStopCardPress?.(payload.parada);
+            }
+            if (payload?.type === "stop_card_close" && payload.paradaId) {
+              onStopCardClose?.(String(payload.paradaId));
             }
             if (__DEV__ && payload?.type === "realtime_metrics") {
               console.log("[MapaRealtime]", payload.metrics);

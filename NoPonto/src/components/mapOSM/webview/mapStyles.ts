@@ -138,7 +138,7 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-row{display:flex;gap:6px;color:#555}
     .popup-label{font-weight:600;color:#333;min-width:86px}
 
-    .stop-popup{min-width:240px;display:flex;align-items:center;gap:12px}
+    .stop-popup{min-width:240px;min-height:56px;display:flex;align-items:center;gap:12px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     .stop-popup-icon{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,#10b981 15%,var(--popup-surface));color:color-mix(in srgb,#10b981 80%,var(--popup-fg));font-size:22px;font-weight:800}
     .stop-popup-icon svg{width:22px;height:22px;stroke:currentColor}
     .stop-popup-copy{flex:1;min-width:0}

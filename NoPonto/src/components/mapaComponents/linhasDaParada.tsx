@@ -3,13 +3,23 @@ import { buscarModais } from "@/src/services/mobilidadeRio";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import React, { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
-import { Route } from "lucide-react-native";
+import { ChevronRight, Route } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import { categoriaModalV2, type CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
 type Linha = { linhaId: string; codigo: string; nome: string; modalId?: string; sentidoId: string; sentido: string };
+export interface LinhaFocoParada {
+  linhaId: string;
+  linhaIds: string[];
+  codigo: string;
+  nome: string;
+  modal: CategoriaTransporteV2;
+}
 export function agruparLinhas(linhas: Linha[]) {
-  const grupos = new Map<string, Linha & { sentidos: string[] }>();
+  const grupos = new Map<string, Linha & { sentidos: string[]; linhaIds: string[] }>();
   const normalizar = (valor: string) => valor.trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
   for (const linha of linhas) {
     // A mesma linha pode vir com IDs diferentes por sentido/padrao: para
@@ -18,14 +28,17 @@ export function agruparLinhas(linhas: Linha[]) {
     const chave = linha.codigo.trim()
       ? [linha.modalId ?? '', normalizar(linha.codigo), normalizar(linha.nome)].join('|')
       : linha.linhaId;
-    const grupo = grupos.get(chave) ?? { ...linha, sentidos: [] };
+    const grupo = grupos.get(chave) ?? { ...linha, sentidos: [], linhaIds: [] };
+    if (!grupo.linhaIds.includes(linha.linhaId)) grupo.linhaIds.push(linha.linhaId);
     const sentido = linha.sentido.trim().replace(/\s+/g, ' ');
     if (sentido && !grupo.sentidos.some(nome => normalizar(nome) === normalizar(sentido))) grupo.sentidos.push(sentido);
     grupos.set(chave, grupo);
   }
   return [...grupos.values()];
 }
-export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; nome?: string }) {
+export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
+  paradaId: string; nome?: string; onFocarLinha?: (linha: LinhaFocoParada) => void;
+}) {
   const { cores, temaAtual } = useTema();
   const reduced = useReducedMotion();
   const { height } = useWindowDimensions();
@@ -57,6 +70,22 @@ export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; n
   }, [aberto]);
   const grupos = agruparLinhas(linhas ?? []);
   const variosModais = new Set(grupos.map(l => l.modalId).filter(Boolean)).size > 1;
+  const focarLinha = async (linha: (typeof grupos)[number]) => {
+    if (!onFocarLinha) return;
+    let modalNome = linha.modalId ? modais[linha.modalId] : undefined;
+    if (!modalNome && linha.modalId) {
+      const catalogo = await buscarModais().catch(() => []);
+      modalNome = catalogo.find((modal) => modal.id === linha.modalId)?.nome;
+    }
+    setAbertaId(null);
+    onFocarLinha({
+      linhaId: linha.linhaId,
+      linhaIds: linha.linhaIds,
+      codigo: linha.codigo,
+      nome: linha.nome,
+      modal: categoriaModalV2(modalNome ?? linha.modalId) ?? "onibus",
+    });
+  };
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel="Ver linhas que passam nesta parada" accessibilityState={{ expanded: aberto }} onPress={() => setAbertaId(paradaId)} hitSlop={6} android_ripple={{ color: "rgba(16,185,129,.2)", borderless: true }} style={{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: temaAtual === "escuro" ? "#173D36" : "#E0F3EC" }}><Route size={22} color={temaAtual === "escuro" ? "#8CE0BF" : "#14634C"}/></Pressable>
     <Modal visible={aberto} transparent animationType={reduced ? "none" : "fade"} statusBarTranslucent onRequestClose={() => setAbertaId(null)}>
@@ -80,14 +109,36 @@ export default function LinhasDaParada({ paradaId, nome }: { paradaId: string; n
                 </View>)}
               </View>
               : linhas.length === 0 ? <Text style={{ color: cores.textoSecundario, paddingVertical: 24 }}>Nenhuma linha encontrada nesta parada.</Text>
-              : grupos.map(l => <View key={l.linhaId} style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
-                <View style={{ minWidth: 46, backgroundColor: cores.fundoApp, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 10 }}><Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{l.codigo}</Text></View>
-                <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
-                  <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{l.nome}</Text>
-                  {!!l.sentidos.length && <Text style={{ color: temaAtual === "escuro" ? "#B8C2CC" : "#596575", fontSize: 14, lineHeight: 20 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
-                  {variosModais && !!l.modalId && !!modais[l.modalId] && <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>{modais[l.modalId]}</Text>}
-                </View>
-              </View>)}
+              : grupos.map(l => {
+                const identidade = identidadeModalMapa(categoriaModalV2(
+                  (l.modalId ? modais[l.modalId] : undefined) ?? l.modalId) ?? "onibus");
+                return <PressablePadrao key={l.linhaIds.join("|")} semEscala
+                  disabled={!onFocarLinha}
+                  accessibilityRole={onFocarLinha ? "button" : undefined}
+                  accessibilityLabel={onFocarLinha ? `Ver linha ${l.codigo} em foco no mapa` : undefined}
+                  onPress={() => { void focarLinha(l); }}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12,
+                    minHeight: 64, padding: 12, marginBottom: 8, borderRadius: 16,
+                    borderWidth: 1, borderColor: cores.bordaSuave,
+                    backgroundColor: cores.fundoCard }}>
+                  <View style={{ width: 4, alignSelf: "stretch", borderRadius: 2,
+                    backgroundColor: identidade.cor }} />
+                  <View style={{ minWidth: 52, backgroundColor: cores.fundoSecundario,
+                    paddingHorizontal: 8, paddingVertical: 7, borderRadius: 11 }}>
+                    <Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{l.codigo}</Text>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+                    <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{l.nome}</Text>
+                    {!!l.sentidos.length && <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
+                    {variosModais && !!l.modalId && !!modais[l.modalId] && <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>{modais[l.modalId]}</Text>}
+                  </View>
+                  {!!onFocarLinha && <View style={{ width: 32, height: 32, borderRadius: 16,
+                    alignItems: "center", justifyContent: "center",
+                    backgroundColor: cores.fundoSecundario }}>
+                    <ChevronRight size={18} color={cores.textoSecundario} />
+                  </View>}
+                </PressablePadrao>;
+              })}
           </ScrollView>
         </View>
       </SafeAreaView>

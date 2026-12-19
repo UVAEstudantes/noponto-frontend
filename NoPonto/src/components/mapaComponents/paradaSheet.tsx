@@ -1,4 +1,4 @@
-import LinhasDaParada from "./linhasDaParada";
+import LinhasDaParada, { type LinhaFocoParada } from "./linhasDaParada";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import TutorialTarget from "../tutorial/TutorialTarget";
@@ -120,6 +120,7 @@ interface Props {
   nativeProbeStarting?: boolean;
   onStartNativeProbe?: () => void;
   onFocarVeiculo?: (chegada: ChegadaParadaInfo) => void;
+  onFocarLinha?: (linha: LinhaFocoParada) => void;
   expandido: boolean;
   onToggleExpandir: () => void;
   onFechar: () => void;
@@ -244,6 +245,7 @@ const ParadaSheet = ({
   nativeProbeStarting = false,
   onStartNativeProbe,
   onFocarVeiculo,
+  onFocarLinha,
   expandido,
   onToggleExpandir,
   onFechar,
@@ -572,7 +574,7 @@ const ParadaSheet = ({
                 </Text>
               </View>
 
-              {visivel && parada?.paradaId && <LinhasDaParada key={parada.paradaId} paradaId={parada.paradaId} nome={parada.nome}/> }
+              {visivel && parada?.paradaId && <LinhasDaParada key={parada.paradaId} paradaId={parada.paradaId} nome={parada.nome} onFocarLinha={onFocarLinha}/> }
               {onMonitorarRadar && <Pressable onPress={onMonitorarRadar} accessibilityRole="button"
                 accessibilityLabel={physicalModal === "trem" ? "Monitorar esta estação" : "Monitorar esta parada"}
                 hitSlop={6} style={{ width: 40, height: 40, borderRadius: 20,

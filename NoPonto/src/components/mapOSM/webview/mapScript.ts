@@ -40,6 +40,19 @@ var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerI
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
 var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null;
+var activeStopPopup=null,activeStopParadaId=null;
+function postStopCardMessage(value){
+  if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
+    window.ReactNativeWebView.postMessage(JSON.stringify(value));
+  }
+}
+function fecharCardParada(){
+  var popup=activeStopPopup,paradaId=activeStopParadaId;
+  activeStopPopup=null;activeStopParadaId=null;
+  if(popup&&popup.remove)popup.remove();
+  else if(paradaId)postStopCardMessage({type:'stop_card_close',paradaId:paradaId});
+}
+window.fecharCardParada=fecharCardParada;
 // Tema escuro usa o estilo Dark Matter real do CARTO (setStyle), sem filtro
 // CSS em tela cheia. O claro mantem o Voyager.
 var urlEstiloClaro='${urlEstiloClaro}',urlEstiloClaroMinimalista='${urlEstiloClaroMinimalista}',urlEstiloEscuro='${urlEstiloEscuro}';
@@ -181,7 +194,7 @@ function railMarkerElement(run,identity){
   el.setAttribute('data-rail-id',identity);
   applyRailMarkerVisual(el,run);
   el.addEventListener('click',function(event){
-    event.preventDefault();event.stopPropagation();
+    event.preventDefault();event.stopPropagation();fecharCardParada();
     var current=railRuns[identity];
     if(current){var d=railDistanceNow(current,Date.now()),c=railCoordinateAtDistance(current._geometry,d);if(c){openRailPopup(current,c);tutorialVehicleClicked('rail:'+identity)}}
   });
@@ -1469,8 +1482,30 @@ function updateStopMarkers(){
     var el=stopIcon(stop.color,stop.modal);
     applyStopStyle(el,zoom,stop.modal);
     var marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([stop.lng,stop.lat]);
-    var popup=new maplibregl.Popup({offset:16,closeButton:false}).setHTML(buildStopPopup(stop.parada,stop.modal));
-    if(popup.on)popup.on('open',refreshIcons);
+    var popup=new maplibregl.Popup({offset:16,closeButton:false,closeOnClick:true}).setHTML(buildStopPopup(stop.parada,stop.modal));
+    popup._paradaId=stop.parada&&stop.parada.paradaId;
+    if(popup.on){
+      popup.on('open',function(){
+        activeStopPopup=popup;activeStopParadaId=popup._paradaId;refreshIcons();
+        var root=popup.getElement&&popup.getElement();
+        var card=root&&root.querySelector('.stop-popup');
+        if(card&&!card.dataset.stopCardBound){
+          card.dataset.stopCardBound='true';
+          card.setAttribute('role','button');
+          card.setAttribute('aria-label','Ver próximos veículos nesta parada');
+          card.addEventListener('click',function(event){
+            event.preventDefault();event.stopPropagation();
+            postStopCardMessage({type:'stop_card_click',parada:stop.parada});
+          });
+        }
+      });
+      popup.on('close',function(){
+        if(activeStopPopup===popup){activeStopPopup=null;activeStopParadaId=null;}
+        if(!popup._suppressCloseNotice&&popup._paradaId){
+          postStopCardMessage({type:'stop_card_close',paradaId:popup._paradaId});
+        }
+      });
+    }
     marker.setPopup(popup);
     el.addEventListener('click',function(){
       if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
@@ -1497,6 +1532,8 @@ function updateStopMarkers(){
 
   Object.keys(stopMarkersByKey).forEach(function(k){
     if(!visible[k]){
+      var popupRemovido=stopMarkersByKey[k].marker.getPopup&&stopMarkersByKey[k].marker.getPopup();
+      if(popupRemovido)popupRemovido._suppressCloseNotice=true;
       stopMarkersByKey[k].marker.remove();
       delete stopMarkersByKey[k];
       if(tutorialNativeHighlight()&&tutorialRequest.kind==='stop')tutorialSchedule();
@@ -1506,6 +1543,8 @@ function updateStopMarkers(){
 
 function clearStops(){
   Object.keys(stopMarkersByKey).forEach(function(k){
+    var popupRemovido=stopMarkersByKey[k].marker.getPopup&&stopMarkersByKey[k].marker.getPopup();
+    if(popupRemovido)popupRemovido._suppressCloseNotice=true;
     stopMarkersByKey[k].marker.remove();
     delete stopMarkersByKey[k];
       if(tutorialNativeHighlight()&&tutorialRequest.kind==='stop')tutorialSchedule();
@@ -1847,7 +1886,7 @@ window.onload=function(){
       var feature=e.features&&e.features[0];if(!feature)return;
       var key=feature.properties&&feature.properties.railRunId;
       var run=key&&railRuns[key];
-      if(run){openRailPopup(run,feature.geometry.coordinates);tutorialVehicleClicked('rail:'+key)}
+      if(run){fecharCardParada();openRailPopup(run,feature.geometry.coordinates);tutorialVehicleClicked('rail:'+key)}
     });
     map.on('mouseenter','rail-vehicles-layer',function(){map.getCanvas().style.cursor='pointer'});
     map.on('mouseleave','rail-vehicles-layer',function(){map.getCanvas().style.cursor=''});
@@ -2217,7 +2256,7 @@ window.updateMap=function(data){
         }
         marker.setPopup(popup);
         marker._tutorial=tutorialData;
-        el.addEventListener('click',function(){tutorialVehicleClicked('road:'+vKey)});
+        el.addEventListener('click',function(){fecharCardParada();tutorialVehicleClicked('road:'+vKey)});
         marker.addTo(map);
         vehicleMarkers[vKey]=marker;
         createdNow++;
@@ -2393,7 +2432,7 @@ window.updatePhysicalPresence=function(vehicles){
         .setLngLat([v.longitude,v.latitude]).addTo(map);
       el.addEventListener('click',function(event){
         event.preventDefault();
-        event.stopPropagation();
+        event.stopPropagation();fecharCardParada();
         var current=(lastPhysicalPresence||[]).find(function(item){return item.key===v.key});
         if(!current)return;
         if(marker._physicalPopup)marker._physicalPopup.remove();

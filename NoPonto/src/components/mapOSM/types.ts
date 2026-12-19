@@ -110,6 +110,8 @@ export interface MapaOSMProps {
   darkMode?: boolean;
   showTraffic?: boolean;
   onStopPress?: (parada: Parada) => void;
+  onStopCardPress?: (parada: Parada) => void;
+  onStopCardClose?: (paradaId: string) => void;
   railVehicles?: RailVehicleForMap[];
   physicalVehicles?: PhysicalVehicle[];
   // Onde o credito OSM/CARTO fica na parte inferior do mapa: na tela
@@ -140,4 +142,5 @@ export interface MapaOSMRef {
     cor?: string;
   }) => void;
   limparPoi: () => void;
+  fecharCardParada: () => void;
 }
