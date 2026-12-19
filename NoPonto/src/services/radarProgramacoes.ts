@@ -1,15 +1,23 @@
 import type { ConfiguracaoRemota } from './radarRemotoCore';
+export type EstadoOcorrenciaProgramacao =
+  | 'agendada' | 'aguardando' | 'executando' | 'concluida'
+  | 'falhou' | 'nao_executada' | 'cancelada';
 export interface RadarProgramacao {
   id: string; nome: string; fuso: string; horaLocal: string; dataLocal: string | null;
   dias: number[]; estado: string; configuracao: ConfiguracaoRemota;
   proximaExecucaoUtc: string | null; ultimaOcorrenciaUtc: string | null; ultimoResultado: string | null; revisao: number;
+  // Estado da ocorrencia vigente ou da ultima; backend anterior nao
+  // manda e o card volta ao texto de sempre.
+  estadoOcorrencia?: EstadoOcorrenciaProgramacao | string | null;
+  motivoOcorrencia?: string | null;
+  fimOcorrenciaUtc?: string | null;
 }
 export interface RadarProgramacaoRequest {
   nome: string; fuso: string; horaLocal: string; dataLocal: string | null; dias: number[];
   ativa: boolean; revisaoEsperada: number;
   configuracao: ConfiguracaoRemota & { revisaoEsperada: 0; sessaoId: null };
 }
-export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecucaoUtc' | 'ultimaOcorrenciaUtc' | 'ultimoResultado'>): RadarProgramacaoRequest {
+export function pedidoProgramacao(p: Omit<RadarProgramacao, 'id' | 'proximaExecucaoUtc' | 'ultimaOcorrenciaUtc' | 'ultimoResultado' | 'estadoOcorrencia' | 'motivoOcorrencia' | 'fimOcorrenciaUtc'>): RadarProgramacaoRequest {
   // Contextos são a fonte única da seleção: linhas ainda carregando sentidos
   // ou dessincronizadas no rascunho não entram no pedido (evita o 422
   // contexto_incompativel) e prioridade só vale para linha selecionada.
@@ -52,4 +60,87 @@ export function conflitoVisual(a: RadarProgramacao, b: RadarProgramacao): boolea
   }
   return a.dias.some(da => b.dias.some(db => [-10080,0,10080].some(week =>
     Math.abs(da * 1440 + minutos(a.horaLocal) - (db * 1440 + minutos(b.horaLocal) + week)) < 60)));
+}
+
+const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const MOTIVOS_OCORRENCIA: Record<string, string> = {
+  credencial_invalida: 'credencial perdida no servidor',
+  contexto_incompativel: 'linhas ou sentidos incompatíveis',
+  contexto_incompativel_ou_desatualizado: 'dados da parada desatualizados',
+  parada_inexistente: 'parada não encontrada',
+  ativada_sem_push: 'ativou sem token de notificação',
+  perdida: 'horário perdido',
+  sessao_ja_ativa: 'já havia um radar ativo',
+  silenciada: 'silenciada por você',
+  encerrada_manualmente: 'encerrada por você',
+  sem_disponibilidade: 'sem disponibilidade no horário',
+};
+// Motivo legivel da ocorrencia; codigo desconhecido nao vaza cru na tela.
+export function motivoOcorrenciaTexto(codigo: string | null | undefined): string | null {
+  return codigo ? MOTIVOS_OCORRENCIA[codigo] ?? null : null;
+}
+
+export interface ApresentacaoOcorrencia {
+  rotuloChip: string | null;
+  principal: string;
+  secundaria: string | null;
+  executando: boolean;
+  atencao: boolean;
+}
+
+function horaTexto(iso: string | null | undefined): string | null {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
+  return new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+function proximaTexto(p: RadarProgramacao): string | null {
+  if (!p.proximaExecucaoUtc || !Number.isFinite(Date.parse(p.proximaExecucaoUtc))) return null;
+  const data = new Date(p.proximaExecucaoUtc);
+  return `Próxima ativação: ${DIAS_CURTOS[data.getDay()]}, ${horaTexto(p.proximaExecucaoUtc)}`;
+}
+
+// Estado de verdade da ocorrencia para o card: rodando agora com fim,
+// aguardando disponibilidade, ultima concluida, nao realizada ou falha
+// com motivo, e a proxima. Sem os campos novos, o texto de sempre.
+export function apresentacaoOcorrencia(p: RadarProgramacao): ApresentacaoOcorrencia {
+  const proxima = proximaTexto(p);
+  const motivo = motivoOcorrenciaTexto(p.motivoOcorrencia ?? p.ultimoResultado);
+  const fim = horaTexto(p.fimOcorrenciaUtc);
+  const ultima = horaTexto(p.ultimaOcorrenciaUtc);
+  switch (p.estadoOcorrencia) {
+    case 'executando':
+      return { rotuloChip: 'Rodando agora', executando: true, atencao: false,
+        principal: fim ? `Rodando agora · até ${fim}` : 'Rodando agora',
+        secundaria: proxima };
+    case 'aguardando':
+      return { rotuloChip: 'Aguardando', executando: false, atencao: false,
+        principal: 'Aguardando disponibilidade para começar',
+        secundaria: proxima };
+    case 'falhou':
+      return { rotuloChip: null, executando: false, atencao: true,
+        principal: `Última execução falhou${motivo ? `: ${motivo}` : ''}`,
+        secundaria: proxima };
+    case 'nao_executada':
+      return { rotuloChip: null, executando: false, atencao: true,
+        principal: `Última ocorrência não realizada${motivo ? `: ${motivo}` : ''}`,
+        secundaria: proxima };
+    case 'concluida':
+      return { rotuloChip: null, executando: false, atencao: false,
+        principal: ultima ? `Última execução concluída às ${ultima}` : 'Última execução concluída',
+        secundaria: proxima };
+    case 'cancelada':
+      return { rotuloChip: null, executando: false, atencao: false,
+        principal: `Última ocorrência cancelada${motivo ? `: ${motivo}` : ''}`,
+        secundaria: proxima };
+    default:
+      break;
+  }
+  if (p.estado === 'pausada')
+    return { rotuloChip: null, executando: false, atencao: false, principal: 'Pausada por você', secundaria: null };
+  if (p.estado === 'erro')
+    return { rotuloChip: null, executando: false, atencao: true,
+      principal: `Precisa de atenção${motivo ? `: ${motivo}` : ''}`, secundaria: proxima };
+  if (p.estado === 'concluida' && !proxima)
+    return { rotuloChip: null, executando: false, atencao: false, principal: 'Concluída', secundaria: null };
+  return { rotuloChip: null, executando: false, atencao: false,
+    principal: proxima ?? 'Sem próxima ativação', secundaria: null };
 }

@@ -4,7 +4,7 @@ import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Interruptor from "@/src/components/ui/Interruptor";
 import { Copy, MapPin, MoreVertical, Pencil, Star, Trash2, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../../hooks/useTema';
-import type { RadarProgramacao } from '../../../services/radarProgramacoes';
+import { apresentacaoOcorrencia, type RadarProgramacao } from '../../../services/radarProgramacoes';
 import { DIAS_SEMANA } from './repeticao';
 
 export interface LinhaCardProgramacao {
@@ -34,16 +34,6 @@ const ROTULOS_ESTADO: Record<string, string> = {
   concluida: 'Concluída',
 };
 
-const MOTIVOS_RESULTADO: Record<string, string> = {
-  credencial_invalida: 'credencial perdida no servidor',
-  contexto_incompativel: 'linhas ou sentidos incompatíveis',
-  contexto_incompativel_ou_desatualizado: 'dados da parada desatualizados',
-  parada_inexistente: 'parada não encontrada',
-  ativada_sem_push: 'ativou sem token de notificação',
-  perdida: 'horário perdido',
-  sessao_ja_ativa: 'já havia uma sessão ativa',
-};
-
 const fim = (hora: string) =>
   `${String((Number(hora.slice(0, 2)) + 1) % 24).padStart(2, '0')}:${hora.slice(3, 5)}`;
 
@@ -65,18 +55,9 @@ function CardProgramacao({
   const destaque = temaAtual === 'escuro' ? '#FFD45C' : '#946400';
   const ativa = p.estado === 'ativa';
   const alternavel = ativa || p.estado === 'pausada';
-  const proximaData = p.proximaExecucaoUtc ? new Date(p.proximaExecucaoUtc) : null;
-  const proxima = proximaData
-    ? `Próxima ativação: ${DIAS_SEMANA[proximaData.getDay()]}, ${proximaData.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-    : p.estado === 'pausada'
-      ? 'Pausada por você'
-      : p.estado === 'erro'
-        ? `Precisa de atenção${p.ultimoResultado && MOTIVOS_RESULTADO[p.ultimoResultado]
-          ? `: ${MOTIVOS_RESULTADO[p.ultimoResultado]}`
-          : ''}`
-        : p.estado === 'concluida'
-          ? 'Concluída'
-          : 'Sem próxima ativação';
+  // Estado de verdade da ocorrencia (rodando, aguardando, ultima e
+  // proxima); a lista reconcilia em foco e ao voltar ao primeiro plano.
+  const ocorrencia = apresentacaoOcorrencia(p);
   // Chip mostra so o codigo da linha; o nome completo fica na edicao.
   const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
 
@@ -128,14 +109,14 @@ function CardProgramacao({
           <View style={{
             flexDirection: 'row', alignItems: 'center', gap: 5,
             borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
-            backgroundColor: ativa ? (temaAtual === 'escuro' ? '#1E2B1A' : '#E4F2DF') : cores.fundoSecundario,
+            backgroundColor: ocorrencia.executando || ativa ? (temaAtual === 'escuro' ? '#1E2B1A' : '#E4F2DF') : cores.fundoSecundario,
           }}>
-            {ativa && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E' }} />}
+            {(ocorrencia.executando || ativa) && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E' }} />}
             <Text style={{
-              color: ativa ? (temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E') : cores.textoSecundario,
+              color: ocorrencia.executando || ativa ? (temaAtual === 'escuro' ? '#9BD48A' : '#2E6B1E') : cores.textoSecundario,
               fontSize: 12, fontWeight: '700',
             }}>
-              {ROTULOS_ESTADO[p.estado] ?? p.estado}
+              {ocorrencia.rotuloChip ?? ROTULOS_ESTADO[p.estado] ?? p.estado}
             </Text>
           </View>
           {/* Interruptor desenhado, sem Switch nativo capturando o
@@ -245,12 +226,17 @@ function CardProgramacao({
           </View>
         )}
         <Text style={{
-          color: ativa ? destaque : cores.textoSecundario,
+          color: ocorrencia.atencao ? cores.perigo : ativa || ocorrencia.executando ? destaque : cores.textoSecundario,
           fontSize: 13,
           fontWeight: '800',
         }}>
-          {proxima}
+          {ocorrencia.principal}
         </Text>
+        {!!ocorrencia.secundaria && (
+          <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '600' }}>
+            {ocorrencia.secundaria}
+          </Text>
+        )}
       </View>
 
       {menuAberto && (
