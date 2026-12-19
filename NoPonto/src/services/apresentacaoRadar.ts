@@ -154,3 +154,39 @@ export function textoEtaOperacional(status: string | null | undefined, eventType
     ? `Previsão atualizada de partida em ${eta}` : `Previsão atualizada de chegada em ${eta}`;
   return `${eventType === "DEPARTURE" ? "Sai" : "Chega"} em ${eta}`;
 }
+
+// Seletor de parada monitorada: o que todas as candidatas tem igual
+// (linhas observadas, destinos, modais) sai uma vez so no cabecalho e
+// cada card mostra apenas o que diferencia aquela parada das demais.
+// Sem isso, paradas vizinhas da mesma linha repetem os mesmos codigos
+// e destinos em todos os cards e o que importa some no meio.
+export interface IdentidadeCandidataSeletor {
+  codigos: readonly string[];
+  destinos: readonly string[];
+  modais: readonly string[];
+}
+
+export function diferenciarCandidatasSeletor(
+  candidatas: readonly IdentidadeCandidataSeletor[],
+) {
+  const comuns = (extrair: (item: IdentidadeCandidataSeletor) => readonly string[]) =>
+    candidatas.length
+      ? [...new Set(extrair(candidatas[0]))]
+        .filter((valor) => candidatas.every((item) => extrair(item).includes(valor)))
+      : [];
+  const codigosComuns = comuns((item) => item.codigos);
+  const destinosComuns = comuns((item) => item.destinos);
+  const modaisComuns = comuns((item) => item.modais);
+  const diferentes = (valores: readonly string[], base: readonly string[]) =>
+    [...new Set(valores)].filter((valor) => !base.includes(valor));
+  return {
+    codigosComuns,
+    destinosComuns,
+    modaisComuns,
+    itens: candidatas.map((item) => ({
+      codigos: diferentes(item.codigos, codigosComuns),
+      destinos: diferentes(item.destinos, destinosComuns),
+      modais: diferentes(item.modais, modaisComuns),
+    })),
+  };
+}

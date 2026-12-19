@@ -7,7 +7,7 @@ import {passengerRadar} from '@/src/services/radarPassenger';
 import type { PhysicalVehicle } from "@/src/services/physicalPresenceContract";
 import React, { useEffect, useReducer, useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Check, ChevronLeft, ChevronRight, MapPin, RefreshCw, X } from "lucide-react-native";
+import { Check, ChevronLeft, ChevronRight, Eye, LocateFixed, MapPin, RefreshCw, X } from "lucide-react-native";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { BlurView } from "expo-blur";
 import { hexParaRgba } from "@/src/utils/cores";
@@ -19,7 +19,9 @@ import type { EventoParadaDto } from "@/src/services/eventosParada";
 import { rotuloQualidadeEvento } from "@/src/services/eventosParada";
 import { estadoInicialPainelRadar, reduzirEstadoPainelRadar } from "@/src/services/estadoPainelRadar";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
-import { chegadasDoRadar, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
+import { rotuloTipoBusca } from "@/src/services/searchContext";
+import type { CategoriaTransporteV2 } from "@/src/types/estruturaV2";
+import { chegadasDoRadar, diferenciarCandidatasSeletor, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
 import {renderTerminalPresenceSection} from './terminalPresenceSection';
 import {renderRadarVehicleCard} from './radarVehicleCardView';
 import {fundoIdentificador,identidadeVeiculoRadar,textoSobreCor} from './radarVehicleCard';
@@ -164,6 +166,21 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
   const metros = (value: number) => value >= 1000 ? `${(value / 1000).toFixed(1)} km` : `${Math.round(value)} m`;
   const corConsulta = radar.statusConsulta === "erro" ? cores.perigo
     : radar.statusConsulta === "sucesso" ? cores.sucesso : cores.textoSecundario;
+  // Seletor de parada: linhas, destinos e modais iguais em todas as
+  // candidatas aparecem uma vez no cabecalho; o card so mostra a
+  // diferenca daquela parada, a plataforma e a distancia.
+  const identidadesCandidatas = radar.candidatos.map((item) => ({
+    codigos: [...new Set(item.vinculos
+      .map((vinculo) => linhas.find((linha) => linha.linhaId === vinculo.linhaId)?.linhaCodigo)
+      .filter(Boolean) as string[])],
+    destinos: [...new Set(item.vinculos
+      .map((vinculo) => vinculo.destino?.split('::')[0].trim())
+      .filter(Boolean) as string[])],
+    modais: [...new Set(item.vinculos
+      .map((vinculo) => linhas.find((linha) => linha.linhaId === vinculo.linhaId)?.modal)
+      .filter(Boolean) as string[])],
+  }));
+  const resumoSeletor = diferenciarCandidatasSeletor(identidadesCandidatas);
   return <View pointerEvents="box-none" style={[StyleSheet.absoluteFillObject, { zIndex: 22 }]}>
     {(!recolhido || conteudoMontado || configAberta) && <Animated.View pointerEvents={recolhido || !visivel ? "none" : "auto"}
       accessibilityElementsHidden={recolhido} importantForAccessibility={recolhido ? "no-hide-descendants" : "auto"}
@@ -320,51 +337,156 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
       </Pressable>
     </Animated.View>
     <Modal visible={seletor && visivel} transparent animationType={tutorialRadar ? "none" : "fade"} onShow={() => { if (tutorialRadar) { tutorial.setRadarHost("stopPicker"); tutorial.invalidateTargets(); } }} onRequestClose={() => setSeletor(false)}>
-      <View style={{ flex: 1, justifyContent: tutorialRadar ? "flex-start" : "flex-end", paddingTop: tutorialRadar ? insets.top + 8 : 0, paddingHorizontal: 16,
+      <View style={{ flex: 1, justifyContent: tutorialRadar ? "flex-start" : "flex-end", paddingTop: tutorialRadar ? insets.top + 8 : 0, paddingHorizontal: 14,
         paddingBottom: Math.max(insets.bottom + 16, 24), backgroundColor: cores.overlay }}>
         <Pressable onPress={() => setSeletor(false)} accessibilityLabel="Fechar seletor de paradas" style={StyleSheet.absoluteFillObject} />
         {tutorialRadar && <TutorialOverlay host="stopPicker" docked />}
-        <TutorialTarget kind="radar" enabled={tutorial.step === "radarStop" && tutorial.radarHost === "stopPicker"} style={{ maxHeight: height * 0.6, flexShrink: 1, borderRadius: 22, padding: 14,
+        <TutorialTarget kind="radar" enabled={tutorial.step === "radarStop" && tutorial.radarHost === "stopPicker"} style={{ width: "100%",
+          maxHeight: Math.min(height * 0.78, height - insets.top - Math.max(insets.bottom + 16, 24) - 16),
+          flexShrink: 1, borderRadius: 24, padding: 14, paddingBottom: 10, overflow: "hidden",
           borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoPainel }}>
-          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-            <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>Monitorar parada</Text>
-            <Pressable onPress={() => setSeletor(false)} accessibilityLabel="Fechar seletor de paradas" accessibilityRole="button" hitSlop={8}><X size={20} color={cores.iconeSecundario} /></Pressable>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontSize: 17, fontWeight: "800", color: cores.textoPrimario }}>Monitorar parada</Text>
+              {(!!resumoSeletor.codigosComuns.length || !!resumoSeletor.destinosComuns.length
+                || !!resumoSeletor.modaisComuns.length) && (
+                <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 3, lineHeight: 16 }}>
+                  {resumoSeletor.modaisComuns.map((item) => rotuloTipoBusca(item as CategoriaTransporteV2)).join(" · ")}
+                  {!!resumoSeletor.modaisComuns.length && !!resumoSeletor.codigosComuns.length ? " · " : ""}
+                  {!!resumoSeletor.codigosComuns.length && <>Suas linhas{" "}
+                    <Text style={{ fontWeight: "800", color: cores.textoPrimario }}>{resumoSeletor.codigosComuns.join(" · ")}</Text></>}
+                  {!!resumoSeletor.destinosComuns.length && <>
+                    {(!!resumoSeletor.modaisComuns.length || !!resumoSeletor.codigosComuns.length) ? " · " : ""}
+                    {"→ "}{resumoSeletor.destinosComuns.slice(0, 2).join(" · ")}
+                    {resumoSeletor.destinosComuns.length > 2 ? ` · e mais ${resumoSeletor.destinosComuns.length - 2}` : ""}
+                  </>}
+                </Text>
+              )}
+            </View>
+            <Pressable onPress={() => setSeletor(false)} accessibilityLabel="Fechar seletor de paradas" accessibilityRole="button" hitSlop={8}
+              style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center",
+                backgroundColor: hexParaRgba(cores.bordaSuave, escuro ? 0.7 : 0.45) }}>
+              <X size={18} color={cores.iconeSecundario} />
+            </Pressable>
           </View>
-          <Pressable onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }} accessibilityRole="button"
-            style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 12 }}>
-            <MapPin size={18} color={cores.iconePrimario} />
-            <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "600" }}>Seleção automática</Text>
-            {!radar.manual && <Check size={17} color={cores.iconePrimario} />}
+          <Pressable onPress={() => { radar.selecaoAutomatica(); setSeletor(false); if (tutorial.step === "radarStop" && radar.parada) tutorial.advance("next"); }}
+            accessibilityRole="button" accessibilityState={{ selected: !radar.manual }}
+            accessibilityLabel={`Seleção automática${!radar.manual ? ", selecionada" : ""}`}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12,
+              paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
+              borderWidth: !radar.manual ? 2 : 1,
+              borderColor: !radar.manual ? cores.iconePrimario : cores.bordaSuave,
+              backgroundColor: !radar.manual ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard,
+              opacity: pressed ? 0.75 : 1 })}>
+            <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
+              justifyContent: "center", backgroundColor: hexParaRgba(cores.iconePrimario, escuro ? 0.2 : 0.12) }}>
+              <LocateFixed size={19} color={cores.iconePrimario} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "700", color: cores.textoPrimario }}>Seleção automática</Text>
+              <Text numberOfLines={1} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 1 }}>
+                Segue a parada elegível mais perto de você
+              </Text>
+            </View>
+            {!radar.manual
+              ? <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12, alignItems: "center",
+                  justifyContent: "center", backgroundColor: cores.iconePrimario }}>
+                  <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
+                </View>
+              : <View style={{ width: 24, height: 24, flexShrink: 0, borderRadius: 12,
+                  borderWidth: 2, borderColor: cores.borda }} />}
           </Pressable>
-          <ScrollView keyboardShouldPersistTaps="handled">
-            {radar.candidatos.map((item) => {
+          {!!radar.candidatos.length && (
+            <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.6, color: cores.textoSecundario,
+              marginTop: 14, marginBottom: 6 }}>PARADAS PERTO DE VOCÊ</Text>
+          )}
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+            style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
+            {radar.candidatos.map((item, indice) => {
               const selecionada = radar.parada?.parada.paradaId === item.parada.paradaId && !radar.foraContexto;
-              // Destino operacional vem como "Terminal :: Plataforma": na
-              // lista fica so o nome util, sem codigo cru da parada.
-              const destinos = [...new Set(item.vinculos
-                .map((vinculo) => vinculo.destino?.split('::')[0].trim())
-                .filter(Boolean))];
-              const codigos = [...new Set(item.vinculos
-                .map((vinculo) => linhas.find((linha) => linha.linhaId === vinculo.linhaId)?.linhaCodigo)
-                .filter(Boolean))];
+              const identidade = identidadesCandidatas[indice];
+              const diferenca = resumoSeletor.itens[indice];
               const plataforma = radar.metadados[item.parada.paradaId]?.plataforma;
+              const nome = radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome;
+              const identidadeModal = identidadeModalMapa(identidade.modais[0] ?? modal);
+              const IconeModal = identidadeModal.Icon;
+              const temDiferenca = !!diferenca.codigos.length || !!diferenca.destinos.length
+                || !!diferenca.modais.length;
               return <Pressable key={item.parada.paradaId} accessibilityRole="button"
                 accessibilityState={{ selected: selecionada }}
-                accessibilityLabel={`${radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}, a ${metros(item.distancia)}${selecionada ? ', selecionada' : ''}`}
+                accessibilityLabel={[nome, ...identidade.modais.map((m) => rotuloTipoBusca(m as CategoriaTransporteV2)),
+                  identidade.codigos.length ? `suas linhas ${identidade.codigos.join(", ")}` : "",
+                  identidade.destinos.length ? `destino ${identidade.destinos.join(", ")}` : "",
+                  plataforma ? `plataforma ${plataforma}` : "",
+                  `a ${metros(item.distancia)}`, selecionada ? "selecionada" : ""].filter(Boolean).join(", ")}
                 onPress={() => { radar.selecionar(item); setSeletor(false); if (tutorial.step === "radarStop") tutorial.advance("next"); }}
-                style={{ paddingVertical: 12, paddingHorizontal: 10, marginTop: 6, borderRadius: 14,
-                  borderWidth: 1, borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
-                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : 'transparent' }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, color: cores.textoPrimario, fontWeight: "700" }}>{radar.metadados[item.parada.paradaId]?.nome ?? item.parada.nome}</Text>
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: cores.textoSecundario }}>{metros(item.distancia)}</Text>
-                  {selecionada && <Check size={17} color={cores.iconePrimario} />}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10,
+                  paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
+                  borderWidth: selecionada ? 2 : 1,
+                  borderColor: selecionada ? cores.iconePrimario : cores.bordaSuave,
+                  backgroundColor: selecionada ? hexParaRgba(cores.iconePrimario, escuro ? 0.14 : 0.08) : cores.fundoCard,
+                  opacity: pressed ? 0.75 : 1 })}>
+                <View style={{ width: 38, height: 38, flexShrink: 0, borderRadius: 12, alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: `${identidadeModal.cor}${escuro ? "30" : "1F"}` }}>
+                  <IconeModal size={19} color={escuro ? identidadeModal.cor : identidadeModal.texto} />
                 </View>
-                {!!codigos.length && <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario, marginTop: 4 }}>{codigos.join(" · ")}</Text>}
-                {!!destinos.length && <Text numberOfLines={2} style={{ fontSize: 12, color: cores.textoSecundario, marginTop: 2 }}>
-                  {destinos.slice(0, 3).join(" · ")}{destinos.length > 3 ? ` · e mais ${destinos.length - 3}` : ''}
-                </Text>}
-                {!!plataforma && <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 3 }}>Plataforma {plataforma}</Text>}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: "700", color: cores.textoPrimario }}>{nome}</Text>
+                    {!!plataforma && (
+                      <View style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
+                        backgroundColor: cores.fundoSecundario }}>
+                        <Text numberOfLines={1} style={{ fontSize: 11, fontWeight: "700", color: cores.textoSecundario }}>
+                          Plataforma {plataforma}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  {temDiferenca && (
+                    <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                      {diferenca.modais.map((m) => {
+                        const selo = identidadeModalMapa(m);
+                        return (
+                          <View key={m} style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
+                            backgroundColor: `${selo.cor}${escuro ? "30" : "1F"}` }}>
+                            <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700",
+                              color: escuro ? selo.cor : selo.texto }}>
+                              {rotuloTipoBusca(m as CategoriaTransporteV2)}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                      {!!diferenca.codigos.length && (
+                        <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center", gap: 3,
+                          paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
+                          backgroundColor: escuro ? "#14532D" : "#DCFCE7" }}>
+                          <Eye size={12} color={escuro ? "#86EFAC" : "#166534"} />
+                          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: "700",
+                            color: escuro ? "#86EFAC" : "#166534" }}>
+                            {diferenca.codigos.join(" · ")}
+                          </Text>
+                        </View>
+                      )}
+                      {!!diferenca.destinos.length && (
+                        <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: cores.textoSecundario }}>
+                          {"→ "}{diferenca.destinos.slice(0, 2).join(" · ")}
+                          {diferenca.destinos.length > 2 ? ` · e mais ${diferenca.destinos.length - 2}` : ""}
+                        </Text>
+                      )}
+                    </View>
+                  )}
+                </View>
+                <View style={{ alignItems: "flex-end", flexShrink: 0, gap: 5 }}>
+                  <Text style={{ fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}>{metros(item.distancia)}</Text>
+                  {selecionada
+                    ? <View style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center",
+                        justifyContent: "center", backgroundColor: cores.iconePrimario }}>
+                        <Check size={15} color={cores.textoSobrePrimario} strokeWidth={3} />
+                      </View>
+                    : <View style={{ width: 24, height: 24, borderRadius: 12,
+                        borderWidth: 2, borderColor: cores.borda }} />}
+                </View>
               </Pressable>;
             })}
             {!radar.candidatos.length && <Text style={{ color: cores.textoSecundario, paddingVertical: 12 }}>Nenhuma parada elegível próxima.</Text>}
