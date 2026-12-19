@@ -85,12 +85,12 @@ function montar(theme='claro',list=[],custom={}) {
  // Expande componentes-funcao filhos para o teste enxergar a arvore final.
  const expandir=v=>Array.isArray(v)?v.map(expandir):v&&typeof v==='object'
   ?typeof v.type==='function'?expandir(v.type(v.props)):{...v,props:{...v.props,children:expandir(v.props?.children)}}:v;
- const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],...(custom.props??{})})));
+ const render=()=>h.render(()=>expandir(Component({entrada:entry,sugeridas:['L'],atenderAbertura:true,...(custom.props??{})})));
  const find=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label || n.type==='Pressable' && text(n.props.children)===label);
  const tap=label=>{const b=find(label);assert.ok(b,label);assert.notEqual(b.props.disabled,true,`${label} desabilitado`);b.props.onPress();render();};
  const settle=async()=>{await h.flush();await h.flush();};
  render();
- return {h,entry,api,calls,avisoPrevio,render,find,tap,settle,async open(){tap('Abrir Radar Programado');await settle();}};
+ return {h,entry,api,calls,avisoPrevio,render,find,tap,settle,async open(){avisoPrevio.solicitarAberturaRadarProgramado(null,h.now,{paradaAberta:entry.paradaAberta,linhas:entry.linhas,sugeridas:['L']});render();await settle();}};
 }
 for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascunho isolado no tema ${theme}`,async()=>{
  const m=montar(theme),before=JSON.stringify(m.entry);await m.open();assert.equal(m.find('Nova programação').props.style.backgroundColor,'#FFC107');m.tap('Nova programação');await m.settle();
@@ -105,7 +105,6 @@ for (const theme of ['claro','escuro']) test(`criacao usa parada manual e rascun
  assert.equal(m.find('Salvar programação').props.style.backgroundColor,'#FFC107');
  assert.equal(m.find('Salvar programação').props.style.flexDirection,'row');
  assert.equal(m.find('Nova programação'),undefined);
- assert.equal(m.find('Abrir Radar Programado').props.style.flexDirection,'row');
  assert.deepEqual(nodes(m.h.output).find(n=>n.type==='SafeAreaView').props.edges,['top','right','bottom','left']);
  assert.equal(m.find('Diminuir antecedência').props.disabled,false);
  for(let i=0;i<3;i++)m.tap('Diminuir antecedência');assert.equal(m.find('Diminuir antecedência').props.disabled,true);
@@ -146,7 +145,7 @@ test('sem parada oferece escolher parada no mapa em vez de banner',async()=>{
 });
 test('tela inicial mostra skeleton enquanto carrega programacoes',async()=>{
  const m=montar(),d=adiada();m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  assert.ok(m.find('Carregando programações'));
  assert.equal(text(m.h.output).includes('Seu Radar, na sua rotina'),false);
  d.resolve([]);await m.settle();
@@ -157,7 +156,7 @@ test('cache local abre a lista na hora sem skeleton e atualiza em segundo plano'
  const snapshot={atualizadoEm:Date.now(),lista:[saved],nomesParadas:{original:'Parada original'},nomesLinhas:{L:'838 · Linha sugerida'}};
  const m=montar('claro',[],{snapshot}),d=adiada();
  m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  // Antes de qualquer resposta de rede, o card conhecido ja esta na tela.
  assert.match(text(m.h.output),/Trabalho/);
  assert.equal(m.find('Carregando programações'),undefined);
@@ -168,7 +167,7 @@ test('cache vazio conhecido abre direto no estado vazio sem skeleton',async()=>{
  const snapshot={atualizadoEm:Date.now(),lista:[],nomesParadas:{},nomesLinhas:{}};
  const m=montar('claro',[],{snapshot}),d=adiada();
  m.api.requisitarProgramacoes=async()=>d.promise;
- m.tap('Abrir Radar Programado');
+ void m.open();
  assert.equal(m.find('Carregando programações'),undefined);
  assert.match(text(m.h.output),/Seu Radar, na sua rotina/);
  d.resolve([]);await m.settle();
@@ -235,8 +234,7 @@ test('interruptor do card pausa sem acao Pausar no menu',async()=>{
  assert.equal(text(m.h.output).includes('Pausar'),false);
 });
 test('instancia global abre a lista e o menu pelo pedido do aviso previo',async()=>{
- const m=montar('claro',[saved],{props:{mostrarEntrada:false,atenderAbertura:true}});
- assert.equal(m.find('Abrir Radar Programado'),undefined);
+ const m=montar('claro',[saved],{props:{atenderAbertura:true}});
  m.avisoPrevio.solicitarAberturaRadarProgramado('saved',m.h.now);
  m.render();await m.settle();
  const modal=nodes(m.h.output).find(n=>n.type==='Modal');

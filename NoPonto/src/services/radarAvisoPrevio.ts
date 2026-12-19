@@ -260,20 +260,35 @@ export function interpretarAberturaAvisoPrevio(
   return { programacaoId, ocorrenciaUtc };
 }
 
-// Solicitacao de abertura da tela do Radar Programado, vinda do toast ou do
-// toque no push. A tela vive dentro do painel da parada, entao o pedido fica
-// pendente por pouco tempo ate ela montar; quem navega nao consome o pedido.
+// Solicitacao de abertura da tela do Radar Programado, vinda de Rotinas,
+// do Radar de Espera, do toast ou do toque no push. A tela e uma instancia
+// unica global; o pedido fica pendente por pouco tempo ate ela montar.
+// Contexto de quem abriu a lista: parada ja conhecida (Radar de Espera)
+// permite criar direto nela; sem contexto, criar pede a escolha no mapa.
+// rotaRetorno e para onde voltar ao escolher a parada no mapa.
+export interface ContextoAberturaRadarProgramado {
+  paradaAberta?: import('../types/transporte').Parada | null;
+  linhas?: readonly { linhaId: string; nomeExibicao?: string }[];
+  sugeridas?: readonly string[];
+  rotaRetorno?: string;
+}
+
 export interface PedidoAberturaRadarProgramado {
   programacaoId: string | null;
   solicitadoEm: number;
+  contexto?: ContextoAberturaRadarProgramado;
 }
 
 const VALIDADE_PEDIDO_ABERTURA_MS = 2 * 60_000;
 let pedidoPendente: PedidoAberturaRadarProgramado | null = null;
 const ouvintesAbertura = new Set<(pedido: PedidoAberturaRadarProgramado) => void>();
 
-export function solicitarAberturaRadarProgramado(programacaoId: string | null, agora = Date.now()): void {
-  pedidoPendente = { programacaoId, solicitadoEm: agora };
+export function solicitarAberturaRadarProgramado(
+  programacaoId: string | null,
+  agora = Date.now(),
+  contexto?: ContextoAberturaRadarProgramado,
+): void {
+  pedidoPendente = { programacaoId, solicitadoEm: agora, contexto };
   ouvintesAbertura.forEach(ouvinte => ouvinte(pedidoPendente as PedidoAberturaRadarProgramado));
 }
 

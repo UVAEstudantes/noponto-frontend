@@ -36,19 +36,24 @@ type EntradaRadarProgramado = Pick<EntradaPreviaNotificacaoRadar, 'linhas'> & {
   paradaAberta?: import('../../types/transporte').Parada | null;
 };
 
+// Tela unica do Radar Programado, hospedada globalmente: Rotinas e o
+// Radar de Espera sao entradas que pedem a abertura com contexto, e o
+// toast/push abrem a mesma lista. entrada/sugeridas sao o contexto
+// inicial; cada pedido de abertura pode trazer o seu.
 export default function RadarProgramado({
-  entrada = { linhas: [] },
-  sugeridas = [],
-  mostrarEntrada = true,
+  entrada: entradaInicial = { linhas: [] },
+  sugeridas: sugeridasIniciais = [],
   atenderAbertura = false,
   onEscolherParada,
 }: {
   entrada?: EntradaRadarProgramado;
   sugeridas?: string[];
-  mostrarEntrada?: boolean;
   atenderAbertura?: boolean;
   onEscolherParada?: () => void;
 }) {
+  const [entrada, definirEntrada] = useState<EntradaRadarProgramado>(entradaInicial);
+  const [sugeridas, definirSugeridas] = useState<readonly string[]>(sugeridasIniciais);
+  const [rotaRetorno, definirRotaRetorno] = useState<string | undefined>(undefined);
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
   const tutorial = useTutorial();
@@ -152,6 +157,14 @@ export default function RadarProgramado({
     return assinarAberturaRadarProgramado(() => {
       const pedido = consumirPedidoAberturaRadarProgramado();
       if (!pedido) return;
+      // Pedido sem contexto (toast, push, tutorial) nao herda a parada de
+      // uma abertura anterior: criar pede a escolha no mapa.
+      definirEntrada({
+        linhas: (pedido.contexto?.linhas ?? []) as EntradaRadarProgramado['linhas'],
+        paradaAberta: pedido.contexto?.paradaAberta ?? null,
+      });
+      definirSugeridas(pedido.contexto?.sugeridas ?? []);
+      definirRotaRetorno(pedido.contexto?.rotaRetorno);
       editar(null); abrir(true);
       if (pedido.programacaoId) abrirMenu(pedido.programacaoId);
     });
@@ -661,10 +674,6 @@ export default function RadarProgramado({
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
   return <>
-    {mostrarEntrada && <TutorialTarget kind="chapter7" enabled={tutorial.step === 'scheduledIntro'} style={{borderRadius:22}}><Pressable accessibilityRole="button" accessibilityLabel="Abrir Radar Programado" onPress={() => abrir(true)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{...surface,padding:14,flexDirection:'row',alignItems:'center',gap:12,opacity:1}}>
-      <View style={{width:40,height:40,borderRadius:13,backgroundColor:tint,alignItems:'center',justifyContent:'center'}}><CalendarClock size={22} color={destaque}/></View>
-      <View style={{flex:1,gap:3}}><Text style={{...txt,fontWeight:'800'}}>Radar Programado</Text><Text style={muted}>Seu próximo embarque, no horário certo</Text></View><ChevronRight size={19} color={cores.textoSecundario}/>
-    </Pressable></TutorialTarget>}
     <Modal visible={aberto} animationType={tutorialProgramado || movimentoReduzido ? 'none' : 'slide'} onShow={() => { if (tutorialProgramado) { hospedandoTutorial.current = true; tutorial.setChapter7Host('scheduled'); } }} onRequestClose={back}>
       <SafeAreaView edges={['top','right','bottom','left']} style={{flex:1,backgroundColor:cores.fundoApp}}>
         <View style={{paddingHorizontal:12,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6}}>

@@ -2,14 +2,14 @@ import React, { useEffect, useState, type ComponentType } from 'react';
 import { InteractionManager, Platform } from 'react-native';
 import Constants from 'expo-constants';
 
-// Hospedeiro global da lista do Radar Programado. Toast e push pedem a tela
-// sem depender de uma parada aberta; o pedido pendente e entregue ao montar.
+// Hospedeiro global e unico da tela do Radar Programado. Rotinas, Radar
+// de Espera, toast e push pedem a abertura; o pedido pendente e entregue
+// ao montar, com o contexto de quem abriu.
 export function RadarProgramadoGlobal({ ready, mapaPronto = false }: {
   ready: boolean;
   mapaPronto?: boolean;
 }) {
   const [Tela, definirTela] = useState<ComponentType<{
-    mostrarEntrada: boolean;
     atenderAbertura: boolean;
   }> | null>(null);
 
@@ -43,5 +43,5 @@ export function RadarProgramadoGlobal({ ready, mapaPronto = false }: {
   }, [ready, mapaPronto]);
 
   if (!Tela) return null;
-  return <Tela mostrarEntrada={false} atenderAbertura />;
+  return <Tela atenderAbertura />;
 }
