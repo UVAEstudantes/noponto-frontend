@@ -87,6 +87,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
 
   const [alturaPainel, setAlturaPainel] = useState(0);
   const [seletor, setSeletor] = useState(false);
+  const [expandidoId, setExpandidoId] = useState<string | null>(null);
   useEffect(() => {
     if (!visivel || bloqueadoPeloTutorial || tutorialRadar || seletor) return;
     enviarAcaoPainel({ tipo: "observar", contexto: radar.contextoConsulta,
@@ -270,8 +271,9 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           horarioPrevistoLocal: chegada.horarioPrevistoLocal,
           distanciaMetros: chegada.distanciaMetros,
         }) : undefined;
+        const expandido = expandidoId === evento.eventId;
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
-          onPress:()=>onEvento(evento),disabled:!localizavel(evento),
+          onPress:()=>setExpandidoId(atual=>atual===evento.eventId?null:evento.eventId),expanded:expandido,
           accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{linha?.linhaCodigo??evento.codigoLinha}</Text>,
           title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
@@ -280,7 +282,18 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
               {rotuloQualidadeEvento(evento)}
             </Text>
-          </View>
+          </View>,
+          children:expandido?<View style={{marginTop:8,paddingTop:8,borderTopWidth:1,borderColor:cores.bordaSuave}}>
+            {!!identidade&&<Text style={{fontSize:12,color:cores.textoSecundario}}>{identidade}</Text>}
+            {localizavel(evento)&&<Pressable accessibilityRole="button"
+              accessibilityLabel={`Mostrar ${evento.codigoLinha} no mapa`}
+              onPress={event=>{event?.stopPropagation?.();onEvento(evento);}}
+              style={{minHeight:44,borderRadius:10,borderWidth:1,borderColor:cores.bordaSuave,
+                flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:8,
+                backgroundColor:cores.fundoCard}}>
+              <MapPin size={15} color={cor}/><Text style={{color:cor,fontSize:12,fontWeight:'700'}}>Mostrar no mapa</Text>
+            </Pressable>}
+          </View>:undefined
         });
       })}
       {radar.estado && <Text style={{ fontSize: 12, color: cores.textoSecundario, paddingVertical: 4 }}>{radar.estado}</Text>}
