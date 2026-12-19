@@ -777,9 +777,9 @@ class RadarNativeNotificationModule : Module() {
         setTextViewText(R.id.heads_up_eta, it.eta)
         val detail = it.detail ?: nextText(it)
         setTextViewText(R.id.heads_up_next, detail)
-        // Linha dos proximos horarios abaixo do chip e do ETA.
-        setViewVisibility(R.id.heads_up_next,
-          if (detail.isNullOrBlank()) View.GONE else View.VISIBLE)
+        // Proximos horarios ficam no recolhido e no expandido: uma
+        // terceira linha estoura a altura do heads-up no MIUI.
+        setViewVisibility(R.id.heads_up_next, View.GONE)
       }
     }
 
