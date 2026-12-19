@@ -564,7 +564,8 @@ export default function RadarProgramado({
     linhaVersao.current[l.linhaId] = versao;
     const conhecidos = opcoesRef.current.filter(c => c.linhaId === l.linhaId);
     transition();
-    expandir(l.linhaId);
+    // Adicionar a linha nao abre a mini aba de sentidos: ela so abre no
+    // toque de expandir, os sentidos carregam em segundo plano.
     if (conhecidos.length) {
       editar({...draft,configuracao:{...old,
         contextos:[...old.contextos.filter(c => c.linhaId !== l.linhaId),...conhecidos.map(({destino,...c}) => c)],
