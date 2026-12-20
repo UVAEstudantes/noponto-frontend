@@ -13,6 +13,7 @@ import {
 } from "lucide-react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 
 export function AvatarIniciais({
   perfil,
@@ -246,6 +247,7 @@ export function FavoritaPerfil({
 }) {
   const { cores, texto, secundario } = useVisualDemo();
   const Icon = modal === "trem" || modal === "metro" ? TrainFront : BusFront;
+  const identidade = apresentarIdentidadeLinha({ codigo, nome, modal });
   return (
     <View
       style={{
@@ -259,8 +261,8 @@ export function FavoritaPerfil({
     >
       <Icon size={21} color={cores.textoPrimario} />
       <View style={{ flex: 1 }}>
-        <Text style={[texto, { fontWeight: "800" }]}>{codigo}</Text>
-        <Text style={secundario}>{nome}</Text>
+        <Text style={[texto, { fontWeight: "800" }]}>{identidade.titulo}</Text>
+        {!!identidade.subtitulo && <Text style={secundario}>{identidade.subtitulo}</Text>}
         <Text style={secundario}>
           {(
             {

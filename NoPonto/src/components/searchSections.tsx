@@ -13,6 +13,7 @@ import BotaoFavorito from "@/src/components/botaoFavorito";
 import React from "react";
 import { ScrollView, Text, View, ViewStyle } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import EstadoErro from "@/src/components/ui/EstadoErro";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 
@@ -31,6 +32,7 @@ interface Props {
   termo?: string;
   erro?: boolean;
   onLimpar?: () => void;
+  onTentarNovamente?: () => void;
   onSelect: (item: OpcaoBusca) => void;
   onSelectionStart?: () => void;
   style?: ViewStyle;
@@ -42,7 +44,7 @@ interface Props {
 export default function SearchSections({ recentes, resultados, favoritosItens = [],
   paradasProximas = [], paradasBuscadas = [], modoEscolhaParada = false,
   onSelectParada, carregando = false, termo = "", erro = false,
-  onLimpar, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
+  onLimpar, onTentarNovamente, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
   const termoLimpo = termo.trim();
@@ -189,16 +191,19 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   const secaoParadas = secaoDeParadas("Paradas perto de você", paradasVisiveis);
   const secaoParadasBuscadas = secaoDeParadas("Paradas", paradasBuscadas);
 
-  const vazio = !total && !carregando && termoLimpo ? (
+  const vazio = !total && !carregando && termoLimpo ? (erro ? (
+    <EstadoErro titulo="Não foi possível buscar agora"
+      descricao="Verifique sua conexão e tente de novo."
+      aoTentarNovamente={onTentarNovamente} />
+  ) : (
     <View style={{ alignItems: "center", paddingHorizontal: 20, paddingVertical: 22, gap: 6 }}>
       <SearchX size={26} color={cores.iconeSecundario} />
       <Text accessibilityLiveRegion="polite" style={{ color: cores.textoPrimario, fontSize: 14,
         fontWeight: "700", textAlign: "center" }}>
-        {erro ? "Não foi possível buscar agora" : `Nenhum resultado para “${termoLimpo}”`}
+        {`Nenhum resultado para “${termoLimpo}”`}
       </Text>
       <Text style={{ color: cores.textoSecundario, fontSize: 12, textAlign: "center" }}>
-        {erro ? "Verifique sua conexão e tente de novo."
-          : modoEscolhaParada
+        {modoEscolhaParada
             ? "Confira o nome da parada ou toque numa parada no mapa."
             : "Confira o número da linha ou o nome do destino."}
       </Text>
@@ -212,7 +217,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
         </PressablePadrao>
       )}
     </View>
-  ) : null;
+  )) : null;
 
   return <Animated.View entering={movimentoReduzido ? undefined : FadeIn.duration(140)}
     exiting={movimentoReduzido ? undefined : FadeOut.duration(100)}

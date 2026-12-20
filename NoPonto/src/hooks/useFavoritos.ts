@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
 import { criarColecaoFavoritos } from "../services/favoritos";
 import { mostrarToast } from "../components/ui/ToastAcao";
+import { apresentarIdentidadeLinha } from "../services/searchPresentation";
 
 const colecao = criarColecaoFavoritos(AsyncStorage);
 
@@ -16,7 +17,7 @@ export function useFavoritos() {
     if (!linha) return;
     mostrarToast({
       tipo: "neutro",
-      titulo: `Favorita removida: ${linha.codigo || linha.nome}`,
+      titulo: `Favorita removida: ${apresentarIdentidadeLinha(linha).titulo}`,
       acaoRotulo: "Desfazer",
       onAcao: () => colecao.restaurar(linha, indice),
     });
@@ -30,7 +31,7 @@ export function useFavoritos() {
     if (snapshot.status === "pronto") {
       mostrarToast({
         tipo: "sucesso",
-        titulo: `Favorita adicionada: ${identidade.codigo || identidade.nome}`,
+        titulo: `Favorita adicionada: ${apresentarIdentidadeLinha(identidade).titulo}`,
       });
     }
   };

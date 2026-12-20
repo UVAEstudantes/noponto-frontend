@@ -14,8 +14,9 @@ function carregar(arquivo, mocks = {}, cache = new Map()) {
   modulo.paths = module.paths;
   modulo.require = (id) => {
     if (Object.hasOwn(mocks, id)) return mocks[id];
-    if (id.startsWith("@/")) return carregar(path.resolve(__dirname, "../..", id.slice(2)) + ".ts", mocks, cache);
-    if (id.startsWith(".")) return carregar(path.resolve(path.dirname(filename), id) + ".ts", mocks, cache);
+    const resolver = (base) => fs.existsSync(base + ".ts") ? base + ".ts" : base + ".tsx";
+    if (id.startsWith("@/")) return carregar(resolver(path.resolve(__dirname, "../..", id.slice(2))), mocks, cache);
+    if (id.startsWith(".")) return carregar(resolver(path.resolve(path.dirname(filename), id)), mocks, cache);
     throw new Error(`Dependência inesperada: ${id}`);
   };
   modulo._compile("const __DEV__ = false;\n" + ts.transpileModule(fs.readFileSync(filename, "utf8"), {

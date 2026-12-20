@@ -81,7 +81,7 @@ import {
   rotuloSentidoPublico,
 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosFerroviariosVisiveis } from "@/src/services/veiculosMapa";
-import { deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
+import { apresentarIdentidadeLinha, deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
 import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
 import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca,
@@ -438,7 +438,7 @@ const Home = () => {
       }
     }, 300);
     return () => { controller.abort(); clearTimeout(id); };
-  }, [pedidoEscolhaParada, busca]);
+  }, [pedidoEscolhaParada, busca, pedidoBuscaImediata]);
 
   // Linhas que o usuario observa: selecionadas ativas e favoritas
   // ativas. Parada com alguma delas vem primeiro nos resultados e na
@@ -641,7 +641,7 @@ const Home = () => {
         prev.filter((l) => l.linhaId !== linhaId),
       );
       if (linha) mostrarToast({ tipo: "neutro",
-        titulo: `Linha ${linha.linhaCodigo} removida da lista` });
+        titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linha.linhaCodigo, nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo} removida da lista` });
     },
     [linhasSelecionadas, removerItinerario, favoritos.linhas],
   );
@@ -1222,8 +1222,8 @@ const Home = () => {
       : {
           linhaId: linha.linhaId,
           linhaCodigo: linha.codigo || linha.nome,
-          nomeExibicao: linha.nome,
-          subtitulo: linha.nome,
+          nomeExibicao: apresentarIdentidadeLinha(linha).titulo,
+          subtitulo: apresentarIdentidadeLinha(linha).subtitulo,
           modal: linha.modal,
           cor: linha.modal === "trem"
             ? (corRamalTrem(linha.nome) ?? identidadeModalMapa(linha.modal).cor)
@@ -1267,7 +1267,7 @@ const Home = () => {
     setViewMode("normal");
     setNormalModal(linhaFoco.modal);
     sairDoFoco();
-    mostrarToast({ tipo: "sucesso", titulo: `Linha ${linhaFoco.linhaCodigo} adicionada à lista` });
+    mostrarToast({ tipo: "sucesso", titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
   }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas.length, sairDoFoco]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
@@ -1381,7 +1381,7 @@ const Home = () => {
               }}
               resultados={contextoBusca.resultados}
               carregando={carregandoBusca || carregandoParadasBuscadas}
-              termo={busca} erro={erroBusca || erroParadasBuscadas}
+              termo={busca} erro={erroBusca || erroParadasBuscadas} onTentarNovamente={confirmarBusca}
               onLimpar={() => setBusca("")}
               onSelectionStart={() => { selecionandoBuscaRef.current = true; }}
               onSelect={selecionarOpcao} />}
@@ -1470,10 +1470,10 @@ const Home = () => {
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
               <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
-                {linhaFoco.linhaCodigo}
+                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo}
               </Text>
               <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
-                {linhaFoco.nomeExibicao}
+                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).subtitulo}
               </Text>
               <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700" }}>
                 Modo foco · {linhaFocoNaLista ? "Na lista normal" : "Temporária"}

@@ -6,7 +6,9 @@ import { Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimension
 import { ChevronRight, Route } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import EstadoErro from "@/src/components/ui/EstadoErro";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import { categoriaModalV2, type CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
@@ -98,7 +100,7 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
             <Text style={{ color: temaAtual === "escuro" ? "#B8C2CC" : "#596575", fontSize: 14, lineHeight: 21, marginTop: 5 }}>{nome ?? "Parada"}{linhas !== null && !erro ? ` · ${grupos.length} ${grupos.length === 1 ? "linha" : "linhas"}` : ""}</Text>
           </View><BotaoFechar rotulo="Fechar" onPress={() => setAbertaId(null)} /></View>
           <ScrollView nestedScrollEnabled style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 36 }}>
-            {erro ? <Pressable onPress={() => setTentativa(v => v + 1)} style={{ paddingVertical: 20 }}><Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível consultar. Toque para tentar novamente.</Text></Pressable>
+            {erro ? <EstadoErro titulo="Não foi possível consultar as linhas" descricao="Confira sua conexão e tente de novo." aoTentarNovamente={() => setTentativa(v => v + 1)} />
               : linhas === null ? <View accessibilityLabel="Carregando linhas da parada" style={{ paddingVertical: 6 }}>
                 {[0,1,2].map(i => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
                   <View style={{ width: 46, height: 28, borderRadius: 10, backgroundColor: cores.fundoSecundario }}/>
@@ -108,14 +110,16 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
                   </View>
                 </View>)}
               </View>
-              : linhas.length === 0 ? <Text style={{ color: cores.textoSecundario, paddingVertical: 24 }}>Nenhuma linha encontrada nesta parada.</Text>
+              : linhas.length === 0 ? <EstadoErro titulo="Nenhuma linha nesta parada" descricao="Não há linhas publicadas para este ponto." aoTentarNovamente={() => setTentativa(v => v + 1)} />
               : grupos.map(l => {
-                const identidade = identidadeModalMapa(categoriaModalV2(
-                  (l.modalId ? modais[l.modalId] : undefined) ?? l.modalId) ?? "onibus");
+                const categoria = categoriaModalV2(
+                  (l.modalId ? modais[l.modalId] : undefined) ?? l.modalId) ?? "onibus";
+                const identidade = identidadeModalMapa(categoria);
+                const nomeFinal = apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nome, modal: categoria });
                 return <PressablePadrao key={l.linhaIds.join("|")} semEscala
                   disabled={!onFocarLinha}
                   accessibilityRole={onFocarLinha ? "button" : undefined}
-                  accessibilityLabel={onFocarLinha ? `Ver linha ${l.codigo} em foco no mapa` : undefined}
+                  accessibilityLabel={onFocarLinha ? `Ver linha ${nomeFinal.titulo} em foco no mapa` : undefined}
                   onPress={() => { void focarLinha(l); }}
                   style={{ flexDirection: "row", alignItems: "center", gap: 12,
                     minHeight: 64, padding: 12, marginBottom: 8, borderRadius: 16,
@@ -125,10 +129,10 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
                     backgroundColor: identidade.cor }} />
                   <View style={{ minWidth: 52, backgroundColor: cores.fundoSecundario,
                     paddingHorizontal: 8, paddingVertical: 7, borderRadius: 11 }}>
-                    <Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{l.codigo}</Text>
+                    <Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{nomeFinal.titulo}</Text>
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{l.nome}</Text>
+                    <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text>
                     {!!l.sentidos.length && <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
                     {variosModais && !!l.modalId && !!modais[l.modalId] && <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>{modais[l.modalId]}</Text>}
                   </View>

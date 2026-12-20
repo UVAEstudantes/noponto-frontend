@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { apresentarLinhaBusca, apresentarResultadosBackend, deveFecharBuscaAoOcultarTeclado, filtrarCatalogoBusca, filtrarLinhasPorCategoria, placeholderPodeAlternar } from "./searchPresentation";
+import { apresentarIdentidadeLinha, apresentarLinhaBusca, apresentarResultadosBackend, deveFecharBuscaAoOcultarTeclado, filtrarCatalogoBusca, filtrarLinhasPorCategoria, placeholderPodeAlternar } from "./searchPresentation";
 
 const line = (nome: string, modal = "Trem") => ({ codigo: nome, nome,
   tipoRota: modal === "Trem" ? "train" : modal === "BRT" ? "brt" : "regular", modal });
@@ -60,4 +60,18 @@ test("rail keeps friendly Santa Cruz and Guapimirim labels", () => {
 test("placeholder remains stable while typing", () => {
   assert.equal(placeholderPodeAlternar(""), true);
   assert.equal(placeholderPodeAlternar("sa"), false);
+});
+test("identidade final nunca expoe id tecnico de trem, BRT ou metro", () => {
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "TREM-SANTA-CRUZ", nome: "Ramal Santa Cruz", modal: "trem" }),
+    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "TREM-SANTA-CRUZ", nome: "TREM-SANTA-CRUZ", modal: "trem" }),
+    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "BRT-TRANSCARIOCA", nome: "Transcarioca", modal: "brt" }),
+    { titulo: "Transcarioca", subtitulo: "" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "METRO-LINHA-1-AZUL", nome: "METRO-LINHA-1-AZUL", modal: "metro" }),
+    { titulo: "Linha 1 Azul", subtitulo: "" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "838", nome: "Terminal Campo Grande - Terminal Magarça", modal: "onibus" }),
+    { titulo: "838", subtitulo: "Terminal Campo Grande - Terminal Magarça" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "10", nome: "Santa Cruz - Terminal Alvorada", modal: "brt" }),
+    { titulo: "10", subtitulo: "Santa Cruz - Terminal Alvorada" });
 });

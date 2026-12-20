@@ -43,3 +43,17 @@ test("nenhuma tela desenha estrela ou check de selecao por conta propria", () =>
     assert.doesNotMatch(fonte, /borderRadius: ?(6|7|9|11|12)[^}]*\}>\s*\{?\w* ?&& ?<Check/, arquivo);
   }
 });
+
+test("estado de erro padrao tem icone, titulo, explicacao e botao de tentar de novo", () => {
+  const fonte = ler("src/components/ui/EstadoErro.tsx");
+  assert.match(fonte, /TriangleAlert/);
+  assert.match(fonte, /cores\.perigo/);
+  assert.match(fonte, /cores\.textoPrimario/);
+  assert.match(fonte, /cores\.textoSecundario/);
+  assert.match(fonte, /backgroundColor: cores\.fundoPrimario/);
+  assert.match(fonte, /minHeight: 48/);
+  assert.match(fonte, /rotuloAcao = "Tentar novamente"/);
+  const folha = ler("src/components/mapaComponents/linhasDaParada.tsx");
+  assert.match(folha, /<EstadoErro titulo="Não foi possível consultar as linhas"/);
+  assert.doesNotMatch(folha, /Toque para tentar novamente/);
+});

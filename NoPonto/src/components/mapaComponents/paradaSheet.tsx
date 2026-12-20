@@ -12,6 +12,7 @@ import { Parada } from "@/src/types/transporte";
 import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
   Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -674,7 +675,7 @@ const ParadaSheet = ({
                             color: l.cor,
                           }}
                         >
-                          {l.codigo}
+                          {apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao }).titulo}
                         </Text>
                       </View>
                     );
