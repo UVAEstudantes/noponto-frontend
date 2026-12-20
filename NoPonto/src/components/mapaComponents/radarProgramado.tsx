@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Skeleton from "@/src/components/ui/Skeleton";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import EstadoErro from "@/src/components/ui/EstadoErro";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
@@ -883,7 +884,7 @@ export default function RadarProgramado({
                   <View style={{flex:1,gap:6}}>{bloco({width:44,height:15,borderRadius:6})}{bloco({width:'65%',height:11,borderRadius:5})}</View>
                   {bloco({width:20,height:20,borderRadius:10})}
                 </View>)}
-              </View> : erroLinhas ? <View style={{gap:4}}><Text accessibilityRole="alert" style={{...muted,color:cores.perigo}}>Não foi possível consultar as linhas desta parada.</Text>{action('Atualizar linhas',RefreshCw,() => tentarLinhas(n => n+1))}</View>
+              </View> : erroLinhas ? <EstadoErro compacto titulo="Não foi possível consultar as linhas" descricao="Confira sua conexão e tente de novo." aoTentarNovamente={() => tentarLinhas(n => n+1)} />
               : !linhasParada.length && <View style={{gap:4}}><Text style={muted}>Não há linhas disponíveis nesta parada.</Text>{action('Atualizar linhas',RefreshCw,() => tentarLinhas(n => n+1))}</View>}
               {shown.map(l => {const selected = draft.configuracao.linhasSelecionadas.includes(l.linhaId);const expanded = expandida === l.linhaId;const priority = draft.configuracao.linhasPrioritarias.includes(l.linhaId);return <View key={l.linhaId} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,backgroundColor:'transparent'}}>
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>

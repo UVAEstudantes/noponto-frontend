@@ -1,10 +1,11 @@
 import { useTema } from "@/src/hooks/useTema";
 import Skeleton from "@/src/components/ui/Skeleton";
+import EstadoErro from "@/src/components/ui/EstadoErro";
 import { Banknote, CreditCard, Wallet, Landmark, Smartphone, QrCode } from "lucide-react-native";
 import { resolverTarifa, type TarifaResolvida } from "@/src/services/tarifas";
 import { apresentarPagamento, type IconePagamento } from "@/src/utils/apresentacaoPagamento";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 
 interface Props {
   linhaId: string;
@@ -104,14 +105,13 @@ export default function Tarifas(props: Props) {
       </View>
 
       {estado === "erro" && (
-        <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Tentar consultar a tarifa novamente"
-            onPress={() => {
+        <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+          <EstadoErro compacto titulo="Tarifa indisponível"
+            descricao="Não foi possível consultar o valor agora."
+            aoTentarNovamente={() => {
               setConsulta({ linhaId: props.linhaId, estado: "carregando", dados: null });
               setTentativa((valor) => valor + 1);
-            }} style={{ minHeight: 44, justifyContent: "center" }}>
-            <Text style={{ fontSize: 12, color: cores.textoPrimario, fontWeight: "600" }}>Tentar novamente</Text>
-          </Pressable>
+            }} />
         </View>
       )}
 

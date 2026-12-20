@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StatusBar, Text, View, useWindowDimensions } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import EstadoErro from "@/src/components/ui/EstadoErro";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AlertTriangle, Check, Trash2, type LucideIcon } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -41,7 +42,7 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: variante === "destrutiva" ? "rgba(239,68,68,.12)" : "rgba(255,193,7,.14)", alignItems: "center", justifyContent: "center" }}><Icon color={cor} size={26}/></View>
           <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 23, fontWeight: "800" }}>{titulo}</Text>
           <Text style={{ color: cores.textoSecundario, fontSize: 15, lineHeight: 23 }}>{descricao}</Text>
-          {erro && <Text accessibilityRole="alert" style={{ color: cores.perigo }}>Não foi possível concluir. Tente novamente.</Text>}
+          {erro && <EstadoErro compacto titulo="Não foi possível concluir" descricao="Confira sua conexão e toque em confirmar de novo." />}
           <View style={{ gap: 10, flexDirection: ladoALado ? "row-reverse" : "column" }}>
             <PressablePadrao accessibilityRole="button" accessibilityLabel={confirmarTexto} accessibilityState={{ disabled: busy }} disabled={busy} onPress={confirmar} android_ripple={{ color: variante === "destrutiva" ? "rgba(180,35,50,.18)" : "rgba(0,0,0,.15)" }}
               style={{ flex: ladoALado ? 1 : undefined, minHeight: 48, borderRadius: 13, padding: 14, alignItems: "center", justifyContent: "center", backgroundColor: variante === "destrutiva" ? fundoDestrutivo : "#FFC107", opacity: busy ? .65 : 1 }}>

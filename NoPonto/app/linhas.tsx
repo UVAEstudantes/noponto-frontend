@@ -617,6 +617,7 @@ const Linhas = () => {
   const [sugestoesBusca, setSugestoesBusca] = useState<string[]>([]);
   const [carregandoBusca, setCarregandoBusca] = useState(false);
   const [erroBusca, setErroBusca] = useState(false);
+  const [tentativaBusca, setTentativaBusca] = useState(0);
   const [buscaFocada, setBuscaFocada] = useState(false);
   const [historicoBusca, setHistoricoBusca] = useState<SearchHistoryItem[]>([]);
   const [linhaSelecionada, setLinhaSelecionada] = useState<OpcaoBusca | null>(
@@ -697,7 +698,7 @@ const Linhas = () => {
       } finally { if (active) setCarregandoBusca(false); }
     }, 300);
     return () => { active = false; controller.abort(); clearTimeout(id); };
-  }, [busca, linhaSelecionada, modal]);
+  }, [busca, linhaSelecionada, modal, tentativaBusca]);
 
   const buscaAtiva = mostrarContextoBusca;
 
@@ -1449,6 +1450,7 @@ const Linhas = () => {
                     favoritosItens={contextoBusca.favoritos}
                     resultados={contextoBusca.resultados}
                     carregando={carregandoBusca} termo={busca} erro={erroBusca}
+                    onTentarNovamente={() => setTentativaBusca((v) => v + 1)}
                     onLimpar={() => { alterarBusca(""); setOpcoesBusca([]); }}
                     favoritos={{ ids: new Set(favoritos.linhas.map((item) => item.linhaId)),
                       disabled: favoritos.status !== "pronto", onToggle: ({ linha }) =>

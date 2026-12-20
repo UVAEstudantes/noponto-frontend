@@ -438,7 +438,7 @@ const Home = () => {
       }
     }, 300);
     return () => { controller.abort(); clearTimeout(id); };
-  }, [pedidoEscolhaParada, busca]);
+  }, [pedidoEscolhaParada, busca, pedidoBuscaImediata]);
 
   // Linhas que o usuario observa: selecionadas ativas e favoritas
   // ativas. Parada com alguma delas vem primeiro nos resultados e na
@@ -1381,7 +1381,7 @@ const Home = () => {
               }}
               resultados={contextoBusca.resultados}
               carregando={carregandoBusca || carregandoParadasBuscadas}
-              termo={busca} erro={erroBusca || erroParadasBuscadas}
+              termo={busca} erro={erroBusca || erroParadasBuscadas} onTentarNovamente={confirmarBusca}
               onLimpar={() => setBusca("")}
               onSelectionStart={() => { selecionandoBuscaRef.current = true; }}
               onSelect={selecionarOpcao} />}
