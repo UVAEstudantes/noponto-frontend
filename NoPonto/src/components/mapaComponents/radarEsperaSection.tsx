@@ -8,6 +8,7 @@ import { ArrowLeft, Bell, Check } from 'lucide-react-native';
 import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import CheckSelecao from '@/src/components/ui/CheckSelecao';
 import BotaoFechar from '@/src/components/ui/BotaoFechar';
+import { apresentarIdentidadeLinha } from '@/src/services/searchPresentation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
@@ -307,6 +308,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
               const prioridade = prioritarias.includes(l.linhaId);
               const candidatos = c.previa?.candidatos.filter(v => v.evento.linhaId === l.linhaId) ?? [];
               const eta = candidatos.length ? Math.ceil(Math.min(...candidatos.map(v => v.etaSeg)) / 60) : null;
+              const nomeFinal = apresentarIdentidadeLinha({ codigo: l.linhaCodigo, nome: l.subtitulo || l.nomeExibicao, modal: l.modal }).titulo;
               const noTerminal = c.previa?.conteudo.terminal?.some(t => t.linhaId === l.linhaId) ?? false;
               const textoPrevisao = eta != null ? `Previsão · ${eta} min`
                 : !selecionadasAtuais.includes(l.linhaId)
@@ -319,7 +321,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                         c.frescorConsulta.agora)}`
                     : '');
               return <View key={l.linhaId} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: cores.bordaSuave, borderRadius: 12, padding: 4 }}>
-                <Pressable accessibilityRole="checkbox" accessibilityLabel={`Acompanhar linha ${l.linhaCodigo}`}
+                <Pressable accessibilityRole="checkbox" accessibilityLabel={`Acompanhar linha ${nomeFinal}`}
                   disabled={!edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20}
                   accessibilityState={{ checked: selecionada, disabled: !edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20 }}
                   onPress={() => {
@@ -331,7 +333,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   </View>
                   <View style={{ backgroundColor: fundoIdentificador(l.cor), borderRadius: 6, minWidth: 34, alignItems: 'center',
                     paddingVertical: 5, paddingHorizontal: 6 }}>
-                    <Text style={{ color: textoSobreCor(l.cor), fontWeight: '700' }}>{l.linhaCodigo}</Text>
+                    <Text style={{ color: textoSobreCor(l.cor), fontWeight: '700' }}>{nomeFinal}</Text>
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={2} style={{ ...texto, fontWeight: '600', fontSize: 13 }}>{c.destinos[l.linhaId] || l.subtitulo || l.nomeExibicao}</Text>
@@ -340,7 +342,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                     </Text>
                   </View>
                 </Pressable>
-                <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar linha ${l.linhaCodigo}`}
+                <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar linha ${nomeFinal}`}
                   accessibilityState={{ checked: prioridade, disabled: !selecionada || !edicaoHabilitada }} disabled={!selecionada || !edicaoHabilitada}
                   onPress={() => setPrioritarias(prioridade ? prioritarias.filter(id => id !== l.linhaId) : [...prioritarias, l.linhaId])}
                   style={{ ...toque, opacity: selecionada && edicaoHabilitada ? 1 : 0.35 }}>

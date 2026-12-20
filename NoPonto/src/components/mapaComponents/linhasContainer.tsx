@@ -33,7 +33,7 @@ import {
 import { useTema } from "@/src/hooks/useTema";
 import { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
 import { ModoSentido } from "@/src/types/transporte";
-import { apresentarLinhaBusca } from "@/src/services/searchPresentation";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import React from "react";
 import Animated, {
   useAnimatedStyle,
@@ -298,12 +298,10 @@ function LinhaCard({
 
   const iconeBg = misturar(linha.cor, cores.fundoSecundario, 0.25);
 
-  const isTrain = linha.modal === "trem";
-  const apresentacaoTrem = isTrain ? apresentarLinhaBusca({ codigo: linha.linhaCodigo,
-    nome: linha.linhaCodigo, modal: "Trem", tipoRota: "train" }, "trem") : null;
-  const codigo = isTrain ? apresentacaoTrem!.displayName : linha.linhaCodigo;
-  const descricao = linha.subtitulo ?? apresentacaoTrem?.displaySubtitle
-    ?? (linha.nomeExibicao !== codigo ? linha.nomeExibicao : "");
+  const identidade = apresentarIdentidadeLinha({ codigo: linha.linhaCodigo,
+    nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal });
+  const codigo = identidade.titulo;
+  const descricao = identidade.subtitulo;
 
   // Animação de scale ao pressionar
   const scale = useSharedValue(1);
@@ -357,7 +355,7 @@ function LinhaCard({
             </View>
 
             <TutorialTarget kind="line" enabled={tutorial.step === "lineFavorite" && tutorial.lineId === linha.linhaId}>
-            <BotaoFavorito favorita={favorita} disabled={!favoritosProntos} nome={linha.nomeExibicao} onPress={aoToggleFavorita} />
+            <BotaoFavorito favorita={favorita} disabled={!favoritosProntos} nome={codigo} onPress={aoToggleFavorita} />
             </TutorialTarget>
             {/* A remoção ocupa o espaço do chevron, sem cobrir os textos. */}
             {modoRemocao ? <Pressable
@@ -518,8 +516,11 @@ function LinhasContainer({
   const insets = useSafeAreaInsets();
   const favoritos = useFavoritos();
   const [remocao, setRemocao] = React.useState<{ linhaId: string; linhaCodigo: string; favorita: boolean } | null>(null);
-  const confirmarRemocao = (linha: { linhaId: string; linhaCodigo: string }) => {
-    setRemocao(atual => atual ?? { ...linha, favorita: visualizacaoFavoritos });
+  const confirmarRemocao = (linha: LinhaSelecionadaInfo) => {
+    const titulo = apresentarIdentidadeLinha({ codigo: linha.linhaCodigo,
+      nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo;
+    setRemocao(atual => atual ?? { linhaId: linha.linhaId, linhaCodigo: titulo,
+      favorita: visualizacaoFavoritos });
   };
 
   const tutorial = useTutorial();
@@ -1013,7 +1014,9 @@ function LinhasContainer({
                       color: cores.textoPrimario,
                     }}
                   >
-                    {linhaConfig.nomeExibicao}
+                    {apresentarIdentidadeLinha({ codigo: linhaConfig.linhaCodigo,
+                      nome: linhaConfig.subtitulo || linhaConfig.nomeExibicao,
+                      modal: linhaConfig.modal }).titulo}
                   </Text>
                   <Text
                     style={{
@@ -1022,7 +1025,7 @@ function LinhasContainer({
                       marginTop: 2,
                     }}
                   >
-                    {linhaConfig.subtitulo || "Linha selecionada"}
+                    {apresentarIdentidadeLinha({ codigo: linhaConfig.linhaCodigo, nome: linhaConfig.subtitulo || linhaConfig.nomeExibicao, modal: linhaConfig.modal }).subtitulo || "Linha selecionada"}
                   </Text>
                 </View>
                 {!tutorialEditing && botaoFecharConfig}

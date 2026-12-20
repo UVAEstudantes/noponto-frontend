@@ -69,3 +69,43 @@ export function deveFecharBuscaAoOcultarTeclado(selecionandoResultado: boolean) 
 export function apresentarResultadosBackend<T extends LinhaBuscaFonte>(linhas: T[], categoria: CategoriaTransporteV2) {
   return linhas.map((linha) => ({ linha, ...apresentarLinhaBusca(linha, categoria) }));
 }
+
+// Nome final da linha para a interface: codigo tecnico com prefixo de
+// modal (TREM-SANTA-CRUZ, BRT-TRANSCARIOCA) e identificador interno,
+// nunca texto para o usuario. Codigo curto de verdade (838, SV866, 10)
+// continua sendo o titulo, com o nome da linha no subtitulo.
+const idTecnico = (valor: string) =>
+  /^[A-Za-zÀ-Ú]{2,}[-_][A-Za-z0-9À-Ú]+(?:[-_][A-Za-z0-9À-Ú]+)*$/.test(valor.trim());
+
+const formatarIdTecnico = (valor: string) => titleCase(
+  valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
+    .replace(/[-_]+/g, " ").trim() || valor.trim());
+
+const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome: string):
+  CategoriaTransporteV2 => {
+  const texto = normalizarBusca(`${modal ?? ""} ${codigo} ${nome}`);
+  if (/\btrem\b|\bramal\b/.test(texto)) return "trem";
+  if (/\bmetro\b/.test(texto)) return "metro";
+  if (/\bbrt\b/.test(texto)) return "brt";
+  return "onibus";
+};
+
+export function apresentarIdentidadeLinha(linha: {
+  codigo?: string | null; nome?: string | null; modal?: string | null;
+}): { titulo: string; subtitulo: string } {
+  const codigo = `${linha.codigo ?? ""}`.trim();
+  const nome = `${linha.nome ?? ""}`.trim();
+  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  if (categoria === "trem") {
+    const apresentacao = apresentarLinhaBusca({ codigo, nome: nome || codigo }, "trem");
+    return { titulo: apresentacao.displayName, subtitulo: apresentacao.displaySubtitle };
+  }
+  const titulo = codigo && !idTecnico(codigo) ? codigo
+    : nome && !idTecnico(nome) ? nome
+    : formatarIdTecnico(codigo || nome);
+  const subtituloBruto = nome && nome !== titulo ? nome : "";
+  const subtitulo = !subtituloBruto ? ""
+    : idTecnico(subtituloBruto) ? formatarIdTecnico(subtituloBruto)
+    : subtituloBruto;
+  return { titulo, subtitulo: subtitulo === titulo ? "" : subtitulo };
+}

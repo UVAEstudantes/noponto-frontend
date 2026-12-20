@@ -9,7 +9,7 @@ const settle=()=>new Promise(r=>setImmediate(r));
 test('painel carrega uma vez; erro permite retry; trocar parada aborta e ignora resposta antiga',async()=>{
  const requests=[];const h=harness('src/components/mapaComponents/linhasDaParada.tsx',{
  'react-native-reanimated':{useReducedMotion:()=>false},'@/src/hooks/useTema':{useTema:()=>({cores:{},temaAtual:'claro'})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:20,bottom:20})},
- '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},'@/src/components/ui/EstadoErro':{__esModule:true,default:'EstadoErro'},'@/src/constants/modaisMapa':{identidadeModalMapa:()=>({cor:'#f2b705'})},'@/src/types/estruturaV2':{categoriaModalV2:()=>'onibus'},'@/src/services/mobilidadeRio':{buscarModais:async()=>[]},'@/src/services/api':{api:{get:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))}}
+ '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},'@/src/components/ui/EstadoErro':{__esModule:true,default:'EstadoErro'},'@/src/services/searchPresentation':{apresentarIdentidadeLinha:(l)=>({titulo:l.codigo,subtitulo:l.nome})},'@/src/constants/modaisMapa':{identidadeModalMapa:()=>({cor:'#f2b705'})},'@/src/types/estruturaV2':{categoriaModalV2:()=>'onibus'},'@/src/services/mobilidadeRio':{buscarModais:async()=>[]},'@/src/services/api':{api:{get:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))}}
  });
  const props={paradaId:'a',nome:'Parada A'};h.render(props);h.flushEffects();button(h.render(props),'Ver linhas que passam nesta parada').props.onPress();h.render(props);h.flushEffects();assert.equal(requests.length,1);assert.ok(JSON.stringify(h.render(props)).includes('Carregando linhas da parada'));
  requests[0].reject(Error('offline'));await settle();h.render(props);h.flushEffects();const erroNode=nodes(h.render(props)).find(n=>n.type==='EstadoErro');assert.match(erroNode.props.titulo,/Não foi possível/);erroNode.props.aoTentarNovamente();h.render(props);h.flushEffects();assert.equal(requests.length,2);
@@ -20,7 +20,7 @@ test('painel carrega uma vez; erro permite retry; trocar parada aborta e ignora 
 
 test('linha da parada entra em foco pelo toque',()=>{
  const fonte=fs.readFileSync(filename,'utf8');
- assert.match(fonte,/Ver linha \$\{l\.codigo\} em foco no mapa/);
+ assert.match(fonte,/Ver linha \$\{nomeFinal\.titulo\} em foco no mapa/);
  assert.match(fonte,/onFocarLinha\(\{/);
  assert.match(fonte,/linhaIds: linha\.linhaIds/);
  const tela=fs.readFileSync(path.join(__dirname,'..','..','..','app','index.tsx'),'utf8');

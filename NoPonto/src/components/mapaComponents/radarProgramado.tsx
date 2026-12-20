@@ -3,6 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import EstadoErro from "@/src/components/ui/EstadoErro";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
@@ -164,7 +165,7 @@ export default function RadarProgramado({
       if (!alive) return;
       guardarLinhas(l);
       definirConsultaLinhas({ paradaId, tentativa: tentativaLinhas, estado: 'pronta' });
-      guardarNomesLinhas(old => ({...old,...Object.fromEntries(l.map(v => [v.linhaId,`${v.codigo} · ${v.nome}`]))}));
+      guardarNomesLinhas(old => ({...old,...Object.fromEntries(l.map(v => { const id = apresentarIdentidadeLinha(v); return [v.linhaId, id.subtitulo ? `${id.titulo} · ${id.subtitulo}` : id.titulo]; }))}));
     })
       .catch(() => { if (alive) definirConsultaLinhas({ paradaId, tentativa: tentativaLinhas, estado: 'erro' }); });
     return () => { alive = false; };
@@ -886,14 +887,14 @@ export default function RadarProgramado({
                 </View>)}
               </View> : erroLinhas ? <EstadoErro compacto titulo="Não foi possível consultar as linhas" descricao="Confira sua conexão e tente de novo." aoTentarNovamente={() => tentarLinhas(n => n+1)} />
               : !linhasParada.length && <View style={{gap:4}}><Text style={muted}>Não há linhas disponíveis nesta parada.</Text>{action('Atualizar linhas',RefreshCw,() => tentarLinhas(n => n+1))}</View>}
-              {shown.map(l => {const selected = draft.configuracao.linhasSelecionadas.includes(l.linhaId);const expanded = expandida === l.linhaId;const priority = draft.configuracao.linhasPrioritarias.includes(l.linhaId);return <View key={l.linhaId} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,backgroundColor:'transparent'}}>
+              {shown.map(l => {const nomeFinal = apresentarIdentidadeLinha(l);const selected = draft.configuracao.linhasSelecionadas.includes(l.linhaId);const expanded = expandida === l.linhaId;const priority = draft.configuracao.linhasPrioritarias.includes(l.linhaId);return <View key={l.linhaId} style={{borderTopWidth:1,borderColor:cores.bordaSuave,paddingVertical:7,backgroundColor:'transparent'}}>
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${l.codigo}`} accessibilityState={{checked:selected}} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,}}>
+                  <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${nomeFinal.titulo}`} accessibilityState={{checked:selected}} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,}}>
                     <CheckSelecao selecionado={selected} tamanho={22} />
-                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{l.codigo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{l.nome}</Text></View>
+                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{nomeFinal.titulo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text></View>
                   </Pressable>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><EstrelaFavorito marcada={priority} tamanho={20} /></Pressable>
-                  {iconButton(`Sentidos da linha ${l.codigo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
+                  {iconButton(`Sentidos da linha ${nomeFinal.titulo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
                 </View>
                 {expanded && (linhasCarregando[l.linhaId] && !opcoes.some(c => c.linhaId === l.linhaId)
                   ? <View accessibilityLabel="Carregando sentidos da linha" style={{paddingLeft:32,paddingBottom:4}}>

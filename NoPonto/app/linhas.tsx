@@ -40,6 +40,7 @@ import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
 import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca }
   from "@/src/services/searchContext";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import {
   carregarModalSelecionado,
   carregarModoTecladoPesquisa, // [TECLADO]
@@ -1518,9 +1519,7 @@ const Linhas = () => {
                       color: cores.textoPrimario,
                     }}
                   >
-                    Linha{" "}
-                    {linhaSelecionada.linha.codigo ||
-                      linhaSelecionada.linha.nome}
+                    {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
                     {"  "}
                     <Text
                       style={{

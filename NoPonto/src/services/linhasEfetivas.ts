@@ -2,6 +2,7 @@ import type { LinhaSelecionadaInfo } from "../hooks/useMobilidadeRio";
 import type { LinhaFavorita } from "./favoritos";
 import type { CategoriaTransporteV2 } from "../types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "../constants/coresRamalTrem";
+import { apresentarIdentidadeLinha } from "./searchPresentation";
 
 export const LIMITE_FAVORITAS_VISIVEIS = 10;
 export type ViewModeMapa = "normal" | "favoritos";
@@ -13,8 +14,9 @@ export function configuracaoFavorita(favorita: LinhaFavorita): LinhaSelecionadaI
     .replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "_");
   const corRamal = favorita.modal === "trem"
     ? Object.entries(CORES_RAMAIS_TREM).find(([ramal]) => nome.includes(ramal))?.[1] : undefined;
+  const identidade = apresentarIdentidadeLinha(favorita);
   return { linhaId: favorita.linhaId, linhaCodigo: favorita.codigo || favorita.nome,
-    nomeExibicao: favorita.nome, subtitulo: favorita.nome, modal: favorita.modal,
+    nomeExibicao: identidade.titulo, subtitulo: identidade.subtitulo, modal: favorita.modal,
     cor: corRamal ?? cores[favorita.modal], ativa: true, modoSentido: "ambos", mostrarParadas: true };
 }
 
