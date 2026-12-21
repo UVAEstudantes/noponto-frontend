@@ -1,26 +1,33 @@
 import {
-    CoordenadaMapa,
-    ItinerarioLinha,
-    ItinerarioMapaDto,
-    ItinerarioPorLinhaMapaDto,
-    LinhaDetalhesDto,
-    LinhaSimplesDto,
-    LinhasResponse,
-    LinhaTempoReal,
-    ModalApiTransporte,
-    ModalTransporteDto,
-    OpcaoBusca,
-    Parada,
-    PoiDto,
-    PoiParadaDto,
-    PosicaoVeiculo,
-    ProximoVeiculoParadaDto,
-    SentidoSimples,
-    SentidosResponse,
-    VeiculosLinhaDto,
-    VeiculoTempoReal,
+  CoordenadaMapa,
+  ItinerarioLinha,
+  ItinerarioMapaDto,
+  ItinerarioPorLinhaMapaDto,
+  LinhaDetalhesDto,
+  LinhaSimplesDto,
+  LinhaTempoReal,
+  ModalApiTransporte,
+  ModalTransporteDto,
+  OpcaoBusca,
+  Parada,
+  PoiDto,
+  PoiParadaDto,
+  ProximoVeiculoParadaDto,
+  SentidoSimples,
+  SentidosResponse,
+  VeiculosLinhaDto,
+  VeiculoTempoReal,
 } from "@/src/types/transporte";
 import { api } from "./api";
+import { criarCatalogoCompartilhado } from "./catalogoCompartilhado";
+import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
+import { listarLinhasV2, type FiltrosLinhasV2 } from "./estruturaV2";
+import { adaptarPosicaoRodoviariaV2 } from "./veiculosMapa";
+import { gpsSnapshotGuard, normalizarCodigoLinha } from "./gpsSnapshotGuard";
+import { traceRoadBatch, traceRoadRequest, traceRoadRaw } from './roadPresenceDiagnostics';
+import { apresentarLinhaBusca } from "./searchPresentation";
+import { criarFiltroModalBusca } from "./searchModalFilter";
+import type { CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 
 const TARIFA_PADRAO = 4.7;
 const INTERVALO_PADRAO = "~20 min";
@@ -32,11 +39,11 @@ const FORMATADOR_NUMERICO = new Intl.Collator("pt-BR", {
 
 // ─── /modais ───────────────────────────────────────────────────────────────
 
-export async function buscarModais(): Promise<ModalTransporteDto[]> {
+export const buscarModais = criarCatalogoCompartilhado(async (): Promise<ModalTransporteDto[]> => {
   const response = await api.get<ModalTransporteDto[]>("/modais");
   if (!response.ok || !response.data) return [];
   return response.data;
-}
+});
 
 // ─── /linhas ───────────────────────────────────────────────────────────────
 
@@ -44,12 +51,20 @@ export async function buscarLinhasDto(
   nome?: string,
   page: number = 1,
   pageSize: number = 50,
+  filtros: FiltrosLinhasV2 = {},
 ): Promise<LinhaSimplesDto[]> {
-  const response = await api.get<LinhasResponse>("/linhas", {
-    params: { nome: nome || "", page, pageSize },
-  });
-  if (!response.ok || !response.data) return [];
-  return response.data.itens;
+  const linhas = await listarLinhasV2(nome, page, pageSize, filtros);
+  return linhas.map((linha) => ({
+    id: linha.linhaId,
+    nome: linha.nome,
+    codigo: linha.codigo,
+    modalId: linha.modalId,
+    tipoRota: linha.tipoRota,
+    modal: linha.modal,
+    consorcio: linha.consorcio,
+    terminalA: linha.terminalA,
+    terminalB: linha.terminalB,
+  }));
 }
 
 export async function buscarDetalhesLinha(
@@ -106,20 +121,36 @@ export async function buscarOpcoesPorNome(
   nome: string,
   page: number = 1,
   pageSize: number = 20,
-  modalId?: string,
+  categoria?: string,
+  signal?: AbortSignal,
 ): Promise<OpcaoBusca[]> {
   if (!nome.trim()) return [];
-  const linhas = await buscarLinhasDto(nome, page, pageSize);
-  const linhasFiltradas = modalId ? linhas.filter((linha) => linha.modalId === modalId) : linhas;
-  return linhasFiltradas.map((linha) => ({
-    linha,
-    nomeExibicao: linha.codigo
-      ? `${linha.codigo} - ${linha.nome
-          .replace(linha.codigo, "")
-          .replace(/^[-\s]+/, "")
-          .trim()}`
-      : linha.nome,
-  }));
+  const cat = (categoria === "todos" ? undefined : categoria) as CategoriaTransporteV2 | undefined;
+  const filtros: FiltrosLinhasV2 = cat ? await filtrosBuscaCategoria(cat) : {};
+  const linhas = await buscarLinhasDto(nome, page, pageSize, { ...filtros, signal });
+  return linhas.filter((linha) => !filtros.modalId || linha.modalId === filtros.modalId).map((linha) => {
+    const linhaCategoria = categoriaLinhaV2({ tipoRota: linha.tipoRota ?? "", modal: linha.modal ?? "" });
+    const resolvedPresentation = apresentarLinhaBusca(linha, linhaCategoria);
+    return {
+      linha,
+      nomeExibicao: resolvedPresentation.displayName,
+      ...resolvedPresentation,
+    };
+  });
+}
+
+const filtrosBuscaCategoria = criarFiltroModalBusca(buscarModais);
+
+export async function buscarSugestoesBusca(categoria: CategoriaTransporteV2 | "todos", limite = 4) {
+  try {
+    const filtros = categoria === "todos" ? {} : await filtrosBuscaCategoria(categoria);
+    const linhas = await buscarLinhasDto("", 1, limite, filtros);
+    return linhas.filter((linha) => !("modalId" in filtros) || linha.modalId === filtros.modalId).map((linha) =>
+      apresentarLinhaBusca(linha, categoriaLinhaV2({ tipoRota: linha.tipoRota ?? "", modal: linha.modal ?? "" })).displayName);
+  } catch (error) {
+    console.warn("Não foi possível carregar sugestões de busca:", error);
+    return [];
+  }
 }
 
 // ─── Itinerário mesclado (ida + volta) ─────────────────────────────────────
@@ -310,6 +341,24 @@ export async function buscarPoisPorParada(
 
 // ─── /paradas ─────────────────────────────────────────────────────────────
 
+// Paradas perto do usuario para o contexto da busca (GET /paradas/proximas).
+export async function buscarParadasProximas(
+  latitude: number,
+  longitude: number,
+  raioMetros = 800,
+  signal?: AbortSignal,
+): Promise<import("./searchContext").ParadaProxima[]> {
+  const response = await api.get<import("./searchContext").ParadaProxima[]>(
+    "/paradas/proximas",
+    { params: { lat: latitude, lng: longitude, raio: raioMetros }, signal },
+  );
+  if (!response.ok || !Array.isArray(response.data)) return [];
+  return response.data
+    .filter((parada) => parada?.paradaId && parada?.nome)
+    .sort((a, b) => (a.distanciaMetros ?? Infinity) - (b.distanciaMetros ?? Infinity))
+    .slice(0, 5);
+}
+
 export async function buscarProximosVeiculosParada(
   paradaId: string,
 ): Promise<ProximoVeiculoParadaDto[]> {
@@ -325,42 +374,24 @@ export async function buscarProximosVeiculosParada(
 export async function buscarVeiculosPorLinha(
   codigoLinha: string,
 ): Promise<VeiculoTempoReal[]> {
+  const codigo = normalizarCodigoLinha(codigoLinha);
+  if (!codigo) return [];
+  const leitura = gpsSnapshotGuard.capturarLeitura(codigo);
   const response = await api.get<VeiculosLinhaDto>(
-    `/veiculos/linha/${codigoLinha}`,
+    `/veiculos/linha/${encodeURIComponent(codigo)}`,
   );
-  if (!response.ok || !response.data) return [];
-  return response.data.posicoes.map(converterPosicao);
-}
-
-function converterPosicao(v: PosicaoVeiculo): VeiculoTempoReal {
-  return {
-    id: v.ordem,
-    modal: "onibus",
-    linha: v.codigoLinha.trim().toUpperCase(),
-    latitude: v.latitude,
-    longitude: v.longitude,
-    timestamp: new Date(v.timestampGps).getTime(),
-    velocidade: v.velocidade,
-    direcao: calcularDirecao(v),
-  };
-}
-
-function calcularDirecao(v: PosicaoVeiculo): number | null {
-  if (v.latitudeAnterior == null || v.longitudeAnterior == null) return null;
-  if (
-    Math.abs(v.latitude - v.latitudeAnterior) < 1e-5 &&
-    Math.abs(v.longitude - v.longitudeAnterior) < 1e-5
-  )
-    return null;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLon = toRad(v.longitude - v.longitudeAnterior);
-  const y = Math.sin(dLon) * Math.cos(toRad(v.latitude));
-  const x =
-    Math.cos(toRad(v.latitudeAnterior)) * Math.sin(toRad(v.latitude)) -
-    Math.sin(toRad(v.latitudeAnterior)) *
-      Math.cos(toRad(v.latitude)) *
-      Math.cos(dLon);
-  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  if (!response.ok || !response.data || !gpsSnapshotGuard.leituraAtual(leitura)) {
+    traceRoadRequest('rest_response',codigo,!response.ok||!response.data?'http_failure_or_missing_body':'late_read_invalidated');return [];
+  }
+  traceRoadBatch('rest_received',response.data.posicoes);
+  if (!response.data.posicoes.length) traceRoadRequest('rest_received',codigo,'empty_http_snapshot_not_explicit_removal');
+  return gpsSnapshotGuard.filtrarSnapshot(response.data.posicoes
+    .filter((posicao) => {
+      const sameLine=normalizarCodigoLinha(posicao.codigoLinha)===codigo;
+      if(!sameLine)traceRoadRaw('rest_line_filter',posicao,'different_requested_line',false);
+      return sameLine;
+    })
+    .map((posicao) => adaptarPosicaoRodoviariaV2(posicao)));
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -404,6 +435,8 @@ export function construirLinhasDisponiveis(
 }
 
 export async function buscarVeiculosTempoReal(): Promise<VeiculoTempoReal[]> {
+  // LEGADO/REMOVÍVEL: nunca forneceu fallback real. Mantido exportado apenas
+  // para não quebrar consumidores externos durante a transição.
   return [];
 }
 

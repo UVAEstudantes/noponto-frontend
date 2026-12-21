@@ -1,17 +1,44 @@
+import LinhasDaParada, { type LinhaFocoParada } from "./linhasDaParada";
+import Skeleton from "@/src/components/ui/Skeleton";
+import { useTutorial } from "../tutorial/TutorialProvider";
+import TutorialTarget from "../tutorial/TutorialTarget";
+import {passengerRadar} from '@/src/services/radarPassenger';
+import type { PhysicalVehicle } from "@/src/services/physicalPresenceContract";
+import {renderTerminalPresenceSection} from './terminalPresenceSection';
+import {renderRadarVehicleCard} from './radarVehicleCardView';
+import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/terminalTracking';
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
-import { ChevronDown, ChevronUp, X } from "lucide-react-native";
-import React, { useEffect } from "react";
-import { Dimensions, Pressable, ScrollView, Text, View } from "react-native";
+import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
+  Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
+import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
+import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
+  cancelAnimation,
+  Extrapolation,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
+  withSpring,
 } from "react-native-reanimated";
+import {
+  alturaComRubberBand,
+  alturaDoDestino,
+  decidirDestinoFolha,
+} from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
+import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { gateway } from "@/src/services/gateway";
+import type { VinculoParada } from '@/src/services/radarParada';
+import { identidadeModalMapa } from '@/src/constants/modaisMapa';
+import { hapticEncaixe } from "../../utils/haptics";
+import { alturaTotalNavBar } from "../../constants/navegacao";
+import SetaParada from "../ui/SetaParada";
 
 export interface LinhaParadaInfo {
   linhaId: string;
@@ -23,31 +50,78 @@ export interface LinhaParadaInfo {
 
 export interface ChegadaParadaInfo {
   id: string;
+  modal?: "onibus" | "trem";
+  tipoRota?: "onibus" | "brt" | "trem";
+  vehicleId?: string | null;
+  railVehicleId?: string | null;
+  expectedRunId?: string | null;
+  scheduledStopId?: string | null;
+  operationalStatus?: string | null;
+  trainCode?: string | null;
+  lineName?: string | null;
+  sentidoId?: string;
+  padraoOperacionalId?: string | null;
+  ocorrenciaParadaPadraoId?: string;
+  padraoVersaoId?:string;
+  paradaId?:string;
   linhaId?: string;
   codigo: string;
   cor: string;
   assinada?: boolean;
   ordem?: string;
-  latitude?: number | null;
-  longitude?: number | null;
-  itinerarioId?: string | null;
+  eventType: "ARRIVAL" | "DEPARTURE";
+  nextVehiclesMode: "Departures" | "Arrivals";
+  referenciaDisponivel: boolean;
+  qualidade: "Programado" | "Estimado" | "Ao vivo";
   etaSeg: number | null;
   distanciaMetros: number | null;
   horarioPrevistoLocal?: string | null;
   confianca?: string | null;
   status?: number | null;
   proximaParadaNome?: string | null;
+  destino?: string | null;
+  tipoServico?: string | null;
+  plataforma?: string | null;
 }
 
 interface Props {
+  reduzirMovimento?: boolean;
+  agora?: number;
+  vinculos?: readonly VinculoParada[];
+  terminalPresence?:TerminalPresence[];
+  onTerminalVehicle?:(vehicle:TerminalPresence)=>void;
+  physicalVehicles?: PhysicalVehicle[];
+  physicalModal?: string;
   visivel: boolean;
   parada: Parada | null;
   linhas: LinhaParadaInfo[];
   chegadas: ChegadaParadaInfo[];
   carregandoChegadas?: boolean;
+  erroChegadas?: string | null;
   atualizadoEm?: number | null;
-  onAtualizar?: () => void;
+  statusConsulta: StatusConsultaParada;
+  contextoIndisponivel?: boolean;
+  onRecuperarContexto?: () => void;
+  onMonitorarRadar?: () => void;
+  onConfirmarEscolhaParada?: () => void;
+  onCancelarEscolhaParada?: () => void;
+  // Paradas com o mesmo nome vindas da busca, para pular entre elas
+  // sem sair da escolha.
+  navegacaoHomonimas?: {
+    indice: number;
+    total: number;
+    descricao?: string;
+    onAnterior: () => void;
+    onProxima: () => void;
+  };
+  onAtualizar?: () => void | Promise<void>;
+  nativeProbeEnabled?: boolean;
+  nativeProbeReady?: boolean;
+  nativeProbeActive?: boolean;
+  nativeProbeStarting?: boolean;
+  onStartNativeProbe?: () => void;
   onFocarVeiculo?: (chegada: ChegadaParadaInfo) => void;
+  onFocarLinha?: (linha: LinhaFocoParada) => void;
   expandido: boolean;
   onToggleExpandir: () => void;
   onFechar: () => void;
@@ -62,10 +136,20 @@ function formatEta(segundos: number | null): string {
   return `${sec}s`;
 }
 
-function formatAtualizacao(ts: number | null | undefined): string | null {
-  if (!ts) return null;
-  const diff = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  return `Atualizado ha ${formatEta(diff)}`;
+function diagnosticarRefreshTrem(evento: string, dados: Record<string, unknown> = {}) {
+  if (typeof __DEV__ !== 'undefined' && __DEV__) console.info('[trem-refresh]', evento, dados);
+}
+
+function erroRefreshTrem(error: unknown) {
+  const name = error instanceof Error ? error.name : 'Error';
+  const message = error instanceof Error ? error.message : String(error);
+  const errorMessage = message.replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:access_token|token|api_key|key|password)=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/https?:\/\/[^\s]+/gi, value => {
+      try { const url = new URL(value); url.username = ''; url.password = ''; url.search = ''; url.hash = ''; return url.toString(); }
+      catch { return '[URL]'; }
+    });
+  return { errorName: name, errorMessage };
 }
 
 function formatStatus(status?: number | null): string | null {
@@ -102,114 +186,306 @@ function misturar(hex: string, fundo: string, alpha: number) {
   );
 }
 
+// Skeleton da primeira carga no formato do card de chegada: a folha
+// abre na hora e so a lista, que depende da rede, espera. Com dado ja
+// conhecido ele nunca aparece; refresh mantem os cards na tela.
+function ChegadasSkeleton({ cores }: { cores: ReturnType<typeof useTema>["cores"] }) {
+  return (
+    <View accessibilityLabel="Carregando próximos veículos" style={{ gap: 8 }}>
+      {[0, 1, 2].map((linha) => (
+        <View
+          key={linha}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: cores.fundoCard,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+          }}
+        >
+          <Skeleton style={{ width: 38, height: 38, borderRadius: 19}} />
+          <View style={{ flex: 1, gap: 6 }}>
+            <Skeleton style={{ width: linha === 1 ? "42%" : "58%", height: 13, borderRadius: 5}} />
+            <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
+          </View>
+          <Skeleton style={{ width: 44, height: 13, borderRadius: 5}} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const ParadaSheet = ({
+  reduzirMovimento = false,
+  agora,
+  vinculos,
+  terminalPresence = [],
+  onTerminalVehicle,
+  physicalModal = "onibus",
   visivel,
   parada,
   linhas,
   chegadas,
   carregandoChegadas,
+  erroChegadas,
   atualizadoEm,
+  statusConsulta,
+  contextoIndisponivel = false,
+  onRecuperarContexto,
+  onMonitorarRadar,
+  onConfirmarEscolhaParada,
+  onCancelarEscolhaParada,
+  navegacaoHomonimas,
   onAtualizar,
+  nativeProbeEnabled = false,
+  nativeProbeReady = false,
+  nativeProbeActive = false,
+  nativeProbeStarting = false,
+  onStartNativeProbe,
   onFocarVeiculo,
+  onFocarLinha,
   expandido,
   onToggleExpandir,
   onFechar,
 }: Props) => {
-  const { cores } = useTema();
+  const tutorial = useTutorial();
+  const tutorialActive = Boolean(tutorial.step);
+  const invalidateTutorialTargets = tutorial.invalidateTargets;
+  const { cores, temaAtual } = useTema();
+  const physicalNow = agora ?? Date.now();
+  const terminalVehicles = contextoIndisponivel||!['onibus','todos'].includes(physicalModal)?[]:terminalRadarVehicles(terminalPresence,parada?.paradaId,vinculos??linhas.filter(l=>l.ativa).map(l=>({linhaId:l.linhaId})),chegadas,physicalNow);
+  const ferroviaria = physicalModal === 'trem' || chegadas.some(c => c.modal === 'trem');
+  const sentidos = [...new globalThis.Map((vinculos ?? []).map(v => [v.sentidoId, v])).values()];
+  const opcoesSentido = sentidos.map(v => ({ ...v,
+    rotulo: /santa\s*cruz/i.test(v.destino) ? 'Santa Cruz' : /central/i.test(v.destino) ? 'Central' : null,
+  })).filter(v => v.rotulo);
+  const [selecao, setSelecao] = useState<{ parada: string; sentido: string } | null>(null);
+  const sentido = selecao && selecao.parada === parada?.paradaId && sentidos.some(v => v.sentidoId === selecao.sentido)
+    ? selecao.sentido : (opcoesSentido.length ? opcoesSentido : sentidos).at(0)?.sentidoId;
+  const [refreshBusy, setRefreshBusy] = useState(false);
+  const refreshLock = React.useRef(false);
+  const [refreshMessage, setRefreshMessage] = useState('');
+  useEffect(() => { setRefreshMessage(''); }, [parada?.paradaId]);
+  const atualizar = async () => {
+    if (!ferroviaria) { await onAtualizar?.(); return; }
+    if (!parada || !sentido || refreshLock.current) {
+      diagnosticarRefreshTrem('skipped', { paradaId: parada?.paradaId ?? null, sentidoId: sentido ?? null,
+        reason: refreshLock.current ? 'already_pending' : 'missing_context' });
+      return;
+    }
+    refreshLock.current = true;
+    setRefreshBusy(true);
+    let stage = 'service';
+    let serviceMessage: string | null = null;
+    try {
+      diagnosticarRefreshTrem('selected', { paradaId: parada.paradaId, sentidoId: sentido });
+      const { refreshTrens } = await import('@/src/services/trensRefresh');
+      const message = await refreshTrens(parada.paradaId, sentido);
+      serviceMessage = message;
+      diagnosticarRefreshTrem('service-result', { message, returnedFallback: message === 'Falha na atualização. Dados anteriores preservados.',
+        reason: message === 'Falha na atualização. Dados anteriores preservados.' ? 'see service result log reason' : 'service message' });
+      setRefreshMessage(message);
+      diagnosticarRefreshTrem('displayed', { paradaId: parada.paradaId, sentidoId: sentido, message, source: 'service' });
+      stage = 'event_list_refresh';
+      diagnosticarRefreshTrem('event-list-refresh', { state: onAtualizar ? 'started' : 'skipped', reason: onAtualizar ? null : 'callback_unavailable' });
+      await onAtualizar?.();
+      if (onAtualizar) diagnosticarRefreshTrem('event-list-refresh', { state: 'completed' });
+    } catch (error) {
+      const message = 'Falha na atualização. Dados anteriores preservados.';
+      diagnosticarRefreshTrem('ui-fallback', { stage, reason: stage === 'event_list_refresh' ? 'event_list_refresh_failed' : 'refresh_service_failed',
+        serviceMessage, uiMessage: message, ...erroRefreshTrem(error) });
+      setRefreshMessage(message);
+      diagnosticarRefreshTrem('displayed', { paradaId: parada.paradaId, sentidoId: sentido, message, source: 'ui-fallback' });
+    } finally { refreshLock.current = false; setRefreshBusy(false); }
+  };
+  // Pull-to-refresh da lista: o spinner nativo fica ate a consulta
+  // terminar, sem desmontar a lista nem mexer em scroll, selecao de
+  // sentido ou card expandido; o dado novo entra no lugar do antigo.
+  const [puxandoRefresh, setPuxandoRefresh] = useState(false);
+  const atualizarPuxando = async () => {
+    if (puxandoRefresh) return;
+    setPuxandoRefresh(true);
+    try { await atualizar(); } finally { setPuxandoRefresh(false); }
+  };
+  // Mesmo estado de rede do restante do app: offline nao e inferido de
+  // um erro qualquer de consulta.
+  const semConexao = useSyncExternalStore(
+    gateway.subscribe, gateway.snapshot, gateway.snapshot,
+  ).status === "offline";
+  const passengerRows=passengerRadar(terminalVehicles,ferroviaria ? chegadas.filter(c => c.sentidoId === sentido) : chegadas,parada?.paradaId,physicalNow);
+  const [physicalExpandedKey,setPhysicalExpandedKey]=useState<string|null>(null);
+  const [physicalInfoKey,setPhysicalInfoKey]=useState<string|null>(null);
+  const [visibleResults,setVisibleResults]=useState(10);
+  useEffect(()=>{setVisibleResults(10);setPhysicalExpandedKey(null);setPhysicalInfoKey(null);},[parada?.paradaId]);
+  const [chegadaExpandidaId, setChegadaExpandidaId] = React.useState<string | null>(null);
+  const [conteudoMontado, setConteudoMontado] = React.useState(visivel);
+  // Detalhes so montam na primeira expansao ou arrasto: abrir recolhida
+  // nao paga o custo da lista, e depois de montados o arrasto revela o
+  // conteudo de forma progressiva em vez de ele surgir no snap.
+  const [detalhesMontados, setDetalhesMontados] = React.useState(expandido);
+  useEffect(() => { if (expandido) setDetalhesMontados(true); }, [expandido]);
+  const desmontarConteudo = React.useCallback(() => {
+    setConteudoMontado(false);
+    setDetalhesMontados(false);
+    setVisibleResults(10);
+  }, []);
   const insets = useSafeAreaInsets();
   const screenH = Dimensions.get("window").height;
   const bottomInset = Math.max(insets.bottom, 8);
   const navSpacer = bottomInset + 88;
-  const COLLAPSED_H = Math.min(screenH * 0.32, 260);
+  // Alturas estaveis da folha: recolhida e o peek sobre o mapa (mapa
+  // continua interativo), expandida mostra detalhes e chegadas.
+  // Escolhendo parada para a programacao, a folha recolhida mostra
+  // cabecalho e os botoes Usar/Cancelar: a altura cresce o bastante
+  // para os dois ficarem inteiros acima da NavBar, com o inset real
+  // do aparelho (tres botoes pede bem mais que gesto).
+  const alturaEscolhaParada = onConfirmarEscolhaParada
+    ? 196 + (navegacaoHomonimas && navegacaoHomonimas.total > 1 ? 76 : 0)
+      + alturaTotalNavBar(insets.bottom) + 12
+    : 0;
+  const COLLAPSED_H = Math.max(
+    Math.min(screenH * 0.32, 260),
+    Math.min(alturaEscolhaParada, screenH * 0.55),
+  );
   const EXPANDED_H = Math.min(screenH * 0.74, 620);
-  const MIN_H = COLLAPSED_H;
-  const MAX_H = EXPANDED_H;
+  const alturasFolha = { recolhida: COLLAPSED_H, expandida: EXPANDED_H };
+  // A folha tem altura fixa e se move por transform: animar height
+  // forcava reflow da lista a cada frame do arrasto. A folga no fundo
+  // cobre o rubber-band acima da expandida sem abrir vao embaixo.
+  const FOLGA_FUNDO = 56;
+  const ALTURA_TOTAL = EXPANDED_H + FOLGA_FUNDO;
 
-  const translateY = useSharedValue(screenH);
-  const height = useSharedValue(COLLAPSED_H);
-  const startH = useSharedValue(COLLAPSED_H);
-  const overlayOpacity = useSharedValue(0);
-  const detailsOpacity = useSharedValue(0);
+  // Altura visivel atual (0 = fechada). Unica fonte da posicao: overlay
+  // e detalhes derivam dela, sem animacoes paralelas para sincronizar.
+  const altura = useSharedValue(0);
+  const alturaInicialGesto = useSharedValue(0);
+  // Destino da animacao em curso. Quando o gesto decide o snap, ele ja
+  // anima com a velocidade do dedo; o efeito abaixo ve o mesmo alvo e
+  // nao reinicia a animacao sem velocidade.
+  const alvoAtual = useSharedValue(0);
 
   useEffect(() => {
-    if (visivel) {
-      height.value = withTiming(expandido ? EXPANDED_H : COLLAPSED_H, {
-        duration: 240,
-        easing: Easing.out(Easing.cubic),
-      });
-      translateY.value = withTiming(0, {
-        duration: 200,
-        easing: Easing.out(Easing.cubic),
-      });
-      overlayOpacity.value = withTiming(expandido ? 1 : 0.5, {
-        duration: 180,
-      });
-      detailsOpacity.value = withTiming(expandido ? 1 : 0, { duration: 180 });
-    } else {
-      translateY.value = withTiming(screenH, {
-        duration: 200,
-        easing: Easing.out(Easing.cubic),
-      });
-      overlayOpacity.value = withTiming(0, { duration: 160 });
-      detailsOpacity.value = withTiming(0, { duration: 120 });
+    const alvo = !visivel ? 0 : expandido ? EXPANDED_H : COLLAPSED_H;
+    if (visivel) setConteudoMontado(true);
+    if (alvoAtual.value === alvo) {
+      if (!visivel && altura.value === 0) desmontarConteudo();
+      return;
     }
+    alvoAtual.value = alvo;
+    if (reduzirMovimento) {
+      altura.value = alvo;
+      if (!visivel) desmontarConteudo();
+      else if (tutorialActive) invalidateTutorialTargets();
+      return;
+    }
+    altura.value = withSpring(alvo, {
+      damping: 32,
+      stiffness: 320,
+      overshootClamping: alvo === 0,
+    }, (finished) => {
+      if (!finished) return;
+      if (!visivel) runOnJS(desmontarConteudo)();
+      else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+    });
   }, [
     visivel,
+    reduzirMovimento,
+    tutorialActive,
+    invalidateTutorialTargets,
     expandido,
-    screenH,
     COLLAPSED_H,
     EXPANDED_H,
-    height,
-    translateY,
-    overlayOpacity,
-    detailsOpacity,
+    altura,
+    alvoAtual,
+    desmontarConteudo,
   ]);
 
+  // Overlay so existe visualmente entre recolhida e expandida; recolhida
+  // ele some e nao recebe toque, entao o mapa volta a pan/zoom.
   const overlayStyle = useAnimatedStyle(() => ({
-    opacity: overlayOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, EXPANDED_H],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const sheetStyle = useAnimatedStyle(() => ({
-    height: height.value,
-    transform: [{ translateY: translateY.value }],
+    transform: [{ translateY: ALTURA_TOTAL - altura.value }],
   }));
 
   const detailsStyle = useAnimatedStyle(() => ({
-    opacity: detailsOpacity.value,
+    opacity: interpolate(
+      altura.value,
+      [COLLAPSED_H, COLLAPSED_H + 90],
+      [0, 1],
+      Extrapolation.CLAMP,
+    ),
   }));
 
   const panGesture = Gesture.Pan()
     .activeOffsetY([-10, 10])
     .onStart(() => {
-      startH.value = height.value;
+      cancelAnimation(altura);
+      alturaInicialGesto.value = altura.value;
+      runOnJS(setDetalhesMontados)(true);
     })
     .onUpdate((e) => {
-      const nextH = startH.value - e.translationY;
-      if (nextH >= MIN_H && nextH <= MAX_H) {
-        height.value = nextH;
-      }
+      altura.value = alturaComRubberBand(
+        alturaInicialGesto.value - e.translationY,
+        alturasFolha,
+      );
     })
-    .onEnd(() => {
-      const mid = (MIN_H + MAX_H) / 2;
-      const nextExpanded = height.value >= mid;
-      const target = nextExpanded ? MAX_H : MIN_H;
-      height.value = withTiming(target, {
-        duration: 220,
-        easing: Easing.out(Easing.cubic),
-      });
-      if (nextExpanded !== expandido) {
-        runOnJS(onToggleExpandir)();
+    .onEnd((e) => {
+      const destino = decidirDestinoFolha(altura.value, e.velocityY, alturasFolha);
+      const alvo = alturaDoDestino(destino, alturasFolha);
+      alvoAtual.value = alvo;
+      // Haptic so quando a folha muda de estado; voltar ao mesmo, nada.
+      if (destino !== (expandido ? "expandida" : "recolhida")) {
+        runOnJS(hapticEncaixe)();
       }
+      if (reduzirMovimento) {
+        altura.value = alvo;
+      } else {
+        // Spring herdando a velocidade do dedo: flick continua o gesto
+        // em vez de recomecar do repouso, como no painel de Linhas.
+        altura.value = withSpring(alvo, {
+          damping: 32,
+          stiffness: 320,
+          velocity: -e.velocityY,
+          overshootClamping: destino === "fechada",
+        }, (finished) => {
+          if (!finished) return;
+          if (destino === "fechada") runOnJS(desmontarConteudo)();
+          else if (tutorialActive) runOnJS(invalidateTutorialTargets)();
+        });
+      }
+      if (destino === "fechada") runOnJS(onFechar)();
+      else if ((destino === "expandida") !== expandido) runOnJS(onToggleExpandir)();
     });
 
-  const hasLinhas = linhas.length > 0;
-  const hasChegadas = chegadas.length > 0;
-  const atualizadoLabel = formatAtualizacao(atualizadoEm);
+  // Chips mostram so o codigo: o mesmo codigo vindo de sentidos/padroes
+  // diferentes e um chip so, nao texto repetido na folha.
+  const linhasUnicas = [...new globalThis.Map(linhas.map(l => [
+    l.codigo.trim().toLocaleUpperCase('pt-BR') || l.linhaId, l,
+  ])).values()];
+  const hasLinhas = linhasUnicas.length > 0;
+  const hasChegadas = passengerRows.length > 0;
+  const atualizadoLabel = textoFrescorConsulta(
+    statusConsulta, atualizadoEm ?? null, physicalNow, semConexao,
+  );
 
+  if (!visivel && !conteudoMontado) return null;
   return (
     <>
       <Animated.View
-        pointerEvents={visivel ? "auto" : "none"}
+        // Recolhida, o overlay nao recebe toque: o mapa fica vivo atras
+        // do peek. Expandida, ele bloqueia e o toque fora fecha.
+        pointerEvents={visivel && expandido ? "auto" : "none"}
         style={[
           {
             position: "absolute",
@@ -222,10 +498,10 @@ const ParadaSheet = ({
           overlayStyle,
         ]}
       >
-        <Pressable style={{ flex: 1 }} onPress={onFechar} />
+        <Pressable style={{ flex: 1 }} onPress={onFechar} accessibilityRole="button" accessibilityLabel="Fechar detalhes da parada" hitSlop={6} />
       </Animated.View>
 
-      <Animated.View
+      <TutorialTarget component={Animated.View} kind="stopPanel" enabled={visivel}
         pointerEvents={visivel ? "auto" : "none"}
         style={[
           {
@@ -243,7 +519,8 @@ const ParadaSheet = ({
             shadowRadius: 10,
             elevation: 12,
             overflow: "hidden",
-            paddingBottom: bottomInset,
+            height: ALTURA_TOTAL,
+            paddingBottom: bottomInset + FOLGA_FUNDO,
           },
           sheetStyle,
         ]}
@@ -271,6 +548,11 @@ const ParadaSheet = ({
                 gap: 10,
               }}
             >
+              <View style={{ display: Dimensions.get("window").width < 360 ? "none" : "flex", width: 42, height: 42, borderRadius: 21, alignItems: "center",
+                justifyContent: "center", backgroundColor: misturar("#10B981", cores.fundoCard,
+                  temaAtual === "escuro" ? 0.20 : 0.12) }}>
+                <MapPin size={21} color={temaAtual === "escuro" ? "#6EE7B7" : "#07883F"} />
+              </View>
               <View style={{ flex: 1 }}>
                 <Text
                   style={{
@@ -289,23 +571,76 @@ const ParadaSheet = ({
                     marginTop: 2,
                   }}
                 >
-                  {parada?.ordem != null ? `Parada #${parada.ordem}` : ""}
+                  Ponto de embarque
                 </Text>
               </View>
-              <Pressable
-                onPress={onFechar}
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 10,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: cores.fundoSecundario,
-                }}
-              >
-                <X size={16} color={cores.textoSecundario} />
-              </Pressable>
+
+              {visivel && parada?.paradaId && <LinhasDaParada key={parada.paradaId} paradaId={parada.paradaId} nome={parada.nome} onFocarLinha={onFocarLinha}/> }
+              {onMonitorarRadar && <Pressable onPress={onMonitorarRadar} accessibilityRole="button"
+                accessibilityLabel={physicalModal === "trem" ? "Monitorar esta estação" : "Monitorar esta parada"}
+                hitSlop={6} style={{ width: 40, height: 40, borderRadius: 20,
+                  alignItems: "center", justifyContent: "center", backgroundColor: misturar(cores.iconePrimario, cores.fundoCard,
+                    temaAtual === "escuro" ? 0.2 : 0.12) }}>
+                <Bell size={17} color={cores.iconePrimario} />
+              </Pressable>}
+              <BotaoFechar rotulo="Fechar detalhes da parada" onPress={onFechar} tamanho={40} />
             </View>
+
+            {onConfirmarEscolhaParada && <View style={{ paddingHorizontal: 16, paddingTop: 8, gap: 8 }}>
+              {navegacaoHomonimas && navegacaoHomonimas.total > 1 && (
+                <View style={{ flexDirection: "row", alignItems: "center",
+                  justifyContent: "space-between" }}>
+                  <SetaParada direcao="anterior"
+                    ativo={navegacaoHomonimas.indice > 0}
+                    onPress={navegacaoHomonimas.onAnterior}
+                    rotulo="Parada anterior com o mesmo nome"
+                    style={{ borderRadius: 24, backgroundColor: cores.fundoSecundario }} />
+                  <View style={{ flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 8 }}>
+                    <Text accessibilityLiveRegion="polite"
+                      style={{ fontSize: 13, fontWeight: "700", color: cores.textoSecundario,
+                        textAlign: "center" }}>
+                      {navegacaoHomonimas.indice + 1} de {navegacaoHomonimas.total} paradas com este nome
+                    </Text>
+                    {!!navegacaoHomonimas.descricao && (
+                      <Text numberOfLines={2}
+                        style={{ fontSize: 12, fontWeight: "600", color: cores.textoPrimario,
+                          textAlign: "center" }}>
+                        {navegacaoHomonimas.descricao}
+                      </Text>
+                    )}
+                  </View>
+                  <SetaParada direcao="proxima"
+                    ativo={navegacaoHomonimas.indice < navegacaoHomonimas.total - 1}
+                    onPress={navegacaoHomonimas.onProxima}
+                    rotulo="Próxima parada com o mesmo nome"
+                    style={{ borderRadius: 24, backgroundColor: cores.fundoSecundario }} />
+                </View>
+              )}
+              <Pressable onPress={onConfirmarEscolhaParada} accessibilityRole="button"
+                accessibilityLabel="Usar esta parada na programação"
+                style={{ minHeight: 52, borderRadius: 16, backgroundColor: "#FFC107",
+                  alignItems: "center", justifyContent: "center", paddingHorizontal: 16 }}>
+                <Text style={{ color: "#302600", fontSize: 15, fontWeight: "800" }}>
+                  Usar esta parada na programação
+                </Text>
+              </Pressable>
+              {onCancelarEscolhaParada && <Pressable onPress={onCancelarEscolhaParada}
+                accessibilityRole="button" accessibilityLabel="Cancelar escolha da parada"
+                style={{ minHeight: 48, borderRadius: 16, backgroundColor: cores.fundoSecundario,
+                  alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: "700" }}>Cancelar</Text>
+              </Pressable>}
+            </View>}
+
+            {contextoIndisponivel && <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+              <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, color: cores.textoPrimario }}>
+                Esta parada não está disponível nas linhas, sentidos ou modal selecionados. A parada aberta foi mantida.
+              </Text>
+              {onRecuperarContexto && <Pressable onPress={onRecuperarContexto} accessibilityRole="button"
+                style={{ minHeight: 44, justifyContent: "center" }}>
+                <Text style={{ fontSize: 12, color: cores.textoPrimario, fontWeight: "600" }}>Voltar à seleção automática</Text>
+              </Pressable>}
+            </View>}
 
             <View style={{ paddingTop: 4 }}>
               {hasLinhas ? (
@@ -318,7 +653,7 @@ const ParadaSheet = ({
                     gap: 8,
                   }}
                 >
-                  {linhas.map((l) => {
+                  {linhasUnicas.map((l) => {
                     const fundo = misturar(l.cor, cores.fundoCard, 0.12);
                     const borda = misturar(l.cor, cores.fundoCard, 0.35);
                     return (
@@ -340,12 +675,12 @@ const ParadaSheet = ({
                             color: l.cor,
                           }}
                         >
-                          {l.codigo}
+                          {apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao }).titulo}
                         </Text>
                       </View>
                     );
                   })}
-                </ScrollView>
+            </ScrollView>
               ) : (
                 <Text
                   style={{
@@ -381,7 +716,7 @@ const ParadaSheet = ({
                   color: cores.textoPrimario,
                 }}
               >
-                {expandido ? "Ocultar detalhes" : "Ver proximos veiculos"}
+                {expandido ? "Ocultar detalhes da parada" : "Detalhes da parada"}
               </Text>
               {expandido ? (
                 <ChevronDown size={16} color={cores.textoPrimario} />
@@ -392,8 +727,13 @@ const ParadaSheet = ({
           </View>
         </GestureDetector>
 
-        {expandido && (
+        {detalhesMontados && (
           <Animated.View
+            // Montado mas recolhido: invisivel e fora do toque e da
+            // acessibilidade ate a folha expandir de fato.
+            pointerEvents={visivel && expandido ? "auto" : "none"}
+            importantForAccessibility={expandido ? "auto" : "no-hide-descendants"}
+            accessibilityElementsHidden={!expandido}
             style={[
               {
                 flex: 1,
@@ -419,11 +759,15 @@ const ParadaSheet = ({
                   flex: 1,
                 }}
               >
-                Proximos veiculos (assinadas em destaque)
+                {ferroviaria ? "Próximos trens" : chegadas.length > 0 && chegadas.every((c) => c.nextVehiclesMode === "Departures")
+                  ? "Próximas saídas" : "Próximos ônibus"}
               </Text>
-              {onAtualizar && (
+              {onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === 'trem') && (
                 <Pressable
-                  onPress={onAtualizar}
+                  onPress={atualizar}
+                  disabled={carregandoChegadas || refreshBusy || (ferroviaria && !sentido)}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: Boolean(carregandoChegadas), busy: Boolean(carregandoChegadas) }}
                   style={{
                     paddingHorizontal: 10,
                     paddingVertical: 6,
@@ -431,121 +775,157 @@ const ParadaSheet = ({
                     backgroundColor: cores.fundoSecundario,
                   }}
                 >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <RefreshCw size={13} color={cores.textoPrimario} />
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: 12,
                       fontWeight: "700",
                       color: cores.textoPrimario,
                     }}
                   >
-                    Atualizar
+                    {erroChegadas ? "Tentar novamente" : "Atualizar"}
                   </Text>
+                  </View>
                 </Pressable>
               )}
             </View>
 
-            {carregandoChegadas ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                Atualizando previsoes...
-              </Text>
-            ) : atualizadoLabel ? (
-              <Text
-                style={{
-                  fontSize: 11,
-                  color: cores.textoSecundario,
-                  marginBottom: 8,
-                }}
-              >
-                {atualizadoLabel}
-              </Text>
-            ) : null}
+            {ferroviaria && opcoesSentido.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
+              {opcoesSentido.map(v => <Pressable key={v.sentidoId} accessibilityRole="button"
+                accessibilityState={{ selected: sentido === v.sentidoId }}
+                onPress={() => { setSelecao({ parada: parada!.paradaId, sentido: v.sentidoId }); setVisibleResults(10); }}
+                style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: sentido === v.sentidoId ? cores.fundoSecundario : cores.fundoCard }}>
+                <Text style={{ color: cores.textoPrimario }}>{v.rotulo}</Text>
+              </Pressable>)}
+            </View>}
+            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
+              {refreshBusy ? 'Atualizando trens…' : refreshMessage}</Text>}
+            {!contextoIndisponivel && (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
+                {semConexao && <WifiOff size={12} color={cores.perigo} />}
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    fontSize: 12,
+                    color: semConexao || erroChegadas ? cores.perigo : cores.textoSecundario,
+                  }}
+                >
+                  {atualizadoLabel}
+                </Text>
+              </View>
+            )}
+
+            {nativeProbeEnabled && onStartNativeProbe && (
+              <Pressable
+                onPress={onStartNativeProbe}
+                disabled={!nativeProbeReady || nativeProbeStarting || nativeProbeActive}
+                accessibilityRole="button"
+                accessibilityLabel="Iniciar sessão de notificação nativa com chegadas reais desta parada"
+                accessibilityState={{ disabled: !nativeProbeReady || nativeProbeStarting || nativeProbeActive, busy: nativeProbeStarting }}
+                style={{ minHeight: 48, marginBottom: 8, paddingHorizontal: 12, borderRadius: 12,
+                  backgroundColor: cores.fundoSecundario, flexDirection: "row", alignItems: "center",
+                  justifyContent: "center", opacity: nativeProbeReady && !nativeProbeStarting && !nativeProbeActive ? 1 : 0.55 }}>
+                <Bell size={15} color={cores.textoPrimario} />
+                <Text style={{ marginStart: 7, fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>
+                  {nativeProbeActive ? "Sessão nativa ativa" : nativeProbeStarting ? "Iniciando notificação…" : "Iniciar sessão nativa · dados reais"}
+                </Text>
+              </Pressable>
+            )}
 
             <ScrollView
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingBottom: navSpacer }}
+              // O pan da folha vive no cabecalho; aqui o gesto e o scroll
+              // nativo, entao puxar no topo atualiza sem mover a folha.
+              refreshControl={onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === "trem") ? (
+                <RefreshControl
+                  refreshing={puxandoRefresh || refreshBusy}
+                  onRefresh={atualizarPuxando}
+                  tintColor={cores.iconePrimario}
+                  colors={[cores.iconePrimario]}
+                  progressBackgroundColor={cores.fundoCard}
+                />
+              ) : undefined}
             >
-              {hasChegadas ? (
-                chegadas.map((c) => {
+              {contextoIndisponivel ? null : hasChegadas ? (
+                  passengerRows.slice(0,visibleResults).map((row)=>{
+                  if(row.kind==='physical')return renderTerminalPresenceSection([row.vehicle],physicalNow,cores,onTerminalVehicle,{sheet:true,dark:temaAtual==='escuro',lineColors:Object.fromEntries(linhas.map(l=>[l.linhaId,l.cor])),expandedKey:physicalExpandedKey,infoKey:physicalInfoKey,onToggleInfo:key=>setPhysicalInfoKey(current=>current===key?null:key),forecasts:row.relatedArrivals?.flatMap(a=>a.horarioPrevistoLocal?[a.horarioPrevistoLocal]:a.etaSeg!=null?[formatEta(a.etaSeg)]:[]),onToggle:key=>setPhysicalExpandedKey(current=>current===key?null:key)});
+                  const c=row.arrival;
                   const statusLabel = formatStatus(c.status);
                   const confiancaLabel = formatConfianca(c.confianca);
                   const horarioLabel =
-                    c.horarioPrevistoLocal ?? formatEta(c.etaSeg);
-                  const etaLabel = c.horarioPrevistoLocal
-                    ? formatEta(c.etaSeg)
-                    : null;
+                    c.etaSeg == null ? 'Sem previsão' : c.horarioPrevistoLocal ?? formatEta(c.etaSeg);
+                  // Coluna da direita: horario previsto, tempo restante e
+                  // distancia. Sem horario previsto o rotulo principal ja e
+                  // o tempo restante, entao ele nao se repete embaixo.
+                  const etaLabel = c.etaSeg == null || !c.horarioPrevistoLocal ? ''
+                    : c.etaSeg < 60 ? 'agora'
+                    : `em ${Math.ceil(c.etaSeg / 60)} min`;
+                  // Destino pode vir como "Terminal :: Plataforma": a parte
+                  // depois do separador ja aparece nos metadados e truncava
+                  // o nome util na primeira linha.
+                  const destinoLimpo = c.destino?.split('::')[0].trim() || undefined;
+                  const normalizar = (valor: string) => valor.trim().replace(/\s+/g, ' ')
+                    .toLocaleLowerCase('pt-BR');
+                  const metadados = [c.lineName, c.trainCode && `Trem ${c.trainCode}`, c.tipoServico,
+                    c.plataforma && `Plataforma ${c.plataforma}`]
+                    .filter((parte): parte is string => Boolean(parte))
+                    .filter((parte, indice, partes) => {
+                      const texto = normalizar(parte);
+                      if (texto === normalizar(c.codigo)) return false;
+                      if (destinoLimpo && texto.includes(normalizar(destinoLimpo))) return false;
+                      return partes.findIndex(outra => normalizar(outra) === texto) === indice;
+                    });
                   const isAssinada = c.assinada !== false;
                   const itemOpacity = isAssinada ? 1 : 0.55;
-                  const fundoCard = isAssinada
-                    ? cores.fundoCard
-                    : cores.fundoSecundario;
+                  const isRealtime = c.qualidade === "Ao vivo";
+                  const isEstimated = c.qualidade === "Estimado";
+                  const fundoStatus = isRealtime
+                    ? misturar("#10B981", cores.fundoCard, temaAtual === "escuro" ? 0.20 : 0.12)
+                    : isEstimated
+                      ? misturar("#0EA5E9", cores.fundoCard, temaAtual === "escuro" ? 0.20 : 0.10)
+                      : cores.fundoCard;
+                  const corStatus = isRealtime
+                    ? (temaAtual === "escuro" ? "#6EE7B7" : "#07883f")
+                    : isEstimated
+                      ? (temaAtual === "escuro" ? "#7DD3FC" : "#0369A1")
+                      : cores.textoSecundario;
                   const textoPrimario = isAssinada
                     ? cores.textoPrimario
                     : cores.textoSecundario;
                   const indicadorCor = isAssinada
                     ? c.cor
                     : misturar(c.cor, cores.fundoCard, 0.25);
+                  const itemExpandido = chegadaExpandidaId === c.id;
 
-                  return (
-                    <Pressable
-                      key={c.id}
-                      onPress={() => onFocarVeiculo?.(c)}
-                      disabled={!onFocarVeiculo}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        paddingVertical: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 12,
-                        backgroundColor: fundoCard,
-                        borderWidth: 1,
-                        borderColor: cores.bordaSuave,
-                        marginBottom: 8,
-                        opacity: itemOpacity,
-                      }}
-                    >
-                      <View
-                        style={{
-                          width: 10,
-                          height: 10,
-                          borderRadius: 5,
-                          backgroundColor: indicadorCor,
-                          marginRight: 10,
-                        }}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text
+                  return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
+                    onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
+                    badge: (c.modal ?? physicalModal) === 'trem' || (c.modal ?? physicalModal) === 'metro'
+                      ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
+                      : <BusFront size={19} color={indicadorCor}/>,
+                    title:c.codigo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
+                    metadata:<><Text
                           style={{
-                            fontSize: 13,
-                            fontWeight: "700",
-                            color: textoPrimario,
+                            fontSize: 12,
+                            color: cores.textoSecundario,
+                            marginTop: 2,
                           }}
                         >
-                          {c.codigo}
+                          {metadados.join(" · ")}
                         </Text>
-                        {c.ordem && (
-                          <Text
-                            style={{
-                              fontSize: 10,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            Ordem {c.ordem}
-                          </Text>
-                        )}
                         <View
                           style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
                         >
+                          <Text style={{ fontSize: 12, fontWeight: "700", paddingHorizontal: 6,
+                            paddingVertical: 2, borderRadius: 999,
+                            color: corStatus, backgroundColor: fundoStatus }}>
+                            {c.qualidade}
+                          </Text>
                           {statusLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.perigo,
                                 fontWeight: "700",
                               }}
@@ -556,20 +936,19 @@ const ParadaSheet = ({
                           {confiancaLabel && (
                             <Text
                               style={{
-                                fontSize: 10,
+                                fontSize: 12,
                                 color: cores.textoSecundario,
                               }}
                             >
                               Confianca {confiancaLabel}
                             </Text>
                           )}
-                        </View>
-                      </View>
-                      <View style={{ alignItems: "flex-end" }}>
+                        </View></>,
+                    trailing:<View style={{ alignItems: "flex-end",maxWidth:110,marginLeft:8,flexShrink:0 }}>
                         <Text
                           style={{
-                            fontSize: 13,
-                            fontWeight: "700",
+                            fontSize: 17,
+                            fontWeight: "800",
                             color: textoPrimario,
                           }}
                         >
@@ -578,7 +957,7 @@ const ParadaSheet = ({
                         {etaLabel && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -586,10 +965,10 @@ const ParadaSheet = ({
                             {etaLabel}
                           </Text>
                         )}
-                        {c.distanciaMetros != null && (
+                        {!itemExpandido && c.distanciaMetros != null && (
                           <Text
                             style={{
-                              fontSize: 11,
+                              fontSize: 12,
                               color: cores.textoSecundario,
                               marginTop: 2,
                             }}
@@ -597,11 +976,49 @@ const ParadaSheet = ({
                             {Math.round(c.distanciaMetros)} m
                           </Text>
                         )}
-                      </View>
-                    </Pressable>
-                  );
+                        {!c.referenciaDisponivel && (
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              color: cores.textoSecundario,
+                              marginTop: 2,
+                            }}
+                          >
+                            Sem posição no mapa
+                          </Text>
+                        )}
+                        {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
+                          : <ChevronRight size={15} color={cores.textoSecundario} />}
+                      </View>,
+                    children:itemExpandido && (
+                        <View style={{ width: "100%", marginTop: 10, paddingTop: 10,
+                          borderTopWidth: 1, borderTopColor: cores.bordaSuave }}>
+                          <View style={{ flexDirection: "row", gap: 6 }}>
+                            {[
+                              ...(c.distanciaMetros != null ? [{ Icon: MapPin,
+                                value: `${Math.round(c.distanciaMetros)} m`, label: "Distância" }] : []),
+                              ...(c.etaSeg != null && c.horarioPrevistoLocal ? [{ Icon: Clock3, value: formatEta(c.etaSeg),
+                                label: c.eventType === "DEPARTURE" ? "Saída" : "Chegada" }] : []),
+                            ].map((metric) => <View key={metric.label} style={{ flex: 1, alignItems: "center",
+                              paddingVertical: 8, borderRadius: 10, backgroundColor: cores.fundoCard }}>
+                              <metric.Icon size={15} color={cores.textoSecundario} />
+                              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", marginTop: 4,
+                                color: cores.textoPrimario }}>{metric.value}</Text>
+                              <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{metric.label}</Text>
+                            </View>)}
+                          </View>
+                          {onFocarVeiculo && c.referenciaDisponivel && <Pressable
+                            onPress={() => onFocarVeiculo(c)} style={{ marginTop: 8, minHeight: 48,
+                              borderRadius: 10, flexDirection: "row", gap: 7, alignItems: "center",
+                              justifyContent: "center", backgroundColor: fundoStatus }}>
+                            <Map size={16} color={corStatus} />
+                            <Text style={{ color: corStatus, fontSize: 12, fontWeight: "700" }}>Mostrar no mapa</Text>
+                          </Pressable>}
+                        </View>
+                      )
+                  });
                 })
-              ) : (
+              ) : statusConsulta === "sucesso" ? (
                 <Text
                   style={{
                     fontSize: 12,
@@ -609,13 +1026,16 @@ const ParadaSheet = ({
                     marginTop: 4,
                   }}
                 >
-                  Sem previsao para esta parada.
+                  Nenhum próximo veículo previsto nesta seleção.
                 </Text>
-              )}
+              ) : statusConsulta === "carregando" ? (
+                <ChegadasSkeleton cores={cores} />
+              ) : null}
+                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais ônibus</Text></Pressable>}
             </ScrollView>
           </Animated.View>
         )}
-      </Animated.View>
+      </TutorialTarget>
     </>
   );
 };

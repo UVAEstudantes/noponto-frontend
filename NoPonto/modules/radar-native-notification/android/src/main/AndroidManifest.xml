@@ -1,0 +1,46 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE" />
+    </intent>
+  </queries>
+  <application>
+    <service
+        android:name="expo.modules.radarnativenotification.RadarFirebaseMessagingService"
+        android:enabled="true"
+        android:exported="false">
+      <intent-filter android:priority="-1">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+    <receiver
+        android:name="expo.modules.radarnativenotification.RadarStopReceiver"
+        android:enabled="true"
+        android:exported="false" />
+    <!-- Botao Silenciar do aviso previo: PendingIntent explicito proprio,
+         entregue mesmo com o processo morto. Nao exportado. -->
+    <receiver
+        android:name="expo.modules.radarnativenotification.RadarAvisoPrevioReceiver"
+        android:enabled="true"
+        android:exported="false" />
+    <!-- Botoes Estender e Encerrar do aviso de fim proximo, mesmo
+         padrao do aviso previo. Nao exportado. -->
+    <receiver
+        android:name="expo.modules.radarnativenotification.RadarFimProximoReceiver"
+        android:enabled="true"
+        android:exported="false" />
+    <!-- So registra o rastreio de primeiro plano na subida do processo. -->
+    <provider
+        android:name="expo.modules.radarnativenotification.RadarAppForegroundProvider"
+        android:authorities="${applicationId}.radar-aviso-previo-foreground"
+        android:enabled="true"
+        android:exported="false" />
+    <service
+        android:name="expo.modules.radarnativenotification.RadarVoicePlaybackService"
+        android:enabled="true"
+        android:exported="false"
+        android:foregroundServiceType="mediaPlayback" />
+  </application>
+</manifest>

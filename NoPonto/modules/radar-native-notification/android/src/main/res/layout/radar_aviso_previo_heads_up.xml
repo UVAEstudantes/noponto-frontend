@@ -1,0 +1,69 @@
+<!-- Aviso previo no heads-up: nome na primeira linha e chip do
+     horario com a contagem na segunda, compacto para caber nos 52dp
+     que o MIUI entrega a visao customizada. Sem destaque conhecido,
+     a mensagem ocupa a segunda linha no lugar da linha do chip. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="48dp"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingStart="12dp"
+    android:paddingTop="3dp"
+    android:paddingEnd="12dp"
+    android:paddingBottom="2dp">
+  <TextView
+      android:id="@+id/aviso_heads_up_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:includeFontPadding="false"
+      android:text="Trabalho"
+      android:textSize="13sp"
+      style="@style/TextAppearance.Compat.Notification.Title" />
+  <LinearLayout
+      android:id="@+id/aviso_heads_up_row"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="1dp"
+      android:gravity="center_vertical|start"
+      android:orientation="horizontal">
+    <TextView
+        android:id="@+id/aviso_heads_up_badge"
+        android:maxLines="1"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/radar_route_badge"
+        android:paddingStart="7dp"
+        android:paddingTop="0dp"
+        android:paddingEnd="7dp"
+        android:paddingBottom="0dp"
+        android:text="19:50"
+        android:textColor="#212121"
+        android:includeFontPadding="false"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/aviso_heads_up_countdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="começa em 30 min"
+        android:includeFontPadding="false"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+  </LinearLayout>
+  <TextView
+      android:id="@+id/aviso_heads_up_message"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:maxLines="1"
+      android:ellipsize="end"
+      style="@style/TextAppearance.Compat.Notification"
+      android:visibility="gone" />
+</LinearLayout>

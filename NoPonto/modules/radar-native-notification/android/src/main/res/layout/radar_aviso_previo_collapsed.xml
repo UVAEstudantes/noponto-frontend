@@ -1,0 +1,63 @@
+<!-- Aviso previo recolhido, na mesma linguagem da notificacao rica do
+     Radar ativo (radar_notification_collapsed): titulo em destaque e, na
+     linha de baixo, o chip amarelo da linha vira o chip do horario, com
+     a contagem em negrito ao lado. A mensagem so aparece no estado de
+     falha do Silenciar, no lugar da contagem. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="8dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="2dp">
+  <TextView
+      android:id="@+id/aviso_collapsed_title"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:maxLines="1"
+      android:ellipsize="end"
+      android:includeFontPadding="false"
+      android:text="Trabalho"
+      android:textSize="15sp"
+      style="@style/TextAppearance.Compat.Notification.Title" />
+  <LinearLayout
+      android:id="@+id/aviso_collapsed_row"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:gravity="center_vertical|start"
+      android:orientation="horizontal">
+    <TextView
+        android:id="@+id/aviso_collapsed_badge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/radar_route_badge"
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp"
+        android:text="19:50"
+        android:textColor="#212121"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+    <TextView
+        android:id="@+id/aviso_collapsed_countdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="5dp"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:text="começa em 30 min"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        style="@style/TextAppearance.Compat.Notification.Title" />
+  </LinearLayout>
+  <TextView
+      android:id="@+id/aviso_collapsed_message"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="2dp"
+      android:maxLines="1"
+      android:ellipsize="end"
+      style="@style/TextAppearance.Compat.Notification"
+      android:visibility="gone" />
+</LinearLayout>

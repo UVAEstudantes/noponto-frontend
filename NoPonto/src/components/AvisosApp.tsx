@@ -1,0 +1,238 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { Megaphone, TriangleAlert } from 'lucide-react-native';
+import BotaoFechar from './ui/BotaoFechar';
+import { Portal } from 'react-native-paper';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTema } from '../hooks/useTema';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
+import { mesclarDecisaoAvisos, type DecisaoExibicao, type ItemExibicao } from '../services/avisos';
+import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
+
+// Mostra avisos do servidor e o aviso de atualizacao ao abrir o app.
+// Segue o padrao visual do HealthToast; bloqueante cobre a tela toda.
+export function AvisosApp({ ready }: { ready: boolean }) {
+  const { cores, temaAtual } = useTema();
+  const movimentoReduzido = useMovimentoReduzido();
+  const destaque = temaAtual === 'escuro' ? '#FFC107' : '#906800';
+  const insets = useSafeAreaInsets();
+  const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
+  const [indice, setIndice] = useState(0);
+  const progresso = useRef(new Animated.Value(0)).current;
+  const decisaoRef = useRef<DecisaoExibicao | null>(null);
+  const indiceRef = useRef(0);
+  decisaoRef.current = decisao;
+  indiceRef.current = indice;
+
+  const itemAtual = decisao && !decisao.bloqueante ? decisao.fila[indice] : undefined;
+  const chaveAtual = itemAtual?.chave ?? null;
+
+  const dispensarComAnimacao = (item: ItemExibicao) => {
+    void dispensarAviso(item.chave);
+    Animated.timing(progresso, {
+      toValue: 0,
+      duration: movimentoReduzido ? 0 : 240,
+      easing: Easing.in(Easing.cubic),
+      useNativeDriver: true,
+    }).start(({ finished }) => {
+      if (finished) setIndice(atual => atual + 1);
+    });
+  };
+
+  // Toast some sozinho apos 15s, contando como visto. A chave do item e a
+  // dependencia: rebusca que so acrescenta aviso a fila nao reinicia o
+  // prazo nem a animacao do toast que ja esta na tela.
+  useEffect(() => {
+    if (!itemAtual) return;
+    const temporizador = setTimeout(() => dispensarComAnimacao(itemAtual), 15000);
+    return () => clearTimeout(temporizador);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveAtual]);
+
+  useEffect(() => {
+    if (!chaveAtual) return;
+    progresso.setValue(0);
+    const animacao = Animated.timing(progresso, {
+      toValue: 1,
+      duration: movimentoReduzido ? 0 : 300,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    });
+    animacao.start();
+    return () => animacao.stop();
+  }, [chaveAtual, progresso, movimentoReduzido]);
+
+  // Busca na abertura e rebusca com o app aberto: aviso que comeca a valer
+  // as 14:30 (ou push recebido) aparece na hora, sem fechar e reabrir.
+  // Falha de rede mantem a decisao atual.
+  useEffect(() => {
+    if (!ready) return;
+    let ativo = true;
+    const buscar = () => {
+      void buscarDecisaoAvisos().then(resultado => {
+        if (!ativo || !resultado) return;
+        const mesclada = mesclarDecisaoAvisos(decisaoRef.current, indiceRef.current, resultado);
+        setDecisao(mesclada.decisao);
+        setIndice(mesclada.indice);
+      });
+    };
+    buscar();
+    const assinaturaApp = AppState.addEventListener('change', estado => {
+      if (estado === 'active') buscar();
+    });
+    const assinaturaPush = Notifications.addNotificationReceivedListener(notificacao => {
+      const modo = notificacao.request.content.data?.mode;
+      if (modo === 'aviso' || modo === 'atualizacao') buscar();
+    });
+    return () => {
+      ativo = false;
+      assinaturaApp.remove();
+      assinaturaPush.remove();
+    };
+  }, [ready]);
+
+  if (!decisao) return null;
+
+  const abrirUrl = (item: ItemExibicao) => {
+    if (item.url) void Linking.openURL(item.url).catch(() => {});
+  };
+
+  if (decisao.bloqueante) {
+    const item = decisao.bloqueante;
+    return (
+      <Portal>
+        <View
+          style={[StyleSheet.absoluteFill, styles.bloqueio, { backgroundColor: cores.fundoApp }]}
+          accessibilityRole="alert"
+        >
+          <TriangleAlert size={44} color="#BF4545" strokeWidth={2} />
+          <Text style={[styles.tituloBloqueio, { color: cores.textoPrimario }]}>{item.titulo}</Text>
+          <Text style={[styles.mensagemBloqueio, { color: cores.textoSecundario }]}>
+            {item.mensagem}
+          </Text>
+          {!!item.url && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Atualizar o app"
+              onPress={() => abrirUrl(item)}
+              style={({ pressed }) => [styles.botaoAcao, { opacity: pressed ? 0.7 : 1 }]}
+            >
+              <Text style={styles.textoBotaoAcao}>Atualizar agora</Text>
+            </Pressable>
+          )}
+        </View>
+      </Portal>
+    );
+  }
+
+  const item = decisao.fila[indice];
+  if (!item) return null;
+
+  const dispensar = () => dispensarComAnimacao(item);
+
+  return (
+    <Portal>
+      {/* Posicao pelo conteiner, nao por left/right/alignSelf no card: com
+          maxWidth, aquela combinacao podia colapsar o card no canto
+          superior esquerdo ao reabrir. Largura cheia ate o teto, centrada. */}
+      <View
+        pointerEvents="box-none"
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            zIndex: 999,
+            elevation: 23,
+            paddingTop: insets.top + 12,
+            paddingHorizontal: 16,
+          },
+        ]}
+      >
+        <Animated.View
+          key={item.chave}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          style={[
+            styles.card,
+            {
+              backgroundColor: cores.fundoCard,
+              borderColor: cores.bordaSuave,
+              opacity: progresso,
+              transform: [
+                { translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
+              ],
+            },
+          ]}
+        >
+        <View style={styles.conteudo}>
+          <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
+            <Megaphone size={23} color={destaque} strokeWidth={2} />
+          </View>
+          <View style={styles.textos}>
+            <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{item.titulo}</Text>
+            {!!item.mensagem && (
+              <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
+                {item.mensagem}
+              </Text>
+            )}
+            {!!item.url && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Abrir link do aviso"
+                onPress={() => abrirUrl(item)}
+                hitSlop={4}
+              >
+                <Text style={[styles.link, { color: destaque }]}>Abrir</Text>
+              </Pressable>
+            )}
+          </View>
+          <BotaoFechar rotulo="Fechar aviso" onPress={dispensar} tamanho={44} />
+        </View>
+        </Animated.View>
+      </View>
+    </Portal>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.13,
+    shadowRadius: 12,
+    elevation: 7,
+  },
+  conteudo: {
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  icone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  textos: { flex: 1, flexShrink: 1, minWidth: 120, gap: 4 },
+  titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
+  descricao: { fontSize: 12, lineHeight: 17 },
+  link: { fontSize: 13, fontWeight: '700' },
+  bloqueio: {
+    zIndex: 1001,
+    elevation: 25,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 32,
+    gap: 16,
+  },
+  tituloBloqueio: { fontSize: 20, lineHeight: 26, fontWeight: '700', textAlign: 'center' },
+  mensagemBloqueio: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  botaoAcao: {
+    backgroundColor: '#FFC107',
+    borderRadius: 14,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+  },
+  textoBotaoAcao: { fontSize: 15, fontWeight: '700', color: '#1A1A1A' },
+});
