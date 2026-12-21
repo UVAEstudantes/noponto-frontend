@@ -40,7 +40,7 @@ function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
         alignItems: lado === "right" ? "flex-end" : "flex-start",
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
       <BotaoReporteFlutuante />
-      <LocalButton temLocalizacao={temLocalizacao} mapRef={mapRef} onRequestLocation={onRequestLocation} />
+      <LocalButton temLocalizacao={temLocalizacao} mapRef={mapRef} onRequestLocation={onRequestLocation} lado={lado} />
       <PressablePadrao key={temaAtual} onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}
         style={{ width: 48, height: 48, borderRadius: 999,

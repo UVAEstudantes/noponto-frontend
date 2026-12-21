@@ -132,7 +132,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       centerOnUser: () => {
         injectWebViewCommand(
           webViewRef,
-          `if(window.centerOnUser) window.centerOnUser();`,
+          `if(window.centerOnUser) window.centerOnUser(true);`,
         );
       },
       fitToCoordinates: (coordinates) => {
@@ -451,6 +451,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
             }
             if (payload?.type === "stop_card_close" && payload.paradaId) {
               onStopCardClose?.(String(payload.paradaId));
+            }
+            if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3)) {
+              DeviceEventEmitter.emit("noponto:nivel-zoom", payload.nivel);
             }
             if (__DEV__ && payload?.type === "realtime_metrics") {
               console.log("[MapaRealtime]", payload.metrics);
