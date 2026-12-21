@@ -1,7 +1,11 @@
 import { useTema } from "@/src/hooks/useTema";
 import Skeleton from "@/src/components/ui/Skeleton";
 import EstadoErro from "@/src/components/ui/EstadoErro";
-import { Banknote, CreditCard, Wallet, Landmark, Smartphone, QrCode } from "lucide-react-native";
+import {
+  Banknote, CreditCard, Wallet, Landmark, Smartphone, QrCode,
+  HandCoins, Nfc, ScanQrCode, Ticket, TicketCheck,
+  Coins, PiggyBank, CircleDollarSign, Receipt, WalletCards,
+} from "lucide-react-native";
 import { resolverTarifa, type TarifaResolvida } from "@/src/services/tarifas";
 import { apresentarPagamento, type IconePagamento } from "@/src/utils/apresentacaoPagamento";
 import { useEffect, useState } from "react";
@@ -40,6 +44,10 @@ function Tag({ label, cor, bgCor, bordaCor, icon }: FormaPagamentoProps) {
 const iconesPagamento = {
   "credit-card": CreditCard, wallet: Wallet, banknote: Banknote,
   landmark: Landmark, smartphone: Smartphone, "qr-code": QrCode,
+  "hand-coins": HandCoins, nfc: Nfc, "scan-qr-code": ScanQrCode,
+  ticket: Ticket, "ticket-check": TicketCheck, coins: Coins,
+  "piggy-bank": PiggyBank, "circle-dollar-sign": CircleDollarSign,
+  receipt: Receipt, "wallet-cards": WalletCards,
 } satisfies Record<IconePagamento, typeof Wallet>;
 
 export default function Tarifas(props: Props) {
