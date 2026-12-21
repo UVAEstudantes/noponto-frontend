@@ -373,9 +373,6 @@ test("Indicador superior desliza120ms, recorta o Mapa e respeita movimento reduz
           alturaTotalNavBar: (bottom) => 58 + bottom,
         },
         "@/src/components/demo/InterfaceDemo": {
-          useMovimentoReduzido: () => false,
-        },
-        "@/src/components/demo/InterfaceDemo": {
           useMovimentoReduzido: () => reduced,
         },
         "expo-router": {

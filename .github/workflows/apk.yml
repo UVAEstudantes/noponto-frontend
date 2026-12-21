@@ -1,8 +1,10 @@
 name: APK
 
 # Push na main publica APK de producao como release no repo
-# UVAEstudantes/.github, onde as releases ja moram.
-# Push na develop publica APK dev como prerelease visivel neste repo.
+# UVAEstudantes/.github, onde as releases ja moram, sem aprovacao.
+# Push na develop espera aprovacao no environment apk-dev antes de
+# gerar o APK dev: acumula mudancas e aprova so quando quiser testar.
+# Run manual nao pede aprovacao de novo. PR nao gera APK, so o CI.
 # So roda com a variavel NOPONTO_APK_CI_ENABLED=true no repositorio;
 # ate la, nada e publicado. Fluxo completo em docs/ci-apk.md.
 on:
@@ -22,13 +24,21 @@ on:
 permissions:
   contents: write
 
+# Na develop, push novo cancela a run anterior ainda esperando
+# aprovacao ou rodando: nao forma fila de APK atrasado. Na main,
+# release em andamento nunca e cancelada por push seguinte.
 concurrency:
   group: apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref_name == 'develop' }}
 
 jobs:
   apk:
     if: vars.NOPONTO_APK_CI_ENABLED == 'true'
+    # Portao de aprovacao so no push da develop. Producao e run manual
+    # usam environment sem reviewers e passam direto. Sem o environment
+    # apk-dev criado com required reviewers, o GitHub cria vazio e o
+    # APK dev gera sem aprovacao: criar antes de colar este arquivo.
+    environment: ${{ github.event_name == 'push' && github.ref_name == 'develop' && 'apk-dev' || 'apk-sem-aprovacao' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
