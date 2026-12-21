@@ -65,7 +65,7 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
     '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{},carregarPreferenciasMapa:async()=>({estilo:'padrao',rotulos:true,pontosInteresse:true}),salvarPreferenciasMapa:async()=>{}},
     '@/src/constants/estilosMapa':{PREFERENCIAS_MAPA_PADRAO:{estilo:'padrao',rotulos:true,pontosInteresse:true}},
-    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},
+    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},'@/src/components/AtualizacaoConfiguracao':{AtualizacaoConfiguracao:'Atualizacao'},
   });
   const render=()=>h.render(()=>Settings());
   const toggle=tree=>nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Primeiros passos, etapas do tutorial');

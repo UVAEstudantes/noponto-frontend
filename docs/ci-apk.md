@@ -93,27 +93,38 @@ release pode ser editada para o padrao com subsecoes por area.
 
 ## Anuncio de atualizacao
 
-Hoje a versao anunciada vem de variavel de ambiente do backend
-(`AppVersao__VersaoRecente`, `AppVersao__UrlAtualizacao`) e o push sai
-por `POST /admin/avisos/anunciar-atualizacao`. Atualizar a variavel
-exige mexer no servidor e reiniciar a API, entao o CI nao chama isso
-direto.
+O app de producao baixa a atualizacao dentro dele: o aviso ganha o botao
+"Atualizar agora", o APK baixa com progresso, o app confere tamanho e
+SHA-256 e abre o instalador do Android para confirmar. Sem Play Store e
+sem OTA. O canal dev fica fora desse fluxo.
 
-Desenho do gancho, em duas partes:
+Contrato com o backend:
 
-1. Backend ganha `POST /admin/app-versao` autenticado por
-   `X-Admin-Key`, persistindo versao e URL no banco e disparando o push
-   uma unica vez por versao. Chamar de novo com a mesma versao nao
-   reenvia. A leitura publica de versao passa a preferir o banco e cai
-   para a variavel de ambiente se nao houver registro.
-2. O workflow ja tem a etapa final pronta, desligada. Com o endpoint no
-   ar, cadastrar o secret `NOPONTO_ADMIN_KEY` no repo do frontend e
-   ligar `NOPONTO_ANUNCIAR_ATUALIZACAO=true`. A partir dai, release de
-   producao nova anuncia sozinha, uma vez por versao, sem spam em
-   reexecucao do workflow.
+- `GET /app/versao` mantem `versaoRecente`, `versaoMinimaSuportada` e
+  `urlAtualizacao` (site) e passa a trazer tambem `urlApk` (URL direta
+  do APK), `tamanhoBytes` (tamanho exato, em bytes) e `sha256`
+  (SHA-256 hexadecimal). Sem os tres campos, o app mantem o
+  comportamento antigo e abre o site.
+- `POST /admin/app-versao`, autenticado por `X-Admin-Key`, recebe
+  `{ versao, url, urlApk, tamanhoBytes, sha256, anunciar }`,
+  persiste o anuncio e dispara o push uma unica vez por versao. Chamar
+  de novo com a mesma versao nao reenvia: e idempotente, entao
+  reexecutar o workflow nao gera spam.
+- A leitura publica prefere o registro do banco e cai para as variaveis
+  de ambiente (`AppVersao__VersaoRecente`, `AppVersao__UrlAtualizacao`)
+  se nao houver registro. Nesse caso nao ha APK anunciado e o app abre
+  o site, como antes.
+
+A etapa final do workflow chama `NoPonto/scripts/ci/anunciar-atualizacao.sh`,
+que calcula tamanho e SHA-256 do APK publicado e faz o POST. Ela continua
+desligada por padrao: com o endpoint no ar, cadastrar o secret
+`NOPONTO_ADMIN_KEY` no repo do frontend e ligar
+`NOPONTO_ANUNCIAR_ATUALIZACAO=true`. A partir dai, release de producao
+nova anuncia sozinha, uma vez por versao.
 
 Enquanto isso, o anuncio continua manual pelo painel adm depois de
-conferir a release publicada.
+conferir a release publicada. Anuncio manual sem `urlApk`,
+`tamanhoBytes` e `sha256` faz o app abrir o site.
 
 ## Ordem de ativacao
 

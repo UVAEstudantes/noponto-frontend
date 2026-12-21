@@ -9,6 +9,8 @@ import { useTema } from '../hooks/useTema';
 import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import { mesclarDecisaoAvisos, type DecisaoExibicao, type ItemExibicao } from '../services/avisos';
 import { buscarDecisaoAvisos, dispensarAviso } from '../services/avisosApi';
+import { atualizacaoInternaDisponivel } from '../services/atualizacaoApp';
+import { FluxoAtualizacao } from './AtualizacaoApp';
 
 // Mostra avisos do servidor e o aviso de atualizacao ao abrir o app.
 // Segue o padrao visual do HealthToast; bloqueante cobre a tela toda.
@@ -19,6 +21,8 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   const insets = useSafeAreaInsets();
   const [decisao, setDecisao] = useState<DecisaoExibicao | null>(null);
   const [indice, setIndice] = useState(0);
+  // Download/instalacao em andamento segura o aviso na tela.
+  const [fluxoAtualizacaoAtivo, setFluxoAtualizacaoAtivo] = useState(false);
   const progresso = useRef(new Animated.Value(0)).current;
   const decisaoRef = useRef<DecisaoExibicao | null>(null);
   const indiceRef = useRef(0);
@@ -44,11 +48,11 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   // dependencia: rebusca que so acrescenta aviso a fila nao reinicia o
   // prazo nem a animacao do toast que ja esta na tela.
   useEffect(() => {
-    if (!itemAtual) return;
+    if (!itemAtual || fluxoAtualizacaoAtivo) return;
     const temporizador = setTimeout(() => dispensarComAnimacao(itemAtual), 15000);
     return () => clearTimeout(temporizador);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chaveAtual]);
+  }, [chaveAtual, fluxoAtualizacaoAtivo]);
 
   useEffect(() => {
     if (!chaveAtual) return;
@@ -111,15 +115,19 @@ export function AvisosApp({ ready }: { ready: boolean }) {
           <Text style={[styles.mensagemBloqueio, { color: cores.textoSecundario }]}>
             {item.mensagem}
           </Text>
-          {!!item.url && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Atualizar o app"
-              onPress={() => abrirUrl(item)}
-              style={({ pressed }) => [styles.botaoAcao, { opacity: pressed ? 0.7 : 1 }]}
-            >
-              <Text style={styles.textoBotaoAcao}>Atualizar agora</Text>
-            </Pressable>
+          {item.atualizacao && atualizacaoInternaDisponivel() ? (
+            <FluxoAtualizacao atualizacao={item.atualizacao} variante="bloqueio" />
+          ) : (
+            !!item.url && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Atualizar o app"
+                onPress={() => abrirUrl(item)}
+                style={({ pressed }) => [styles.botaoAcao, { opacity: pressed ? 0.7 : 1 }]}
+              >
+                <Text style={styles.textoBotaoAcao}>Atualizar agora</Text>
+              </Pressable>
+            )
           )}
         </View>
       </Portal>
@@ -175,15 +183,22 @@ export function AvisosApp({ ready }: { ready: boolean }) {
                 {item.mensagem}
               </Text>
             )}
-            {!!item.url && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Abrir link do aviso"
-                onPress={() => abrirUrl(item)}
-                hitSlop={4}
-              >
-                <Text style={[styles.link, { color: destaque }]}>Abrir</Text>
-              </Pressable>
+            {item.atualizacao && atualizacaoInternaDisponivel() ? (
+              <FluxoAtualizacao
+                atualizacao={item.atualizacao}
+                aoMudarAtividade={setFluxoAtualizacaoAtivo}
+              />
+            ) : (
+              !!item.url && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Abrir link do aviso"
+                  onPress={() => abrirUrl(item)}
+                  hitSlop={4}
+                >
+                  <Text style={[styles.link, { color: destaque }]}>Abrir</Text>
+                </Pressable>
+              )
             )}
           </View>
           <BotaoFechar rotulo="Fechar aviso" onPress={dispensar} tamanho={44} />
