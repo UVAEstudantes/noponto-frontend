@@ -1,4 +1,8 @@
-export const ICONES_PAGAMENTO = ["credit-card", "wallet", "banknote", "landmark", "smartphone", "qr-code"] as const;
+export const ICONES_PAGAMENTO = [
+  "credit-card", "wallet", "banknote", "landmark", "smartphone", "qr-code",
+  "hand-coins", "nfc", "scan-qr-code", "ticket", "ticket-check",
+  "coins", "piggy-bank", "circle-dollar-sign", "receipt", "wallet-cards",
+] as const;
 export type IconePagamento = typeof ICONES_PAGAMENTO[number];
 
 function canais(hex: string) {
