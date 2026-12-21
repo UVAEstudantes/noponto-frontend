@@ -39,6 +39,17 @@ export async function dispensarAviso(chave: string): Promise<void> {
   }
 }
 
+// Versao anunciada pelo servidor, ou null sem rede/resposta valida.
+// Usado tambem pelo botao manual de verificar atualizacao.
+export async function buscarVersaoApp(): Promise<VersaoAppInfo | null> {
+  try {
+    const resposta = await api.get<VersaoAppInfo>('/app/versao');
+    return resposta.ok ? resposta.data ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
 // Busca versao e avisos no servidor. Falha retorna null para quem rebusca
 // com o app aberto manter a decisao atual: sem rede, nada muda na tela e o
 // app segue normal.
