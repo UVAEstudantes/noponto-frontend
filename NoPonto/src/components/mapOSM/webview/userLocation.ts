@@ -66,7 +66,8 @@ export const USER_LOCATION_FILTER_JS = String.raw`(function createUserLocationFi
     if ((velocidadeFix !== null && velocidadeFix < 0.3)
       || (velocidadeFix === null && residuo < accuracy * 0.5)) estado.parado += 1;
     else estado.parado = 0;
-    if (estado.parado >= 1) alpha *= 0.15;
+    if (estado.parado === 1) alpha *= 0.5;
+    else if (estado.parado >= 2) alpha *= 0.15;
     if (estado.parado >= 2) { estado.vx = 0; estado.vy = 0; }
     const beta = alpha * alpha / (2 - alpha);
     estado.x = px + alpha * rx;

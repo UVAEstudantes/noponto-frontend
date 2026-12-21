@@ -13,6 +13,12 @@ versao="${1:?uso: anunciar-atualizacao.sh <versao> <arquivo-apk>}"
 apk="${2:?uso: anunciar-atualizacao.sh <versao> <arquivo-apk>}"
 api="${NOPONTO_API_URL:-https://noponto-api.shares.zrok.io}"
 
+# So anuncia versao no formato do projeto e o asset exato daquela release:
+# hash de outro arquivo faria o app recusar o download dos usuarios.
+echo "$versao" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta)?$' \
+  || { echo "Versao fora do formato esperado: $versao" >&2; exit 1; }
+test "$(basename "$apk")" = "NoPonto-v$versao.apk" \
+  || { echo "Arquivo nao e o asset da versao $versao: $apk" >&2; exit 1; }
 test -n "${NOPONTO_ADMIN_KEY:-}" || { echo "Secret NOPONTO_ADMIN_KEY ausente." >&2; exit 1; }
 test -s "$apk" || { echo "APK nao encontrado ou vazio: $apk" >&2; exit 1; }
 

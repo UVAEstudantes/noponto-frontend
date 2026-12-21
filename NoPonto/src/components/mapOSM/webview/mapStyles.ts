@@ -74,10 +74,10 @@ export const MAP_WEBVIEW_STYLES = `
     .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;
-      border-left:6px solid transparent;border-right:6px solid transparent;
-      border-bottom:9px solid #38bdf8;
-      transform:translate(-50%,-50%) rotate(var(--h,0deg)) translateY(-15px);
-      transform-origin:50% 50%;transition:transform .2s ease-out;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))
+      border-left:7px solid transparent;border-right:7px solid transparent;
+      border-bottom:11px solid #38bdf8;
+      transform:translate(-50%,-50%) rotate(var(--h,0deg)) translateY(-16px);
+      transform-origin:50% 50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))
     }
 
     .bus-marker{background:transparent;border:none}
