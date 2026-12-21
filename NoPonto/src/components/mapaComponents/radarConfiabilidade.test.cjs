@@ -171,7 +171,7 @@ function railSheet(overrides = {}) {
     "@/src/constants/modaisMapa": { identidadeModalMapa: modal => ({ Icon: modal === "metro" ? "MetroIcon" : "SurfaceTrainIcon" }) },
     "./terminalPresenceSection": { renderTerminalPresenceSection: () => null },
     "./radarVehicleCardView": { renderRadarVehicleCard: p => ({ type: "Card", props: { children: [p.badge, p.title, p.subtitle, p.metadata, p.trailing] } }) },
-    "./radarAvisosPorVoz": { __esModule: true, default: "Voice" }, "expo-blur": { BlurView: "BlurView" },
+    "expo-blur": { BlurView: "BlurView" },
     "../../utils/haptics": { hapticEncaixe() {} },
     ...overrides,
   };
