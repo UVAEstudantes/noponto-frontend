@@ -186,13 +186,10 @@ jobs:
               --target "$GITHUB_SHA"
           fi
 
-      # Gancho de anuncio, desligado por padrao. Liga com a variavel
-      # NOPONTO_ANUNCIAR_ATUALIZACAO=true depois que o backend tiver o
-      # endpoint idempotente de versao anunciada. O script calcula
-      # tamanho e SHA-256 do APK e anuncia a URL direta dele, para o app
-      # baixar a atualizacao por dentro. Ver docs/ci-apk.md.
-      - name: Anuncia atualizacao aos usuarios
-        if: env.CANAL == 'production' && vars.NOPONTO_ANUNCIAR_ATUALIZACAO == 'true'
-        env:
-          NOPONTO_ADMIN_KEY: ${{ secrets.NOPONTO_ADMIN_KEY }}
-        run: bash scripts/ci/anunciar-atualizacao.sh "${{ steps.versao.outputs.versao }}" "${{ steps.apk.outputs.arquivo }}"
+      # O CI publica e para: anuncio aos usuarios e aprovacao manual,
+      # depois de testar no aparelho, pelo workflow Anunciar atualizacao.
+      - name: Resumo da release
+        if: env.CANAL == 'production'
+        run: |
+          echo "Release v${{ steps.versao.outputs.versao }} publicada, sem anuncio aos usuarios." >> "$GITHUB_STEP_SUMMARY"
+          echo "Depois de instalar e testar no aparelho, aprove em Actions -> Anunciar atualizacao -> Run workflow, informando a versao ${{ steps.versao.outputs.versao }}." >> "$GITHUB_STEP_SUMMARY"
