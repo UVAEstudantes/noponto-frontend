@@ -89,7 +89,7 @@ export default function OpcoesRepeticao({ dias, dataLocal, disabled, onUmaVez, o
         </Pressable>
       )}
 
-      {mostrarDias && preset !== 'uma-vez' && (
+      {mostrarDias && (
         <View style={{ flexDirection: 'row', gap: 6, paddingTop: 2, flexWrap: 'wrap' }}>
           {DIAS_SEMANA.map((dia, i) => {
             const selecionado = dias.includes(i);
