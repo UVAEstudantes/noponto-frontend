@@ -7,4 +7,25 @@ module.exports = defineConfig([
   {
     ignores: ["dist/*"],
   },
+  {
+    // Testes e scripts .cjs rodam no Node, fora do app: globais do CommonJS.
+    files: ["**/*.cjs"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: {
+        __dirname: "readonly",
+        __filename: "readonly",
+        Buffer: "readonly",
+        console: "readonly",
+        exports: "readonly",
+        module: "readonly",
+        process: "readonly",
+        require: "readonly",
+      },
+    },
+    rules: {
+      // Arquivos antigos declaram /* global __dirname */ no topo.
+      "no-redeclare": "off",
+    },
+  },
 ]);

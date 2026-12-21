@@ -65,7 +65,7 @@ function runtime() {
     parseNum:v=>v==null?null:Number(v),safeId:v=>v,formatElapsed:()=>"5 min",
     modalIconSvg:()=>'<svg></svg>',escapeHtml:v=>String(v).replace(/</g,'&lt;'),refreshIcons(){},vehiclePopups:{},
     tutorialNativeHighlight:()=>false, tutorialSchedule(){}, tutorialVehicleClicked(){},
-    drState:{}, vehicleIndexByOrder: {}, vehicleMarkers: {}, physicalMarkers: markers,
+    vehicleIndexByOrder: {}, vehicleMarkers: {}, physicalMarkers: markers,
     lastPhysicalPresence: [], Date: FakeDate };
   const run = (from,to) => vm.runInNewContext(script.slice(script.indexOf(from),script.indexOf(to,script.indexOf(from))),context);
   run('function gpsSignalHtml(', 'function gpsMarkerOpacity(');

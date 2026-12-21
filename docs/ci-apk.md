@@ -2,10 +2,19 @@
 
 ## Fluxo
 
-- `feature/*` -> PR para `develop`. Testa no aparelho com o APK dev.
-- Push na `develop` publica APK dev como prerelease visivel no repo do
-  frontend, tag `dev-v<versao>-<run>`, pacote
-  `com.guilhermedesales.nononto.dev`.
+- `feature/*` -> PR para `develop`. O PR roda so o workflow `CI`
+  (typecheck e lint), sem gerar APK.
+- Push na `develop` tambem roda o `CI` e deixa o workflow `APK`
+  esperando aprovacao no environment `apk-dev`. Nada e gerado ate o
+  clique em "Review deployments" -> aprovar. Assim da para acumular
+  varias mudancas na `develop` e gerar um APK dev so, quando for
+  testar no aparelho: prerelease visivel no repo do frontend, tag
+  `dev-v<versao>-<run>`, pacote `com.guilhermedesales.nononto.dev`.
+  Push novo na `develop` cancela a run anterior ainda esperando
+  aprovacao ou rodando, entao nao forma fila de APK atrasado: vale
+  sempre o commit mais recente. Rodar o workflow `APK` na mao
+  (Run workflow, canal development) gera direto, sem aprovacao de
+  novo, porque o clique de rodar ja e a decisao.
 - Quando acumular o que vale publicar, PR de promocao `develop` -> `main`
   com o bump de versao. Push na `main` publica APK de producao no repo
   `UVAEstudantes/.github`, onde as releases ja moram: tag `v<versao>`,
@@ -142,21 +151,45 @@ da chave admin do backend) e o arquivo
 `NOPONTO_ANUNCIAR_ATUALIZACAO` existir nas Settings, apagar: ela nao
 controla mais nada.
 
-O anuncio manual pelo painel adm continua como alternativa. Anuncio
-manual sem `urlApk`, `tamanhoBytes` e `sha256` faz o app abrir o site.
+O caminho de anuncio e um so: o workflow manual. O painel adm tem
+botao antigo de anunciar (`POST /admin/avisos/anunciar-atualizacao`),
+mas ele nao manda `urlApk`, `tamanhoBytes` nem `sha256`, entao o app
+cai para abrir o site em vez de atualizar por dentro. Nao usar os
+dois: aprovou pelo workflow, nao anuncia pelo adm, e vice-versa.
+
+## Aprovacao do APK dev (environment)
+
+O portao e um environment do GitHub, igual ao `production` do
+backend. Criar antes de colar o workflow novo, senao o GitHub cria o
+environment vazio na primeira run e o APK dev gera sem aprovacao:
+
+1. Repo do frontend -> Settings -> Environments -> New environment.
+2. Nome exato: `apk-dev`.
+3. Marcar "Required reviewers" e adicionar o proprio usuario.
+4. Salvar. Nao precisa cadastrar secret no environment: os secrets
+   do repositorio continuam valendo.
+
+Com isso, push na `develop` para no job `apk` com o botao "Review
+deployments" na pagina da run. Aprovar gera o APK daquele commit;
+rejeitar ou ignorar nao gera nada, e o proximo push substitui a run
+esperando. Producao e run manual usam environment sem reviewers
+(`apk-sem-aprovacao`, criado sozinho) e passam direto.
 
 ## Ordem de ativacao
 
-1. Mergear o PR desta automacao e colar o workflow atualizado em
-   `.github/workflows/apk.yml` na `main` e na `develop` (merge
-   `main` -> `develop` leva o arquivo).
-2. Cadastrar o secret `NOPONTO_RELEASES_TOKEN`, com
-   `NOPONTO_APK_CI_ENABLED` ainda desligada.
-3. Rodar o workflow manual no canal development e instalar o APK dev
+1. Criar o environment `apk-dev` com required reviewers, como acima.
+2. Mergear o PR desta automacao e colar os workflows atualizados:
+   `.github/workflows/ci.yml` e `.github/workflows/apk.yml` na
+   `main` e na `develop` (merge `main` -> `develop` leva os
+   arquivos), e `.github/workflows/anunciar-atualizacao.yml` na
+   `main`.
+3. Cadastrar os secrets, com `NOPONTO_APK_CI_ENABLED` ainda
+   desligada.
+4. Rodar o workflow manual no canal development e instalar o APK dev
    por cima do atual.
-4. Ligar `NOPONTO_APK_CI_ENABLED=true`. O proximo push na `develop`
-   publica prerelease dev no frontend; a proxima promocao para a
-   `main`, com bump, publica a release de producao no repo
-   `UVAEstudantes/.github`.
-5. Conferir assinatura e instalacao por cima no aparelho antes de
-   anunciar para os usuarios.
+5. Ligar `NOPONTO_APK_CI_ENABLED=true`. Push na `develop` espera
+   aprovacao para gerar APK dev; promocao para a `main`, com bump,
+   publica a release de producao no repo `UVAEstudantes/.github`
+   direto, sem anuncio.
+6. Conferir assinatura e instalacao por cima no aparelho antes de
+   anunciar para os usuarios pelo workflow `Anunciar atualizacao`.
