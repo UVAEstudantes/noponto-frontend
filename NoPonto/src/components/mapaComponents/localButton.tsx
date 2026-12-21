@@ -8,6 +8,7 @@ const ROTULOS_NIVEL: Record<number, string> = {
   1: "Mais perto",
   2: "Padrão",
   3: "Mais longe",
+  4: "Direção",
 };
 
 function LocalButton({

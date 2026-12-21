@@ -222,9 +222,9 @@ test('heads-up cabe na altura do MIUI com duas linhas visiveis', () => {
     const layout = ler(`${modulo}/res/layout/${nome}`);
     // Piso e respiro contidos: conteudo acima disso e cortado pelo
     // container do heads-up e a barra aparece vazia.
-    assert.match(layout, /android:minHeight="52dp"/);
-    assert.match(layout, /android:paddingTop="6dp"/);
-    assert.match(layout, /android:paddingBottom="6dp"/);
+    assert.match(layout, /android:minHeight="48dp"/);
+    assert.match(layout, /android:paddingTop="0dp"/);
+    assert.match(layout, /android:paddingBottom="10dp"/);
     assert.doesNotMatch(layout, /android:layout_gravity=/);
     assert.doesNotMatch(layout, /android:minHeight="(?:5[3-9]|[6-9]\d|\d{3,})dp"/);
     const ids = [...layout.matchAll(/@\+id\/(\w+)/g)].map(m => m[1]);

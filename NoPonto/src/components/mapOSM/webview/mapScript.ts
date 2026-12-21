@@ -1680,6 +1680,32 @@ function setLineOpacity(dark){
 }
 
 var lastAccuracySignature='';
+var rumoBussola=null,rumoBussolaEm=0,rumoGps=null,rumoGpsEm=0,velocidadeGps=null;
+var userHeadingRender=null,ultimoRumoAplicado=null;
+function deltaAngulo(de,para){return ((para-de+540)%360)-180}
+// Fusao de rumo: andando de verdade o GPS manda (celular no bolso ou no
+// onibus nao aponta para onde vai); parado/devagar quem manda e a bussola,
+// que e o que a pessoa espera ao virar o corpo no ponto.
+function fundirRumoUsuario(){
+  var agora=Date.now();
+  var gpsFresco=rumoGps!==null&&agora-rumoGpsEm<4000;
+  var bussolaFresca=rumoBussola!==null&&agora-rumoBussolaEm<5000;
+  var andando=velocidadeGps!==null&&velocidadeGps>=2;
+  var novo=null;
+  if(andando&&gpsFresco)novo=rumoGps;
+  else if(bussolaFresca)novo=rumoBussola;
+  else if(gpsFresco)novo=rumoGps;
+  if(novo!==null)userHeading=novo;
+  return userHeading;
+}
+window.updateUserHeading=function(heading){
+  var h=normHeading(heading);
+  if(h===null)return;
+  rumoBussola=h;rumoBussolaEm=Date.now();
+  fundirRumoUsuario();
+  aplicarRumoUsuario();
+  agendarFrameUsuario();
+};
 function desenharPrecisaoUsuario(lat,lng,accuracy){
   lastAccuracy={lat:lat,lng:lng,accuracy:accuracy};
   if(!map||!map.getSource||!map.getSource('user-accuracy'))return;
@@ -1697,17 +1723,25 @@ function desenharPrecisaoUsuario(lat,lng,accuracy){
   }
   map.getSource('user-accuracy').setData({type:'FeatureCollection',features:features});
 }
-var lastUserHeadingSignature='';
 function aplicarRumoUsuario(){
   var arrow=document.querySelector('.user-arrow');
   if(!arrow)return;
+  if(userHeading===null){arrow.style.display='none';ultimoRumoAplicado=null;return;}
   var bearing=(map&&map.getBearing)?map.getBearing():0;
-  var signature=userHeading===null?'none':Math.round(userHeading-bearing);
-  if(signature===lastUserHeadingSignature)return;
-  lastUserHeadingSignature=signature;
-  if(userHeading===null){arrow.style.display='none';return;}
+  var rumo=userHeadingRender===null?userHeading:userHeadingRender;
+  var ajustado=rumo-bearing;
+  // Unwrap igual ao dos veiculos: sem isso a seta gira 358 graus ao cruzar
+  // o norte (359 -> 1) em vez de andar 2 graus.
+  if(ultimoRumoAplicado!==null)ajustado=ultimoRumoAplicado+deltaAngulo(ultimoRumoAplicado,ajustado);
+  if(ultimoRumoAplicado!==null&&Math.abs(ajustado-ultimoRumoAplicado)<0.1)return;
+  ultimoRumoAplicado=ajustado;
   arrow.style.display='block';
-  arrow.style.setProperty('--h',(userHeading-bearing)+'deg');
+  arrow.style.setProperty('--h',ajustado+'deg');
+}
+function agendarFrameUsuario(){
+  if((typeof mapaAtivo==='undefined'||mapaAtivo)&&userAnimationFrame===null&&userTarget&&userRender){
+    userLastFrame=0;userAnimationFrame=requestAnimationFrame(userFrame);
+  }
 }
 // Animacao continua: um unico loop persegue o alvo extrapolado pela
 // velocidade do filtro com aproximacao exponencial, sem reiniciar a cada
@@ -1727,10 +1761,23 @@ function userFrame(ts){
   var goalLat=userTarget.lat+vy*escala/111320;
   var goalLng=userTarget.lng+vx*escala/(111320*Math.cos(userTarget.lat*Math.PI/180));
   var distGoal=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320*Math.cos(userRender.lat*Math.PI/180));
+  // Rumo exibido interpola entre fixes/leitura de bussola em vez de pular
+  // de grau em grau a 1 Hz.
+  var rumoMovendo=false;
+  if(userHeading!==null){
+    if(userHeadingRender===null)userHeadingRender=userHeading;
+    var dRumo=deltaAngulo(userHeadingRender,userHeading);
+    if(Math.abs(dRumo)>0.2){
+      userHeadingRender=(userHeadingRender+dRumo*(1-Math.exp(-dtFrame/0.25))+360)%360;
+      rumoMovendo=Math.abs(deltaAngulo(userHeadingRender,userHeading))>0.5;
+    }else userHeadingRender=userHeading;
+    aplicarRumoUsuario();
+  }
   // Parado: congela o ponto em vez de perseguir jitter de poucos metros.
-  // Se o alvo acumular distancia real, o proximo fix retoma o deslize.
-  if(velocidade<0.5&&distGoal<2){userLastFrame=0;return;}
-  var k=1-Math.exp(-dtFrame/(velocidade>=0.5?0.35:0.8));
+  // Se o alvo acumular distancia real, o proximo fix retoma o deslize. O
+  // rumo e a camera em modo direcao continuam vivos mesmo com ponto parado.
+  var pontoCongelado=velocidade<0.5&&distGoal<2;
+  var k=pontoCongelado?0:1-Math.exp(-dtFrame/(velocidade>=1?0.2:velocidade>=0.5?0.35:0.8));
   var latAnterior=userRender.lat,lngAnterior=userRender.lng;
   userRender.lat+=(goalLat-userRender.lat)*k;
   userRender.lng+=(goalLng-userRender.lng)*k;
@@ -1738,16 +1785,30 @@ function userFrame(ts){
   if(moveu>0.05)userMarker.setLngLat([userRender.lng,userRender.lat]);
   // Camera so reposiciona acima de meio pixel: jumpTo a cada frame dispara
   // move/moveend 60x por segundo, satura a WebView e briga com o gesto.
+  var cameraMovendo=false;
   if(autoFollow&&!cameraOcupada()&&map.getCenter){
     var centro=map.getCenter();
     var zoom=map.getZoom?map.getZoom():15;
     var metrosPorPixel=156543.03*Math.cos(userRender.lat*Math.PI/180)/Math.pow(2,zoom);
-    if(distanceMeters(centro,userRender)>Math.min(1,Math.max(0.2,metrosPorPixel*0.5))){
-      runInternal(function(){map.jumpTo({center:[userRender.lng,userRender.lat]})},'user-follow');
+    var moverCentro=distanceMeters(centro,userRender)>Math.min(1,Math.max(0.2,metrosPorPixel*0.5));
+    var opcoes={center:[userRender.lng,userRender.lat]};
+    if(modoDirecao&&userHeading!==null&&map.getBearing){
+      // Camera na direcao do usuario: persegue o rumo suavizado com teto
+      // angular, para girar junto sem tremer com o magnetometro.
+      if(rumoCamera===null)rumoCamera=map.getBearing();
+      var dCamera=deltaAngulo(rumoCamera,userHeading);
+      var passo=dCamera*(1-Math.exp(-dtFrame/0.7));
+      var teto=75*dtFrame;
+      if(passo>teto)passo=teto;else if(passo<-teto)passo=-teto;
+      if(Math.abs(dCamera)>0.5){rumoCamera=(rumoCamera+passo+360)%360;cameraMovendo=true;}
+      if(Math.abs(deltaAngulo(map.getBearing(),rumoCamera))>0.3)opcoes.bearing=rumoCamera;
+    }
+    if(moverCentro||opcoes.bearing!==undefined){
+      runInternal(function(){map.jumpTo(opcoes)},'user-follow');
     }
   }
   var dist=Math.hypot((goalLat-userRender.lat)*111320,(goalLng-userRender.lng)*111320);
-  if(dist>0.5||(velocidade>=1&&idade<1.2))userAnimationFrame=requestAnimationFrame(userFrame);
+  if((!pontoCongelado&&dist>0.5)||(velocidade>=1&&idade<1.2)||rumoMovendo||cameraMovendo)userAnimationFrame=requestAnimationFrame(userFrame);
   else userLastFrame=0;
 }
 function updateUser(data){
@@ -1757,7 +1818,10 @@ function updateUser(data){
   userLastUpdate=Date.now();
   var firstPosition=userMarker.getElement().style.visibility==='hidden';
   userTarget=pos;
-  userTargetAt=performance.now();
+  // Idade real do fix: sem compensar a latencia GPS -> host -> WebView, a
+  // extrapolacao comeca atrasada e o ponto anda ~1 s atras do usuario.
+  var idadeFix=data.timestamp?Math.max(0,Math.min(1500,Date.now()-data.timestamp)):0;
+  userTargetAt=performance.now()-idadeFix;
   if(firstPosition||pos.snap||!userRender){
     userRender={lat:pos.lat,lng:pos.lng};
     userMarker.setLngLat([pos.lng,pos.lat]);
@@ -1765,9 +1829,12 @@ function updateUser(data){
   }
   userMarker.getElement().style.visibility='visible';
   desenharPrecisaoUsuario(pos.lat,pos.lng,pos.accuracy);
-  if((typeof mapaAtivo==='undefined'||mapaAtivo)&&userAnimationFrame===null){userLastFrame=0;userAnimationFrame=requestAnimationFrame(userFrame);}
-  userHeading=normHeading(pos.heading);
+  rumoGps=normHeading(pos.heading);
+  if(rumoGps!==null)rumoGpsEm=Date.now();
+  velocidadeGps=typeof data.speed==='number'?data.speed:(typeof pos.speed==='number'?pos.speed:null);
+  fundirRumoUsuario();
   aplicarRumoUsuario();
+  agendarFrameUsuario();
 }
 
 function focusOnVehicle(payload){
@@ -1928,7 +1995,7 @@ window.onload=function(){
       if(!gestoUsuario||!gestoInicio)return;
       var p=pontoEvento(e);if(!p)return;
       if(Math.hypot(p.x-gestoInicio.x,p.y-gestoInicio.y)>8&&autoFollow){
-        registrarZoomFollow();autoFollow=false;
+        registrarZoomFollow();autoFollow=false;sairModoDirecao();
       }
     }
     function fimGesto(){gestoUsuario=false;gestoInicio=null;}
@@ -1939,7 +2006,7 @@ window.onload=function(){
     map.on('mousedown',inicioGesto);
     map.on('mousemove',moverGesto);
     map.on('mouseup',fimGesto);
-    map.on('dragstart',function(){registrarZoomFollow();autoFollow=false;vooUsuario=false;vooUsuarioSeq++});
+    map.on('dragstart',function(){registrarZoomFollow();autoFollow=false;sairModoDirecao();vooUsuario=false;vooUsuarioSeq++});
     map.on('movestart',function(e){
       if(internalMove)return;
       if(e&&e.originalEvent){
@@ -1964,7 +2031,21 @@ window.onload=function(){
       var interno=internalMove;internalMove=false;registrarZoomFollow();
       if(interno)agendarParadasFollow();else agendarParadasUsuario();
     });
-    map.on('rotate',function(){refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola()});
+    var ultimoRefreshRotacao=0,bearingRefreshRotacao=null;
+    map.on('rotate',function(){
+      // No modo direcao o bearing muda a cada frame; refrescar todos os
+      // marcadores a 60 Hz briga com a fluidez. 10 Hz ou >1 grau basta.
+      var agora=performance.now();
+      var bearing=map.getBearing?map.getBearing():0;
+      if(agora-ultimoRefreshRotacao<100&&bearingRefreshRotacao!==null&&Math.abs(deltaAngulo(bearingRefreshRotacao,bearing))<1)return;
+      ultimoRefreshRotacao=agora;bearingRefreshRotacao=bearing;
+      refreshVehicleHeadings();aplicarRumoUsuario();atualizarBussola();
+    });
+    map.on('rotateend',function(e){
+      // Rotacao manual (dois dedos ou toque na bussola) vence o modo
+      // direcao. Rotacao interna do follow/voo nao traz originalEvent.
+      if(e&&e.originalEvent)sairModoDirecao();
+    });
 
     if(mapaAtivo){
       startDR();
@@ -2016,6 +2097,12 @@ var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animaca
 // Niveis do botao de localizacao: 1 fica 60% mais perto que o principal
 // (40% da distancia), 2 principal, 3 ~50% mais longe.
 var nivelZoomUsuario=2,pessoaZoomPerto=Math.log2(1/0.4),pessoaZoomLonge=Math.log2(1.5);
+var modoDirecao=false,rumoCamera=null;
+function sairModoDirecao(){
+  if(!modoDirecao)return;
+  modoDirecao=false;rumoCamera=null;
+  if(nivelZoomUsuario===4)nivelZoomUsuario=2;
+}
 function zoomDoNivelUsuario(nivel,base){
   if(nivel===1)return Math.min(18.5,base+pessoaZoomPerto);
   if(nivel===3)return Math.max(13,base-pessoaZoomLonge);
@@ -2043,7 +2130,7 @@ function agendarParadasUsuario(){
 function registrarZoomFollow(){
   if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;
   // Niveis 1 e 3 sao alturas temporarias do botao e nao redefinem a principal.
-  if(nivelZoomUsuario!==2)return;
+  if(nivelZoomUsuario!==2&&nivelZoomUsuario!==4)return;
   var z=map.getZoom();
   if(typeof z==='number'&&isFinite(z)&&z>=15)zoomFollow=Math.min(z,17);
 }
@@ -2060,17 +2147,24 @@ window.centerOnUser=function(ciclar){
   var zoomAtual=map.getZoom?map.getZoom():zoomAlvo;
   var bearingAtual=map.getBearing?map.getBearing():0;
   var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
-  var enquadrado=distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(bearingAtual)<0.5;
-  // Clique repetido ja em foco alterna o nivel: 2 -> 1 -> 3 -> 2.
+  var bearingAlvoAtual=modoDirecao&&userHeading!==null?userHeading:0;
+  var enquadrado=distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(deltaAngulo(bearingAtual,bearingAlvoAtual))<0.5;
+  // Clique repetido ja em foco alterna o nivel: 2 -> 1 -> 3 -> 4 -> 2.
+  // O 4 e o modo direcao: mesma altura do padrao, camera orientada para
+  // onde o usuario esta apontando e girando junto com ele.
   if(ciclar===true&&autoFollow&&enquadrado){
-    nivel=nivel===2?1:nivel===1?3:2;
+    nivel=nivel===2?1:nivel===1?3:nivel===3?4:2;
     nivelZoomUsuario=nivel;
+    modoDirecao=nivel===4;
+    rumoCamera=modoDirecao?bearingAtual:null;
     zoomAlvo=zoomDoNivelUsuario(nivel,base);
     postStopCardMessage({type:'user_zoom_level',nivel:nivel});
   }else if(enquadrado){
     autoFollow=true;
     return;
   }
+  var bearingAlvo=modoDirecao?(userHeading!==null?userHeading:bearingAtual):0;
+  if(modoDirecao)rumoCamera=bearingAlvo;
   autoFollow=true;
   var duracao=Math.round(Math.min(1400,Math.max(650,650+220*Math.log10(1+distancia/100))));
   vooUsuario=true;
@@ -2078,14 +2172,14 @@ window.centerOnUser=function(ciclar){
   // Se o moveend nao vier, o follow retoma mesmo assim apos o voo.
   setTimeout(function(){if(seq===vooUsuarioSeq)vooUsuario=false},duracao+500);
   runInternal(function(){
-    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:0,pitch:0,duration:duracao,essential:true});
-    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:0,pitch:0,duration:duracao});
+    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:duracao,essential:true});
+    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:duracao});
   },'center-user');
 };
 
 window.fitToCoordinates=function(coords){
   if(!coords||!coords.length||!map)return;
-  autoFollow=false;vooUsuario=false;vooUsuarioSeq++;
+  autoFollow=false;sairModoDirecao();vooUsuario=false;vooUsuarioSeq++;
   var bounds=boundsFromCoords(coords);
   if(!bounds)return;
   runInternal(function(){map.fitBounds(bounds,{padding:50,duration:800})},'fit-coordinates');

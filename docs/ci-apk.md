@@ -68,8 +68,8 @@ Variaveis de repositorio:
 
 - `NOPONTO_APK_CI_ENABLED`: `true` liga o workflow.
 - `NOPONTO_VERSION_CODE_BASE`: base do versionCode.
-- `NOPONTO_ANUNCIAR_ATUALIZACAO`: `true` liga o anuncio aos usuarios,
-  depois do endpoint do backend existir.
+- Nao existe variavel de anuncio automatico: anunciar e aprovacao
+  manual, versao por versao, pelo workflow `Anunciar atualizacao`.
 
 Gerar base64 no Windows, um comando por vez, copiando a saida direto
 para o campo do secret no GitHub:
@@ -115,16 +115,35 @@ Contrato com o backend:
   se nao houver registro. Nesse caso nao ha APK anunciado e o app abre
   o site, como antes.
 
-A etapa final do workflow chama `NoPonto/scripts/ci/anunciar-atualizacao.sh`,
-que calcula tamanho e SHA-256 do APK publicado e faz o POST. Ela continua
-desligada por padrao: com o endpoint no ar, cadastrar o secret
-`NOPONTO_ADMIN_KEY` no repo do frontend e ligar
-`NOPONTO_ANUNCIAR_ATUALIZACAO=true`. A partir dai, release de producao
-nova anuncia sozinha, uma vez por versao.
+O CI de APK publica a release e para ai: ele nao anuncia nada aos
+usuarios. O anuncio e aprovacao manual, depois de testar no aparelho:
 
-Enquanto isso, o anuncio continua manual pelo painel adm depois de
-conferir a release publicada. Anuncio manual sem `urlApk`,
-`tamanhoBytes` e `sha256` faz o app abrir o site.
+1. A promocao para a `main` publica a release de producao no repo
+   `UVAEstudantes/.github`, sem push para ninguem.
+2. Baixar o APK dessa release, instalar por cima e testar.
+3. Aprovando, rodar Actions -> `Anunciar atualizacao` -> Run workflow
+   na branch `main`, informando a versao publicada (ex.: `1.7.29-beta`)
+   e marcando que testou no aparelho. Esse clique e a aprovacao: so
+   entao o push sai, uma unica vez por versao.
+4. Para provar o caminho sem anunciar, rodar o mesmo workflow com
+   "somente conferir" marcado: ele baixa o asset publicado e confere
+   tamanho e SHA-256, sem fazer o POST.
+
+O workflow de anuncio baixa o asset exatamente como publicado e chama
+`NoPonto/scripts/ci/anunciar-atualizacao.sh`, entao tamanho e SHA-256
+anunciados sao os do arquivo que os usuarios vao baixar. Versao
+digitada errada falha antes do POST, porque a release ou o asset nao
+existem. Reexecutar e seguro pela idempotencia por versao.
+
+Pre-requisitos: secret `NOPONTO_ADMIN_KEY` no repo do frontend (copia
+da chave admin do backend) e o arquivo
+`.github/workflows/anunciar-atualizacao.yml` presente na `main`
+(branch padrao), de onde o Run workflow aparece. Se a variavel antiga
+`NOPONTO_ANUNCIAR_ATUALIZACAO` existir nas Settings, apagar: ela nao
+controla mais nada.
+
+O anuncio manual pelo painel adm continua como alternativa. Anuncio
+manual sem `urlApk`, `tamanhoBytes` e `sha256` faz o app abrir o site.
 
 ## Ordem de ativacao
 
