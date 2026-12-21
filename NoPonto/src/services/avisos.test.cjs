@@ -4,14 +4,22 @@ const fs = require('node:fs');
 const ts = require('typescript');
 const Module = require('node:module');
 const path = require('node:path');
-const filename = path.join(__dirname, 'avisos.ts');
-const mod = new Module(filename, module);
-mod._compile(
-  ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText,
-  filename,
-);
+function carregarTs(nome) {
+  const filename = path.join(__dirname, nome);
+  const mod = new Module(filename, module);
+  mod.require = id => {
+    if (id === './atualizacaoApk') return carregarTs('atualizacaoApk.ts').exports;
+    return require(id);
+  };
+  mod._compile(
+    ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    filename,
+  );
+  return mod;
+}
+const mod = carregarTs('avisos.ts');
 const { compararVersoes, decidirExibicao, mesclarDecisaoAvisos } = mod.exports;
 
 const versaoInfo = {
@@ -102,4 +110,24 @@ test('rebusca sem item visivel substitui e bloqueante novo vale na hora', () => 
   assert.deepEqual(mesclarDecisaoAvisos(null, 0, nova), { decisao: nova, indice: 0 });
   const bloqueante = { bloqueante: { ...item('aviso:a9'), bloqueante: true }, fila: [] };
   assert.deepEqual(mesclarDecisaoAvisos(esgotada, 0, bloqueante), { decisao: bloqueante, indice: 0 });
+});
+
+test('atualizacao com APK anunciado carrega os dados do download interno', () => {
+  const comApk = {
+    ...versaoInfo,
+    urlApk: 'https://exemplo.test/NoPonto-v2.1.0.apk',
+    tamanhoBytes: 123456,
+    sha256: 'b'.repeat(64),
+  };
+  const fila = decidirExibicao('2.0.0', comApk, [], new Set());
+  assert.equal(fila.fila[0].atualizacao.urlApk, comApk.urlApk);
+  assert.equal(fila.fila[0].atualizacao.tamanhoBytes, 123456);
+  const bloqueante = decidirExibicao('1.9.0', comApk, [], new Set());
+  assert.equal(bloqueante.bloqueante.atualizacao.sha256, 'b'.repeat(64));
+});
+
+test('backend antigo sem APK mantem so a url do site', () => {
+  const decisao = decidirExibicao('2.0.0', versaoInfo, [], new Set());
+  assert.equal(decisao.fila[0].atualizacao, null);
+  assert.equal(decisao.fila[0].url, versaoInfo.urlAtualizacao);
 });

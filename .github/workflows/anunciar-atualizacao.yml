@@ -1,0 +1,67 @@
+name: Anunciar atualizacao
+
+# Aprovacao manual do anuncio aos usuarios. O CI de APK publica a release
+# e para; depois de instalar e testar no aparelho, rodar este workflow na
+# main informando a versao. So entao o push sai, uma vez por versao.
+# Ver docs/ci-apk.md.
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Versao ja publicada e testada (ex.: 1.7.29-beta)"
+        required: true
+        type: string
+      testei_no_aparelho:
+        description: Instalei e testei esta versao no aparelho
+        required: true
+        type: boolean
+        default: false
+      somente_conferir:
+        description: Baixar e conferir o APK sem anunciar
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anunciar-${{ inputs.versao }}
+  cancel-in-progress: false
+
+jobs:
+  anunciar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERSAO: ${{ inputs.versao }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Valida entrada
+        run: |
+          echo "$VERSAO" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-beta)?$' \
+            || { echo "Versao fora do formato esperado: $VERSAO" >&2; exit 1; }
+          if [ "${{ inputs.somente_conferir }}" != "true" ] && \
+             [ "${{ inputs.testei_no_aparelho }}" != "true" ]; then
+            echo "Confirme o teste no aparelho antes de anunciar." >&2
+            exit 1
+          fi
+
+      # Baixa o asset exatamente como publicado, para tamanho e SHA-256
+      # serem os do APK que os usuarios vao baixar.
+      - name: Baixa o APK da release publicada
+        env:
+          GH_TOKEN: ${{ secrets.NOPONTO_RELEASES_TOKEN }}
+        run: |
+          gh release download "v$VERSAO" \
+            --repo UVAEstudantes/.github \
+            --pattern "NoPonto-v$VERSAO.apk"
+          test -s "NoPonto-v$VERSAO.apk"
+          sha256sum "NoPonto-v$VERSAO.apk"
+
+      - name: Anuncia aos usuarios
+        if: inputs.somente_conferir != true
+        env:
+          NOPONTO_ADMIN_KEY: ${{ secrets.NOPONTO_ADMIN_KEY }}
+        run: bash NoPonto/scripts/ci/anunciar-atualizacao.sh "$VERSAO" "NoPonto-v$VERSAO.apk"

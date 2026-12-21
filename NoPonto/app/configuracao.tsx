@@ -25,6 +25,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import { AtualizacaoConfiguracao } from "@/src/components/AtualizacaoConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
 import { carregarModoTecladoPesquisa, salvarModoTecladoPesquisa, carregarPreferenciasMapa, salvarPreferenciasMapa, type ModoTecladoPesquisa } from "@/src/services/storage";
 import { PREFERENCIAS_MAPA_PADRAO, type PreferenciasMapa } from "@/src/constants/estilosMapa";
@@ -422,6 +423,8 @@ const Configuracao = () => {
             }}
           />
         </View>
+
+        <AtualizacaoConfiguracao />
 
       <GatewayFooter />
       <FormularioReporte visivel={reporteAberto} aoFechar={() => setReporteAberto(false)} />

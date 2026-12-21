@@ -1,5 +1,10 @@
 // Logica pura de avisos e versao do app: sem rede, sem armazenamento, sem UI.
 // Contrato do backend: GET /app/versao e GET /avisos (ja filtrado por validade).
+// GET /app/versao tambem pode trazer urlApk, tamanhoBytes e sha256
+// para baixar a atualizacao dentro do app; sem eles, vale o site antigo.
+// Ver atualizacaoApk.ts para a validacao desse anuncio.
+
+import { extrairAtualizacaoApk, type AtualizacaoApk } from './atualizacaoApk';
 
 export type NivelAviso = 'informativo' | 'importante' | 'obrigatorio';
 
@@ -18,6 +23,9 @@ export interface VersaoAppInfo {
   versaoRecente: string;
   versaoMinimaSuportada: string;
   urlAtualizacao?: string | null;
+  urlApk?: string | null;
+  tamanhoBytes?: number | null;
+  sha256?: string | null;
 }
 
 // Item pronto para exibicao, venha de um aviso ou da atualizacao de versao.
@@ -28,6 +36,10 @@ export interface ItemExibicao {
   url?: string | null;
   nivel: NivelAviso;
   bloqueante: boolean;
+  // Presente so no aviso de atualizacao com APK baixavel anunciado.
+  // Quem exibe decide pelo canal: producao baixa por dentro, o resto
+  // abre a url como sempre.
+  atualizacao?: AtualizacaoApk | null;
 }
 
 export interface DecisaoExibicao {
@@ -88,6 +100,7 @@ export function decidirExibicao(
           mensagem:
             'Esta versão do NoPonto não é mais suportada. Atualize o app para continuar usando.',
           url: versaoInfo.urlAtualizacao,
+          atualizacao: extrairAtualizacaoApk(versaoInfo),
           nivel: 'obrigatorio',
           bloqueante: true,
         },
@@ -102,6 +115,7 @@ export function decidirExibicao(
           titulo: 'Nova versão disponível',
           mensagem: `A versão ${versaoInfo.versaoRecente} do NoPonto já está disponível.`,
           url: versaoInfo.urlAtualizacao,
+          atualizacao: extrairAtualizacaoApk(versaoInfo),
           nivel: 'importante',
           bloqueante: false,
         });

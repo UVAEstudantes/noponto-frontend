@@ -186,17 +186,10 @@ jobs:
               --target "$GITHUB_SHA"
           fi
 
-      # Gancho de anuncio, desligado por padrao. Liga com a variavel
-      # NOPONTO_ANUNCIAR_ATUALIZACAO=true depois que o backend tiver o
-      # endpoint idempotente de versao anunciada. Ver docs/ci-apk.md.
-      - name: Anuncia atualizacao aos usuarios
-        if: env.CANAL == 'production' && vars.NOPONTO_ANUNCIAR_ATUALIZACAO == 'true'
-        env:
-          NOPONTO_ADMIN_KEY: ${{ secrets.NOPONTO_ADMIN_KEY }}
+      # O CI publica e para: anuncio aos usuarios e aprovacao manual,
+      # depois de testar no aparelho, pelo workflow Anunciar atualizacao.
+      - name: Resumo da release
+        if: env.CANAL == 'production'
         run: |
-          test -n "$NOPONTO_ADMIN_KEY" || { echo "Secret NOPONTO_ADMIN_KEY ausente." >&2; exit 1; }
-          curl --fail --silent --show-error \
-            -X POST "https://noponto-api.shares.zrok.io/admin/app-versao" \
-            -H "X-Admin-Key: $NOPONTO_ADMIN_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"versao\":\"${{ steps.versao.outputs.versao }}\",\"url\":\"https://github.com/UVAEstudantes/.github/releases/tag/${{ steps.versao.outputs.tag }}\",\"anunciar\":true}"
+          echo "Release v${{ steps.versao.outputs.versao }} publicada, sem anuncio aos usuarios." >> "$GITHUB_STEP_SUMMARY"
+          echo "Depois de instalar e testar no aparelho, aprove em Actions -> Anunciar atualizacao -> Run workflow, informando a versao ${{ steps.versao.outputs.versao }}." >> "$GITHUB_STEP_SUMMARY"

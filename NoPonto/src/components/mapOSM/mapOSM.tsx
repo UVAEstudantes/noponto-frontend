@@ -14,6 +14,7 @@ import { WebView } from "react-native-webview";
 import { MapaOSMProps, MapaOSMRef } from "./types";
 import { buildMapHtml } from "./webview/mapHtml";
 import { useUnifiedLocation } from '@/src/services/unifiedLocation';
+import { useUserHeadingWatch } from '@/src/hooks/useUserHeadingWatch';
 import { createHybridComposer } from '@/src/services/hybridContext';
 import {GPS_POLICY} from '@/src/services/gpsPresentationPolicy';
 import { MapRealtimeDeltaBuilder, compactarLinhaEstrutural } from "@/src/services/mapRealtimeDelta";
@@ -323,6 +324,16 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       );
     }, [mapReady, mapGeneration, mapaAtivo, location]);
 
+    // Bussola direto para a WebView, sem estado na tela: alimenta a seta
+    // parado/devagar e o modo direcao da camera. So com mapa pronto, tela
+    // em foco e app em primeiro plano; background desliga junto do resto.
+    useUserHeadingWatch(Boolean(mapReady && mapaAtivo && location?.coords), (heading) => {
+      injectWebViewCommand(
+        webViewRef,
+        `if(window.updateUserHeading) window.updateUserHeading(${heading});`,
+      );
+    });
+
     // Primeira posição real após o mapa carregar: usa a mesma animação do botão de centralizar.
     const centeredGeneration = useRef(-1);
     useEffect(() => {
@@ -452,7 +463,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
             if (payload?.type === "stop_card_close" && payload.paradaId) {
               onStopCardClose?.(String(payload.paradaId));
             }
-            if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3)) {
+            if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3 || payload.nivel === 4)) {
               DeviceEventEmitter.emit("noponto:nivel-zoom", payload.nivel);
             }
             if (__DEV__ && payload?.type === "realtime_metrics") {

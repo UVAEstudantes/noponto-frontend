@@ -21,7 +21,7 @@ function runtime(hidden = false) {
     window:{}, gestures:{}, Date, Math, Number, autoFollow:false, userAnimationFrame:null, performance:{now:()=>clock},
     requestAnimationFrame: fn=>{frames.set(++frame,fn);return frame;},cancelAnimationFrame:id=>frames.delete(id),runInternal:fn=>fn(),
     setTimeout, clearTimeout, internalMove:false, gestoUsuario:false, gestoInicio:null, updateStopMarkers(){stopsUpdated++;},
-    userLastUpdate:0, userRender:null, userTarget:null, userTargetAt:0, userLastFrame:0, userHeading:null, stopAnim(){},
+    postStopCardMessage(){}, userLastUpdate:0, userRender:null, userTarget:null, userTargetAt:0, userLastFrame:0, userHeading:null, stopAnim(){},
     animateTo: (_key, marker, dest) => marker.setLngLat([dest.lng,dest.lat]) };
   const filterFile = __dirname + '/userLocation.ts';
   if (fs.existsSync(filterFile)) {
@@ -206,4 +206,41 @@ test('perto e na altura certa mas girado: centralizar restaura o norte',()=>{
  assert.equal(h.flights.length,1);
  assert.equal(h.flights[0].bearing,0);
  assert.equal(h.flights[0].pitch,0);
+});
+
+test('ciclo de zoom entra no modo direcao e volta ao padrao',()=>{
+  const h=runtime();h.fix(0,0);h.tick();
+  h.c.autoFollow=true;
+  h.c.window.updateUserHeading(90);
+  // 2 -> 1 -> 3 -> 4 (direcao) -> 2, sempre ja enquadrado no nivel atual.
+  const niveis=[];
+  for(let i=0;i<4;i++){
+    h.c.window.centerOnUser(true);
+    niveis.push(h.c.nivelZoomUsuario);
+    h.setCamera({center:{lat:0,lng:0},zoom:h.flights.at(-1).zoom,bearing:h.flights.at(-1).bearing});
+    h.endMove();
+  }
+  assert.deepEqual(niveis,[1,3,4,2]);
+  assert.equal(h.flights[2].bearing,90);
+  assert.equal(h.flights[3].bearing,0);
+  assert.equal(h.c.modoDirecao,false);
+});
+
+test('bussola manda parado e GPS manda andando',()=>{
+  const h=runtime();h.fix(0,-4000,5,0);h.tick();
+  h.c.window.updateUserHeading(120);
+  assert.equal(h.c.userHeading,120);
+  // Andando a 3 m/s com rumo GPS para leste, a bussola nao desvia a seta.
+  h.c.updateUser({userLocation:[0,6/111320],timestamp:Date.now()-2000,accuracy:5,speed:3,heading:90});
+  h.c.window.updateUserHeading(200);
+  assert.ok(Math.abs(h.c.userHeading-90)<30);
+});
+
+test('arrastar sai do modo direcao',()=>{
+  const h=runtime();h.fix(0,0);h.tick();
+  h.c.autoFollow=true;h.c.modoDirecao=true;h.c.nivelZoomUsuario=4;
+  h.c.gestures.dragstart();
+  assert.equal(h.c.modoDirecao,false);
+  assert.equal(h.c.nivelZoomUsuario,2);
+  assert.equal(h.c.autoFollow,false);
 });
