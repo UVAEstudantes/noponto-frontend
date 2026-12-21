@@ -188,15 +188,11 @@ jobs:
 
       # Gancho de anuncio, desligado por padrao. Liga com a variavel
       # NOPONTO_ANUNCIAR_ATUALIZACAO=true depois que o backend tiver o
-      # endpoint idempotente de versao anunciada. Ver docs/ci-apk.md.
+      # endpoint idempotente de versao anunciada. O script calcula
+      # tamanho e SHA-256 do APK e anuncia a URL direta dele, para o app
+      # baixar a atualizacao por dentro. Ver docs/ci-apk.md.
       - name: Anuncia atualizacao aos usuarios
         if: env.CANAL == 'production' && vars.NOPONTO_ANUNCIAR_ATUALIZACAO == 'true'
         env:
           NOPONTO_ADMIN_KEY: ${{ secrets.NOPONTO_ADMIN_KEY }}
-        run: |
-          test -n "$NOPONTO_ADMIN_KEY" || { echo "Secret NOPONTO_ADMIN_KEY ausente." >&2; exit 1; }
-          curl --fail --silent --show-error \
-            -X POST "https://noponto-api.shares.zrok.io/admin/app-versao" \
-            -H "X-Admin-Key: $NOPONTO_ADMIN_KEY" \
-            -H "Content-Type: application/json" \
-            -d "{\"versao\":\"${{ steps.versao.outputs.versao }}\",\"url\":\"https://github.com/UVAEstudantes/.github/releases/tag/${{ steps.versao.outputs.tag }}\",\"anunciar\":true}"
+        run: bash scripts/ci/anunciar-atualizacao.sh "${{ steps.versao.outputs.versao }}" "${{ steps.apk.outputs.arquivo }}"
