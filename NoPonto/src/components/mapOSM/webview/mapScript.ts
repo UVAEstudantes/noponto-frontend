@@ -2013,9 +2013,9 @@ window.setMapAtivo=function(ativo){
 // da faixa util (15 a 17). Zoom out abaixo dela nao sobrescreve, entao o
 // botao volta para a mesma altura de antes de afastar.
 var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animacaoExternaSeq=0;
-// Niveis do botao de localizacao: 1 fica 75% mais perto que o principal
-// (1/4 da distancia = +2 de zoom), 2 principal, 3 ~50% mais longe.
-var nivelZoomUsuario=2,pessoaZoomPerto=2,pessoaZoomLonge=Math.log2(1.5);
+// Niveis do botao de localizacao: 1 fica 65% mais perto que o principal
+// (35% da distancia), 2 principal, 3 ~50% mais longe.
+var nivelZoomUsuario=2,pessoaZoomPerto=Math.log2(1/0.35),pessoaZoomLonge=Math.log2(1.5);
 function zoomDoNivelUsuario(nivel,base){
   if(nivel===1)return Math.min(18.5,base+pessoaZoomPerto);
   if(nivel===3)return Math.max(13,base-pessoaZoomLonge);
