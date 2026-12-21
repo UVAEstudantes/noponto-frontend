@@ -90,7 +90,9 @@ const styles = StyleSheet.create({
   aviso: {
     position: "absolute",
     top: 11,
-    paddingHorizontal: 9,
+    width: 78,
+    alignItems: "center",
+    paddingHorizontal: 6,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
