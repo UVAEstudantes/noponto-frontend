@@ -78,7 +78,7 @@ function LocalButton({
       </PressablePadrao>
       {nivelAviso != null ? (
         <View pointerEvents="none" style={[styles.aviso, lado === "right" ? styles.avisoDireita : styles.avisoEsquerda, { backgroundColor: cores.fundoPainel, borderColor: cores.borda }]}>
-          <Text style={[styles.avisoTexto, { color: cores.iconePrimario }]}>{ROTULOS_NIVEL[nivelAviso]}</Text>
+          <Text numberOfLines={1} style={[styles.avisoTexto, { color: cores.iconePrimario }]}>{ROTULOS_NIVEL[nivelAviso]}</Text>
         </View>
       ) : null}
     </View>
