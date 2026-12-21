@@ -1,7 +1,8 @@
 name: APK
 
-# Push na main publica APK de producao com tag e release.
-# Push na develop publica APK dev como prerelease visivel.
+# Push na main publica APK de producao como release no repo
+# UVAEstudantes/.github, onde as releases ja moram.
+# Push na develop publica APK dev como prerelease visivel neste repo.
 # So roda com a variavel NOPONTO_APK_CI_ENABLED=true no repositorio;
 # ate la, nada e publicado. Fluxo completo em docs/ci-apk.md.
 on:
@@ -42,19 +43,25 @@ jobs:
 
       - name: Define versao e tag
         id: versao
+        env:
+          GH_TOKEN: ${{ secrets.NOPONTO_RELEASES_TOKEN }}
         run: |
           versao="$(node -p "require('./app.json').expo.version")"
+          anterior=""
           if [ "$CANAL" = "production" ]; then
             tag="v$versao"
-            if git rev-parse "$tag" >/dev/null 2>&1; then
-              echo "Tag $tag ja existe. Faca o bump de versao no PR de promocao antes de mergear na main." >&2
+            test -n "$GH_TOKEN" || { echo "Secret NOPONTO_RELEASES_TOKEN ausente." >&2; exit 1; }
+            if gh release view "$tag" --repo UVAEstudantes/.github >/dev/null 2>&1; then
+              echo "Tag $tag ja existe em UVAEstudantes/.github. Faca o bump de versao no PR de promocao antes de mergear na main." >&2
               exit 1
             fi
+            anterior="$(gh release list --repo UVAEstudantes/.github --limit 1 --json tagName --jq '.[0].tagName // empty')"
           else
             tag="dev-v$versao-${{ github.run_number }}"
           fi
           echo "versao=$versao" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "anterior=$anterior" >> "$GITHUB_OUTPUT"
 
       - uses: pnpm/action-setup@v4
         with:
@@ -144,7 +151,7 @@ jobs:
         run: |
           if [ "$CANAL" = "production" ]; then
             origem="android/app/build/outputs/apk/production/release/app-production-release.apk"
-            destino="NoPonto-${{ steps.versao.outputs.versao }}.apk"
+            destino="NoPonto-v${{ steps.versao.outputs.versao }}.apk"
           else
             origem="android/app/build/outputs/apk/development/debug/app-development-debug.apk"
             destino="NoPonto-Dev-${{ steps.versao.outputs.versao }}-${{ github.run_number }}.apk"
@@ -155,18 +162,21 @@ jobs:
           echo "arquivo=$destino" >> "$GITHUB_OUTPUT"
 
       - name: Gera notas da release
-        run: bash scripts/ci/notas-release.sh "$CANAL" "${{ steps.versao.outputs.versao }}" notas.md
+        run: bash scripts/ci/notas-release.sh "$CANAL" "${{ steps.versao.outputs.versao }}" notas.md "${{ steps.versao.outputs.anterior }}"
 
       - name: Publica release
         env:
           GH_TOKEN: ${{ github.token }}
+          NOPONTO_RELEASES_TOKEN: ${{ secrets.NOPONTO_RELEASES_TOKEN }}
         run: |
           if [ "$CANAL" = "production" ]; then
-            gh release create "${{ steps.versao.outputs.tag }}" \
+            versao="${{ steps.versao.outputs.versao }}"
+            titulo="No Ponto V${versao%-beta} - Beta"
+            GH_TOKEN="$NOPONTO_RELEASES_TOKEN" gh release create "${{ steps.versao.outputs.tag }}" \
               "${{ steps.apk.outputs.arquivo }}" \
-              --title "NoPonto ${{ steps.versao.outputs.versao }}" \
-              --notes-file notas.md \
-              --target "$GITHUB_SHA"
+              --repo UVAEstudantes/.github \
+              --title "$titulo" \
+              --notes-file notas.md
           else
             gh release create "${{ steps.versao.outputs.tag }}" \
               "${{ steps.apk.outputs.arquivo }}" \
@@ -189,4 +199,4 @@ jobs:
             -X POST "https://noponto-api.shares.zrok.io/admin/app-versao" \
             -H "X-Admin-Key: $NOPONTO_ADMIN_KEY" \
             -H "Content-Type: application/json" \
-            -d "{\"versao\":\"${{ steps.versao.outputs.versao }}\",\"url\":\"https://github.com/${{ github.repository }}/releases/tag/${{ steps.versao.outputs.tag }}\",\"anunciar\":true}"
+            -d "{\"versao\":\"${{ steps.versao.outputs.versao }}\",\"url\":\"https://github.com/UVAEstudantes/.github/releases/tag/${{ steps.versao.outputs.tag }}\",\"anunciar\":true}"
