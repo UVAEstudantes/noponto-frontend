@@ -1037,10 +1037,18 @@ function stopScaleForZoom(zoom,modal){
   return 0.65;
 }
 
+function stopHitSizeForZoom(zoom){
+  if(zoom>=15)return 48;
+  if(zoom>=14)return 36;
+  if(zoom>=13)return 26;
+  return 18;
+}
+
 function applyStopStyle(el,zoom,modal){
   if(!el)return;
   el.style.setProperty('--stop-opacity',String(stopOpacityForZoom(zoom,modal)));
   el.style.setProperty('--stop-scale',String(stopScaleForZoom(zoom,modal)));
+  el.style.setProperty('--stop-hit',stopHitSizeForZoom(zoom)+'px');
 }
 
 function poiIcon(iconName,color){
@@ -2005,6 +2013,14 @@ window.setMapAtivo=function(ativo){
 // da faixa util (15 a 17). Zoom out abaixo dela nao sobrescreve, entao o
 // botao volta para a mesma altura de antes de afastar.
 var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animacaoExternaSeq=0;
+// Niveis do botao de localizacao: 1 fica 60% mais perto que o principal
+// (40% da distancia), 2 principal, 3 ~50% mais longe.
+var nivelZoomUsuario=2,pessoaZoomPerto=Math.log2(1/0.4),pessoaZoomLonge=Math.log2(1.5);
+function zoomDoNivelUsuario(nivel,base){
+  if(nivel===1)return Math.min(18.5,base+pessoaZoomPerto);
+  if(nivel===3)return Math.max(13,base-pessoaZoomLonge);
+  return base;
+}
 var ultimoUpdateParadas=0,timerParadas=null;
 function cameraOcupada(){return vooUsuario||animacaoExterna||gestoUsuario}
 function agendarParadasFollow(){
@@ -2026,24 +2042,36 @@ function agendarParadasUsuario(){
 }
 function registrarZoomFollow(){
   if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;
+  // Niveis 1 e 3 sao alturas temporarias do botao e nao redefinem a principal.
+  if(nivelZoomUsuario!==2)return;
   var z=map.getZoom();
   if(typeof z==='number'&&isFinite(z)&&z>=15)zoomFollow=Math.min(z,17);
 }
-window.centerOnUser=function(){
+window.centerOnUser=function(ciclar){
   if(!map||!userMarker||vooUsuario)return;
   // Sem fix ainda o marker esta na ancora inicial: nao voa para ela.
   if(userMarker.getElement&&userMarker.getElement().style.visibility==='hidden')return;
   var pos=userMarker.getLngLat();
   if(!pos||!isFinite(pos.lat)||!isFinite(pos.lng))return;
-  autoFollow=true;
-  var zoomAlvo=Math.max(15,Math.min(17,zoomFollow||15));
+  var base=Math.max(15,Math.min(17,zoomFollow||15));
+  var nivel=nivelZoomUsuario;
+  var zoomAlvo=zoomDoNivelUsuario(nivel,base);
   var centro=map.getCenter?map.getCenter():null;
   var zoomAtual=map.getZoom?map.getZoom():zoomAlvo;
   var bearingAtual=map.getBearing?map.getBearing():0;
   var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
-  // Ja perto, na altura certa e com norte para cima: so retoma o follow,
-  // sem salto nem voo curto. Girado, o botao tambem restaura a rotacao.
-  if(distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(bearingAtual)<0.5)return;
+  var enquadrado=distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(bearingAtual)<0.5;
+  // Clique repetido ja em foco alterna o nivel: 2 -> 1 -> 3 -> 2.
+  if(ciclar===true&&autoFollow&&enquadrado){
+    nivel=nivel===2?1:nivel===1?3:2;
+    nivelZoomUsuario=nivel;
+    zoomAlvo=zoomDoNivelUsuario(nivel,base);
+    postStopCardMessage({type:'user_zoom_level',nivel:nivel});
+  }else if(enquadrado){
+    autoFollow=true;
+    return;
+  }
+  autoFollow=true;
   var duracao=Math.round(Math.min(1400,Math.max(650,650+220*Math.log10(1+distancia/100))));
   vooUsuario=true;
   var seq=++vooUsuarioSeq;

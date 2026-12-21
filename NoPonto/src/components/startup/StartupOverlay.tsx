@@ -1,14 +1,14 @@
 import React, { useEffect, useState } from "react";
-import { Animated, StyleSheet, useColorScheme, View } from "react-native";
+import { Animated, StyleSheet, View } from "react-native";
 import * as SplashScreen from "expo-splash-screen";
 import SplashVideoOverlay from "./SplashVideoOverlay";
 import StartupLogo from "./StartupLogo";
 import { startupLog } from "./startupDiagnostics";
 import { useStartupTransition } from "./useStartupTransition";
-import { useTema } from "../../hooks/useTema";
-import { fundoAbertura } from "../../constants/tema";
 
 type Props = { animated: boolean; appReady: boolean; onComplete: () => void };
+// Fundo escuro fixo: a logo tem seta branca e casa com o splash nativo/app.json.
+const FUNDO_ABERTURA = "#111315";
 
 function hideNative() {
   void SplashScreen.hideAsync()
@@ -17,14 +17,11 @@ function hideNative() {
 }
 
 function StaticOverlay({ appReady, onComplete }: Omit<Props, "animated">) {
-  const { temaAtual, carregandoTema } = useTema();
-  const esquemaSistema = useColorScheme();
-  const fundo = fundoAbertura(temaAtual, carregandoTema, esquemaSistema);
   const opacity = useStartupTransition(true, appReady, onComplete);
   useEffect(() => startupLog("overlay.mounted", { mode: "static" }), []);
   return (
     <Animated.View
-      style={[styles.overlay, { opacity, backgroundColor: fundo }]}
+      style={[styles.overlay, { opacity, backgroundColor: FUNDO_ABERTURA }]}
       accessibilityViewIsModal
       onLayout={hideNative}
     >
@@ -48,12 +45,9 @@ export default function StartupOverlay(props: Props) {
 }
 
 export function StartupPendingOverlay() {
-  const { temaAtual, carregandoTema } = useTema();
-  const esquemaSistema = useColorScheme();
-  const fundo = fundoAbertura(temaAtual, carregandoTema, esquemaSistema);
   return (
     <View
-      style={[styles.overlay, { backgroundColor: fundo }]}
+      style={[styles.overlay, { backgroundColor: FUNDO_ABERTURA }]}
       accessibilityViewIsModal
       onLayout={hideNative}
     >

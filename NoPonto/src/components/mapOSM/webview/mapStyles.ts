@@ -91,7 +91,8 @@ export const MAP_WEBVIEW_STYLES = `
 
     /* Area de toque maior que o desenho: o marcador continua pequeno no
        mapa, mas o dedo acerta uma caixa invisivel de 48px ao redor dele. */
-    .stop-marker{width:48px;height:48px;display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    .stop-marker{width:var(--stop-hit,48px);height:var(--stop-hit,48px);display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:1}
+    .bus-marker{z-index:2}
     .stop-train .stop-pin{width:14px;height:14px;border:2px solid #fff;box-shadow:0 0 0 3px var(--stop-color)}
     .train-marker.rail-status-estimated .vehicle-art{filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
     .train-marker.rail-selected .bus-inner{outline:2px solid rgba(255,255,255,.9);outline-offset:2px;border-radius:12px}
