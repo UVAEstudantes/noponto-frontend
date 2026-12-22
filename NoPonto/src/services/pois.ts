@@ -77,6 +77,17 @@ export function rotuloCategoria(categoria: string): string {
   return DEFINICAO_POR_CATEGORIA.get(categoria)?.rotulo ?? categoria;
 }
 
+// Trem, metro e VLT param em estacao; onibus e BRT, em parada. So o
+// rotulo da tela muda: a busca de POIs vale para qualquer modal.
+export function rotuloParadaModal(
+  modal: string | null | undefined,
+): "estação" | "parada" {
+  const valor = (modal ?? "").trim().toLowerCase();
+  return valor === "trem" || valor === "metro" || valor === "vlt"
+    ? "estação"
+    : "parada";
+}
+
 // Grupos de apresentacao: o filtro da tela e por tipo de destino,
 // nao por codigo solto. Saude junta hospital, UPA/clinica e farmacia
 // na mesma cor; hospital e clinica/UPA usam o mesmo icone.

@@ -49,6 +49,7 @@ import {
   POIS_LINHA_ENABLED,
   POIS_POR_PAGINA,
   rotuloCategoria,
+  rotuloParadaModal,
   textoDescida,
   textoResumoPois,
   type CriterioPois,
@@ -175,7 +176,25 @@ const ICONE_CAT: Record<string, LucideIcon> = {
   marco: Landmark,
 };
 
-function iconeParaCategoria(cat: string): LucideIcon {
+// VLT, metro e trem tem icone proprio; onibus e BRT seguem no
+// icone generico de cada categoria/grupo.
+function iconeModalPoi(
+  modal: ModalApiTransporte | null | undefined,
+): LucideIcon | null {
+  if (modal === "vlt") return TramFront;
+  if (modal === "metro") return TrainFrontTunnel;
+  if (modal === "trem") return TrainTrack;
+  return null;
+}
+
+function iconeParaCategoria(
+  cat: string,
+  modal?: ModalApiTransporte | null,
+): LucideIcon {
+  if (cat === "terminal" || cat === "estacao") {
+    const iconeModal = iconeModalPoi(modal);
+    if (iconeModal) return iconeModal;
+  }
   return ICONE_CAT[cat] ?? MapPin;
 }
 
@@ -210,6 +229,7 @@ const normalizarModalNome = (nome?: string | null) =>
 interface PainelPoiProps {
   poi: PoiLinha;
   parada?: Parada | null;
+  modalAtual?: ModalApiTransporte | null;
   onFechar: () => void;
   onMostrarMapa?: () => void;
   onAbrirMapa?: () => void;
@@ -218,14 +238,16 @@ interface PainelPoiProps {
 function PainelPoi({
   poi,
   parada,
+  modalAtual,
   onFechar,
   onMostrarMapa,
   onAbrirMapa,
 }: PainelPoiProps) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
-  const Icon = iconeParaCategoria(poi.categoria);
+  const Icon = iconeParaCategoria(poi.categoria, modalAtual);
   const cor = corGrupoCategoria(poi.categoria);
+  const rotuloParada = rotuloParadaModal(modalAtual);
 
   return (
     <Animated.View
@@ -293,7 +315,7 @@ function PainelPoi({
         </PressablePadrao>
       </View>
 
-      {/* Onde descer e quanto anda depois da parada */}
+      {/* Onde descer e quanto anda depois da parada/estacao */}
       <View
         style={{
           marginTop: 12,
@@ -314,7 +336,7 @@ function PainelPoi({
               color: cores.textoPrimario,
             }}
           >
-            Desça aqui: {poi.nomeParada || parada?.nome || "parada indicada"}
+            Desça aqui: {poi.nomeParada || parada?.nome || `${rotuloParada} indicada`}
           </Text>
           <Text style={{ fontSize: 11, color: cores.textoSecundario }}>
             {textoDescida(poi)} · linha pontilhada no mapa
@@ -381,36 +403,39 @@ function PainelPoi({
 interface PoisListaProps {
   resposta: PoisPorPadraoVersao;
   paradaAtual?: Parada | null;
+  modalAtual?: ModalApiTransporte | null;
   aoClicarPoi: (poi: PoiLinha) => void;
   aoMudancaMapa: (itens: PoiLinha[]) => void;
   scrollDown?: () => void;
 }
 
-const CRITERIOS_POIS: {
+function criteriosPois(rotuloParada: string, rotuloParadas: string): {
   criterio: CriterioPois;
   rotulo: string;
   descricao: string;
   Icone: LucideIcon;
-}[] = [
-  {
-    criterio: "relevancia",
-    rotulo: "Mais úteis primeiro",
-    descricao: "Lugares mais procurados e perto da parada aparecem antes.",
-    Icone: Sparkles,
-  },
-  {
-    criterio: "itinerario",
-    rotulo: "Na ordem da viagem",
-    descricao: "Segue a sequência das paradas neste sentido.",
-    Icone: Route,
-  },
-  {
-    criterio: "distancia",
-    rotulo: "Menor caminhada",
-    descricao: "Quem fica mais perto da parada de descida vem primeiro.",
-    Icone: Footprints,
-  },
-];
+}[] {
+  return [
+    {
+      criterio: "relevancia",
+      rotulo: "Mais úteis primeiro",
+      descricao: `Lugares mais procurados e perto da ${rotuloParada} aparecem antes.`,
+      Icone: Sparkles,
+    },
+    {
+      criterio: "itinerario",
+      rotulo: "Na ordem da viagem",
+      descricao: `Segue a sequência das ${rotuloParadas} neste sentido.`,
+      Icone: Route,
+    },
+    {
+      criterio: "distancia",
+      rotulo: "Menor caminhada",
+      descricao: `Quem fica mais perto da ${rotuloParada} de descida vem primeiro.`,
+      Icone: Footprints,
+    },
+  ];
+}
 
 const ICONE_GRUPO: Record<GrupoPoi, LucideIcon> = {
   saude: Hospital,
@@ -423,7 +448,7 @@ const ICONE_GRUPO: Record<GrupoPoi, LucideIcon> = {
 
 // Abaixo da tarifa. A pergunta que a secao responde e simples: esta
 // linha passa perto de onde eu quero ir, e onde eu desco?
-function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDown }: PoisListaProps) {
+function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMapa, scrollDown }: PoisListaProps) {
   const { cores } = useTema();
   const [termo, setTermo] = useState("");
   const [grupo, setGrupo] = useState<GrupoPoi | null>(null);
@@ -440,7 +465,10 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
   const grupos = gruposPresentes(base);
   const filtrados = ordenarPoisPor(buscarPois(base, { termo, grupo }), criterio);
   const { exibidos, total, temMais } = paginarPois(filtrados, paginas);
-  const criterioAtual = CRITERIOS_POIS.find((item) => item.criterio === criterio)!;
+  const rotuloParada = rotuloParadaModal(modalAtual);
+  const rotuloParadas = rotuloParada === "estação" ? "estações" : "paradas";
+  const criterios = criteriosPois(rotuloParada, rotuloParadas);
+  const criterioAtual = criterios.find((item) => item.criterio === criterio)!;
 
   useEffect(() => {
     aoMudancaMapa(mostrarNoMapa ? filtrados : []);
@@ -489,7 +517,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
       {ajudaAberta && (
         <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
           <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
-            São lugares perto das paradas desta linha, como hospitais, shoppings e escolas. Toque em um lugar para ver onde descer e quanto você anda depois da parada.
+            São lugares perto das {rotuloParadas} desta linha, como hospitais, shoppings e escolas. Toque em um lugar para ver onde descer e quanto você anda depois da {rotuloParada}.
           </Text>
         </Animated.View>
       )}
@@ -505,7 +533,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
       <View style={{ flexDirection: "row", marginHorizontal: 20, marginBottom: 10, padding: 3, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
         {([
           { valor: "linha" as EscopoPois, rotulo: "Linha toda", Icone: Route, quantidade: pois.length },
-          { valor: "parada" as EscopoPois, rotulo: "Nesta parada", Icone: MapPin, quantidade: daParada.length },
+          { valor: "parada" as EscopoPois, rotulo: `Nesta ${rotuloParada}`, Icone: MapPin, quantidade: daParada.length },
         ]).map((opcao) => {
           const ativa = escopoEfetivo === opcao.valor;
           const desabilitada = opcao.valor === "parada" && !paradaAtual;
@@ -564,7 +592,9 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 20 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
         {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: base.length }, ...grupos].map((opcao) => {
           const ativa = grupo === opcao.grupo;
-          const Icone = opcao.grupo ? ICONE_GRUPO[opcao.grupo] : ListFilter;
+          const Icone = opcao.grupo === "transporte"
+            ? iconeModalPoi(modalAtual) ?? ICONE_GRUPO.transporte
+            : opcao.grupo ? ICONE_GRUPO[opcao.grupo] : ListFilter;
           return (
             <PressablePadrao
               key={opcao.grupo ?? "todos"}
@@ -596,7 +626,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
         </PressablePadrao>
         {ordenacaoAberta && (
           <Animated.View entering={FadeInUp.duration(180)} style={{ padding: 6, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
-            {CRITERIOS_POIS.map((opcao) => {
+            {criterios.map((opcao) => {
               const ativa = criterio === opcao.criterio;
               const Icone = opcao.Icone;
               return (
@@ -625,18 +655,18 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
       {total === 0 ? (
         <View style={{ marginHorizontal: 20, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
           <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
-            {escopoEfetivo === "parada" && base.length === 0 ? "Nenhum lugar conhecido perto desta parada" : "Nada encontrado com esses filtros"}
+            {escopoEfetivo === "parada" && base.length === 0 ? `Nenhum lugar conhecido perto desta ${rotuloParada}` : "Nada encontrado com esses filtros"}
           </Text>
           <Text style={{ fontSize: 12, lineHeight: 17, marginTop: 4, color: cores.textoSecundario }}>
             {escopoEfetivo === "parada" && base.length === 0
-              ? "Troque para Linha toda para ver os lugares das outras paradas."
+              ? `Troque para Linha toda para ver os lugares das outras ${rotuloParadas}.`
               : "Limpe a busca ou escolha outro tipo de lugar."}
           </Text>
         </View>
       ) : (
         <View style={{ marginHorizontal: 20, borderRadius: 16, overflow: "hidden", backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda }}>
           {exibidos.map((poi, index) => {
-            const Icon = iconeParaCategoria(poi.categoria);
+            const Icon = iconeParaCategoria(poi.categoria, modalAtual);
             const cor = corGrupoCategoria(poi.categoria);
             const isLast = index === exibidos.length - 1;
             return (
@@ -1720,6 +1750,7 @@ const Linhas = () => {
         <PainelPoi
           poi={poiSelecionado}
           parada={paradaPoi}
+          modalAtual={modalAtual}
           onFechar={() => {
             setPoiSelecionado(null);
             setParadaPoi(null);
@@ -1938,6 +1969,7 @@ const Linhas = () => {
                         key={`pois-${poisResposta.padraoVersaoId || "sem-padrao"}`}
                         resposta={poisResposta}
                         paradaAtual={paradaAtual}
+                        modalAtual={modalAtual}
                         aoClicarPoi={aoClicarPoi}
                         aoMudancaMapa={atualizarPoisMapa}
                         scrollDown={scrollDown}
