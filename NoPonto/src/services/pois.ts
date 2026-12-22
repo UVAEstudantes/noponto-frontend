@@ -1,9 +1,15 @@
 // Pontos de interesse da tela da linha: contrato novo do backend
-// (GET /pois/por-padrao-versao/{id}), atras de flag propria e
-// desligada por padrao. Com a flag desligada a tela nem chama o
-// endpoint; a logica de apresentacao fica pura e testavel aqui.
+// (GET /pois/por-padrao-versao/{id}). Ligado no build de
+// desenvolvimento (APK dev da develop, para teste no aparelho) e
+// desligado em producao ate liberacao separada; a variavel
+// EXPO_PUBLIC_POIS_LINHA_ENABLED forca o estado em qualquer build.
+// Com a flag desligada a tela nem chama o endpoint.
+declare const __DEV__: boolean | undefined;
 export const POIS_LINHA_ENABLED =
-  process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED === "true";
+  process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED === "true" ||
+  (process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED !== "false" &&
+    typeof __DEV__ !== "undefined" &&
+    __DEV__ === true);
 
 // Categorias fechadas, na mesma ordem e com os mesmos codigos do
 // backend. Fora desta lista nao entra: posto, conveniencia e loja
@@ -72,7 +78,82 @@ export function rotuloCategoria(categoria: string): string {
   return DEFINICAO_POR_CATEGORIA.get(categoria)?.rotulo ?? categoria;
 }
 
+// Grupos de apresentacao: o filtro da tela e por tipo de destino,
+// nao por codigo solto. Saude junta hospital, UPA/clinica e farmacia
+// na mesma cor; hospital e clinica/UPA usam o mesmo icone.
+export const GRUPOS_POI = [
+  {
+    grupo: "saude",
+    rotulo: "Saúde",
+    categorias: ["hospital", "clinica_upa", "farmacia"],
+    fundo: "#fee2e2",
+    texto: "#b91c1c",
+  },
+  {
+    grupo: "transporte",
+    rotulo: "Transporte",
+    categorias: ["terminal", "estacao"],
+    fundo: "#dbeafe",
+    texto: "#1d4ed8",
+  },
+  {
+    grupo: "compras",
+    rotulo: "Compras",
+    categorias: ["shopping", "supermercado", "mercado_feira"],
+    fundo: "#fef3c7",
+    texto: "#b45309",
+  },
+  {
+    grupo: "educacao",
+    rotulo: "Educação",
+    categorias: ["universidade", "faculdade", "escola"],
+    fundo: "#ede9fe",
+    texto: "#6d28d9",
+  },
+  {
+    grupo: "lazer",
+    rotulo: "Lazer",
+    categorias: ["estadio", "parque", "atracao", "marco"],
+    fundo: "#dcfce7",
+    texto: "#15803d",
+  },
+  {
+    grupo: "servicos",
+    rotulo: "Serviços",
+    categorias: ["banco", "correios"],
+    fundo: "#e0f2fe",
+    texto: "#0369a1",
+  },
+] as const;
+
+export type GrupoPoi = (typeof GRUPOS_POI)[number]["grupo"];
+
+const GRUPO_POR_CATEGORIA = new Map<string, (typeof GRUPOS_POI)[number]>(
+  GRUPOS_POI.flatMap((grupo) =>
+    grupo.categorias.map((categoria) => [categoria, grupo] as const),
+  ),
+);
+
+export function grupoDaCategoria(categoria: string): GrupoPoi | null {
+  return GRUPO_POR_CATEGORIA.get(categoria)?.grupo ?? null;
+}
+
+export function corGrupoCategoria(categoria: string): {
+  fundo: string;
+  texto: string;
+} {
+  const grupo = GRUPO_POR_CATEGORIA.get(categoria);
+  return grupo
+    ? { fundo: grupo.fundo, texto: grupo.texto }
+    : { fundo: "#f3f4f6", texto: "#6b7280" };
+}
+
 export function iconeWebCategoria(categoria: string): string {
+  // Hospital, UPA e clinica sao o mesmo destino para quem desce do
+  // onibus: mesmo icone no mapa e na lista.
+  if (categoria === "hospital" || categoria === "clinica_upa") {
+    return "hospital";
+  }
   return DEFINICAO_POR_CATEGORIA.get(categoria)?.iconeWeb ?? "map-pin";
 }
 
@@ -204,6 +285,113 @@ export function filtrarPois(
   return categoria
     ? ordenados.filter((poi) => poi.categoria === categoria)
     : ordenados;
+}
+
+export interface GrupoPresente {
+  grupo: GrupoPoi;
+  rotulo: string;
+  quantidade: number;
+}
+
+// Filtro por tipo so oferece grupo que existe nesta linha.
+export function gruposPresentes(pois: readonly PoiLinha[]): GrupoPresente[] {
+  const quantidades = new Map<string, number>();
+  for (const poi of pois) {
+    const grupo = grupoDaCategoria(poi.categoria);
+    if (grupo) quantidades.set(grupo, (quantidades.get(grupo) ?? 0) + 1);
+  }
+  return GRUPOS_POI.filter((grupo) => quantidades.has(grupo.grupo)).map(
+    (grupo) => ({
+      grupo: grupo.grupo,
+      rotulo: grupo.rotulo,
+      quantidade: quantidades.get(grupo.grupo) ?? 0,
+    }),
+  );
+}
+
+function normalizarTexto(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+// Busca dentro da linha: nome do POI, da parada de descida e o tipo,
+// sem exigir acento. Grupo e destaque combinam com a busca.
+export function buscarPois(
+  pois: readonly PoiLinha[],
+  opcoes: {
+    termo?: string;
+    grupo?: GrupoPoi | null;
+    somenteDestaques?: boolean;
+  } = {},
+): PoiLinha[] {
+  const termo = normalizarTexto(opcoes.termo ?? "");
+  return pois.filter((poi) => {
+    if (opcoes.grupo && grupoDaCategoria(poi.categoria) !== opcoes.grupo) {
+      return false;
+    }
+    if (opcoes.somenteDestaques && !poi.destaque) return false;
+    if (!termo) return true;
+    const alvo = normalizarTexto(
+      `${poi.nome} ${poi.nomeParada} ${rotuloCategoria(poi.categoria)}`,
+    );
+    return termo.split(/\s+/).every((parte) => alvo.includes(parte));
+  });
+}
+
+// Relevancia junta o que importa para quem vai descer: destaque e
+// prioridade do cadastro primeiro, distancia da parada depois.
+// Nao usa a ordem do itinerario, que tem criterio proprio.
+export function pontuacaoRelevancia(poi: PoiLinha): number {
+  const distancia = poi.distanciaAPeMetros ?? poi.distanciaAproximadaMetros;
+  return (
+    (poi.destaque ? 0 : 10000) +
+    Math.max(poi.prioridade - 1, 0) * 3000 +
+    Math.min(distancia, 2000)
+  );
+}
+
+export type CriterioPois = "relevancia" | "itinerario" | "distancia";
+
+export function ordenarPoisPor(
+  pois: readonly PoiLinha[],
+  criterio: CriterioPois,
+): PoiLinha[] {
+  if (criterio === "itinerario") return ordenarPois(pois);
+  if (criterio === "distancia") {
+    return [...pois].sort(
+      (a, b) =>
+        (a.distanciaAPeMetros ?? a.distanciaAproximadaMetros) -
+          (b.distanciaAPeMetros ?? b.distanciaAproximadaMetros) ||
+        a.ordemParada - b.ordemParada ||
+        a.nome.localeCompare(b.nome, "pt-BR"),
+    );
+  }
+  return [...pois].sort(
+    (a, b) =>
+      pontuacaoRelevancia(a) - pontuacaoRelevancia(b) ||
+      a.ordemParada - b.ordemParada ||
+      a.nome.localeCompare(b.nome, "pt-BR"),
+  );
+}
+
+// Paginacao local: a lista ja vem inteira do sentido, a tela mostra
+// uma pagina por vez para nao poluir o painel da linha.
+export const POIS_POR_PAGINA = 8;
+
+export function paginarPois(
+  pois: readonly PoiLinha[],
+  paginas: number,
+  porPagina: number = POIS_POR_PAGINA,
+): { exibidos: PoiLinha[]; total: number; temMais: boolean } {
+  const limite = Math.max(paginas, 1) * porPagina;
+  return {
+    exibidos: pois.slice(0, limite),
+    total: pois.length,
+    temMais: pois.length > limite,
+  };
 }
 
 // Distancia em linha reta vai sempre rotulada como aproximada; a

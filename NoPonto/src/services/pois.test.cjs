@@ -18,13 +18,19 @@ function carregarTs(nome) {
 const {
   CATEGORIAS_POI,
   POIS_LINHA_ENABLED,
+  buscarPois,
   categoriasPresentes,
+  corGrupoCategoria,
   deveBuscarPois,
   filtrarPois,
   formatarDistancia,
+  grupoDaCategoria,
+  gruposPresentes,
   iconeWebCategoria,
   normalizarPois,
   ordenarPois,
+  ordenarPoisPor,
+  paginarPois,
   rotuloCategoria,
   textoDescida,
   textoResumoPois,
@@ -50,7 +56,7 @@ function poi(extra = {}) {
   };
 }
 
-test('flag nasce desligada e so busca com flag e versao', () => {
+test('flag desligada fora do build dev e so busca com flag e versao', () => {
   assert.equal(POIS_LINHA_ENABLED, false);
   assert.equal(deveBuscarPois(false, 'versao-1'), false);
   assert.equal(deveBuscarPois(true, null), false);
@@ -166,4 +172,74 @@ test('resumo conta o sentido e o que mais aparece', () => {
   });
   assert.match(textoResumoPois(truncada), /^1 de 350 pontos neste sentido/);
   assert.equal(textoResumoPois(normalizarPois(null)), '');
+});
+
+test('saude junta hospital, clinica/upa e farmacia na mesma cor', () => {
+  assert.equal(grupoDaCategoria('hospital'), 'saude');
+  assert.equal(grupoDaCategoria('clinica_upa'), 'saude');
+  assert.equal(grupoDaCategoria('farmacia'), 'saude');
+  assert.equal(iconeWebCategoria('hospital'), 'hospital');
+  assert.equal(iconeWebCategoria('clinica_upa'), 'hospital');
+  assert.deepEqual(
+    corGrupoCategoria('hospital'),
+    corGrupoCategoria('clinica_upa'),
+  );
+  assert.deepEqual(gruposPresentes([
+    poi({ poiId: '1', categoria: 'hospital' }),
+    poi({ poiId: '2', categoria: 'clinica_upa' }),
+    poi({ poiId: '3', categoria: 'shopping' }),
+  ]), [
+    { grupo: 'saude', rotulo: 'Saúde', quantidade: 2 },
+    { grupo: 'compras', rotulo: 'Compras', quantidade: 1 },
+  ]);
+});
+
+test('busca por nome dentro da linha, sem acento, com grupo e destaque', () => {
+  const pois = [
+    poi({ poiId: '1', nome: 'Hospital Municipal Rocha Faria', destaque: true }),
+    poi({ poiId: '2', nome: 'UPA Campo Grande', categoria: 'clinica_upa' }),
+    poi({ poiId: '3', nome: 'Shopping Campo Grande', categoria: 'shopping' }),
+  ];
+  assert.deepEqual(
+    buscarPois(pois, { termo: 'rocha faria' }).map((item) => item.poiId),
+    ['1'],
+  );
+  assert.deepEqual(
+    buscarPois(pois, { termo: 'campo grande', grupo: 'saude' })
+      .map((item) => item.poiId),
+    ['2'],
+  );
+  assert.deepEqual(
+    buscarPois(pois, { somenteDestaques: true }).map((item) => item.poiId),
+    ['1'],
+  );
+  assert.equal(buscarPois(pois, { termo: 'inexistente' }).length, 0);
+});
+
+test('relevancia poe destaque e prioridade na frente da distancia', () => {
+  const pois = [
+    poi({ poiId: 'perto-comum', prioridade: 3, distanciaAproximadaMetros: 50 }),
+    poi({ poiId: 'destaque', prioridade: 2, destaque: true, distanciaAproximadaMetros: 700 }),
+    poi({ poiId: 'prioridade', prioridade: 1, distanciaAproximadaMetros: 900 }),
+  ];
+  assert.deepEqual(
+    ordenarPoisPor(pois, 'relevancia').map((item) => item.poiId),
+    ['destaque', 'prioridade', 'perto-comum'],
+  );
+  assert.deepEqual(
+    ordenarPoisPor(pois, 'distancia').map((item) => item.poiId),
+    ['perto-comum', 'destaque', 'prioridade'],
+  );
+});
+
+test('paginacao mostra uma pagina por vez', () => {
+  const pois = Array.from({ length: 20 }, (_, i) =>
+    poi({ poiId: String(i), ordemParada: i }));
+  const primeira = paginarPois(pois, 1);
+  assert.equal(primeira.exibidos.length, 8);
+  assert.equal(primeira.total, 20);
+  assert.equal(primeira.temMais, true);
+  const terceira = paginarPois(pois, 3);
+  assert.equal(terceira.exibidos.length, 20);
+  assert.equal(terceira.temMais, false);
 });

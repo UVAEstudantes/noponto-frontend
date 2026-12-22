@@ -35,14 +35,19 @@ import {
   buscarSugestoesBusca,
 } from "@/src/services/mobilidadeRio";
 import {
-  categoriasPresentes,
+  buscarPois,
+  corGrupoCategoria,
   deveBuscarPois,
-  filtrarPois,
+  gruposPresentes,
   iconeWebCategoria,
+  ordenarPoisPor,
+  paginarPois,
   POIS_LINHA_ENABLED,
   rotuloCategoria,
   textoDescida,
   textoResumoPois,
+  type CriterioPois,
+  type GrupoPoi,
   type PoiLinha,
   type PoisPorPadraoVersao,
 } from "@/src/services/pois";
@@ -85,10 +90,10 @@ import {
   MapPin,
   Pill,
   School,
+  Search,
   ShoppingBag,
   ShoppingCart,
   Star,
-  Stethoscope,
   Store,
   Train,
   TrainFrontTunnel,
@@ -115,6 +120,7 @@ import {
   ScrollView,
   StatusBar,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -138,7 +144,7 @@ const ICONE_CAT: Record<string, LucideIcon> = {
   shopping: ShoppingBag,
   universidade: University,
   estadio: Trophy,
-  clinica_upa: Stethoscope,
+  clinica_upa: Hospital,
   supermercado: ShoppingCart,
   farmacia: Pill,
   banco: Banknote,
@@ -151,18 +157,10 @@ const ICONE_CAT: Record<string, LucideIcon> = {
   marco: Landmark,
 };
 
-const COR_PRIORIDADE = [
-  { fundo: "#fef3c7", texto: "#92400e" }, // 1 - ouro
-  { fundo: "#e0f2fe", texto: "#0369a1" }, // 2 - azul
-  { fundo: "#f3f4f6", texto: "#6b7280" }, // 3 - cinza
-];
 function iconeParaCategoria(cat: string): LucideIcon {
   return ICONE_CAT[cat] ?? MapPin;
 }
 
-function corPrioridade(prioridade: number) {
-  return COR_PRIORIDADE[Math.min(Math.max(prioridade - 1, 0), 2)];
-}
 
 const POIS_VAZIO: PoisPorPadraoVersao = {
   padraoVersaoId: "",
@@ -194,14 +192,21 @@ interface PainelPoiProps {
   poi: PoiLinha;
   parada?: Parada | null;
   onFechar: () => void;
+  onMostrarMapa?: () => void;
   onAbrirMapa?: () => void;
 }
 
-function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
+function PainelPoi({
+  poi,
+  parada,
+  onFechar,
+  onMostrarMapa,
+  onAbrirMapa,
+}: PainelPoiProps) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
   const Icon = iconeParaCategoria(poi.categoria);
-  const cor = corPrioridade(poi.prioridade);
+  const cor = corGrupoCategoria(poi.categoria);
 
   return (
     <Animated.View
@@ -298,29 +303,56 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
         </View>
       </View>
 
-      {onAbrirMapa && (
-        <Pressable
-          onPress={onAbrirMapa}
-          style={{
-            marginTop: 10,
-            paddingVertical: 10,
-            borderRadius: 12,
-            backgroundColor: cores.fundoPrimario,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text
+      <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+        {onMostrarMapa && (
+          <Pressable
+            onPress={onMostrarMapa}
             style={{
-              fontSize: 12,
-              fontWeight: "700",
-              color: cores.textoInverso,
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: 12,
+              backgroundColor: cores.fundoPrimario,
+              alignItems: "center",
+              justifyContent: "center",
             }}
           >
-            Abrir no mapa
-          </Text>
-        </Pressable>
-      )}
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: cores.textoInverso,
+              }}
+            >
+              Mostrar no mapa
+            </Text>
+          </Pressable>
+        )}
+        {onAbrirMapa && (
+          <Pressable
+            onPress={onAbrirMapa}
+            style={{
+              flex: 1,
+              paddingVertical: 10,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: cores.borda,
+              backgroundColor: cores.fundoCard,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: "700",
+                color: cores.textoPrimario,
+              }}
+            >
+              Como chegar a pé
+            </Text>
+          </Pressable>
+        )}
+      </View>
     </Animated.View>
   );
 }
@@ -333,23 +365,47 @@ interface PoisListaProps {
   scrollDown?: () => void;
 }
 
-// Resumo no topo, filtro so das categorias presentes neste sentido
-// e itens na ordem do itinerario, cada um com a parada de descida.
+const CRITERIOS_POIS: { criterio: CriterioPois; rotulo: string }[] = [
+  { criterio: "relevancia", rotulo: "Relevância" },
+  { criterio: "itinerario", rotulo: "No caminho" },
+  { criterio: "distancia", rotulo: "Perto da parada" },
+];
+
+// Abaixo da tarifa: busca por nome dentro da linha, filtro por tipo,
+// ordenacao por relevancia e paginacao local para nao poluir o
+// painel. Clicar abre o painel do POI com a opcao de mostrar no mapa.
 function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   const { cores } = useTema();
-  const [mostrar, setMostrar] = useState(false);
-  const [categoria, setCategoria] = useState<string | null>(null);
+  const [termo, setTermo] = useState("");
+  const [grupo, setGrupo] = useState<GrupoPoi | null>(null);
+  const [somenteDestaques, setSomenteDestaques] = useState(false);
+  const [criterio, setCriterio] = useState<CriterioPois>("relevancia");
+  const [paginas, setPaginas] = useState(1);
   const pois = resposta.itens;
-  const presentes = categoriasPresentes(pois);
-  const filtrados = filtrarPois(pois, categoria);
-  const exibidos = mostrar ? filtrados : filtrados.slice(0, 4);
+  const grupos = gruposPresentes(pois);
+  const filtrados = ordenarPoisPor(
+    buscarPois(pois, { termo, grupo, somenteDestaques }),
+    criterio,
+  );
+  const { exibidos, total, temMais } = paginarPois(filtrados, paginas);
 
   if (pois.length === 0) return null;
 
-  const selecionarCategoria = (nova: string | null) => {
-    setCategoria(nova);
-    setMostrar(false);
-  };
+  const reiniciar = () => setPaginas(1);
+
+  const chip = (ativa: boolean) => ({
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: ativa ? cores.fundoPrimario : cores.borda,
+    backgroundColor: ativa ? cores.fundoPrimario : cores.fundoCard,
+  });
+  const chipTexto = (ativa: boolean) => ({
+    fontSize: 12,
+    fontWeight: "600" as const,
+    color: ativa ? cores.textoInverso : cores.textoPrimario,
+  });
 
   return (
     <View style={{ marginBottom: 16 }}>
@@ -372,39 +428,9 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
         >
           Pontos de Interesse
         </Text>
-        {filtrados.length > 4 && (
-          <Pressable
-            onPress={() => {
-              const novo = !mostrar;
-              setMostrar(novo);
-              if (novo && scrollDown) setTimeout(scrollDown, 200);
-            }}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              paddingHorizontal: 10,
-              paddingVertical: 6,
-              borderRadius: 10,
-              backgroundColor: cores.fundoPrimario,
-              gap: 4,
-            }}
-          >
-            <Text
-              style={{
-                fontSize: 12,
-                fontWeight: "700",
-                color: cores.textoInverso,
-              }}
-            >
-              {mostrar ? "Menos" : "Mais"}
-            </Text>
-            {mostrar ? (
-              <ChevronUp size={13} color={cores.textoInverso} />
-            ) : (
-              <ChevronDown size={13} color={cores.textoInverso} />
-            )}
-          </Pressable>
-        )}
+        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
+          {exibidos.length} de {total}
+        </Text>
       </View>
 
       <Text
@@ -418,131 +444,281 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
         {textoResumoPois(resposta)}
       </Text>
 
-      {presentes.length > 1 && (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: 20,
-            paddingBottom: 10,
-            gap: 8,
-          }}
-        >
-          {[{ categoria: null, rotulo: "Todos", quantidade: pois.length },
-            ...presentes].map((opcao) => {
-            const ativa = categoria === opcao.categoria;
-            return (
-              <Pressable
-                key={opcao.categoria ?? "todos"}
-                onPress={() => selecionarCategoria(opcao.categoria)}
-                style={{
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  borderRadius: 999,
-                  borderWidth: 1,
-                  borderColor: ativa ? cores.fundoPrimario : cores.borda,
-                  backgroundColor: ativa
-                    ? cores.fundoPrimario
-                    : cores.fundoCard,
-                }}
-              >
-                <Text
-                  style={{
-                    fontSize: 12,
-                    fontWeight: "600",
-                    color: ativa ? cores.textoInverso : cores.textoPrimario,
-                  }}
-                >
-                  {opcao.rotulo} ({opcao.quantidade})
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      )}
-
       <View
         style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
           marginHorizontal: 20,
-          borderRadius: 16,
-          overflow: "hidden",
-          backgroundColor: cores.fundoCard,
+          marginBottom: 10,
+          paddingHorizontal: 12,
+          borderRadius: 12,
           borderWidth: 1,
           borderColor: cores.borda,
+          backgroundColor: cores.fundoCard,
         }}
       >
-        {exibidos.map((poi, index) => {
-          const Icon = iconeParaCategoria(poi.categoria);
-          const cor = corPrioridade(poi.prioridade);
-          const isLast = index === exibidos.length - 1;
+        <Search size={15} color={cores.textoSecundario} />
+        <TextInput
+          value={termo}
+          onChangeText={(texto) => {
+            setTermo(texto);
+            reiniciar();
+          }}
+          placeholder="Buscar nesta linha: hospital, shopping..."
+          placeholderTextColor={cores.textoSecundario}
+          returnKeyType="search"
+          style={{
+            flex: 1,
+            paddingVertical: 10,
+            fontSize: 13,
+            color: cores.textoPrimario,
+          }}
+        />
+        {termo.length > 0 && (
+          <Pressable
+            onPress={() => {
+              setTermo("");
+              reiniciar();
+            }}
+            accessibilityLabel="Limpar busca de pontos de interesse"
+          >
+            <X size={15} color={cores.textoSecundario} />
+          </Pressable>
+        )}
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: 8,
+          gap: 8,
+        }}
+      >
+        {[
+          { grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: pois.length },
+          ...grupos,
+        ].map((opcao) => {
+          const ativa = grupo === opcao.grupo;
           return (
             <Pressable
-              key={poi.poiId}
-              onPress={() => aoClicarPoi(poi)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                padding: 14,
-                borderBottomWidth: isLast ? 0 : 1,
-                borderBottomColor: cores.bordaSuave,
+              key={opcao.grupo ?? "todos"}
+              onPress={() => {
+                setGrupo(opcao.grupo);
+                reiniciar();
               }}
+              style={chip(ativa)}
             >
-              <View
-                style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 10,
-                  backgroundColor: cor.fundo,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginRight: 12,
-                }}
-              >
-                <Icon size={16} color={cor.texto} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontWeight: "600",
-                      fontSize: 13,
-                      color: cores.textoPrimario,
-                      flexShrink: 1,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {poi.nome}
-                  </Text>
-                  {poi.destaque && (
-                    <Star size={12} color={cor.texto} fill={cor.texto} />
-                  )}
-                </View>
-                <Text
-                  style={{
-                    fontSize: 11,
-                    color: cores.textoSecundario,
-                    marginTop: 1,
-                  }}
-                  numberOfLines={1}
-                >
-                  {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
-                </Text>
-              </View>
-              <ChevronDown
-                size={14}
-                color={cores.textoSecundario}
-                style={{ transform: [{ rotate: "-90deg" }] }}
-              />
+              <Text style={chipTexto(ativa)}>
+                {opcao.rotulo} ({opcao.quantidade})
+              </Text>
             </Pressable>
           );
         })}
-      </View>
+        <Pressable
+          onPress={() => {
+            setSomenteDestaques(!somenteDestaques);
+            reiniciar();
+          }}
+          style={chip(somenteDestaques)}
+        >
+          <Text style={chipTexto(somenteDestaques)}>Só destaques</Text>
+        </Pressable>
+      </ScrollView>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: 10,
+          gap: 8,
+        }}
+      >
+        {CRITERIOS_POIS.map((opcao) => {
+          const ativa = criterio === opcao.criterio;
+          return (
+            <Pressable
+              key={opcao.criterio}
+              onPress={() => {
+                setCriterio(opcao.criterio);
+                reiniciar();
+              }}
+              style={chip(ativa)}
+            >
+              <Text style={chipTexto(ativa)}>{opcao.rotulo}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      {total === 0 ? (
+        <Text
+          style={{
+            fontSize: 13,
+            color: cores.textoSecundario,
+            marginHorizontal: 20,
+            paddingVertical: 12,
+          }}
+        >
+          Nenhum ponto nesta linha com esse filtro. Limpe a busca ou troque o
+          tipo.
+        </Text>
+      ) : (
+        <View
+          style={{
+            marginHorizontal: 20,
+            borderRadius: 16,
+            overflow: "hidden",
+            backgroundColor: cores.fundoCard,
+            borderWidth: 1,
+            borderColor: cores.borda,
+          }}
+        >
+          {exibidos.map((poi, index) => {
+            const Icon = iconeParaCategoria(poi.categoria);
+            const cor = corGrupoCategoria(poi.categoria);
+            const isLast = index === exibidos.length - 1;
+            return (
+              <Pressable
+                key={poi.poiId}
+                onPress={() => aoClicarPoi(poi)}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  padding: 14,
+                  borderBottomWidth: isLast ? 0 : 1,
+                  borderBottomColor: cores.bordaSuave,
+                }}
+              >
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 10,
+                    backgroundColor: cor.fundo,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    marginRight: 12,
+                  }}
+                >
+                  <Icon size={16} color={cor.texto} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 4,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontWeight: "600",
+                        fontSize: 13,
+                        color: cores.textoPrimario,
+                        flexShrink: 1,
+                      }}
+                      numberOfLines={1}
+                    >
+                      {poi.nome}
+                    </Text>
+                    {poi.destaque && (
+                      <Star size={12} color="#d97706" fill="#d97706" />
+                    )}
+                  </View>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      color: cores.textoSecundario,
+                      marginTop: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
+                  </Text>
+                </View>
+                <ChevronDown
+                  size={14}
+                  color={cores.textoSecundario}
+                  style={{ transform: [{ rotate: "-90deg" }] }}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {(temMais || paginas > 1) && (
+        <View
+          style={{
+            flexDirection: "row",
+            gap: 8,
+            marginHorizontal: 20,
+            marginTop: 10,
+          }}
+        >
+          {temMais && (
+            <Pressable
+              onPress={() => {
+                setPaginas(paginas + 1);
+                if (scrollDown) setTimeout(scrollDown, 200);
+              }}
+              style={{
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                paddingVertical: 10,
+                borderRadius: 12,
+                backgroundColor: cores.fundoPrimario,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "700",
+                  color: cores.textoInverso,
+                }}
+              >
+                Mostrar mais ({exibidos.length} de {total})
+              </Text>
+              <ChevronDown size={13} color={cores.textoInverso} />
+            </Pressable>
+          )}
+          {paginas > 1 && (
+            <Pressable
+              onPress={() => setPaginas(1)}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 4,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: cores.borda,
+                backgroundColor: cores.fundoCard,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 12,
+                  fontWeight: "700",
+                  color: cores.textoPrimario,
+                }}
+              >
+                Menos
+              </Text>
+              <ChevronUp size={13} color={cores.textoPrimario} />
+            </Pressable>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -820,47 +996,20 @@ const Linhas = () => {
   const [poiSelecionado, setPoiSelecionado] = useState<PoiLinha | null>(null);
   const [paradaPoi, setParadaPoi] = useState<Parada | null>(null);
 
+  // Clicar na lista abre o painel do POI; mostrar no mapa e a
+  // opcao dentro dele, com a parada de descida e o caminho
+  // pontilhado ate o POI.
   const aoClicarPoi = useCallback(
     (poi: PoiLinha) => {
       setPoiSelecionado(poi);
-
       const itId = padraoVersaoSelecionado;
       const paradasRef = itId
         ? itinerario?.paradasPorItinerario?.[itId]
         : itinerario?.paradas;
       const parada =
-        paradasRef?.find((p) => p.paradaId === poi.paradaId) ?? null;
-      setParadaPoi(parada ?? null);
-
-      const cor = corPrioridade(poi.prioridade);
-      const distancia = poi.distanciaAPeMetros ?? poi.distanciaAproximadaMetros;
-
-      mapRef.current?.mostrarPoi({
-        poi: { lat: poi.latitude, lng: poi.longitude, nome: poi.nome },
-        parada: parada
-          ? { lat: parada.latitude, lng: parada.longitude, nome: parada.nome }
-          : null,
-        distancia: Math.round(distancia),
-        icone: iconeWebCategoria(poi.categoria),
-        cor: cor.texto,
-      });
-
-      if (mapRef.current?.fitToCoordinates) {
-        if (parada) {
-          mapRef.current.fitToCoordinates([
-            { latitude: parada.latitude, longitude: parada.longitude },
-            { latitude: poi.latitude, longitude: poi.longitude },
-          ]);
-        } else {
-          mapRef.current.fitToCoordinates([
-            { latitude: poi.latitude, longitude: poi.longitude },
-            {
-              latitude: poi.latitude + 0.0005,
-              longitude: poi.longitude + 0.0005,
-            },
-          ]);
-        }
-      }
+        paradasRef?.find((item) => item.paradaId === poi.paradaId) ?? null;
+      setParadaPoi(parada);
+      mapRef.current?.limparPoi();
     },
     [itinerario, padraoVersaoSelecionado],
   );
@@ -1259,6 +1408,53 @@ const Linhas = () => {
     mapRef.current?.limparPoi();
   }, [modal]);
 
+  const mostrarPoiNoMapa = useCallback(() => {
+    if (!poiSelecionado) return;
+    const cor = corGrupoCategoria(poiSelecionado.categoria);
+    const distancia =
+      poiSelecionado.distanciaAPeMetros ??
+      poiSelecionado.distanciaAproximadaMetros;
+    mapRef.current?.mostrarPoi({
+      poi: {
+        lat: poiSelecionado.latitude,
+        lng: poiSelecionado.longitude,
+        nome: poiSelecionado.nome,
+      },
+      parada: paradaPoi
+        ? {
+            lat: paradaPoi.latitude,
+            lng: paradaPoi.longitude,
+            nome: paradaPoi.nome,
+          }
+        : null,
+      distancia: Math.round(distancia),
+      icone: iconeWebCategoria(poiSelecionado.categoria),
+      cor: cor.texto,
+    });
+    if (paradaPoi) {
+      mapRef.current?.fitToCoordinates([
+        { latitude: paradaPoi.latitude, longitude: paradaPoi.longitude },
+        {
+          latitude: poiSelecionado.latitude,
+          longitude: poiSelecionado.longitude,
+        },
+      ]);
+    } else {
+      mapRef.current?.fitToCoordinates([
+        {
+          latitude: poiSelecionado.latitude,
+          longitude: poiSelecionado.longitude,
+        },
+        {
+          latitude: poiSelecionado.latitude + 0.0005,
+          longitude: poiSelecionado.longitude + 0.0005,
+        },
+      ]);
+    }
+    // Recolhe o painel para o mapa aparecer com parada e caminho.
+    containerH.value = withSpring(MIN_H);
+  }, [poiSelecionado, paradaPoi, containerH, MIN_H]);
+
   const abrirNoMapa = useCallback(() => {
     if (!poiSelecionado) return;
     const destino = `${poiSelecionado.latitude},${poiSelecionado.longitude}`;
@@ -1393,6 +1589,7 @@ const Linhas = () => {
             setPoiSelecionado(null);
             setParadaPoi(null);
           }}
+          onMostrarMapa={mostrarPoiNoMapa}
           onAbrirMapa={abrirNoMapa}
         />
       )}
@@ -1591,6 +1788,7 @@ const Linhas = () => {
                       <PoisSkeleton />
                     ) : (
                       <PoisLista
+                        key={poisResposta.padraoVersaoId || "pois"}
                         resposta={poisResposta}
                         aoClicarPoi={aoClicarPoi}
                         scrollDown={scrollDown}

@@ -11,7 +11,8 @@
         "gradleCommand": ":app:assembleDevelopmentDebug"
       },
       "env": {
-        "APP_VARIANT": "development"
+        "APP_VARIANT": "development",
+        "EXPO_PUBLIC_POIS_LINHA_ENABLED": "true"
       }
     },
     "radar": {
@@ -28,7 +29,8 @@
         "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps",
         "EXPO_PUBLIC_API_BASE_URL": "https://noponto-api.shares.zrok.io",
         "EXPO_PUBLIC_RADAR_API_BASE_URL": "https://noponto-api.shares.zrok.io",
-        "EXPO_PUBLIC_GPS_HUB_URL": "wss://noponto-api.shares.zrok.io/hub/gps"
+        "EXPO_PUBLIC_GPS_HUB_URL": "wss://noponto-api.shares.zrok.io/hub/gps",
+        "EXPO_PUBLIC_POIS_LINHA_ENABLED": "true"
       }
     },
     "nativeprobe": {
@@ -49,7 +51,8 @@
         "EXPO_PUBLIC_RADAR_API_BASE_URL": "https://noponto-api.shares.zrok.io",
         "EXPO_PUBLIC_GPS_HUB_URL": "wss://noponto-api.shares.zrok.io/hub/gps",
         "EXPO_PUBLIC_RADAR_REMOTE_ENABLED": "true",
-        "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps"
+        "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps",
+        "EXPO_PUBLIC_POIS_LINHA_ENABLED": "false"
       }
     },
     "production": {
@@ -64,7 +67,8 @@
         "EXPO_PUBLIC_RADAR_API_BASE_URL": "https://noponto-api.shares.zrok.io",
         "EXPO_PUBLIC_GPS_HUB_URL": "wss://noponto-api.shares.zrok.io/hub/gps",
         "EXPO_PUBLIC_RADAR_REMOTE_ENABLED": "true",
-        "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps"
+        "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps",
+        "EXPO_PUBLIC_POIS_LINHA_ENABLED": "false"
       }
     }
   },
