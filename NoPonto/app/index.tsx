@@ -187,9 +187,9 @@ const Home = () => {
     ]);
     carregarModalSelecionado().then((salvo) => {
       if (!ativo) return;
-      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro"))
+      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt"))
         setNormalModal(salvo);
-      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro"))
+      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt"))
         setSearchCategory(salvo);
       setModalHidratado(true);
     });
@@ -198,14 +198,17 @@ const Home = () => {
   useEffect(() => {
     let ativo = true;
     buscarModais().then((catalogo) => {
-      if (ativo && catalogo.some((modal) => categoriaLinhaV2({ modal: modal.nome, tipoRota: "" }) === "metro"))
-        setModais((prev) => prev.some((modal) => modal.id === "metro") ? prev : [...prev, { id: "metro", nome: "Metrô" }]);
+      if (!ativo) return;
+      for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }] as const)
+        if (catalogo.some((modal) => categoriaLinhaV2({ modal: modal.nome, tipoRota: "" }) === extra.id))
+          setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
     }).catch((erro) => console.warn("Catálogo de modais temporariamente indisponível", erro));
     return () => { ativo = false; };
   }, []);
   useEffect(() => {
-    if (normalModal === "metro" || favoritasConfiguradas.some((linha) => linha.modal === "metro"))
-      setModais((prev) => prev.some((modal) => modal.id === "metro") ? prev : [...prev, { id: "metro", nome: "Metrô" }]);
+    for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }] as const)
+      if (normalModal === extra.id || favoritasConfiguradas.some((linha) => linha.modal === extra.id))
+        setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
   }, [normalModal, favoritasConfiguradas]);
 
   useEffect(() => {
