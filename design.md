@@ -143,8 +143,10 @@ Padrão compacto, para não comer a tela com fileiras de chips:
   parada de descida e linha pontilhada aproximada aparecem com a
   distância rotulada. Caminho a pé de verdade é externo.
 - Densidade por zoom e área observada: fora da tela não vira
-  marcador; POI próximo de outro em zoom out vira agrupamento
-  amarelo com a quantidade, e tocar aproxima. O agrupamento usa
+  marcador; POI colado em outro em zoom out vira agrupamento
+  amarelo com a quantidade, e tocar aproxima; pin individual
+  aparece já no zoom 14 e a célula de agrupamento é pequena
+  (36–64px), para não juntar pontos distantes. O agrupamento usa
   grade geográfica fixa por nível de zoom: arrastar ou girar sem
   mudar de nível não muda quantidade nem posição dos agrupamentos,
   só mostra/esconde os que entram e saem da tela. Parada some no
