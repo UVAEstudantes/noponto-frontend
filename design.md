@@ -91,12 +91,17 @@ Padrão compacto, para não comer a tela com fileiras de chips:
 
 - Uma linha: campo de busca flexível e botão **Filtros** com selo de
   quantos estão ativos.
-- Painel expansível embaixo (não modal): tipo em chips que quebram
-  de linha com contagem, alternância de destaque, divisor,
-  ordenação como controle segmentado separado de filtro, e botão
-  principal "Ver N pontos" com a contagem do resultado.
-- Fechado, filtro ativo continua visível como chip removível (×) em
-  uma fileira; "Limpar" volta ao padrão sem abrir tela nova.
+- Na tela da linha, o escopo vem antes do filtro: **Linha toda** ou
+  **Nesta parada**, com contagem. Tipo de lugar é uma fileira
+  horizontal de chips com ícone e contagem, sempre visível.
+- Ordenação é uma linha própria ("Ordenar: Mais úteis primeiro") que
+  abre opções com ícone e explicação curta. Rótulo que precisa de
+  tradução não entra: nada de "No caminho", "Perto da parada" ou
+  "Só destaques" sem dizer o que fazem.
+- Botão **Mapa** liga e desliga os POIs no mapa, respeitando escopo,
+  busca e tipo atuais. Tocar num marcador abre o mesmo painel da lista.
+- Seção com conceito novo ganha botão "?" pequeno ao lado do título,
+  com explicação inline em linguagem de usuário, sem modal.
 - Filtro muda o conjunto; ordenação só muda a ordem. Nunca misturar
   os dois no mesmo controle.
 - Estado vazio diz o que fazer: limpar busca ou trocar o tipo.
@@ -128,9 +133,16 @@ Padrão compacto, para não comer a tela com fileiras de chips:
 
 - Mapa dark aprovado, sem redesenhar. Traçado da linha na cor dela,
   paradas como pontos, veículo com direção quando ligado.
-- POI no mapa: marcador com ícone do grupo, parada de descida
-  destacada e linha pontilhada aproximada até o POI, com distância
-  rotulada como aproximada. Caminho a pé de verdade é externo.
+- POI no mapa: pin com ícone e cor do grupo, fundo suave, borda
+  branca e ponto na coordenada. Selecionado cresce e ganha halo;
+  parada de descida e linha pontilhada aproximada aparecem com a
+  distância rotulada. Caminho a pé de verdade é externo.
+- Camadas do mapa: parada abaixo de POI, POI abaixo de veículo e
+  card aberto acima de todos. Card de veículo nunca fica atrás de
+  parada ou de outro veículo, nos dois mapas.
+- Painel ajustável mapa/infos: arrastar acompanha o dedo, com
+  resistência nas bordas, velocidade ao soltar e encaixe suave nos
+  tamanhos úteis. Alça com alvo de toque confortável.
 - Painel sobre o mapa fica acima da navbar pelo inset real e não
   cobre o ponto que está mostrando.
 

@@ -91,8 +91,11 @@ export const MAP_WEBVIEW_STYLES = `
 
     /* Area de toque maior que o desenho: o marcador continua pequeno no
        mapa, mas o dedo acerta uma caixa invisivel de 48px ao redor dele. */
-    .stop-marker{width:var(--stop-hit,48px);height:var(--stop-hit,48px);display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:1}
-    .bus-marker{z-index:2}
+    .stop-marker{width:var(--stop-hit,48px);height:var(--stop-hit,48px);display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:10}
+    .bus-marker{z-index:30}
+    .train-marker{z-index:30}
+    .maplibregl-popup{z-index:80!important}
+    .vehicle-popup{z-index:90!important}
     .stop-train .stop-pin{width:14px;height:14px;border:2px solid #fff;box-shadow:0 0 0 3px var(--stop-color)}
     .train-marker.rail-status-estimated .vehicle-art{filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
     .train-marker.rail-selected .bus-inner{outline:2px solid rgba(255,255,255,.9);outline-offset:2px;border-radius:12px}
@@ -147,11 +150,13 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-sub{font-size:11px;color:var(--popup-muted);margin-top:2px}
     .stop-chevron{font-size:26px;color:var(--popup-fg);line-height:1}
 
-    .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-    /* Toque de 48px sem aumentar o icone visivel do ponto de interesse. */
-    .poi-marker:before{content:'';position:absolute;inset:-10px;border-radius:16px}
-    .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35}
-    .poi-marker svg{width:16px;height:16px;stroke:var(--c,#f59e0b);stroke-width:2;fill:none}
+    .poi-marker{width:34px;height:42px;position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:20;filter:drop-shadow(0 4px 7px rgba(0,0,0,.35));transition:transform .16s ease}
+    .poi-marker:active{transform:scale(.94)}
+    .poi-marker-inner{position:absolute;left:3px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:var(--poi-fundo,#fff7ed);border:2px solid #fff;box-shadow:inset 0 0 0 1.5px var(--c,#f59e0b);display:flex;align-items:center;justify-content:center}
+    .poi-marker-inner svg{width:15px;height:15px;transform:rotate(45deg);stroke:var(--c,#f59e0b);stroke-width:2.2;fill:none}
+    .poi-marker:after{content:'';position:absolute;left:50%;bottom:0;width:7px;height:7px;border-radius:50%;background:var(--c,#f59e0b);border:1.5px solid #fff;transform:translateX(-50%)}
+    .poi-marker-selecionado{z-index:45;transform:scale(1.14)}
+    .poi-marker-selecionado .poi-marker-inner{box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#f59e0b) 28%,transparent),inset 0 0 0 1.5px var(--c,#f59e0b)}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
 
     #map.dark-mode .maplibregl-popup-content{--popup-surface:#1b1f24;--popup-fg:#f1f5f9;--popup-muted:#cbd5e1;--popup-border:#3b4047;background:var(--popup-surface);color:var(--popup-fg)}
