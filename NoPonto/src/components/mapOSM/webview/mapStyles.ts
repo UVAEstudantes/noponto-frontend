@@ -70,7 +70,16 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-popup-content{--popup-surface:#fff;--popup-fg:#0f172a;--popup-muted:#64748b;--popup-border:#e5e7eb;font-size:12px;line-height:1.4;min-width:250px;max-width:min(330px,calc(100vw - 32px));margin:0;padding:15px;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.22);background:var(--popup-surface);color:var(--popup-fg)}
     .maplibregl-popup-close-button{display:none}
 
-    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+    /* Raiz de marcador do MapLibre: quem posiciona e ele, com
+       position:absolute e transform reescrito a cada frame do mapa.
+       Declarar position/transform/transition aqui sobrescreve esse
+       posicionamento (nosso <style> vem depois do CSS do MapLibre):
+       position:relative joga o marcador no fluxo do container, com
+       deslocamento acumulado pela altura dos marcadores anteriores, e
+       transition no transform faz o marcador atrasar ao mover/girar o
+       mapa. Efeito visual vai no elemento interno, como em .bus-inner
+       e .stop-pin. */
+    .user-container{width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
     .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;
@@ -150,13 +159,18 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-sub{font-size:11px;color:var(--popup-muted);margin-top:2px}
     .stop-chevron{font-size:26px;color:var(--popup-fg);line-height:1}
 
-    .poi-marker{width:34px;height:42px;position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:20;filter:drop-shadow(0 4px 7px rgba(0,0,0,.35));transition:transform .16s ease}
-    .poi-marker:active{transform:scale(.94)}
-    .poi-marker-inner{position:absolute;left:3px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);background:var(--poi-fundo,#fff7ed);border:2px solid #fff;box-shadow:inset 0 0 0 1.5px var(--c,#f59e0b);display:flex;align-items:center;justify-content:center}
+    /* Sem position/transform/transition na raiz: ver .user-container.
+       Era isso que deslocava os POIs no escopo Linha toda (cada pin
+       somava 42px de fluxo dos anteriores) e fazia os pins atrasarem
+       ao mover/girar o mapa; com poucos pins da parada o erro mal
+       aparecia. A escala de toque/selecao vai no pin interno. */
+    .poi-marker{width:34px;height:42px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:20;filter:drop-shadow(0 4px 7px rgba(0,0,0,.35))}
+    .poi-marker:active .poi-marker-inner{transform:rotate(-45deg) scale(.94)}
+    .poi-marker-inner{position:absolute;left:3px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);transition:transform .16s ease;background:var(--poi-fundo,#fff7ed);border:2px solid #fff;box-shadow:inset 0 0 0 1.5px var(--c,#f59e0b);display:flex;align-items:center;justify-content:center}
     .poi-marker-inner svg{width:15px;height:15px;transform:rotate(45deg);stroke:var(--c,#f59e0b);stroke-width:2.2;fill:none}
     .poi-marker:after{content:'';position:absolute;left:50%;bottom:0;width:7px;height:7px;border-radius:50%;background:var(--c,#f59e0b);border:1.5px solid #fff;transform:translateX(-50%)}
-    .poi-marker-selecionado{z-index:45;transform:scale(1.14)}
-    .poi-marker-selecionado .poi-marker-inner{box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#f59e0b) 28%,transparent),inset 0 0 0 1.5px var(--c,#f59e0b)}
+    .poi-marker-selecionado{z-index:45}
+    .poi-marker-selecionado .poi-marker-inner{transform:rotate(-45deg) scale(1.14);box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#f59e0b) 28%,transparent),inset 0 0 0 1.5px var(--c,#f59e0b)}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
 
     #map.dark-mode .maplibregl-popup-content{--popup-surface:#1b1f24;--popup-fg:#f1f5f9;--popup-muted:#cbd5e1;--popup-border:#3b4047;background:var(--popup-surface);color:var(--popup-fg)}
