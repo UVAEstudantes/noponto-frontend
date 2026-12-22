@@ -855,7 +855,6 @@ const Linhas = () => {
   const abrirTeclado = useCallback(() => {
     if (modoTeclado === "noponto") setTecladoAberto(true);
   }, [modoTeclado]);
-  const fecharTeclado = useCallback(() => { setTecladoAberto(false); Keyboard.dismiss(); }, []);
 
   // ─── Modal de transporte ──────────────────────────────────────────────────
 
@@ -929,6 +928,11 @@ const Linhas = () => {
   useEffect(() => {
     if (!isFocused) fecharBusca();
   }, [isFocused, fecharBusca]);
+  useEffect(() => {
+    if (modoTeclado !== "sistema") return;
+    const sub = Keyboard.addListener("keyboardDidHide", fecharBusca);
+    return () => sub.remove();
+  }, [modoTeclado, fecharBusca]);
   const mostrarContextoBusca = !linhaSelecionada && buscaFocada
     && (contextoBusca.recentes.length > 0 || contextoBusca.favoritos.length > 0
       || contextoBusca.resultados.length > 0 || carregandoBusca || busca.trim().length > 0);
@@ -1805,7 +1809,7 @@ const Linhas = () => {
                   onFocus={() => { setBuscaFocada(true); abrirTeclado(); }} // [TECLADO]
                   onBlur={() => setBuscaFocada(false)}
                   onPressIn={() => { setBuscaFocada(true); abrirTeclado(); }} // [TECLADO]
-                  onSubmitEditing={fecharTeclado} // [TECLADO]
+                  onSubmitEditing={fecharBusca} // [TECLADO]
                   onClear={() => { alterarBusca(""); setOpcoesBusca([]); setBuscaFocada(true); }}
                   placeholderAtivo={isFocused && !linhaSelecionada}
                   onChangeText={alterarBusca} // [TECLADO]
@@ -1963,7 +1967,7 @@ const Linhas = () => {
         value={busca}
         onChange={alterarBusca}
         onFechar={fecharBusca}
-        onConfirmar={fecharTeclado}
+        onConfirmar={fecharBusca}
       />
     </View>
   );
