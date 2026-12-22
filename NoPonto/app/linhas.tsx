@@ -14,6 +14,8 @@ import TecladoPesquisa from "@/src/components/linhasComponents/TecladoPesquisa";
 import LocalButton from "@/src/components/mapaComponents/localButton";
 import SelectTransporte from "@/src/components/linhasComponents/selectTransporte";
 import Tarifas from "@/src/components/linhasComponents/tarifas";
+import FrequenciaMovimento from "@/src/components/linhasComponents/frequenciaMovimento";
+import { FREQUENCIA_LINHA_ENABLED } from "@/src/services/frequencia";
 import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSheet";
 import MapaOSM from "@/src/components/mapOSM/mapOSM";
 import { MapaOSMRef } from "@/src/components/mapOSM/types";
@@ -1900,6 +1902,13 @@ const Linhas = () => {
                   <Tarifas
                     linhaId={linhaSelecionada.linha.id}
                   />
+
+                  {FREQUENCIA_LINHA_ENABLED && (
+                    <FrequenciaMovimento
+                      key={padraoVersaoSelecionado}
+                      padraoVersaoId={padraoVersaoSelecionado}
+                    />
+                  )}
 
                   {POIS_LINHA_ENABLED &&
                     (carregandoPois ? (
