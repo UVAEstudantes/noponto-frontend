@@ -149,4 +149,6 @@ export interface MapaOSMRef {
   }) => void;
   limparPois: () => void;
   fecharCardParada: () => void;
+  // Painel sobre o mapa (Linhas): camera centra na faixa visivel.
+  definirPaddingInferior: (px: number) => void;
 }

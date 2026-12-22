@@ -2205,6 +2205,13 @@ window.centerOnUser=function(ciclar){
   },'center-user');
 };
 
+// Painel de infos sobre o mapa: padding inferior faz fit/centro/foco
+// mirarem a faixa visivel, nao o centro da tela atras do painel.
+window.setPaddingInferiorMapa=function(px){
+  if(!map||!map.setPadding)return;
+  var valor=Math.max(0,Math.min(window.innerHeight*0.85,Number(px)||0));
+  runInternal(function(){map.setPadding({top:0,bottom:valor,left:0,right:0})},'padding-inferior');
+};
 window.fitToCoordinates=function(coords){
   if(!coords||!coords.length||!map)return;
   autoFollow=false;sairModoDirecao();vooUsuario=false;vooUsuarioSeq++;
