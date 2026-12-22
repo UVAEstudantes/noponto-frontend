@@ -16,7 +16,6 @@ type AssetIndicador = {
   /** Ponto GPS em pixels de apresentacao. */
   ancoraY: number;
   orientacao: number;
-  pictograma: boolean;
 };
 function asset(caminho: string, classico = false): AssetIndicador {
   const svg = fontesIndicadores[caminho];
@@ -27,7 +26,6 @@ function asset(caminho: string, classico = false): AssetIndicador {
     altura: classico ? 36 : 42,
     ancoraY: classico ? 15 : 21,
     orientacao: classico ? 180 : 0,
-    pictograma: classico,
   };
 }
 const pin = asset("classico/pin.svg", true);

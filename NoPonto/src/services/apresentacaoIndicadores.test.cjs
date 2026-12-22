@@ -44,24 +44,18 @@ test("all style and modal combinations use actual SVGs, preserve structure and r
   assert.equal(modaisIndicadores.length, 5);
 });
 
-test("classic reuses a single pin, composes distinct local pictograms and selects contrast", () => {
-  assert.strictEqual(
-    familiasIndicadores.classico.assets.onibus,
-    familiasIndicadores.classico.assets.brt,
-  );
-  assert.strictEqual(
-    familiasIndicadores.classico.assets.brt,
-    familiasIndicadores.classico.assets.trem,
-  );
+test("classic is a single drop without an inner icon, shared by every modal", () => {
+  for (const { id } of modaisIndicadores)
+    assert.strictEqual(
+      familiasIndicadores.classico.assets[id],
+      familiasIndicadores.classico.assets.onibus,
+    );
   const variants = modaisIndicadores.map(
-    ({ id }) => renderizarIndicador("classico", id, "#FFFFFF").svg,
+    ({ id }) => renderizarIndicador("classico", id, "#1976D2").svg,
   );
-  assert.equal(new Set(variants).size, modaisIndicadores.length);
-  assert.match(variants[0], /stroke="#111827"/);
-  assert.match(
-    renderizarIndicador("classico", "onibus", "#000000").svg,
-    /stroke="#FFFFFF"/,
-  );
+  assert.equal(new Set(variants).size, 1);
+  assert.match(variants[0], /id="carroceria" fill="#1976D2"/);
+  assert.doesNotMatch(variants[0], /pictograma|translate\(18 16\)/);
   assert.match(
     renderizarIndicador("padrao", "onibus", "#abc").svg,
     /fill="#aabbcc"/,
