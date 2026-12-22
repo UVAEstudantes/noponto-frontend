@@ -39,7 +39,7 @@ var map,userMarker;
 var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
-var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers=[],poiCache=[],poiRenderSignature='';
+var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers={},poiCache=[];
 var activeStopPopup=null,activeStopParadaId=null;
 function postStopCardMessage(value){
   if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
@@ -1660,43 +1660,62 @@ function showPoi(payload){
 }
 
 function clearPois(){
-  poiMarkers.forEach(function(marker){marker.remove()});
-  poiMarkers=[];poiCache=[];poiRenderSignature='';
+  Object.keys(poiMarkers).forEach(function(chave){poiMarkers[chave].remove()});
+  poiMarkers={};poiCache=[];
 }
 
 // POIs no mapa por area observada e zoom: fora da tela nao vira marcador e,
-// em zoom out, POIs proximos na tela viram um agrupamento com a quantidade
-// (tocar aproxima). Sem isso, linha longa desenhava centenas de pins DOM
-// colados e invisiveis, travando arrastar e girar o mapa.
+// em zoom out, POIs proximos viram um agrupamento com a quantidade (tocar
+// aproxima). O agrupamento usa grade geografica fixa por nivel de zoom,
+// calculada sobre todos os POIs e nao sobre a area visivel: arrastar ou girar
+// sem mudar de nivel nao muda quantidade nem posicao de agrupamento nenhum,
+// so mostra/esconde os que entram e saem da tela. Sem isso, linha longa
+// desenhava centenas de pins DOM colados e invisiveis, travando o mapa.
 function renderPoisMapa(){
   if(!map)return;
   var zoom=map.getZoom?map.getZoom():15;
   var area=boundsComFolga(0.15);
-  var celula=zoom>=15?0:zoom>=14?64:zoom>=13?80:zoom>=12?96:112;
-  var assinatura=[poiCache.length,Math.round(zoom*2),
-    area?area.west.toFixed(3)+','+area.south.toFixed(3)+','+area.east.toFixed(3)+','+area.north.toFixed(3):''].join('|');
-  if(assinatura===poiRenderSignature)return;
-  poiRenderSignature=assinatura;
-  poiMarkers.forEach(function(marker){marker.remove()});
-  poiMarkers=[];
-  var visiveis=poiCache.filter(function(item){
-    return item&&item.lat!=null&&item.lng!=null&&(!area||area.contains([item.lng,item.lat]));
-  });
-  // Mesmo perto, tela cheia de POI agrupa: o limite e de leitura, nao so
-  // de performance. Abaixo dele cada pin mantem clique proprio.
-  if(celula===0&&visiveis.length>90)celula=56;
+  var nivel=Math.floor(zoom);
+  var celulaPx=nivel>=16?0:nivel>=15?56:nivel>=14?64:nivel>=13?80:nivel>=12?96:112;
+  var escala=256*Math.pow(2,nivel);
   var grupos={};
-  visiveis.forEach(function(item){
+  poiCache.forEach(function(item){
+    if(!item||item.lat==null||item.lng==null)return;
     var chave='solo:'+item.poiId;
-    if(celula>0&&map.project){
-      var ponto=map.project([item.lng,item.lat]);
-      chave='cel:'+Math.floor(ponto.x/celula)+':'+Math.floor(ponto.y/celula);
+    var celula=null;
+    if(celulaPx>0){
+      // Coordenada de mundo Web Mercator no nivel inteiro de zoom: a celula
+      // e a mesma independente de onde a tela esta ou da rotacao do mapa.
+      var x=(item.lng+180)/360*escala;
+      var seno=Math.max(-0.9999,Math.min(0.9999,Math.sin(item.lat*Math.PI/180)));
+      var y=(0.5-Math.log((1+seno)/(1-seno))/(4*Math.PI))*escala;
+      var cx=Math.floor(x/celulaPx),cy=Math.floor(y/celulaPx);
+      chave='cel:'+nivel+':'+cx+':'+cy;
+      celula={cx:cx,cy:cy};
     }
-    if(!grupos[chave])grupos[chave]=[];
-    grupos[chave].push(item);
+    if(!grupos[chave])grupos[chave]={itens:[],celula:celula};
+    grupos[chave].itens.push(item);
   });
+  var desejados={};
   Object.keys(grupos).forEach(function(chave){
-    var itens=grupos[chave];
+    var grupo=grupos[chave],itens=grupo.itens;
+    var lat=0,lng=0;
+    itens.forEach(function(i){lat+=i.lat;lng+=i.lng});
+    lat/=itens.length;lng/=itens.length;
+    if(area){
+      if(grupo.celula){
+        // Mostra o agrupamento quando a celula dele encosta na area
+        // observada, mesmo com o centro ainda fora da tela.
+        var oeste=grupo.celula.cx*celulaPx/escala*360-180;
+        var leste=(grupo.celula.cx+1)*celulaPx/escala*360-180;
+        var norte=Math.atan(Math.sinh(Math.PI*(1-2*grupo.celula.cy*celulaPx/escala)))*180/Math.PI;
+        var sul=Math.atan(Math.sinh(Math.PI*(1-2*(grupo.celula.cy+1)*celulaPx/escala)))*180/Math.PI;
+        if(leste<area.west||oeste>area.east||norte<area.south||sul>area.north)return;
+      }else if(!area.contains([lng,lat]))return;
+    }
+    desejados[chave]=true;
+    // Marcador que ja existe fica como esta: arrastar nao recria nada.
+    if(poiMarkers[chave])return;
     if(itens.length===1){
       var item=itens[0];
       var el=poiIcon(item.icone||'map-pin',item.cor||'#b45309',item.fundo,false);
@@ -1708,12 +1727,9 @@ function renderPoisMapa(){
           window.ReactNativeWebView.postMessage(JSON.stringify({type:'poi_click',poiId:item.poiId}));
         }
       });
-      poiMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([item.lng,item.lat]).addTo(map));
+      poiMarkers[chave]=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([item.lng,item.lat]).addTo(map);
       return;
     }
-    var lat=0,lng=0;
-    itens.forEach(function(i){lat+=i.lat;lng+=i.lng});
-    lat/=itens.length;lng/=itens.length;
     var cluster=document.createElement('div');
     cluster.className='poi-cluster';
     cluster.innerHTML='<span class="poi-cluster-inner">'+itens.length+'</span>';
@@ -1721,9 +1737,13 @@ function renderPoisMapa(){
     cluster.setAttribute('aria-label',itens.length+' pontos de interesse. Toque para aproximar');
     cluster.addEventListener('click',function(event){
       event.preventDefault();event.stopPropagation();
-      if(map.easeTo)map.easeTo({center:[lng,lat],zoom:Math.min(16,zoom+2),duration:450});
+      var atual=map.getZoom?map.getZoom():zoom;
+      if(map.easeTo)map.easeTo({center:[lng,lat],zoom:Math.min(16,atual+2),duration:450});
     });
-    poiMarkers.push(new maplibregl.Marker({element:cluster,anchor:'center'}).setLngLat([lng,lat]).addTo(map));
+    poiMarkers[chave]=new maplibregl.Marker({element:cluster,anchor:'center'}).setLngLat([lng,lat]).addTo(map);
+  });
+  Object.keys(poiMarkers).forEach(function(chave){
+    if(!desejados[chave]){poiMarkers[chave].remove();delete poiMarkers[chave];}
   });
   refreshIcons();
 }
@@ -1731,7 +1751,9 @@ function renderPoisMapa(){
 function showPois(payload){
   if(!map)return;
   poiCache=payload&&Array.isArray(payload.itens)?payload.itens:[];
-  poiRenderSignature='';
+  // Lista nova invalida os marcadores: chave igual pode ser outro POI.
+  Object.keys(poiMarkers).forEach(function(chave){poiMarkers[chave].remove()});
+  poiMarkers={};
   renderPoisMapa();
 }
 
