@@ -28,14 +28,48 @@ const {
   tipoDiaDeHoje,
 } = carregarTs('frequencia.ts').exports;
 
+// Hora ja normalizada (segundos), para destaque e grafico.
 function hora(extra = {}) {
   return {
     hora: 7,
     passagens: 120,
+    amostraIntervalos: 40,
+    medindo: false,
     intervaloTipicoSegundos: 480,
     faixaMinSegundos: 360,
     faixaMaxSegundos: 660,
     viagensPorHora: 7.5,
+    ...extra,
+  };
+}
+
+// Hora como o backend responde (minutos), dentro de tiposDia.
+function horaResposta(extra = {}) {
+  return {
+    hora: 7,
+    passagens: 120,
+    amostraIntervalos: 40,
+    medindo: false,
+    intervaloTipicoMinutos: 8,
+    intervaloP25Minutos: 6,
+    intervaloP75Minutos: 11,
+    viagensPorHora: 7.5,
+    ...extra,
+  };
+}
+
+function resposta(horasUtil, extra = {}) {
+  return {
+    padraoVersaoId: 'versao-1',
+    atualizadoEmUtc: '2026-12-22T10:00:00Z',
+    tiposDia: [
+      { tipoDia: 'util', horas: horasUtil },
+      {
+        tipoDia: 'sabado',
+        horas: [horaResposta({ intervaloTipicoMinutos: 15, viagensPorHora: 4 })],
+      },
+      { tipoDia: 'domingo', horas: [] },
+    ],
     ...extra,
   };
 }
@@ -55,67 +89,135 @@ test('tipo de dia de hoje separa util, sabado e domingo', () => {
   assert.equal(tipoDiaDeHoje(new Date(2026, 11, 27, 12)), 'domingo');
 });
 
+test('normalizar seleciona o tipo de dia em tiposDia e converte minutos para segundos', () => {
+  const util = normalizarFrequencia(resposta([horaResposta()]), 'util');
+  assert.equal(util.padraoVersaoId, 'versao-1');
+  assert.equal(util.tipoDia, 'util');
+  // atualizadoEm interno vem do atualizadoEmUtc do contrato.
+  assert.equal(util.atualizadoEm, '2026-12-22T10:00:00Z');
+  assert.equal(util.horas[0].passagens, 120);
+  assert.equal(util.horas[0].amostraIntervalos, 40);
+  assert.equal(util.horas[0].medindo, false);
+  assert.equal(util.horas[0].intervaloTipicoSegundos, 480);
+  assert.equal(util.horas[0].faixaMinSegundos, 360);
+  assert.equal(util.horas[0].faixaMaxSegundos, 660);
+  assert.equal(util.horas[0].viagensPorHora, 7.5);
+
+  // Mesmo payload, outro tipo de dia: fatia do sabado, nao a do util.
+  const sabado = normalizarFrequencia(resposta([horaResposta()]), 'sabado');
+  assert.equal(sabado.tipoDia, 'sabado');
+  assert.equal(sabado.horas[0].intervaloTipicoSegundos, 900);
+  assert.equal(sabado.horas[0].viagensPorHora, 4);
+});
+
 test('normalizar ordena, descarta hora invalida ou repetida e aceita numero em texto', () => {
-  const resposta = normalizarFrequencia(
-    {
-      padraoVersaoId: 'versao-1',
-      tipoDia: 'util',
-      atualizadoEm: '2026-12-22T10:00:00Z',
-      horas: [
-        hora({ hora: 18, viagensPorHora: '4' }),
-        hora(),
-        hora({ hora: 7, viagensPorHora: 99 }),
-        hora({ hora: 24 }),
-        hora({ hora: -1 }),
-        'lixo',
-        null,
-      ],
-    },
+  const normalizada = normalizarFrequencia(
+    resposta([
+      horaResposta({ hora: 18, viagensPorHora: '4' }),
+      horaResposta(),
+      horaResposta({ hora: 7, viagensPorHora: 99 }),
+      horaResposta({ hora: 24 }),
+      horaResposta({ hora: -1 }),
+      'lixo',
+      null,
+    ]),
     'util',
   );
-  assert.equal(resposta.padraoVersaoId, 'versao-1');
-  assert.equal(resposta.atualizadoEm, '2026-12-22T10:00:00Z');
-  assert.deepEqual(resposta.horas.map((item) => item.hora), [7, 18]);
-  assert.equal(resposta.horas[0].viagensPorHora, 7.5);
-  assert.equal(resposta.horas[1].viagensPorHora, 4);
+  assert.deepEqual(normalizada.horas.map((item) => item.hora), [7, 18]);
+  assert.equal(normalizada.horas[0].viagensPorHora, 7.5);
+  assert.equal(normalizada.horas[1].viagensPorHora, 4);
 });
 
 test('resposta fora do contrato ou sem medida vira ainda medindo (null)', () => {
   assert.equal(normalizarFrequencia(null, 'util'), null);
   assert.equal(normalizarFrequencia({}, 'util'), null);
-  assert.equal(normalizarFrequencia({ horas: 'x' }, 'util'), null);
-  assert.equal(normalizarFrequencia({ horas: [] }, 'util'), null);
-  // Hora existe mas sem intervalo nem viagens: nao afirma ritmo.
+  assert.equal(normalizarFrequencia({ tiposDia: 'x' }, 'util'), null);
+  // Contrato antigo (horas soltas, sem tiposDia) nao e aceito.
+  assert.equal(normalizarFrequencia({ horas: [horaResposta()] }, 'util'), null);
+  // Tipo de dia pedido ausente ou sem horas.
+  assert.equal(normalizarFrequencia(resposta([horaResposta()]), 'domingo'), null);
+  assert.equal(
+    normalizarFrequencia({ tiposDia: [{ tipoDia: 'util', horas: 'x' }] }, 'util'),
+    null,
+  );
+  // Todas as horas medindo: nao afirma ritmo em nenhuma.
   assert.equal(
     normalizarFrequencia(
-      { horas: [hora({ intervaloTipicoSegundos: null, viagensPorHora: null })] },
+      resposta([
+        horaResposta({
+          medindo: true,
+          intervaloTipicoMinutos: null,
+          intervaloP25Minutos: null,
+          intervaloP75Minutos: null,
+          viagensPorHora: null,
+        }),
+      ]),
       'util',
     ),
     null,
   );
+  // Medindo mesmo com numero junto: numero nao e afirmado.
+  assert.equal(
+    normalizarFrequencia(resposta([horaResposta({ medindo: true })]), 'util'),
+    null,
+  );
 });
 
-test('campo invalido vira null e faixa invertida e descartada', () => {
-  const resposta = normalizarFrequencia(
-    {
-      horas: [
-        hora({
-          passagens: 0,
-          faixaMinSegundos: 900,
-          faixaMaxSegundos: 300,
-        }),
-        hora({ hora: 8, intervaloTipicoSegundos: -5, viagensPorHora: 6 }),
-      ],
-    },
-    'sabado',
+test('hora medindo entre horas medidas fica sem ritmo, com as contagens', () => {
+  const normalizada = normalizarFrequencia(
+    resposta([
+      horaResposta(),
+      horaResposta({
+        hora: 3,
+        passagens: 2,
+        amostraIntervalos: 1,
+        medindo: true,
+        intervaloTipicoMinutos: null,
+        intervaloP25Minutos: null,
+        intervaloP75Minutos: null,
+        viagensPorHora: null,
+      }),
+    ]),
+    'util',
   );
-  assert.equal(resposta.tipoDia, 'sabado');
-  assert.equal(resposta.horas[0].passagens, null);
-  assert.equal(resposta.horas[0].faixaMinSegundos, null);
-  assert.equal(resposta.horas[0].faixaMaxSegundos, null);
-  assert.equal(resposta.horas[1].intervaloTipicoSegundos, null);
+  const madrugada = normalizada.horas[0];
+  assert.equal(madrugada.hora, 3);
+  assert.equal(madrugada.medindo, true);
+  assert.equal(madrugada.passagens, 2);
+  assert.equal(madrugada.amostraIntervalos, 1);
+  assert.equal(madrugada.intervaloTipicoSegundos, null);
+  assert.equal(madrugada.faixaMinSegundos, null);
+  assert.equal(madrugada.faixaMaxSegundos, null);
+  assert.equal(madrugada.viagensPorHora, null);
+  assert.equal(intervaloDaHora(madrugada), null);
+  assert.equal(movimentoDaHora(madrugada), null);
+});
+
+test('campo invalido vira null e faixa p25/p75 invertida e descartada', () => {
+  const normalizada = normalizarFrequencia(
+    resposta([
+      horaResposta({
+        passagens: 0,
+        intervaloP25Minutos: 15,
+        intervaloP75Minutos: 5,
+      }),
+      horaResposta({ hora: 8, intervaloTipicoMinutos: -5, viagensPorHora: 6 }),
+    ]),
+    'util',
+  );
+  assert.equal(normalizada.horas[0].passagens, null);
+  assert.equal(normalizada.horas[0].faixaMinSegundos, null);
+  assert.equal(normalizada.horas[0].faixaMaxSegundos, null);
+  assert.equal(normalizada.horas[1].intervaloTipicoSegundos, null);
   // Sem intervalo direto, deriva das viagens por hora: 3600 / 6.
-  assert.equal(intervaloDaHora(resposta.horas[1]), 600);
+  assert.equal(intervaloDaHora(normalizada.horas[1]), 600);
+});
+
+test('frequenciaApi chama o endpoint sem query de tipo de dia', () => {
+  const fonte = fs.readFileSync(path.join(__dirname, 'frequenciaApi.ts'), 'utf8');
+  assert.match(fonte, /\/frequencia\/por-padrao-versao\//);
+  assert.doesNotMatch(fonte, /params\s*:/);
+  assert.doesNotMatch(fonte, /tipoDia=/);
 });
 
 test('movimento deriva do intervalo quando viagens por hora nao veio', () => {
@@ -198,8 +300,8 @@ test('grafico de area posiciona hora na coluna do dia e pico abaixo do teto', ()
 });
 
 test('horaDaFrequencia acha a hora ou devolve null', () => {
-  const resposta = normalizarFrequencia({ horas: [hora()] }, 'util');
-  assert.equal(horaDaFrequencia(resposta, 7).hora, 7);
-  assert.equal(horaDaFrequencia(resposta, 8), null);
+  const normalizada = normalizarFrequencia(resposta([horaResposta()]), 'util');
+  assert.equal(horaDaFrequencia(normalizada, 7).hora, 7);
+  assert.equal(horaDaFrequencia(normalizada, 8), null);
   assert.equal(horaDaFrequencia(null, 7), null);
 });
