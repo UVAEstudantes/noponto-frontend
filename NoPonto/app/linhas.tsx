@@ -91,6 +91,9 @@ import {
   Pill,
   School,
   Search,
+  SlidersHorizontal,
+  ArrowUpDown,
+  Check,
   ShoppingBag,
   ShoppingCart,
   Star,
@@ -381,6 +384,7 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   const [somenteDestaques, setSomenteDestaques] = useState(false);
   const [criterio, setCriterio] = useState<CriterioPois>("relevancia");
   const [paginas, setPaginas] = useState(1);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const pois = resposta.itens;
   const grupos = gruposPresentes(pois);
   const filtrados = ordenarPoisPor(
@@ -392,6 +396,7 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   if (pois.length === 0) return null;
 
   const reiniciar = () => setPaginas(1);
+  const filtrosAtivos = (grupo ? 1 : 0) + (somenteDestaques ? 1 : 0) + (criterio !== "relevancia" ? 1 : 0);
 
   const chip = (ativa: boolean) => ({
     paddingHorizontal: 12,
@@ -404,7 +409,7 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   const chipTexto = (ativa: boolean) => ({
     fontSize: 12,
     fontWeight: "600" as const,
-    color: ativa ? cores.textoInverso : cores.textoPrimario,
+    color: ativa ? cores.textoSobrePrimario : cores.textoPrimario,
   });
 
   return (
@@ -444,115 +449,106 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
         {textoResumoPois(resposta)}
       </Text>
 
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 8,
-          marginHorizontal: 20,
-          marginBottom: 10,
-          paddingHorizontal: 12,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: cores.borda,
-          backgroundColor: cores.fundoCard,
-        }}
-      >
-        <Search size={15} color={cores.textoSecundario} />
-        <TextInput
-          value={termo}
-          onChangeText={(texto) => {
-            setTermo(texto);
-            reiniciar();
-          }}
-          placeholder="Buscar nesta linha: hospital, shopping..."
-          placeholderTextColor={cores.textoSecundario}
-          returnKeyType="search"
-          style={{
-            flex: 1,
-            paddingVertical: 10,
-            fontSize: 13,
-            color: cores.textoPrimario,
-          }}
-        />
-        {termo.length > 0 && (
-          <Pressable
-            onPress={() => {
-              setTermo("");
-              reiniciar();
-            }}
-            accessibilityLabel="Limpar busca de pontos de interesse"
-          >
-            <X size={15} color={cores.textoSecundario} />
-          </Pressable>
-        )}
+      {/* Busca e filtros numa linha so: o painel abre embaixo, sem
+          empurrar a lista com duas fileiras de chips permanentes. */}
+      <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginBottom: 10 }}>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+          <Search size={15} color={cores.textoSecundario} />
+          <TextInput
+            value={termo}
+            onChangeText={(texto) => { setTermo(texto); reiniciar(); }}
+            placeholder="Buscar nesta linha"
+            placeholderTextColor={cores.textoSecundario}
+            returnKeyType="search"
+            accessibilityLabel="Buscar ponto de interesse nesta linha"
+            style={{ flex: 1, paddingVertical: 10, fontSize: 13, color: cores.textoPrimario }}
+          />
+          {termo.length > 0 && (
+            <Pressable onPress={() => { setTermo(""); reiniciar(); }} accessibilityLabel="Limpar busca" hitSlop={8}>
+              <X size={15} color={cores.textoSecundario} />
+            </Pressable>
+          )}
+        </View>
+        <Pressable
+          onPress={() => setFiltrosAbertos(!filtrosAbertos)}
+          accessibilityRole="button"
+          accessibilityLabel={filtrosAbertos ? "Fechar filtros" : "Abrir filtros e ordenação"}
+          accessibilityState={{ expanded: filtrosAbertos }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: filtrosAtivos > 0 ? cores.fundoPrimario : cores.borda, backgroundColor: filtrosAtivos > 0 ? cores.fundoPrimario : cores.fundoCard }}
+        >
+          <SlidersHorizontal size={15} color={filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoPrimario} />
+          <Text style={{ fontSize: 12, fontWeight: "700", color: filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoPrimario }}>
+            Filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ""}
+          </Text>
+          <ChevronDown size={13} color={filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoSecundario} style={{ transform: [{ rotate: filtrosAbertos ? "180deg" : "0deg" }] }} />
+        </Pressable>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingBottom: 8,
-          gap: 8,
-        }}
-      >
-        {[
-          { grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: pois.length },
-          ...grupos,
-        ].map((opcao) => {
-          const ativa = grupo === opcao.grupo;
-          return (
-            <Pressable
-              key={opcao.grupo ?? "todos"}
-              onPress={() => {
-                setGrupo(opcao.grupo);
-                reiniciar();
-              }}
-              style={chip(ativa)}
-            >
-              <Text style={chipTexto(ativa)}>
-                {opcao.rotulo} ({opcao.quantidade})
-              </Text>
+      {!filtrosAbertos && filtrosAtivos > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}>
+          {grupo && (
+            <Pressable onPress={() => { setGrupo(null); reiniciar(); }} accessibilityLabel="Remover filtro de tipo" style={chip(true)}>
+              <Text style={chipTexto(true)}>{grupos.find((g) => g.grupo === grupo)?.rotulo ?? grupo}  ×</Text>
             </Pressable>
-          );
-        })}
-        <Pressable
-          onPress={() => {
-            setSomenteDestaques(!somenteDestaques);
-            reiniciar();
-          }}
-          style={chip(somenteDestaques)}
-        >
-          <Text style={chipTexto(somenteDestaques)}>Só destaques</Text>
-        </Pressable>
-      </ScrollView>
+          )}
+          {somenteDestaques && (
+            <Pressable onPress={() => { setSomenteDestaques(false); reiniciar(); }} accessibilityLabel="Remover filtro só destaques" style={chip(true)}>
+              <Text style={chipTexto(true)}>Só destaques  ×</Text>
+            </Pressable>
+          )}
+          {criterio !== "relevancia" && (
+            <Pressable onPress={() => { setCriterio("relevancia"); reiniciar(); }} accessibilityLabel="Voltar ordenação para relevância" style={chip(true)}>
+              <Text style={chipTexto(true)}>{CRITERIOS_POIS.find((c) => c.criterio === criterio)?.rotulo}  ×</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      )}
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: 20,
-          paddingBottom: 10,
-          gap: 8,
-        }}
-      >
-        {CRITERIOS_POIS.map((opcao) => {
-          const ativa = criterio === opcao.criterio;
-          return (
-            <Pressable
-              key={opcao.criterio}
-              onPress={() => {
-                setCriterio(opcao.criterio);
-                reiniciar();
-              }}
-              style={chip(ativa)}
-            >
-              <Text style={chipTexto(ativa)}>{opcao.rotulo}</Text>
+      {filtrosAbertos && (
+        <View style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard, gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text style={{ flex: 1, fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Tipo de lugar</Text>
+            {filtrosAtivos > 0 && (
+              <Pressable onPress={() => { setGrupo(null); setSomenteDestaques(false); setCriterio("relevancia"); reiniciar(); }} hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoDestaque }}>Limpar</Text>
+              </Pressable>
+            )}
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: pois.length }, ...grupos].map((opcao) => {
+              const ativa = grupo === opcao.grupo;
+              return (
+                <Pressable key={opcao.grupo ?? "todos"} onPress={() => { setGrupo(opcao.grupo); reiniciar(); }} accessibilityState={{ selected: ativa }} style={[chip(ativa), { flexDirection: "row", alignItems: "center", gap: 4 }]}>
+                  {ativa && <Check size={12} color={cores.textoSobrePrimario} strokeWidth={3} />}
+                  <Text style={chipTexto(ativa)}>{opcao.rotulo} · {opcao.quantidade}</Text>
+                </Pressable>
+              );
+            })}
+            <Pressable onPress={() => { setSomenteDestaques(!somenteDestaques); reiniciar(); }} accessibilityState={{ selected: somenteDestaques }} style={[chip(somenteDestaques), { flexDirection: "row", alignItems: "center", gap: 4 }]}>
+              <Star size={12} color={somenteDestaques ? cores.textoSobrePrimario : cores.textoSecundario} fill={somenteDestaques ? cores.textoSobrePrimario : "transparent"} />
+              <Text style={chipTexto(somenteDestaques)}>Só destaques</Text>
             </Pressable>
-          );
-        })}
-      </ScrollView>
+          </View>
+          <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <ArrowUpDown size={13} color={cores.textoSecundario} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Ordenar por</Text>
+          </View>
+          <View style={{ flexDirection: "row", padding: 3, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+            {CRITERIOS_POIS.map((opcao) => {
+              const ativa = criterio === opcao.criterio;
+              return (
+                <Pressable key={opcao.criterio} onPress={() => { setCriterio(opcao.criterio); reiniciar(); }} accessibilityState={{ selected: ativa }} style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: "center", backgroundColor: ativa ? cores.fundoCard : "transparent" }}>
+                  <Text style={{ fontSize: 11, fontWeight: ativa ? "800" : "600", color: ativa ? cores.textoPrimario : cores.textoSecundario }}>{opcao.rotulo}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Pressable onPress={() => setFiltrosAbertos(false)} style={{ paddingVertical: 10, borderRadius: 12, alignItems: "center", backgroundColor: cores.fundoPrimario }}>
+            <Text style={{ fontSize: 12, fontWeight: "800", color: cores.textoSobrePrimario }}>Ver {total} {total === 1 ? "ponto" : "pontos"}</Text>
+          </Pressable>
+        </View>
+      )}
 
       {total === 0 ? (
         <Text
