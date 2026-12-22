@@ -144,9 +144,12 @@ Padrão compacto, para não comer a tela com fileiras de chips:
   distância rotulada. Caminho a pé de verdade é externo.
 - Densidade por zoom e área observada: fora da tela não vira
   marcador; POI próximo de outro em zoom out vira agrupamento
-  amarelo com a quantidade, e tocar aproxima. Parada some no zoom
-  em que ficaria invisível e veículo fora da área não anima no DOM.
-  Isso vale para o mapa da linha e para o principal.
+  amarelo com a quantidade, e tocar aproxima. O agrupamento usa
+  grade geográfica fixa por nível de zoom: arrastar ou girar sem
+  mudar de nível não muda quantidade nem posição dos agrupamentos,
+  só mostra/esconde os que entram e saem da tela. Parada some no
+  zoom em que ficaria invisível e veículo fora da área não anima
+  no DOM. Isso vale para o mapa da linha e para o principal.
 - Camadas do mapa: parada abaixo de POI, POI abaixo de veículo e
   card aberto acima de todos. Card de veículo nunca fica atrás de
   parada ou de outro veículo, nos dois mapas.
