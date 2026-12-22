@@ -1,46 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
-  <!-- Frente no topo. Recolorir somente fill do grupo carroceria. -->
+  <!-- Frente no topo. Vista de cima: casco claro e estreito, faixa da linha nas
+       laterais, cabines escuras, pantografo atras da cabine e juntas de articulacao.
+       Nada sai da silhueta. Recolorir somente o fill de carroceria. -->
   <defs>
-    <linearGradient id="vlt-volume" x1="16" y1="0" x2="64" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#000" stop-opacity=".28"/><stop offset=".14" stop-color="#fff" stop-opacity=".36"/><stop offset=".34" stop-color="#fff" stop-opacity=".08"/><stop offset=".72" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
-    <linearGradient id="vlt-glass" x1="28" y1="15" x2="52" y2="60" gradientUnits="userSpaceOnUse"><stop stop-color="#474b4c"/><stop offset="1" stop-color="#15191b"/></linearGradient>
-    <linearGradient id="vlt-joint" x1="17" y1="0" x2="63" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#14181a"/><stop offset=".2" stop-color="#3a4143"/><stop offset=".5" stop-color="#272d2f"/><stop offset="1" stop-color="#14181a"/></linearGradient>
-    <linearGradient id="vlt-roof" x1="29" y1="0" x2="51" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#404546"/><stop offset=".5" stop-color="#2c3133"/><stop offset="1" stop-color="#1f2325"/></linearGradient>
+    <linearGradient id="vlt-volume" x1="17" y1="0" x2="63" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#000" stop-opacity=".3"/><stop offset=".16" stop-color="#fff" stop-opacity=".4"/>
+      <stop offset=".38" stop-color="#fff" stop-opacity=".06"/><stop offset=".74" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".3"/>
+    </linearGradient>
+    <linearGradient id="vlt-casco" x1="24" y1="0" x2="56" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d9e0e4"/><stop offset=".24" stop-color="#f8fafb"/>
+      <stop offset=".78" stop-color="#eef1f3"/><stop offset="1" stop-color="#ccd4d9"/>
+    </linearGradient>
+    <linearGradient id="vlt-glass" x1="30" y1="14" x2="50" y2="52" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#485154"/><stop offset="1" stop-color="#121719"/>
+    </linearGradient>
+    <linearGradient id="vlt-roof" x1="29" y1="0" x2="51" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#484f52"/><stop offset=".5" stop-color="#2f3639"/><stop offset="1" stop-color="#1e2426"/>
+    </linearGradient>
+    <linearGradient id="vlt-joint" x1="19" y1="0" x2="61" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14181a"/><stop offset=".2" stop-color="#3a4143"/>
+      <stop offset=".5" stop-color="#272d2f"/><stop offset="1" stop-color="#14181a"/>
+    </linearGradient>
   </defs>
-  <g id="estrutura" fill="#202426">
-    <rect x="13" y="62" width="6" height="28" rx="3"/><rect x="61" y="62" width="6" height="28" rx="3"/>
-    <rect x="13" y="160" width="6" height="28" rx="3"/><rect x="61" y="160" width="6" height="28" rx="3"/>
-    <path d="M18 212H62V222Q60 232 49 233H31Q20 232 18 222Z"/>
-  </g>
+  <path d="M40 8C53 8 60 22 61 42V214Q61 231 48 231H32Q19 231 19 214V42C20 22 27 8 40 8Z" fill="#171c1e"/>
   <g id="carroceria" fill="#FFC400">
-    <path id="vlt-front" d="M40 6C52 6 60 24 62 46L63 88H17L18 46C20 24 28 6 40 6Z"/>
-    <path id="vlt-middle" d="M17 102H63V150H17Z"/>
-    <path id="vlt-back" d="M17 164H63V216Q63 230 50 230H30Q17 230 17 216Z"/>
+    <path id="vlt-body" d="M40 5C54 5 62 20 63 42V215Q63 234 48 234H32Q17 234 17 215V42C18 20 26 5 40 5Z"/>
   </g>
-  <g id="volume">
-    <use href="#vlt-front" fill="url(#vlt-volume)"/><use href="#vlt-middle" fill="url(#vlt-volume)"/><use href="#vlt-back" fill="url(#vlt-volume)"/>
-    <use href="#vlt-front" stroke="#604100" stroke-opacity=".5" stroke-width=".8"/>
-    <use href="#vlt-middle" stroke="#604100" stroke-opacity=".5" stroke-width=".8"/>
-    <use href="#vlt-back" stroke="#604100" stroke-opacity=".5" stroke-width=".8"/>
-    <path d="M28 20Q40 10 52 20" stroke="#fff" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"/>
-  </g>
+  <path d="M40 13C50 13 55.5 25 56 42V214Q56 226 47 226H33Q24 226 24 214V42C24.5 25 30 13 40 13Z" fill="url(#vlt-casco)"/>
+  <use href="#vlt-body" fill="url(#vlt-volume)" stroke="#101517" stroke-opacity=".4" stroke-width="1"/>
+  <path d="M27 206V48Q27.5 31 34 24" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M24 104V142M56 104V142M24 166V198M56 166V198" stroke="#9aa6ab" stroke-opacity=".45" stroke-width="1.1"/>
+    <path d="M33 120H47M33 128H47M33 176H47" stroke="#fff" stroke-opacity=".12" stroke-width="2.2" stroke-linecap="round"/>
   <g id="articulacao">
-    <rect x="17" y="88" width="46" height="14" rx="3" fill="url(#vlt-joint)" stroke="#101314" stroke-width=".8"/>
-    <rect x="17" y="150" width="46" height="14" rx="3" fill="url(#vlt-joint)" stroke="#101314" stroke-width=".8"/>
-    <path d="M24 90V100M32 90V100M40 90V100M48 90V100M56 90V100M24 152V162M32 152V162M40 152V162M48 152V162M56 152V162" stroke="#000" stroke-opacity=".35"/>
+    <rect x="19" y="90" width="42" height="11" rx="3" fill="url(#vlt-joint)"/>
+    <rect x="19" y="148" width="42" height="11" rx="3" fill="url(#vlt-joint)"/>
+    <path d="M26 92.5V98.5M34 92.5V98.5M42 92.5V98.5M50 92.5V98.5M26 150.5V156.5M34 150.5V156.5M42 150.5V156.5M50 150.5V156.5" stroke="#000" stroke-opacity=".4" stroke-width="1.4"/>
   </g>
-  <g id="vidros" stroke="#101314" stroke-width="1.2">
-    <path d="M40 15C48 15 54 28 56 44L57 54Q57 60 50 60H30Q23 60 23 54L24 44C26 28 32 15 40 15Z" fill="url(#vlt-glass)"/>
-    <path d="M20 64H24V84H20ZM60 64H56V84H60ZM20 106H24V146H20ZM60 106H56V146H60ZM20 168H24V208H20ZM60 168H56V208H60Z" fill="#24292b"/>
-    <rect x="29" y="64" width="22" height="18" rx="5" fill="url(#vlt-roof)"/>
-    <rect x="29" y="112" width="22" height="28" rx="5" fill="url(#vlt-roof)"/>
-    <rect x="29" y="176" width="22" height="30" rx="5" fill="url(#vlt-roof)"/>
+  <g id="teto">
+    <rect x="29" y="106" width="22" height="36" rx="5" fill="url(#vlt-roof)"/>
+    <rect x="29" y="164" width="22" height="24" rx="5" fill="url(#vlt-roof)"/>
+    <path d="M33 116H47M33 124H47M33 132H47" stroke="#0c1012" stroke-opacity=".55" stroke-width="2.2" stroke-linecap="round"/>
   </g>
-  <g id="acabamento" stroke-linecap="round">
-    <path d="M29 34Q40 29 51 34M34 122H46M34 132H46M34 186H46M34 196H46" stroke="#fff" stroke-opacity=".2" stroke-width="2"/>
-    <path d="M21 40Q20 48 22 54L26 52Q25 45 26 38Z" fill="#fff" fill-opacity=".9"/>
-    <path d="M59 40Q60 48 58 54L54 52Q55 45 54 38Z" fill="#fff" fill-opacity=".9"/>
-    <path d="M28 218Q40 221 52 218L50 228H30Z" fill="#24292b" stroke="#111517"/>
-    <circle cx="24" cy="222" r="3" fill="#202426"/><circle cx="56" cy="222" r="3" fill="#202426"/>
-    <circle cx="24" cy="222" r="1.8" fill="#ed3b2f"/><circle cx="56" cy="222" r="1.8" fill="#ed3b2f"/>
+  <g id="pantografo" stroke="#14191b" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M27 60H53" stroke-width="3.6"/>
+    <path d="M31 62L40 74L49 62M31 86L40 74L49 86" stroke-width="2.8" fill="none"/>
+    <path d="M29 88H51" stroke-width="3.2"/>
   </g>
+  <g id="portas" fill="#121719" fill-opacity=".55">
+    <rect x="19.2" y="112" width="3.2" height="18" rx="1.6"/><rect x="57.6" y="112" width="3.2" height="18" rx="1.6"/>
+    <rect x="19.2" y="168" width="3.2" height="18" rx="1.6"/><rect x="57.6" y="168" width="3.2" height="18" rx="1.6"/>
+  </g>
+  <g id="cabines">
+    <path d="M30 16H50Q54 16 53.6 27L52.4 44Q52 52 45 52H35Q28 52 27.6 44L26.4 27Q26 16 30 16Z" fill="url(#vlt-glass)" stroke="#101517" stroke-width="1.1"/>
+    <path d="M29 224H51Q55 224 54.4 213L53 198Q52.4 191 46 191H34Q27.6 191 27 198L25.6 213Q25 224 29 224Z" fill="url(#vlt-glass)" stroke="#101517" stroke-width="1.1"/>
+    <path d="M30 21Q40 18 50 21M29 219Q40 222 51 219" stroke="#fff" stroke-opacity=".3" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <circle cx="21" cy="34" r="1.9" fill="#fff"/><circle cx="59" cy="34" r="1.9" fill="#fff"/>
+  <circle cx="21" cy="206" r="1.9" fill="#e23a30"/><circle cx="59" cy="206" r="1.9" fill="#e23a30"/>
 </svg>

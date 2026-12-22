@@ -1,4 +1,5 @@
 import Svg, { Circle, Path } from "react-native-svg";
+import { TrainTrack } from "lucide-react-native";
 
 type PropsIconeModal = { color?: any; size?: any; strokeWidth?: any };
 
@@ -6,19 +7,8 @@ function base({ color = "currentColor", size = 24, strokeWidth = 2 }: PropsIcone
   return { width: Number(size), height: Number(size), viewBox: "0 0 24 24", fill: "none", stroke: color as string, strokeWidth: Number(strokeWidth), strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
 }
 
-// Trem metropolitano: frente larga e alta, duas janelas e trilhos abertos.
-export function IconeTrem(props: PropsIconeModal) {
-  return (
-    <Svg {...base(props)}>
-      <Path d="M5 20.5 8.2 16M19 20.5 15.8 16M3.5 20.5h17" />
-      <Path d="M6 16V6.8C6 5.2 7.2 4 8.8 4h6.4C16.8 4 18 5.2 18 6.8V16" />
-      <Path d="M6 16h12M6 10.2h12M12 4v6.2" />
-      <Circle cx="8.6" cy="13.2" r=".7" fill={(props.color as string) ?? "currentColor"} stroke="none" />
-      <Circle cx="15.4" cy="13.2" r=".7" fill={(props.color as string) ?? "currentColor"} stroke="none" />
-      <Path d="M8.5 16v1.6M15.5 16v1.6" />
-    </Svg>
-  );
-}
+// Trem: icone original do Lucide, sem redesenho.
+export const IconeTrem = TrainTrack;
 
 // Metro: frente arredondada saindo do arco do tunel, para-brisa panoramico.
 export function IconeMetro(props: PropsIconeModal) {

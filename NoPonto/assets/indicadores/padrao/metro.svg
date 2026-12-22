@@ -1,58 +1,48 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
-  <!-- Frente no topo. Altere apenas o fill de carroceria para recolorir. -->
+  <!-- Frente no topo. Vista de cima: casco claro, faixa da linha nas laterais e
+       nas pontas, cabines escuras e equipamento de teto no centro. Sem pantografo
+       e sem nada saindo da silhueta. Recolorir somente o fill de carroceria. -->
   <defs>
-    <linearGradient id="padrao-metro-volume" x1="10" y1="0" x2="70" y2="0" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#000" stop-opacity=".17"/>
-      <stop offset=".12" stop-color="#fff" stop-opacity=".42"/>
-      <stop offset=".34" stop-color="#fff" stop-opacity=".09"/>
-      <stop offset=".76" stop-color="#fff" stop-opacity="0"/>
-      <stop offset="1" stop-color="#000" stop-opacity=".16"/>
+    <linearGradient id="padrao-metro-volume" x1="12" y1="0" x2="68" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#000" stop-opacity=".2"/><stop offset=".14" stop-color="#fff" stop-opacity=".38"/>
+      <stop offset=".36" stop-color="#fff" stop-opacity=".06"/><stop offset=".74" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".2"/>
     </linearGradient>
-    <linearGradient id="padrao-metro-glass" x1="30" y1="14" x2="50" y2="46" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#42494c"/><stop offset="1" stop-color="#171c1e"/>
+    <linearGradient id="padrao-metro-casco" x1="20" y1="0" x2="60" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d9e0e4"/><stop offset=".22" stop-color="#f8fafb"/>
+      <stop offset=".78" stop-color="#eef1f3"/><stop offset="1" stop-color="#ccd4d9"/>
     </linearGradient>
-    <linearGradient id="padrao-metro-roof" x1="27" y1="0" x2="53" y2="0" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#454c4f"/><stop offset=".5" stop-color="#31373a"/><stop offset="1" stop-color="#22282b"/>
+    <linearGradient id="padrao-metro-glass" x1="30" y1="16" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#485154"/><stop offset="1" stop-color="#121719"/>
+    </linearGradient>
+    <linearGradient id="padrao-metro-roof" x1="28" y1="0" x2="52" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#484f52"/><stop offset=".5" stop-color="#2f3639"/><stop offset="1" stop-color="#1e2426"/>
     </linearGradient>
   </defs>
-  <g id="estrutura" fill="#24292b">
-    <rect x="6" y="58" width="7" height="34" rx="3.5"/>
-    <rect x="67" y="58" width="7" height="34" rx="3.5"/>
-    <rect x="6" y="158" width="7" height="34" rx="3.5"/>
-    <rect x="67" y="158" width="7" height="34" rx="3.5"/>
-    <path d="M11 213H69V222Q67 233 54 234H26Q13 233 11 222Z"/>
-  </g>
+  <path d="M29 9H51Q66 9 66 27V213Q66 232 51 232H29Q14 232 14 213V27Q14 9 29 9Z" fill="#171c1e"/>
   <g id="carroceria" fill="#FFC400">
-    <path id="padrao-metro-body" d="M25 7H55Q70 7 70 24V215Q70 231 54 231H26Q10 231 10 215V24Q10 7 25 7Z"/>
+    <path id="padrao-metro-body" d="M28 6H52Q68 6 68 25V215Q68 234 52 234H28Q12 234 12 215V25Q12 6 28 6Z"/>
   </g>
-  <g id="volume">
-    <use href="#padrao-metro-body" fill="url(#padrao-metro-volume)" stroke="#000" stroke-opacity=".2" stroke-width=".8"/>
-    <path d="M16 204V66Q16 54 27 54H53" stroke="#fff" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
-  </g>
+  <path d="M27 14H53Q60 14 60 24V216Q60 226 53 226H27Q20 226 20 216V24Q20 14 27 14Z" fill="url(#padrao-metro-casco)"/>
+  <use href="#padrao-metro-body" fill="url(#padrao-metro-volume)" stroke="#101517" stroke-opacity=".4" stroke-width="1"/>
+  <path d="M23 208V36Q23 22 32 20" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/>
   <g id="teto">
-    <rect x="27" y="58" width="26" height="132" rx="9" fill="url(#padrao-metro-roof)"/>
-    <path d="M32 76H48M32 94H48M32 154H48M32 172H48" stroke="#fff" stroke-opacity=".16" stroke-width="2.5" stroke-linecap="round"/>
-    <path d="M40 58V190" stroke="#000" stroke-opacity=".22" stroke-width="1.5"/>
+    <rect x="28" y="58" width="24" height="124" rx="6" fill="url(#padrao-metro-roof)"/>
+    <path d="M32 70H48M32 78H48M32 86H48M32 94H48M32 102H48" stroke="#0c1012" stroke-opacity=".6" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M28 118H52" stroke="#0c1012" stroke-opacity=".65" stroke-width="2"/>
+    <path d="M32 132H48M32 140H48M32 148H48" stroke="#fff" stroke-opacity=".15" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="33" y="160" width="14" height="14" rx="3" fill="#151a1c"/>
   </g>
-  <g id="portas" fill="#1d2224" fill-opacity=".55">
-    <rect x="10" y="66" width="4" height="24" rx="2"/>
-    <rect x="66" y="66" width="4" height="24" rx="2"/>
-    <rect x="10" y="112" width="4" height="24" rx="2"/>
-    <rect x="66" y="112" width="4" height="24" rx="2"/>
-    <rect x="10" y="158" width="4" height="24" rx="2"/>
-    <rect x="66" y="158" width="4" height="24" rx="2"/>
+  <g id="portas" fill="#121719" fill-opacity=".6">
+    <rect x="14.2" y="68" width="3.4" height="20" rx="1.7"/><rect x="62.4" y="68" width="3.4" height="20" rx="1.7"/>
+    <rect x="14.2" y="110" width="3.4" height="20" rx="1.7"/><rect x="62.4" y="110" width="3.4" height="20" rx="1.7"/>
+    <rect x="14.2" y="152" width="3.4" height="20" rx="1.7"/><rect x="62.4" y="152" width="3.4" height="20" rx="1.7"/>
   </g>
-  <g id="vidros">
-    <path d="M19 15Q40 11 61 15Q67 16 66 24L64 40Q63 46 56 46H24Q17 46 16 40L14 24Q13 16 19 15Z" fill="url(#padrao-metro-glass)" stroke="#111719" stroke-width="1.2"/>
-    <path d="M20 19Q40 15 60 19" stroke="#fff" stroke-opacity=".25" stroke-linecap="round"/>
-    <path d="M40 14V45" stroke="#0d1113" stroke-width="2"/>
+  <g id="cabines">
+    <path d="M27 17H53Q57 17 56.4 27L54.6 43Q54 50 47 50H33Q26 50 25.4 43L23.6 27Q23 17 27 17Z" fill="url(#padrao-metro-glass)" stroke="#101517" stroke-width="1.1"/>
+    <path d="M27 223H53Q57 223 56.4 213L54.6 197Q54 190 47 190H33Q26 190 25.4 197L23.6 213Q23 223 27 223Z" fill="url(#padrao-metro-glass)" stroke="#101517" stroke-width="1.1"/>
+    <path d="M28 22Q40 19 52 22M28 218Q40 221 52 218" stroke="#fff" stroke-opacity=".3" stroke-width="1.6" stroke-linecap="round"/>
   </g>
-  <g id="farol" fill="#fff" fill-opacity=".92">
-    <path d="M15 30Q13 38 15 44L19 43Q18 36 19 29Z"/>
-    <path d="M65 30Q67 38 65 44L61 43Q62 36 61 29Z"/>
-  </g>
-  <g id="traseira">
-    <path d="M17 216Q40 220 63 216L62 225Q60 232 52 232H28Q20 232 18 225Z" fill="#202628"/>
-    <path d="M22 225L28 226M52 226L58 225" stroke="#F0443C" stroke-width="3.5" stroke-linecap="round"/>
-  </g>
+  <circle cx="16.4" cy="31" r="2" fill="#fff"/><circle cx="63.6" cy="31" r="2" fill="#fff"/>
+  <circle cx="16.4" cy="209" r="2" fill="#e23a30"/><circle cx="63.6" cy="209" r="2" fill="#e23a30"/>
 </svg>
