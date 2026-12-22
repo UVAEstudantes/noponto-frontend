@@ -33,6 +33,7 @@ const {
   ordenarPoisPor,
   paginarPois,
   rotuloCategoria,
+  rotuloParadaModal,
   textoDescida,
   textoResumoPois,
 } = carregarTs('pois.ts').exports;
@@ -71,6 +72,17 @@ test('categorias fechadas tem rotulo e icone web', () => {
   assert.equal(rotuloCategoria('mercado_feira'), 'Mercado/Feira');
   assert.equal(iconeWebCategoria('estacao'), 'train');
   assert.equal(iconeWebCategoria('desconhecida'), 'map-pin');
+});
+
+test('trem, metro e VLT chamam a parada de estacao', () => {
+  assert.equal(rotuloParadaModal('trem'), 'estação');
+  assert.equal(rotuloParadaModal('metro'), 'estação');
+  assert.equal(rotuloParadaModal('vlt'), 'estação');
+  assert.equal(rotuloParadaModal('VLT'), 'estação');
+  assert.equal(rotuloParadaModal('onibus'), 'parada');
+  assert.equal(rotuloParadaModal('brt'), 'parada');
+  assert.equal(rotuloParadaModal(null), 'parada');
+  assert.equal(rotuloParadaModal(undefined), 'parada');
 });
 
 test('normalizar descarta item invalido e categoria fora da lista', () => {
