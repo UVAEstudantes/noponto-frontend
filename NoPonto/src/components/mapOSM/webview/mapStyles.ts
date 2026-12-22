@@ -171,6 +171,9 @@ export const MAP_WEBVIEW_STYLES = `
     .poi-marker:after{content:'';position:absolute;left:50%;bottom:0;width:7px;height:7px;border-radius:50%;background:var(--c,#f59e0b);border:1.5px solid #fff;transform:translateX(-50%)}
     .poi-marker-selecionado{z-index:45}
     .poi-marker-selecionado .poi-marker-inner{transform:rotate(-45deg) scale(1.14);box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#f59e0b) 28%,transparent),inset 0 0 0 1.5px var(--c,#f59e0b)}
+    .poi-cluster{width:40px;height:40px;z-index:20;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    .poi-cluster-inner{position:absolute;left:4px;top:4px;width:32px;height:32px;border-radius:50%;background:#facc15;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 0 0 1.5px #b45309;color:#422006;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+    .poi-cluster:active .poi-cluster-inner{transform:scale(.94)}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
 
     #map.dark-mode .maplibregl-popup-content{--popup-surface:#1b1f24;--popup-fg:#f1f5f9;--popup-muted:#cbd5e1;--popup-border:#3b4047;background:var(--popup-surface);color:var(--popup-fg)}

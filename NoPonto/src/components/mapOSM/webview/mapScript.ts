@@ -39,7 +39,7 @@ var map,userMarker;
 var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
-var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers=[];
+var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers=[],poiCache=[],poiRenderSignature='';
 var activeStopPopup=null,activeStopParadaId=null;
 function postStopCardMessage(value){
   if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
@@ -771,7 +771,7 @@ function startDR(){
     Object.keys(drState).forEach(function(key){
       var dr=drState[key];
       var opacity=gpsMarkerOpacity(dr.alternative?Date.parse(dr.alternative.physicalAt):dr.gpsTimestamp);
-      if(dr._opacity!==opacity){dr._opacity=opacity;dr.marker.getElement().style.opacity=opacity}
+      if(dr._opacity!==opacity){dr._opacity=opacity;if(!marcadorForaDaArea(dr.marker))dr.marker.getElement().style.opacity=opacity}
       if(dr.visualAhead){
         var estimate=dr.gpsPosition,canReconcile=dr.backendUnified?dr.backendMotionEligible:dr.velocidade>2;
         var reconcileUntil=dr.projectionUntil||dr.gpsTimestamp+Math.min(120000,Math.max(90000,roadMotionHorizonMs));
@@ -785,7 +785,7 @@ function startDR(){
           if(!dr.recoveryAt)dr.recoveryAt=now;
           if(now-dr.recoveryAt<500)return;
           var physical=dr.lineCoords&&estimate!=null?interpolarNaRota(dr.lineCoords,estimate):[dr.gpsCoordinate.lat,dr.gpsCoordinate.lng];
-          stopAnim(key);dr.marker.setLngLat([physical[1],physical[0]]);dr.posicaoNaRota=estimate;
+          stopAnim(key);if(!marcadorForaDaArea(dr.marker))dr.marker.setLngLat([physical[1],physical[0]]);dr.posicaoNaRota=estimate;
           dr.projectedMetres=dr.routeMetres?Math.max(0,(estimate-dr.gpsPosition)*dr.routeMetres):0;
           dr.visualAhead=false;dr.visualHoldAt=null;dr.visualUncertain=true;dr.recoveryAt=null;dr.visualCorrectionAt=dr.gpsTimestamp;dr.backendMotionEligible=false;return;
         }else{
@@ -826,10 +826,14 @@ function startDR(){
       var step=metres/(dr.routeMetres||dr.comprimentoGraus*111000);
       dr.posicaoNaRota=Math.min(1,dr.posicaoNaRota+step);
       if(motionTraceOrders.length&&dr.backendUnified&&((dr.projectedMetres||0)>=dr.projectionMaxMetres||dr.posicaoNaRota>=1))traceHybridMotion(key,dr.tracePosition||{},dr,'frozen',true,'stop');
-      var coord=interpolarNaRota(dr.lineCoords,dr.posicaoNaRota);
-      if(coord){dr.marker.setLngLat([coord[1],coord[0]]);roadMovement.positionWrites++;
-        var h=headingNaRota(dr.lineCoords,dr.posicaoNaRota);
-        if(typeof h==='number')updateRoadHeading(key,dr.marker,h);}
+      // Fora da area observada o estado avanca igual, mas sem escrever no
+      // DOM: ao voltar, o moveend reposiciona pela posicao ja avancada.
+      if(!marcadorForaDaArea(dr.marker)){
+        var coord=interpolarNaRota(dr.lineCoords,dr.posicaoNaRota);
+        if(coord){dr.marker.setLngLat([coord[1],coord[0]]);roadMovement.positionWrites++;
+          var h=headingNaRota(dr.lineCoords,dr.posicaoNaRota);
+          if(typeof h==='number')updateRoadHeading(key,dr.marker,h);}
+      }
     });
     if(movementDiagnostics){window.__r28WebPerformance=window.__r28WebPerformance||{ticks:0,maxTickMs:0};window.__r28WebPerformance.ticks++;window.__r28WebPerformance.maxTickMs=Math.max(window.__r28WebPerformance.maxTickMs,performance.now()-tickStarted);}
     reportRoadMovement(now);
@@ -915,7 +919,7 @@ function stopAnim(key){
 function animateTo(key,marker,dest,ms,routeFrom,routeTo){
   stopAnim(key);
   // Fora de foco nao anima: posiciona direto e o proximo update reconcilia.
-  if(!mapaAtivo){marker.setLngLat([dest.lng,dest.lat]);return}
+  if(!mapaAtivo||marcadorForaDaArea(marker)){marker.setLngLat([dest.lng,dest.lat]);return}
   if(drState[key]){drState[key].animationPosition=routeFrom!=null?routeFrom:null;drState[key].forwardDurationMs=ms;}
   var start=marker.getLngLat();
   var dx=start.lng-dest.lng,dy=start.lat-dest.lat;
@@ -993,6 +997,46 @@ function hashString(s){
     h+= (h<<1) + (h<<4) + (h<<7) + (h<<8) + (h<<24);
   }
   return h>>>0;
+}
+
+// Area observada com folga: marcador fora dela nao precisa de DOM visivel
+// nem de escrita de posicao a cada tick. A folga evita piscar na borda ao
+// arrastar devagar; quem volta para a area e reposicionado no moveend.
+function boundsComFolga(folga){
+  if(!map||!map.getBounds)return null;
+  var b=map.getBounds();if(!b||!b.getWest)return b;
+  var dx=(b.getEast()-b.getWest())*folga,dy=(b.getNorth()-b.getSouth())*folga;
+  return {west:b.getWest()-dx,east:b.getEast()+dx,south:b.getSouth()-dy,north:b.getNorth()+dy,
+    contains:function(c){return c[0]>=this.west&&c[0]<=this.east&&c[1]>=this.south&&c[1]<=this.north}};
+}
+function marcadorForaDaArea(marker){
+  return !!(marker&&marker.getElement&&marker.getElement().dataset.foraDaArea==='1');
+}
+function atualizarVisibilidadeVeiculos(){
+  if(!map)return;
+  var area=boundsComFolga(0.25);if(!area)return;
+  [vehicleMarkers,railMarkers,physicalMarkers].forEach(function(grupo){
+    Object.keys(grupo).forEach(function(key){
+      var marker=grupo[key];if(!marker||!marker.getLngLat||!marker.getElement)return;
+      var pos=marker.getLngLat();if(!pos)return;
+      var popup=vehiclePopups[key]||marker._physicalPopup;
+      var popupAberto=popup&&popup.isOpen&&popup.isOpen();
+      var fora=!popupAberto&&!area.contains([pos.lng,pos.lat]);
+      var el=marker.getElement();
+      var valor=fora?'1':'0';
+      if(el.dataset.foraDaArea!==valor){
+        el.dataset.foraDaArea=valor;
+        el.style.display=fora?'none':'';
+        // Voltou para a area: a posicao avancou sem escrita no DOM, entao
+        // sincroniza uma vez em vez de mostrar o ponto antigo.
+        var dr=drState[key];
+        if(!fora&&dr&&dr.lineCoords&&dr.posicaoNaRota!=null){
+          var coord=interpolarNaRota(dr.lineCoords,dr.posicaoNaRota);
+          if(coord)marker.setLngLat([coord[1],coord[0]]);
+        }
+      }
+    });
+  });
 }
 
 function stopThinningFactor(zoom,modal){
@@ -1527,17 +1571,32 @@ function updateStopMarkers(){
     visible[key]=true;
   }
 
+  var candidatas=[];
   for(var j=0;j<stopCache.length;j++){
     var s2=stopCache[j];
     if(!inBounds(s2.lat,s2.lng))continue;
+    var ehTutorial=tutorialRequest&&tutorialRequest.kind==='stop'&&tutorialVehicleId==='stop:'+s2.key;
+    var ehAtiva=activeStopParadaId!=null&&s2.parada&&String(s2.parada.paradaId)===String(activeStopParadaId);
+    // Zoom out onde a parada ficaria invisivel (opacidade zero): nem cria
+    // o marcador. Antes eram dezenas de DOM transparentes disputando frame.
+    if(stopOpacityForZoom(zoom,s2.modal)===0&&!ehTutorial&&!ehAtiva)continue;
     var tf=thinFactors[s2.modal];
     if(tf==null){tf=stopThinningFactor(zoom,s2.modal);thinFactors[s2.modal]=tf;}
     if(tf>1){
       var h=hashString(String(s2.key));
-      if(h%tf!==0&&!(tutorialRequest&&tutorialRequest.kind==='stop'&&tutorialVehicleId==='stop:'+s2.key))continue;
+      if(h%tf!==0&&!ehTutorial&&!ehAtiva)continue;
     }
-    ensureStopMarker(s2);
+    candidatas.push(s2);
   }
+  // Teto de marcadores de parada na tela: linha longa em zoom medio nao
+  // precisa de centenas de pontos colados. Corte deterministico por hash,
+  // estavel entre movimentos, preservando tutorial e parada ativa.
+  var TETO_PARADAS=140;
+  if(candidatas.length>TETO_PARADAS){
+    candidatas.sort(function(a,b){return hashString(String(a.key))-hashString(String(b.key))});
+    candidatas=candidatas.slice(0,TETO_PARADAS);
+  }
+  candidatas.forEach(ensureStopMarker);
 
   Object.keys(stopMarkersByKey).forEach(function(k){
     if(!visible[k]){
@@ -1602,27 +1661,78 @@ function showPoi(payload){
 
 function clearPois(){
   poiMarkers.forEach(function(marker){marker.remove()});
+  poiMarkers=[];poiCache=[];poiRenderSignature='';
+}
+
+// POIs no mapa por area observada e zoom: fora da tela nao vira marcador e,
+// em zoom out, POIs proximos na tela viram um agrupamento com a quantidade
+// (tocar aproxima). Sem isso, linha longa desenhava centenas de pins DOM
+// colados e invisiveis, travando arrastar e girar o mapa.
+function renderPoisMapa(){
+  if(!map)return;
+  var zoom=map.getZoom?map.getZoom():15;
+  var area=boundsComFolga(0.15);
+  var celula=zoom>=15?0:zoom>=14?64:zoom>=13?80:zoom>=12?96:112;
+  var assinatura=[poiCache.length,Math.round(zoom*2),
+    area?area.west.toFixed(3)+','+area.south.toFixed(3)+','+area.east.toFixed(3)+','+area.north.toFixed(3):''].join('|');
+  if(assinatura===poiRenderSignature)return;
+  poiRenderSignature=assinatura;
+  poiMarkers.forEach(function(marker){marker.remove()});
   poiMarkers=[];
+  var visiveis=poiCache.filter(function(item){
+    return item&&item.lat!=null&&item.lng!=null&&(!area||area.contains([item.lng,item.lat]));
+  });
+  // Mesmo perto, tela cheia de POI agrupa: o limite e de leitura, nao so
+  // de performance. Abaixo dele cada pin mantem clique proprio.
+  if(celula===0&&visiveis.length>90)celula=56;
+  var grupos={};
+  visiveis.forEach(function(item){
+    var chave='solo:'+item.poiId;
+    if(celula>0&&map.project){
+      var ponto=map.project([item.lng,item.lat]);
+      chave='cel:'+Math.floor(ponto.x/celula)+':'+Math.floor(ponto.y/celula);
+    }
+    if(!grupos[chave])grupos[chave]=[];
+    grupos[chave].push(item);
+  });
+  Object.keys(grupos).forEach(function(chave){
+    var itens=grupos[chave];
+    if(itens.length===1){
+      var item=itens[0];
+      var el=poiIcon(item.icone||'map-pin',item.cor||'#b45309',item.fundo,false);
+      el.setAttribute('role','button');
+      el.setAttribute('aria-label',item.nome||'Ponto de interesse');
+      el.addEventListener('click',function(event){
+        event.preventDefault();event.stopPropagation();
+        if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
+          window.ReactNativeWebView.postMessage(JSON.stringify({type:'poi_click',poiId:item.poiId}));
+        }
+      });
+      poiMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([item.lng,item.lat]).addTo(map));
+      return;
+    }
+    var lat=0,lng=0;
+    itens.forEach(function(i){lat+=i.lat;lng+=i.lng});
+    lat/=itens.length;lng/=itens.length;
+    var cluster=document.createElement('div');
+    cluster.className='poi-cluster';
+    cluster.innerHTML='<span class="poi-cluster-inner">'+itens.length+'</span>';
+    cluster.setAttribute('role','button');
+    cluster.setAttribute('aria-label',itens.length+' pontos de interesse. Toque para aproximar');
+    cluster.addEventListener('click',function(event){
+      event.preventDefault();event.stopPropagation();
+      if(map.easeTo)map.easeTo({center:[lng,lat],zoom:Math.min(16,zoom+2),duration:450});
+    });
+    poiMarkers.push(new maplibregl.Marker({element:cluster,anchor:'center'}).setLngLat([lng,lat]).addTo(map));
+  });
+  refreshIcons();
 }
 
 function showPois(payload){
   if(!map)return;
-  clearPois();
-  var itens=payload&&Array.isArray(payload.itens)?payload.itens:[];
-  itens.forEach(function(item){
-    if(!item||item.lat==null||item.lng==null)return;
-    var el=poiIcon(item.icone||'map-pin',item.cor||'#b45309',item.fundo,false);
-    el.setAttribute('role','button');
-    el.setAttribute('aria-label',item.nome||'Ponto de interesse');
-    el.addEventListener('click',function(event){
-      event.preventDefault();event.stopPropagation();
-      if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
-        window.ReactNativeWebView.postMessage(JSON.stringify({type:'poi_click',poiId:item.poiId}));
-      }
-    });
-    poiMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([item.lng,item.lat]).addTo(map));
-  });
-  refreshIcons();
+  poiCache=payload&&Array.isArray(payload.itens)?payload.itens:[];
+  poiRenderSignature='';
+  renderPoisMapa();
 }
 
 function aplicarEstiloBase(){
@@ -2109,7 +2219,7 @@ window.setMapAtivo=function(ativo){
   startRailAnimation();
   if(!timeAgoInterval)timeAgoInterval=setInterval(updateTimeAgo,1000);
   updateTimeAgo();
-  updateStopMarkers();
+  atualizarCamadasPorArea();
   // Retoma o indicador do usuario sem extrapolar a velocidade antiga: o host
   // reenvia o fix atual ao voltar o foco e o filtro decide snap ou suavizar.
   if(userTarget&&userRender&&userAnimationFrame===null){
@@ -2138,21 +2248,24 @@ function zoomDoNivelUsuario(nivel,base){
 }
 var ultimoUpdateParadas=0,timerParadas=null;
 function cameraOcupada(){return vooUsuario||animacaoExterna||gestoUsuario}
+function atualizarCamadasPorArea(){
+  updateStopMarkers();renderPoisMapa();atualizarVisibilidadeVeiculos();
+}
 function agendarParadasFollow(){
   var agora=Date.now();
   if(agora-ultimoUpdateParadas>=600){
-    ultimoUpdateParadas=agora;updateStopMarkers();return;
+    ultimoUpdateParadas=agora;atualizarCamadasPorArea();return;
   }
   if(timerParadas)return;
   timerParadas=setTimeout(function(){
-    timerParadas=null;ultimoUpdateParadas=Date.now();updateStopMarkers();
+    timerParadas=null;ultimoUpdateParadas=Date.now();atualizarCamadasPorArea();
   },600-(agora-ultimoUpdateParadas));
 }
 var timerParadasUsuario=null;
 function agendarParadasUsuario(){
   if(timerParadasUsuario)clearTimeout(timerParadasUsuario);
   timerParadasUsuario=setTimeout(function(){
-    timerParadasUsuario=null;ultimoUpdateParadas=Date.now();updateStopMarkers();
+    timerParadasUsuario=null;ultimoUpdateParadas=Date.now();atualizarCamadasPorArea();
   },120);
 }
 function registrarZoomFollow(){
@@ -2460,6 +2573,7 @@ window.updateMap=function(data){
     }
   });
 
+  atualizarVisibilidadeVeiculos();
   if(createdNow>0||popupAbertoAlterado||!deltaUpdate)refreshIcons();
   if(mapaAtivo)startDR();
   if(window.updatePhysicalPresence&&(!deltaUpdate||createdNow>0||updatedNow>0||removedNow>0)){
