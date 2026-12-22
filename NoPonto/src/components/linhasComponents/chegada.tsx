@@ -146,7 +146,7 @@ export default function Chegada({
                 accessibilityLabel={
                   parada
                     ? `Parada observada ${parada.nome}. Toque para ver no mapa`
-                    : "Nenhuma parada próxima"
+                    : "Sem paradas neste sentido"
                 }
                 disabled={!parada || !onFocarParada}
                 onPress={() => parada && onFocarParada?.(parada)}
@@ -171,7 +171,7 @@ export default function Chegada({
                         maxWidth: 220,
                       }}
                     >
-                      {parada?.nome ?? "Nenhuma parada próxima"}
+                      {parada?.nome ?? "Sem paradas neste sentido"}
                     </Text>
                     {parada?.codigo && (
                       <View
@@ -203,7 +203,7 @@ export default function Chegada({
                   >
                     {parada
                       ? "Toque para ver no mapa · arraste para trocar"
-                      : "Aproxime-se de uma parada desta linha e sentido"}
+                      : "Troque o sentido para ver as paradas"}
                   </Text>
                 </Animated.View>
               </PressablePadrao>

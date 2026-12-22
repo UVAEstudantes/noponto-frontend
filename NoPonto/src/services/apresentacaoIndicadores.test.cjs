@@ -19,7 +19,7 @@ const {
   buildMapWebViewScript,
 } = require("../components/mapOSM/webview/mapScript.ts");
 
-test("all nine combinations use actual SVGs, preserve structure and recolor only body accents", () => {
+test("all style and modal combinations use actual SVGs, preserve structure and recolor only body accents", () => {
   for (const { id: estilo } of estilosIndicadores)
     for (const { id: modal } of modaisIndicadores) {
       const a = familiasIndicadores[estilo].assets[modal];
@@ -41,27 +41,21 @@ test("all nine combinations use actual SVGs, preserve structure and recolor only
       assert.ok(!v.svg.includes("#604100"));
       assert.strictEqual(v, renderizarIndicador(estilo, modal, "#1976d2"));
     }
-  assert.equal(modaisIndicadores.length, 3);
+  assert.equal(modaisIndicadores.length, 5);
 });
 
-test("classic reuses a single pin, composes distinct local pictograms and selects contrast", () => {
-  assert.strictEqual(
-    familiasIndicadores.classico.assets.onibus,
-    familiasIndicadores.classico.assets.brt,
-  );
-  assert.strictEqual(
-    familiasIndicadores.classico.assets.brt,
-    familiasIndicadores.classico.assets.trem,
-  );
+test("classic is a single drop without an inner icon, shared by every modal", () => {
+  for (const { id } of modaisIndicadores)
+    assert.strictEqual(
+      familiasIndicadores.classico.assets[id],
+      familiasIndicadores.classico.assets.onibus,
+    );
   const variants = modaisIndicadores.map(
-    ({ id }) => renderizarIndicador("classico", id, "#FFFFFF").svg,
+    ({ id }) => renderizarIndicador("classico", id, "#1976D2").svg,
   );
-  assert.equal(new Set(variants).size, 3);
-  assert.match(variants[0], /stroke="#111827"/);
-  assert.match(
-    renderizarIndicador("classico", "onibus", "#000000").svg,
-    /stroke="#FFFFFF"/,
-  );
+  assert.equal(new Set(variants).size, 1);
+  assert.match(variants[0], /id="carroceria" fill="#1976D2"/);
+  assert.doesNotMatch(variants[0], /pictograma|translate\(18 16\)/);
   assert.match(
     renderizarIndicador("padrao", "onibus", "#abc").svg,
     /fill="#aabbcc"/,
@@ -76,13 +70,15 @@ test("global mode does not destroy individual choices and corrupt styles fall ba
   const prefs = {
     global: false,
     estiloGlobal: "classico",
-    individuais: { onibus: "padrao", brt: "realista", trem: "classico" },
+    individuais: { onibus: "padrao", brt: "realista", trem: "classico", metro: "padrao", vlt: "realista" },
   };
   assert.deepEqual(estilosEfetivos(prefs), prefs.individuais);
   assert.deepEqual(estilosEfetivos({ ...prefs, global: true }), {
     onibus: "classico",
     brt: "classico",
     trem: "classico",
+    metro: "classico",
+    vlt: "classico",
   });
   assert.deepEqual(
     estilosEfetivos({ ...prefs, global: false }),
@@ -418,7 +414,7 @@ test("preferences hydrate and persist ordered writes on a dedicated key across p
 test("vehicle direction preserves cardinal headings, color and seven pixel artwork gap", () => {
   const c = runtime();
   for (const {id: style} of estilosIndicadores) for (const {id: modal} of modaisIndicadores) {
-    c.window.updateIndicatorStyles({onibus: style, brt: style, trem: style});
+    c.window.updateIndicatorStyles(Object.fromEntries(modaisIndicadores.map(({id}) => [id, style])));
     for (const heading of [0, 90, 180, 270]) {
       c.map = {getBearing: () => 35};
       const el = c.busIcon('#2468AC', heading, modal);

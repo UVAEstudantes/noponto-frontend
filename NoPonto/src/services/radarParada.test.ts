@@ -3,7 +3,7 @@ import test from "node:test";
 import type { LinhaSelecionadaInfo } from "../hooks/useMobilidadeRio";
 import type { ItinerarioLinha, Parada, PadraoLinhaV2 } from "../types/transporte";
 import type { EventoParadaDto } from "./eventosParada";
-import { escolherParadaAutomatica, resolverParadaMonitorada, paradasElegiveisRadar,
+import { escolherParadaAutomatica, escolherParadaObservadaLinha, resolverParadaMonitorada, paradasElegiveisRadar,
   eventosValidosRadar, instanteEventoRadar, doisEventosRadar, paradaDetalhadaRadar, chaveContextoRadar } from "./radarParada";
 
 const local = { latitude: 0, longitude: 0 };
@@ -159,4 +159,21 @@ test('expired road prediction preserves a genuine schedule and rail keeps its ow
  const kept=eventosValidosRadar([scheduled],parada,now,now+120000);
  assert.equal(kept.length,1);assert.equal(kept[0].estimatedAt,null);assert.equal(kept[0].quality,'ScheduleOnly');assert.equal(instanteEventoRadar(kept[0],now,now+120000),now+300000);
  assert.equal(eventosValidosRadar([{...e,modal:'trem',tipoRota:'trem',source:'RealtimeEstimated',quality:'ScheduleAnchored',operationalStatus:'Estimated'}],parada,now,now+120000).length,1);
+});
+
+test("parada observada da linha: longe comeca no terminal, perto pega a mais proxima, manual vence", () => {
+  const terminal = { ...stop("terminal", 0.05), ordem: 1 };
+  const meio = { ...stop("meio", 0.02), ordem: 2 };
+  const fim = { ...stop("fim", 0.06), ordem: 3 };
+  const paradas = [fim, meio, terminal];
+  // Longe de todas: terminal inicial, mesmo com a lista fora de ordem.
+  assert.equal(escolherParadaObservadaLinha(paradas, null, local), terminal);
+  assert.equal(escolherParadaObservadaLinha(paradas, null, null), terminal);
+  // Perto: a mais proxima dentro do raio.
+  assert.equal(escolherParadaObservadaLinha(paradas, null, { latitude: 0.0201, longitude: 0 }), meio);
+  // Manual (setas ou toque no mapa) vence proximidade e terminal.
+  assert.equal(escolherParadaObservadaLinha(paradas, "fim", local), fim);
+  // Manual de outro sentido nao trava: volta para a regra automatica.
+  assert.equal(escolherParadaObservadaLinha(paradas, "outra", local), terminal);
+  assert.equal(escolherParadaObservadaLinha([], null, local), null);
 });

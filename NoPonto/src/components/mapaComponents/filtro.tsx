@@ -2,11 +2,9 @@ import {
   Bus,
   BusFront,
   Car,
-  TrainTrack,
-  TrainFrontTunnel,
-  TramFront,
   TriangleAlert,
 } from "lucide-react-native";
+import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import { useTema } from "@/src/hooks/useTema";
 import { PreferenciaLateralidade } from "@/src/services/storage";
 import React from "react";
@@ -148,22 +146,21 @@ export default function Filtro({
               {
                 id: "trem",
                 label: "Trem",
-                Icon: TrainTrack,
+                Icon: IconeTrem,
                 cor: colors.trem,
                 bg: colors.tremBG,
               },
               {
                 id: "vlt",
                 label: "VLT",
-                Icon: TramFront,
+                Icon: IconeVlt,
                 cor: colors.vlt,
                 bg: colors.vltBG,
               },
               {
                 id: "metro",
                 label: "Metrô",
-                Icon: TrainFrontTunnel,
-  TramFront,
+                Icon: IconeMetro,
                 cor: colors.metro,
                 bg: colors.metroBG,
               },

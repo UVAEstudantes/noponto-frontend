@@ -128,10 +128,10 @@ window.updateVehicleDirections=function(show){
   showVehicleDirections=show!==false;
   document.body.classList.toggle('hide-vehicle-directions',!showVehicleDirections);
 };
-var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao',vlt:'padrao'};
+var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao',metro:'padrao',vlt:'padrao'};
 function applyVehiclePresentation(el,color,modal){
   modal=String(modal||'onibus').toLowerCase();
-  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='vlt')return;
+  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='metro'&&modal!=='vlt')return;
   var style=indicatorStyles[modal],signature=style+':'+modal+':'+color;
   if(el.getAttribute('data-indicator-signature')===signature)return;
   el.setAttribute('data-indicator-modal',modal);
@@ -1259,7 +1259,13 @@ function setPopupHTMLPreservingDetails(popup,html){
 
 function modalIconSvg(modal){
   var m=(modal||'onibus').toLowerCase();
-  var icon=m==='trem'?'train-track':m==='metro'?'train-front-tunnel':m==='vlt'?'tram-front':m==='brt'?'bus':'bus-front';
+  var paths={
+    trem:'<path d="M5 20.5 8.2 16M19 20.5 15.8 16M3.5 20.5h17"/><path d="M6 16V6.8C6 5.2 7.2 4 8.8 4h6.4C16.8 4 18 5.2 18 6.8V16"/><path d="M6 16h12M6 10.2h12M12 4v6.2M8.5 16v1.6M15.5 16v1.6"/>',
+    metro:'<path d="M3.5 20.5v-7.2C3.5 7.6 7.3 3.5 12 3.5s8.5 4.1 8.5 9.8v7.2"/><path d="M7 20.5v-8.1c0-2.8 2.2-5 5-5s5 2.2 5 5v8.1"/><path d="M7.6 12.4c1.3-1 2.8-1.5 4.4-1.5s3.1.5 4.4 1.5M7 16h10M2.8 20.5h18.4"/>',
+    vlt:'<path d="M7.5 3h9M9 3l3 2.4L15 3M10 6.2h4"/><path d="M5.2 19V10c0-2.1 1.7-3.8 3.8-3.8h6c2.1 0 3.8 1.7 3.8 3.8v9"/><path d="M5.2 19h13.6M5.8 11.8h12.4M12 6.2v12.8M7.2 15.4h2.5M14.3 15.4h2.5M3 21h18M6.5 19l-1 2M17.5 19l1 2"/>'
+  };
+  if(paths[m])return '<svg class="modal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+paths[m]+'</svg>';
+  var icon=m==='brt'?'bus':'bus-front';
   return '<i data-lucide="'+icon+'" class="modal-icon"></i>';
 }
 

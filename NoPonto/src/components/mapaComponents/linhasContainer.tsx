@@ -26,9 +26,6 @@ import {
   MapPin,
   MapPinOff,
   Plus,
-  TrainTrack,
-  TrainFrontTunnel,
-  TramFront,
   Trash2,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -55,6 +52,7 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
+import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 
@@ -204,11 +202,11 @@ export const PROXIMO_SENTIDO: Record<ModoSentido, ModoSentido> = {
 function IconeModal({ modal, cor }: { modal: string; cor: string }) {
   switch (modal.toLowerCase()) {
     case "trem":
-      return <TrainTrack color={cor} size={18} />;
+      return <IconeTrem color={cor} size={18} />;
     case "metro":
-      return <TrainFrontTunnel color={cor} size={18} />;
+      return <IconeMetro color={cor} size={18} />;
     case "vlt":
-      return <TramFront color={cor} size={18} />;
+      return <IconeVlt color={cor} size={18} />;
     default:
       return <Bus color={cor} size={18} />;
   }
@@ -648,11 +646,11 @@ function LinhasContainer({
                   strokeWidth={2.5}
                 />
               ) : modalAtivo === "trem" ? (
-                <TrainTrack color={cores.iconePrimario} size={21} />
+                <IconeTrem color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "vlt" ? (
-                <TramFront color={cores.iconePrimario} size={21} />
+                <IconeVlt color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "metro" ? (
-                <TrainFrontTunnel color={cores.iconePrimario} size={21} />
+                <IconeMetro color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "onibus" ? (
                 <BusFront color={cores.iconePrimario} size={21} />
               ) : (

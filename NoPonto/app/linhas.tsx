@@ -24,7 +24,7 @@ import { localizarVeiculoDoEvento } from "@/src/services/eventosParada";
 import { buscarIntervaloLinha } from "@/src/services/intervaloLinha";
 import {
   distanciaGeografica,
-  RAIO_RADAR_METROS,
+  escolherParadaObservadaLinha,
   type ParadaRadar,
 } from "@/src/services/radarParada";
 import { useConsultaEventosParada } from "@/src/hooks/useConsultaEventosParada";
@@ -109,14 +109,12 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
-  TrainTrack,
-  TrainFrontTunnel,
-  TramFront,
   Trees,
   Trophy,
   University,
   X,
 } from "lucide-react-native";
+import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import React, {
   useCallback,
   useEffect,
@@ -156,10 +154,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"; // [TECLADO]
 // So os codigos fechados do backend; o icone do mapa web vem de
 // iconeWebCategoria, no mesmo cadastro de categorias.
 
-const ICONE_CAT: Record<string, LucideIcon> = {
+const ICONE_CAT: Record<string, any> = {
   hospital: Hospital,
   terminal: Bus,
-  estacao: TrainTrack,
+  estacao: IconeTrem,
   shopping: ShoppingBag,
   universidade: University,
   estadio: Trophy,
@@ -180,17 +178,17 @@ const ICONE_CAT: Record<string, LucideIcon> = {
 // icone generico de cada categoria/grupo.
 function iconeModalPoi(
   modal: ModalApiTransporte | null | undefined,
-): LucideIcon | null {
-  if (modal === "vlt") return TramFront;
-  if (modal === "metro") return TrainFrontTunnel;
-  if (modal === "trem") return TrainTrack;
+): any {
+  if (modal === "vlt") return IconeVlt;
+  if (modal === "metro") return IconeMetro;
+  if (modal === "trem") return IconeTrem;
   return null;
 }
 
 function iconeParaCategoria(
   cat: string,
   modal?: ModalApiTransporte | null,
-): LucideIcon {
+): any {
   if (cat === "terminal" || cat === "estacao") {
     const iconeModal = iconeModalPoi(modal);
     if (iconeModal) return iconeModal;
@@ -908,11 +906,11 @@ const Linhas = () => {
     return () => { ativa = false; };
   }, []);
 
-  const iconeBusca = useMemo<LucideIcon>(() => {
+  const iconeBusca = useMemo<any>(() => {
     if (modal === "BRT") return Bus;
-    if (modal === "Trem") return TrainTrack;
-    if (modal === "Metro") return TrainFrontTunnel;
-    if (modal === "VLT") return TramFront;
+    if (modal === "Trem") return IconeTrem;
+    if (modal === "Metro") return IconeMetro;
+    if (modal === "VLT") return IconeVlt;
     return BusFront;
   }, [modal]);
 
@@ -1226,24 +1224,16 @@ const Linhas = () => {
     setParadaManualId(null);
   }, [linhaSelecionada?.linha.id, padraoVersaoSelecionado]);
 
-  const paradaAutomatica = useMemo(() => {
-    if (!location?.coords || paradasSentido.length === 0) return null;
-    return paradasSentido.reduce<Parada | null>((melhor, parada) => {
-      const distancia = distanciaGeografica(location.coords, parada);
-      if (distancia > RAIO_RADAR_METROS) return melhor;
-      if (!melhor) return parada;
-      return distancia < distanciaGeografica(location.coords, melhor)
-        ? parada
-        : melhor;
-    }, null);
-  }, [location, paradasSentido]);
-
+  // Manual (setas ou toque no mapa) vence; perto, a mais proxima;
+  // longe, comeca no terminal inicial do sentido e as setas percorrem.
   const paradaAtual = useMemo(
     () =>
-      (paradaManualId
-        ? paradasSentido.find((parada) => parada.paradaId === paradaManualId)
-        : null) ?? paradaAutomatica,
-    [paradaManualId, paradasSentido, paradaAutomatica],
+      escolherParadaObservadaLinha(
+        paradasSentido,
+        paradaManualId,
+        location?.coords ?? null,
+      ),
+    [paradaManualId, paradasSentido, location],
   );
 
   const paradasOrdenadas = useMemo(
@@ -1707,8 +1697,10 @@ const Linhas = () => {
   const scrollRef = useRef<FlatList>(null);
   const aoMapaPronto = useCallback(() => setMapaPronto(true), []);
   const aoTocarParadaMapa = useCallback((parada: Parada) => {
-    if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
-      setParadaManualId(parada.paradaId);
+    const escolhida = paradasSentido.find(
+      (item) => String(item.paradaId) === String(parada.paradaId),
+    );
+    if (escolhida) setParadaManualId(escolhida.paradaId);
   }, [paradasSentido]);
   const scrollDown = useCallback(() => {
     setTimeout(

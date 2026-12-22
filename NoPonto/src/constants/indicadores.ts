@@ -4,6 +4,7 @@ export const modaisIndicadores = [
   { id: "onibus", nome: "Ônibus" },
   { id: "brt", nome: "BRT" },
   { id: "trem", nome: "Trem" },
+  { id: "metro", nome: "Metrô" },
   { id: "vlt", nome: "VLT" },
 ] as const;
 export type ModalIndicador = (typeof modaisIndicadores)[number]["id"];
@@ -15,7 +16,6 @@ type AssetIndicador = {
   /** Ponto GPS em pixels de apresentacao. */
   ancoraY: number;
   orientacao: number;
-  pictograma: boolean;
 };
 function asset(caminho: string, classico = false): AssetIndicador {
   const svg = fontesIndicadores[caminho];
@@ -26,23 +26,19 @@ function asset(caminho: string, classico = false): AssetIndicador {
     altura: classico ? 36 : 42,
     ancoraY: classico ? 15 : 21,
     orientacao: classico ? 180 : 0,
-    pictograma: classico,
   };
 }
 const pin = asset("classico/pin.svg", true);
-// VLT reusa a carroceria do trem com pictograma de bonde por cima, para
-// nao se confundir com o trem no mapa.
-const vltPadrao = { ...asset("padrao/trem.svg"), pictograma: true };
-const vltRealista = { ...asset("realista/trem.svg"), pictograma: true };
 export const familiasIndicadores = {
-  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, vlt: pin } },
+  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, metro: pin, vlt: pin } },
   padrao: {
     nome: "Padrão",
     assets: {
       onibus: asset("padrao/onibus.svg"),
       brt: asset("padrao/brt.svg"),
       trem: asset("padrao/trem.svg"),
-      vlt: vltPadrao,
+      metro: asset("padrao/metro.svg"),
+      vlt: asset("padrao/vlt.svg"),
     },
   },
   realista: {
@@ -51,7 +47,8 @@ export const familiasIndicadores = {
       onibus: asset("realista/onibus.svg"),
       brt: asset("realista/brt.svg"),
       trem: asset("realista/trem.svg"),
-      vlt: vltRealista,
+      metro: asset("realista/metro.svg"),
+      vlt: asset("realista/vlt.svg"),
     },
   },
 };
@@ -72,7 +69,7 @@ export const indicadoresPadrao: PreferenciasIndicadores = {
   mostrarDirecao: true,
   global: true,
   estiloGlobal: "padrao",
-  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao", vlt: "padrao" },
+  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao", metro: "padrao", vlt: "padrao" },
 };
 export function validarPreferenciasIndicadores(
   valor: unknown,
