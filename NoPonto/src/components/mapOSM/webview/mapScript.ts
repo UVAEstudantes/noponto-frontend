@@ -128,7 +128,7 @@ window.updateVehicleDirections=function(show){
   showVehicleDirections=show!==false;
   document.body.classList.toggle('hide-vehicle-directions',!showVehicleDirections);
 };
-var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao'};
+var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao',vlt:'padrao'};
 function applyVehiclePresentation(el,color,modal){
   modal=String(modal||'onibus').toLowerCase();
   if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='vlt')return;
@@ -1259,7 +1259,7 @@ function setPopupHTMLPreservingDetails(popup,html){
 
 function modalIconSvg(modal){
   var m=(modal||'onibus').toLowerCase();
-  var icon=m==='trem'?'train':m==='metro'?'train-front-tunnel':m==='vlt'?'tram-front':m==='brt'?'bus':'bus-front';
+  var icon=m==='trem'?'train-track':m==='metro'?'train-front-tunnel':m==='vlt'?'tram-front':m==='brt'?'bus':'bus-front';
   return '<i data-lucide="'+icon+'" class="modal-icon"></i>';
 }
 

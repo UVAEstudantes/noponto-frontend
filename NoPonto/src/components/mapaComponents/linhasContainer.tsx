@@ -26,8 +26,8 @@ import {
   MapPin,
   MapPinOff,
   Plus,
-  Train,
-  TrainFront,
+  TrainTrack,
+  TrainFrontTunnel,
   TramFront,
   Trash2,
 } from "lucide-react-native";
@@ -204,9 +204,9 @@ export const PROXIMO_SENTIDO: Record<ModoSentido, ModoSentido> = {
 function IconeModal({ modal, cor }: { modal: string; cor: string }) {
   switch (modal.toLowerCase()) {
     case "trem":
-      return <Train color={cor} size={18} />;
+      return <TrainTrack color={cor} size={18} />;
     case "metro":
-      return <TrainFront color={cor} size={18} />;
+      return <TrainFrontTunnel color={cor} size={18} />;
     case "vlt":
       return <TramFront color={cor} size={18} />;
     default:
@@ -648,11 +648,11 @@ function LinhasContainer({
                   strokeWidth={2.5}
                 />
               ) : modalAtivo === "trem" ? (
-                <Train color={cores.iconePrimario} size={21} />
+                <TrainTrack color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "vlt" ? (
                 <TramFront color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "metro" ? (
-                <TrainFront color={cores.iconePrimario} size={21} />
+                <TrainFrontTunnel color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "onibus" ? (
                 <BusFront color={cores.iconePrimario} size={21} />
               ) : (
