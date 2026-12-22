@@ -26,6 +26,20 @@ export interface LinhaBuscaApresentacao {
 export interface LinhaBuscaFonte { codigo: string; nome: string; tipoRota?: string | null;
   modal?: string | null; terminalA?: string | null; terminalB?: string | null }
 
+const CORES_LINHAS: Record<string, Record<string, string>> = {
+  metro: { "1": "Azul", "2": "Verde", "4": "Amarela" },
+  vlt: { "1": "Azul", "2": "Verde", "3": "Amarela", "4": "Laranja" },
+};
+
+// Nome final de Metrô e VLT: o código interno (METRO-2, VLT-1) nunca vai
+// para a tela; a linha se chama pelo número e pela cor.
+export function nomeFinalMetroVlt(codigo: string, nome: string, categoria: string): string {
+  const numero = `${codigo} ${nome}`.match(/\b([1-4])\b/)?.[1];
+  if (!numero) return nome && !/^[A-Z]+-\d+$/i.test(nome.trim()) ? nome.trim() : "";
+  const cor = CORES_LINHAS[categoria]?.[numero];
+  return cor ? `Linha ${numero} ${cor}` : `Linha ${numero}`;
+}
+
 export function apresentarLinhaBusca(
   linha: LinhaBuscaFonte,
   categoria: CategoriaTransporteV2,
@@ -35,10 +49,14 @@ export function apresentarLinhaBusca(
     .replace(/^EXTENS[AÃ]O[-_\s]+/i, "").replace(/[-_]+/g, " ").trim();
   const displayName = categoria === "trem"
     ? titleCase(semPrefixo || linha.codigo)
-    : linha.codigo;
+    : categoria === "metro" || categoria === "vlt"
+      ? nomeFinalMetroVlt(linha.codigo, raw, categoria) || raw
+      : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
   const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
+    : categoria === "metro" ? "Metrô"
+    : categoria === "vlt" ? "VLT"
     : raw;
   return {
     displayName,
@@ -100,6 +118,12 @@ export function apresentarIdentidadeLinha(linha: {
   if (categoria === "trem") {
     const apresentacao = apresentarLinhaBusca({ codigo, nome: nome || codigo }, "trem");
     return { titulo: apresentacao.displayName, subtitulo: apresentacao.displaySubtitle };
+  }
+  if (categoria === "metro" || categoria === "vlt") {
+    return {
+      titulo: nomeFinalMetroVlt(codigo, nome, categoria) || formatarIdTecnico(codigo || nome),
+      subtitulo: categoria === "metro" ? "Metrô" : "VLT",
+    };
   }
   const titulo = codigo && !idTecnico(codigo) ? codigo
     : nome && !idTecnico(nome) ? nome

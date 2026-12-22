@@ -75,3 +75,23 @@ test("identidade final nunca expoe id tecnico de trem, BRT ou metro", () => {
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "10", nome: "Santa Cruz - Terminal Alvorada", modal: "brt" }),
     { titulo: "10", subtitulo: "Santa Cruz - Terminal Alvorada" });
 });
+
+test("teclado do metro acha a linha pelo nome final com cor", () => {
+  const metro = [
+    { codigo: "METRO-1", nome: "Linha 1", tipoRota: "metro", modal: "Metrô" },
+    { codigo: "METRO-2", nome: "Linha 2", tipoRota: "metro", modal: "Metrô" },
+    { codigo: "METRO-4", nome: "Linha 4", tipoRota: "metro", modal: "Metrô" },
+  ];
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 1 Azul", "metro").map(x => x.codigo), ["METRO-1"]);
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 2 Verde", "metro").map(x => x.codigo), ["METRO-2"]);
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 4 Amarela", "metro").map(x => x.codigo), ["METRO-4"]);
+  assert.equal(apresentarLinhaBusca(metro[1], "metro").displayName, "Linha 2 Verde");
+});
+test("identidade final de metro e VLT sem id tecnico", () => {
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "METRO-2", nome: "Linha 2", modal: "metro" }),
+    { titulo: "Linha 2 Verde", subtitulo: "Metrô" });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "VLT-1", nome: "Linha 1 Azul", modal: "vlt" }),
+    { titulo: "Linha 1 Azul", subtitulo: "VLT" });
+  assert.equal(apresentarLinhaBusca({ codigo: "VLT-3", nome: "Linha 3 Amarela", tipoRota: "vlt", modal: "VLT" }, "vlt").displayName,
+    "Linha 3 Amarela");
+});

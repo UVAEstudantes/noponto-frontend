@@ -60,7 +60,7 @@ function CardProgramacao({
   // proxima); a lista reconcilia em foco e ao voltar ao primeiro plano.
   const ocorrencia = apresentacaoOcorrencia(p);
   // Chip mostra so o codigo da linha; o nome completo fica na edicao.
-  const codigoLinha = (nome: string) => nome.split('·')[0].trim().split(' ')[0];
+  const codigoLinha = (nome: string) => nome.split('·')[0].trim();
 
   // Acao do menu nunca fica disabled: toque em controle desabilitado
   // atravessa para o card e abre a edicao. Ocupado so ignora a acao.
