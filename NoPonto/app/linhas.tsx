@@ -45,6 +45,7 @@ import {
   ordenarPoisPor,
   paginarPois,
   POIS_LINHA_ENABLED,
+  POIS_POR_PAGINA,
   rotuloCategoria,
   textoDescida,
   textoResumoPois,
@@ -489,7 +490,8 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
         </Animated.View>
       )}
 
-      <Text style={{ fontSize: 12, color: cores.textoSecundario, marginHorizontal: 20, marginBottom: 10 }}>
+      {/* lineHeight fixo: o skeleton reserva exatamente esta altura. */}
+      <Text style={{ fontSize: 12, lineHeight: 15, color: cores.textoSecundario, marginHorizontal: 20, marginBottom: 10 }}>
         {escopoEfetivo === "parada"
           ? `${daParada.length} ${daParada.length === 1 ? "lugar" : "lugares"} para descer em ${paradaAtual?.nome}`
           : textoResumoPois(resposta)}
@@ -681,31 +683,112 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
   );
 }
 
-// Skeleton dos pontos de interesse no formato da lista final: a tela da
+// Skeleton dos pontos de interesse no formato da secao final: a tela da
 // linha entra na hora e so esta secao, que depende da rede, espera.
+// Cada bloco repete margem e altura do bloco real (titulo, resumo,
+// escopo, busca + Mapa, chips, ordenacao, primeira pagina da lista e
+// botao Mostrar mais), entao quando a resposta chega nada abaixo se
+// move. A reserva e a da pagina cheia, o caso comum; linha com menos
+// pontos que uma pagina encolhe uma vez, sem como saber antes.
 function PoisSkeleton() {
   const { cores } = useTema();
+  const largurasTitulo: `${number}%`[] = ["64%", "48%", "58%", "42%", "66%", "52%", "46%", "60%"];
   return (
-    <View accessibilityLabel="Carregando pontos de interesse" style={{ marginBottom: 16 }}>
-      <View style={{ marginHorizontal: 20, marginBottom: 10, marginTop: 4 }}>
-        <Skeleton style={{ width: 150, height: 17, borderRadius: 6}} />
+    <View
+      accessibilityLabel="Carregando pontos de interesse"
+      accessibilityState={{ busy: true }}
+      style={{ marginBottom: 16 }}
+    >
+      {/* Titulo + contagem: mesma linha de 32 do titulo com o "?". */}
+      <View style={{ flexDirection: "row", alignItems: "center", height: 32, marginHorizontal: 20, marginBottom: 4, marginTop: 4 }}>
+        <Skeleton style={{ width: 150, height: 17, borderRadius: 6 }} />
+        <View style={{ flex: 1 }} />
+        <Skeleton style={{ width: 36, height: 12, borderRadius: 5 }} />
       </View>
+
+      {/* Resumo: uma linha de 15, igual ao lineHeight do texto real. */}
+      <View style={{ height: 15, justifyContent: "center", marginHorizontal: 20, marginBottom: 10 }}>
+        <Skeleton style={{ width: "64%", height: 12, borderRadius: 5 }} />
+      </View>
+
+      {/* Escopo Linha toda / Nesta parada: trilho com a metade ativa. */}
+      <View style={{ flexDirection: "row", marginHorizontal: 20, marginBottom: 10, padding: 3, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
+        {[92, 104].map((largura, indice) => (
+          <View
+            key={largura}
+            style={{
+              flex: 1, minHeight: 42, borderRadius: 11,
+              alignItems: "center", justifyContent: "center",
+              backgroundColor: indice === 0 ? cores.fundoCard : "transparent",
+            }}
+          >
+            <Skeleton
+              style={{
+                width: largura, height: 12, borderRadius: 5,
+                // Na metade inativa o fundo do skeleton e o do trilho:
+                // a borda separa a barra sem inventar cor nova.
+                backgroundColor: indice === 0 ? cores.fundoSecundario : cores.borda,
+              }}
+            />
+          </View>
+        ))}
+      </View>
+
+      {/* Busca + botao Mapa: 48 de altura, como a linha real
+          (campo de 46 mais a borda). */}
+      <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginBottom: 10 }}>
+        <View style={{ flex: 1, height: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+          <Skeleton style={{ width: 16, height: 16, borderRadius: 8 }} />
+          <Skeleton style={{ width: "58%", height: 12, borderRadius: 5 }} />
+        </View>
+        <View style={{ minWidth: 76, height: 48, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard, alignItems: "center", justifyContent: "center" }}>
+          <Skeleton style={{ width: 44, height: 12, borderRadius: 5 }} />
+        </View>
+      </View>
+
+      {/* Chips de tipo: fileira cortada na margem, como a rolavel. */}
+      <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, paddingBottom: 10, overflow: "hidden" }}>
+        {[86, 104, 118, 96].map((largura) => (
+          <Skeleton key={largura} style={{ width: largura, height: 40, borderRadius: 999 }} />
+        ))}
+      </View>
+
+      {/* Ordenacao: linha de 44 igual a real. */}
+      <View style={{ marginHorizontal: 20, marginBottom: 10 }}>
+        <View style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Skeleton style={{ width: 15, height: 15, borderRadius: 4 }} />
+          <Skeleton style={{ width: 52, height: 12, borderRadius: 5 }} />
+          <Skeleton style={{ width: 130, height: 12, borderRadius: 5 }} />
+          <View style={{ flex: 1 }} />
+          <Skeleton style={{ width: 15, height: 15, borderRadius: 4 }} />
+        </View>
+      </View>
+
+      {/* Primeira pagina da lista: icone de 38 manda na altura da
+          linha (66 com o padding), igual ao item real. */}
       <View style={{
         marginHorizontal: 20, borderRadius: 16, overflow: "hidden",
         backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda,
       }}>
-        {[0, 1, 2].map((linha) => (
+        {Array.from({ length: POIS_POR_PAGINA }, (_, linha) => (
           <View key={linha} style={{
             flexDirection: "row", alignItems: "center", padding: 14,
-            borderBottomWidth: linha === 2 ? 0 : 1, borderBottomColor: cores.bordaSuave,
+            borderBottomWidth: linha === POIS_POR_PAGINA - 1 ? 0 : 1,
+            borderBottomColor: cores.bordaSuave,
           }}>
-            <Skeleton style={{ width: 36, height: 36, borderRadius: 10, marginRight: 12}} />
+            <Skeleton style={{ width: 38, height: 38, borderRadius: 12, marginRight: 12 }} />
             <View style={{ flex: 1, gap: 6 }}>
-              <Skeleton style={{ width: linha === 1 ? "48%" : "64%", height: 13, borderRadius: 5}} />
-              <Skeleton style={{ width: "34%", height: 11, borderRadius: 5}} />
+              <Skeleton style={{ width: largurasTitulo[linha % largurasTitulo.length], height: 13, borderRadius: 5 }} />
+              <Skeleton style={{ width: "34%", height: 11, borderRadius: 5 }} />
             </View>
+            <Skeleton style={{ width: 14, height: 14, borderRadius: 4, marginLeft: 8 }} />
           </View>
         ))}
+      </View>
+
+      {/* Mostrar mais: reserva o botao de 44 da pagina cheia. */}
+      <View style={{ marginHorizontal: 20, marginTop: 10 }}>
+        <Skeleton style={{ height: 44, borderRadius: 12 }} />
       </View>
     </View>
   );

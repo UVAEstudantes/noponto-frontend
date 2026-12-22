@@ -155,6 +155,10 @@ Padrão compacto, para não comer a tela com fileiras de chips:
 
 - Carregando: skeleton no formato do conteúdo final, não spinner
   solto no meio da tela. A seção espera, a tela não.
+- Skeleton reserva a altura final, bloco a bloco, com as mesmas
+  margens: controles, primeira página da lista e botão de paginação
+  entram como placeholder, para nada se mover quando a resposta
+  chega. Nos POIs da linha, a reserva é a da página cheia.
 - Erro: mensagem curta do que falhou e próximo passo, toast
   vermelho para ação que falhou, sem código técnico.
 - Sucesso: toast verde curto. Remover/desativar: neutro, com
