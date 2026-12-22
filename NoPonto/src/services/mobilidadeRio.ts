@@ -10,8 +10,6 @@ import {
   ModalTransporteDto,
   OpcaoBusca,
   Parada,
-  PoiDto,
-  PoiParadaDto,
   ProximoVeiculoParadaDto,
   SentidoSimples,
   SentidosResponse,
@@ -313,30 +311,6 @@ export async function buscarItinerarioLinhaMesclado(
     itinerarioIdVolta,
     incluiParadas: incluirParadas,
   };
-}
-
-// ─── POIs ───────────────────────────────────────────────────────────────────
-
-export async function buscarPoisPorItinerario(
-  itinerarioId: string,
-  sort: string = "prioridade",
-): Promise<PoiDto[]> {
-  const response = await api.get<PoiDto[]>(
-    `/pois/por-itinerario/${itinerarioId}`,
-    { params: { sort } },
-  );
-  if (!response.ok || !response.data) return [];
-  return response.data;
-}
-
-export async function buscarPoisPorParada(
-  paradaId: string,
-): Promise<PoiParadaDto[]> {
-  const response = await api.get<PoiParadaDto[]>(
-    `/pois/por-parada/${paradaId}`,
-  );
-  if (!response.ok || !response.data) return [];
-  return response.data;
 }
 
 // ─── /paradas ─────────────────────────────────────────────────────────────
