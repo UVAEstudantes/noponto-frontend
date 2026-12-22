@@ -1676,7 +1676,9 @@ function renderPoisMapa(){
   var zoom=map.getZoom?map.getZoom():15;
   var area=boundsComFolga(0.15);
   var nivel=Math.floor(zoom);
-  var celulaPx=nivel>=16?0:nivel>=15?56:nivel>=14?64:nivel>=13?80:nivel>=12?96:112;
+  // Celula pequena de proposito: agrupar so o que esta colado na tela.
+  // Pin individual ja no zoom 14; abaixo, celula de 36 a 64px.
+  var celulaPx=nivel>=14?0:nivel>=13?36:nivel>=12?44:nivel>=11?52:64;
   var escala=256*Math.pow(2,nivel);
   var grupos={};
   poiCache.forEach(function(item){
@@ -1738,7 +1740,7 @@ function renderPoisMapa(){
     cluster.addEventListener('click',function(event){
       event.preventDefault();event.stopPropagation();
       var atual=map.getZoom?map.getZoom():zoom;
-      if(map.easeTo)map.easeTo({center:[lng,lat],zoom:Math.min(16,atual+2),duration:450});
+      if(map.easeTo)map.easeTo({center:[lng,lat],zoom:Math.min(14,atual+2),duration:450});
     });
     poiMarkers[chave]=new maplibregl.Marker({element:cluster,anchor:'center'}).setLngLat([lng,lat]).addTo(map);
   });
