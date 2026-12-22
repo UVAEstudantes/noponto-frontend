@@ -4,7 +4,6 @@
 // desligado em producao ate liberacao separada; a variavel
 // EXPO_PUBLIC_POIS_LINHA_ENABLED forca o estado em qualquer build.
 // Com a flag desligada a tela nem chama o endpoint.
-declare const __DEV__: boolean | undefined;
 export const POIS_LINHA_ENABLED =
   process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED === "true" ||
   (process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED !== "false" &&
