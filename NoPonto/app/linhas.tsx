@@ -109,14 +109,12 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
-  TrainTrack,
-  TrainFrontTunnel,
-  TramFront,
   Trees,
   Trophy,
   University,
   X,
 } from "lucide-react-native";
+import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import React, {
   useCallback,
   useEffect,
@@ -156,10 +154,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"; // [TECLADO]
 // So os codigos fechados do backend; o icone do mapa web vem de
 // iconeWebCategoria, no mesmo cadastro de categorias.
 
-const ICONE_CAT: Record<string, LucideIcon> = {
+const ICONE_CAT: Record<string, any> = {
   hospital: Hospital,
   terminal: Bus,
-  estacao: TrainTrack,
+  estacao: IconeTrem,
   shopping: ShoppingBag,
   universidade: University,
   estadio: Trophy,
@@ -180,17 +178,17 @@ const ICONE_CAT: Record<string, LucideIcon> = {
 // icone generico de cada categoria/grupo.
 function iconeModalPoi(
   modal: ModalApiTransporte | null | undefined,
-): LucideIcon | null {
-  if (modal === "vlt") return TramFront;
-  if (modal === "metro") return TrainFrontTunnel;
-  if (modal === "trem") return TrainTrack;
+): any {
+  if (modal === "vlt") return IconeVlt;
+  if (modal === "metro") return IconeMetro;
+  if (modal === "trem") return IconeTrem;
   return null;
 }
 
 function iconeParaCategoria(
   cat: string,
   modal?: ModalApiTransporte | null,
-): LucideIcon {
+): any {
   if (cat === "terminal" || cat === "estacao") {
     const iconeModal = iconeModalPoi(modal);
     if (iconeModal) return iconeModal;
@@ -908,11 +906,11 @@ const Linhas = () => {
     return () => { ativa = false; };
   }, []);
 
-  const iconeBusca = useMemo<LucideIcon>(() => {
+  const iconeBusca = useMemo<any>(() => {
     if (modal === "BRT") return Bus;
-    if (modal === "Trem") return TrainTrack;
-    if (modal === "Metro") return TrainFrontTunnel;
-    if (modal === "VLT") return TramFront;
+    if (modal === "Trem") return IconeTrem;
+    if (modal === "Metro") return IconeMetro;
+    if (modal === "VLT") return IconeVlt;
     return BusFront;
   }, [modal]);
 
