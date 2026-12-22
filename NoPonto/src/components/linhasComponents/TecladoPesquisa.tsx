@@ -1,4 +1,5 @@
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
+import { LINHAS_METRO_TECLADO, LINHAS_VLT_TECLADO } from "@/src/constants/linhasMetroVlt";
 import { useTema } from "@/src/hooks/useTema";
 import {
   ArrowBigUp,
@@ -102,7 +103,7 @@ function Tecla({
 
 interface Props {
   visivel: boolean;
-  /** "onibus" | "brt" | "trem" | "metro" */
+  /** "onibus" | "brt" | "trem" | "metro" | "vlt" */
   modalId: string;
   value: string;
   onChange: (texto: string) => void;
@@ -233,6 +234,9 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
 
   const linhaInferior = [simbolos ? "ABC" : "?123", ",", "Espaço", ".", "Buscar"];
   const mostrarRamais = modalId === "trem" && !layoutGeral;
+  const linhasTeclado = modalId === "metro" ? LINHAS_METRO_TECLADO
+    : modalId === "vlt" ? LINHAS_VLT_TECLADO : null;
+  const mostrarLinhas = Boolean(linhasTeclado) && !layoutGeral;
 
   return (
     <View
@@ -263,7 +267,7 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
         >
           <KeyboardIcon size={16} color={cores.iconeSecundario} />
           <Text style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 12 }}>
-            {layoutGeral ? (mostrarRamais ? "Ramais" : "123") : "ABC"}
+            {layoutGeral ? (modalId === "trem" ? "Ramais" : linhasTeclado ? "Linhas" : "123") : "ABC"}
           </Text>
         </Pressable>
         <Pressable
@@ -290,7 +294,19 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
         </View>
       )}
 
-      {mostrarRamais ? (
+      {mostrarLinhas && linhasTeclado ? (
+        <View>
+          {linhasTeclado.map((row, i) => (
+            <View key={i} style={{ flexDirection: "row" }}>
+              {row.map((linha) => (
+                <Tecla key={linha.busca} label={linha.rotulo} a11y={`Pesquisar ${linha.rotulo}`}
+                  accent={linha.cor} selected={value === linha.busca}
+                  onPress={() => alterar(linha.busca)} />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : mostrarRamais ? (
         <View>
           {RAMAIS.map((row, i) => (
             <View key={i} style={{ flexDirection: "row" }}>
