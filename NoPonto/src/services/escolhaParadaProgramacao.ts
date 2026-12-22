@@ -75,6 +75,7 @@ const ROTULOS_MODAL: Record<CategoriaTransporteV2, string> = {
   brt: 'BRT',
   trem: 'Trem',
   metro: 'Metrô',
+  vlt: "VLT",
 };
 
 // Marca as linhas observadas de cada parada e coloca quem tem linha

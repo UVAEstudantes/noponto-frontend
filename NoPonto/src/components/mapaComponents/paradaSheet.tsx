@@ -50,8 +50,8 @@ export interface LinhaParadaInfo {
 
 export interface ChegadaParadaInfo {
   id: string;
-  modal?: "onibus" | "trem";
-  tipoRota?: "onibus" | "brt" | "trem";
+  modal?: "onibus" | "brt" | "vlt" | "trem";
+  tipoRota?: "onibus" | "brt" | "vlt" | "trem";
   vehicleId?: string | null;
   railVehicleId?: string | null;
   expectedRunId?: string | null;

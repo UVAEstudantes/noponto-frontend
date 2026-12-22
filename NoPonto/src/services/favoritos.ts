@@ -30,7 +30,7 @@ export function lerFavoritos(raw: string | null): LinhaFavorita[] {
   for (const item of dados) {
     if (!item || typeof item.linhaId !== "string" || !item.linhaId.trim()
       || typeof item.codigo !== "string" || typeof item.nome !== "string"
-      || !["onibus", "brt", "trem", "metro"].includes(item.modal)
+      || !["onibus", "brt", "trem", "metro", "vlt"].includes(item.modal)
       || typeof item.adicionadaEm !== "string" || !Number.isFinite(Date.parse(item.adicionadaEm))
       || (item.modalId !== undefined && typeof item.modalId !== "string")) {
       throw new Error("Dados inválidos de favoritos.");

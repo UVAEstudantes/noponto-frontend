@@ -131,7 +131,7 @@ window.updateVehicleDirections=function(show){
 var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao'};
 function applyVehiclePresentation(el,color,modal){
   modal=String(modal||'onibus').toLowerCase();
-  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem')return;
+  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='vlt')return;
   var style=indicatorStyles[modal],signature=style+':'+modal+':'+color;
   if(el.getAttribute('data-indicator-signature')===signature)return;
   el.setAttribute('data-indicator-modal',modal);
