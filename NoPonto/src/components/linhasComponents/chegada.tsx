@@ -83,7 +83,9 @@ export default function Chegada({
   const gestureParada = Gesture.Pan()
     .activeOffsetX([-12, 12])
     .onUpdate((evento) => {
-      arraste.value = Math.max(-90, Math.min(90, evento.translationX));
+      // Resistencia progressiva: acompanha o dedo e freia nas bordas,
+      // sem bater num limite seco.
+      arraste.value = 72 * Math.tanh(evento.translationX / 72);
     })
     .onEnd((evento) => {
       // Como passar uma pagina: arrastar da direita para a esquerda
@@ -91,7 +93,7 @@ export default function Chegada({
       const avancar = evento.translationX < -50 && podeProxima && onProximaParada;
       const voltar = evento.translationX > 50 && podeAnterior && onParadaAnterior;
       arraste.value = withTiming(0, {
-        duration: movimentoReduzido ? 0 : 120,
+        duration: movimentoReduzido ? 0 : 160,
         easing: Easing.out(Easing.quad),
       });
       if (avancar) runOnJS(onProximaParada!)();

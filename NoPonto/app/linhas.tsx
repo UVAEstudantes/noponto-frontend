@@ -1,6 +1,7 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
@@ -138,6 +139,8 @@ import Animated, {
   FadeIn,
   FadeInUp,
   FadeOutDown,
+  runOnJS,
+  useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -270,7 +273,7 @@ function PainelPoi({
             {poi.destaque ? " · destaque" : ""}
           </Text>
         </View>
-        <Pressable
+        <PressablePadrao
           onPress={onFechar}
           style={{
             width: 28,
@@ -282,7 +285,7 @@ function PainelPoi({
           }}
         >
           <X size={14} color={cores.textoSecundario} />
-        </Pressable>
+        </PressablePadrao>
       </View>
 
       {/* Onde descer e quanto anda depois da parada */}
@@ -316,7 +319,7 @@ function PainelPoi({
 
       <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
         {onMostrarMapa && (
-          <Pressable
+          <PressablePadrao
             onPress={onMostrarMapa}
             style={{
               flex: 1,
@@ -336,10 +339,10 @@ function PainelPoi({
             >
               Mostrar no mapa
             </Text>
-          </Pressable>
+          </PressablePadrao>
         )}
         {onAbrirMapa && (
-          <Pressable
+          <PressablePadrao
             onPress={onAbrirMapa}
             style={{
               flex: 1,
@@ -361,7 +364,7 @@ function PainelPoi({
             >
               Como chegar a pé
             </Text>
-          </Pressable>
+          </PressablePadrao>
         )}
       </View>
     </Animated.View>
@@ -464,7 +467,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
         <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
           Pontos de Interesse
         </Text>
-        <Pressable
+        <PressablePadrao
           onPress={() => setAjudaAberta(!ajudaAberta)}
           accessibilityRole="button"
           accessibilityLabel="O que são os pontos de interesse"
@@ -473,7 +476,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
           style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
         >
           <CircleHelp size={17} color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario} />
-        </Pressable>
+        </PressablePadrao>
         <View style={{ flex: 1 }} />
         <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{exibidos.length} de {total}</Text>
       </View>
@@ -502,18 +505,19 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
           const desabilitada = opcao.valor === "parada" && !paradaAtual;
           const Icone = opcao.Icone;
           return (
-            <Pressable
+            <PressablePadrao
               key={opcao.valor}
               disabled={desabilitada}
               onPress={() => { setEscopo(opcao.valor); setGrupo(null); reiniciar(); }}
               accessibilityState={{ selected: ativa, disabled: desabilitada }}
+              semEscala
               style={({ pressed }) => ({ flex: 1, minHeight: 42, borderRadius: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: ativa ? cores.fundoCard : "transparent", opacity: desabilitada ? 0.45 : pressed ? 0.7 : 1 })}
             >
               <Icone size={15} color={ativa ? cores.textoDestaque : cores.textoSecundario} />
-              <Text style={{ fontSize: 12, fontWeight: ativa ? "800" : "600", color: ativa ? cores.textoPrimario : cores.textoSecundario }}>
+              <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: ativa ? "800" : "600", color: ativa ? cores.textoPrimario : cores.textoSecundario }}>
                 {opcao.rotulo} · {opcao.quantidade}
               </Text>
-            </Pressable>
+            </PressablePadrao>
           );
         })}
       </View>
@@ -531,12 +535,12 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
             style={{ flex: 1, minHeight: 46, fontSize: 13, color: cores.textoPrimario }}
           />
           {termo.length > 0 && (
-            <Pressable onPress={() => { setTermo(""); reiniciar(); }} accessibilityLabel="Limpar busca" hitSlop={8}>
+            <PressablePadrao onPress={() => { setTermo(""); reiniciar(); }} accessibilityLabel="Limpar busca" hitSlop={8}>
               <X size={16} color={cores.textoSecundario} />
-            </Pressable>
+            </PressablePadrao>
           )}
         </View>
-        <Pressable
+        <PressablePadrao
           onPress={() => setMostrarNoMapa(!mostrarNoMapa)}
           accessibilityRole="switch"
           accessibilityLabel="Mostrar pontos de interesse no mapa"
@@ -545,7 +549,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
         >
           <MapPinned size={17} color={mostrarNoMapa ? cores.textoSobrePrimario : cores.textoPrimario} />
           <Text style={{ fontSize: 12, fontWeight: "800", color: mostrarNoMapa ? cores.textoSobrePrimario : cores.textoPrimario }}>Mapa</Text>
-        </Pressable>
+        </PressablePadrao>
       </View>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}>
@@ -553,7 +557,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
           const ativa = grupo === opcao.grupo;
           const Icone = opcao.grupo ? ICONE_GRUPO[opcao.grupo] : ListFilter;
           return (
-            <Pressable
+            <PressablePadrao
               key={opcao.grupo ?? "todos"}
               onPress={() => { setGrupo(opcao.grupo); reiniciar(); }}
               accessibilityState={{ selected: ativa }}
@@ -562,31 +566,32 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
               <Icone size={15} color={ativa ? cores.textoSobrePrimario : cores.textoSecundario} />
               <Text style={chipTexto(ativa)}>{opcao.rotulo}</Text>
               <Text style={{ fontSize: 11, fontWeight: "700", color: ativa ? cores.textoSobrePrimario : cores.textoSecundario }}>{opcao.quantidade}</Text>
-            </Pressable>
+            </PressablePadrao>
           );
         })}
       </ScrollView>
 
       <View style={{ marginHorizontal: 20, marginBottom: 10 }}>
-        <Pressable
+        <PressablePadrao
           onPress={() => setOrdenacaoAberta(!ordenacaoAberta)}
           accessibilityRole="button"
+          semEscala
           accessibilityLabel={`Ordenação atual: ${criterioAtual.rotulo}. Trocar ordenação`}
           accessibilityState={{ expanded: ordenacaoAberta }}
           style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
         >
           <ArrowUpDown size={15} color={cores.textoSecundario} />
           <Text style={{ fontSize: 12, color: cores.textoSecundario }}>Ordenar:</Text>
-          <Text style={{ flex: 1, fontSize: 12, fontWeight: "800", color: cores.textoPrimario }}>{criterioAtual.rotulo}</Text>
+          <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12, fontWeight: "800", color: cores.textoPrimario }}>{criterioAtual.rotulo}</Text>
           <ChevronDown size={15} color={cores.textoSecundario} style={{ transform: [{ rotate: ordenacaoAberta ? "180deg" : "0deg" }] }} />
-        </Pressable>
+        </PressablePadrao>
         {ordenacaoAberta && (
           <Animated.View entering={FadeInUp.duration(180)} style={{ padding: 6, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
             {CRITERIOS_POIS.map((opcao) => {
               const ativa = criterio === opcao.criterio;
               const Icone = opcao.Icone;
               return (
-                <Pressable
+                <PressablePadrao
                   key={opcao.criterio}
                   onPress={() => { setCriterio(opcao.criterio); setOrdenacaoAberta(false); reiniciar(); }}
                   accessibilityRole="radio"
@@ -601,7 +606,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
                     <Text style={{ fontSize: 11, lineHeight: 15, color: cores.textoSecundario }}>{opcao.descricao}</Text>
                   </View>
                   {ativa && <Check size={17} color={cores.textoDestaque} strokeWidth={3} />}
-                </Pressable>
+                </PressablePadrao>
               );
             })}
           </Animated.View>
@@ -627,22 +632,23 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
             const isLast = index === exibidos.length - 1;
             return (
               <Animated.View key={poi.poiId} entering={FadeInUp.duration(220).delay(Math.min(index, 7) * 25)}>
-                <Pressable
+                <PressablePadrao
                   onPress={() => aoClicarPoi(poi)}
+                  semEscala
                   accessibilityLabel={`${poi.nome}. ${textoDescida(poi)}`}
                   style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", padding: 14, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: cores.bordaSuave, opacity: pressed ? 0.72 : 1 })}
                 >
                   <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: cor.fundo, alignItems: "center", justifyContent: "center", marginRight: 12 }}>
                     <Icon size={17} color={cor.texto} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={{ fontWeight: "700", fontSize: 13, color: cores.textoPrimario }} numberOfLines={1}>{poi.nome}</Text>
                     <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 2 }} numberOfLines={1}>
                       {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
                     </Text>
                   </View>
                   <ChevronDown size={14} color={cores.textoSecundario} style={{ transform: [{ rotate: "-90deg" }] }} />
-                </Pressable>
+                </PressablePadrao>
               </Animated.View>
             );
           })}
@@ -652,19 +658,19 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
       {(temMais || paginas > 1) && (
         <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginTop: 10 }}>
           {temMais && (
-            <Pressable
+            <PressablePadrao
               onPress={() => { setPaginas(paginas + 1); if (scrollDown) setTimeout(scrollDown, 200); }}
               style={({ pressed }) => ({ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderRadius: 12, backgroundColor: cores.fundoPrimario, opacity: pressed ? 0.8 : 1 })}
             >
               <Text style={{ fontSize: 12, fontWeight: "800", color: cores.textoSobrePrimario }}>Mostrar mais ({exibidos.length} de {total})</Text>
               <ChevronDown size={13} color={cores.textoSobrePrimario} />
-            </Pressable>
+            </PressablePadrao>
           )}
           {paginas > 1 && (
-            <Pressable onPress={() => setPaginas(1)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+            <PressablePadrao onPress={() => setPaginas(1)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Menos</Text>
               <ChevronUp size={13} color={cores.textoPrimario} />
-            </Pressable>
+            </PressablePadrao>
           )}
         </View>
       )}
@@ -1447,8 +1453,20 @@ const Linhas = () => {
   }, [tecladoAberto]);
 
   const pontosPainel = [MIN_H, DEF_H, screenH * 0.75, MAX_H];
+  // Padding inferior do mapa acompanha o painel em degraus: a camera
+  // centra na faixa visivel sem injetar JS a cada frame do arrasto.
+  const aplicarPaddingMapa = useCallback((altura: number) => {
+    mapRef.current?.definirPaddingInferior(Math.round(altura));
+  }, []);
+  useAnimatedReaction(
+    () => Math.round(containerH.value / 40),
+    (degrau, anterior) => {
+      if (degrau !== anterior) runOnJS(aplicarPaddingMapa)(degrau * 40);
+    },
+  );
+
   const panGesture = Gesture.Pan()
-    .activeOffsetY([-8, 8])
+    .activeOffsetY([-6, 6])
     .failOffsetX([-24, 24])
     .onStart(() => {
       cancelAnimation(containerH);
@@ -1458,12 +1476,12 @@ const Linhas = () => {
       const bruto = startH.value - e.translationY;
       // Resistencia nas bordas: o painel acompanha o dedo sem bater
       // num limite seco, e volta com mola ao soltar.
-      if (bruto < MIN_H) containerH.value = MIN_H - Math.min(42, (MIN_H - bruto) * 0.28);
-      else if (bruto > MAX_H) containerH.value = MAX_H + Math.min(42, (bruto - MAX_H) * 0.28);
+      if (bruto < MIN_H) containerH.value = MIN_H - Math.min(24, (MIN_H - bruto) * 0.16);
+      else if (bruto > MAX_H) containerH.value = MAX_H + Math.min(24, (bruto - MAX_H) * 0.16);
       else containerH.value = bruto;
     })
     .onEnd((e) => {
-      const projetado = startH.value - e.translationY - e.velocityY * 0.12;
+      const projetado = startH.value - e.translationY - e.velocityY * 0.09;
       let destino = pontosPainel[0];
       let menorDistancia = Math.abs(projetado - destino);
       for (const ponto of pontosPainel) {
@@ -1474,14 +1492,16 @@ const Linhas = () => {
         }
       }
       // Perto de um ponto de parada, encaixa; longe, fica onde soltou.
-      const alvo = menorDistancia < 110
+      const alvo = menorDistancia < 80
         ? destino
         : Math.max(MIN_H, Math.min(MAX_H, startH.value - e.translationY));
+      // Mola sem quique: assenta onde soltou, sem elastico de volta.
       containerH.value = withSpring(alvo, {
-        damping: 26,
-        stiffness: 260,
+        damping: 34,
+        stiffness: 240,
         mass: 0.9,
-        velocity: -e.velocityY,
+        velocity: -e.velocityY * 0.6,
+        overshootClamping: true,
       });
     });
 
@@ -1492,6 +1512,11 @@ const Linhas = () => {
 
   const localButtonStyle = useAnimatedStyle(() => ({
     bottom: containerH.value + 16,
+  }));
+
+  const creditoStyle = useAnimatedStyle(() => ({
+    bottom: containerH.value + 6,
+    opacity: containerH.value > screenH * 0.92 ? 0 : 1,
   }));
 
   const mostrarPoiNoMapa = useCallback(() => {
@@ -1559,6 +1584,9 @@ const Linhas = () => {
 
   return (
     <View style={{ flex: 1, backgroundColor: cores.fundoApp }}>
+      {/* Mapa em tela cheia atras do painel: arrastar o painel nao
+          redimensiona a WebView a cada frame, que era a travada. */}
+      <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
       {jaFocou ? (
         <MapaOSM
           ref={mapRef}
@@ -1573,6 +1601,7 @@ const Linhas = () => {
       ) : (
         <SkeletonMapa />
       )}
+      </View>
       {jaFocou && !mapaPronto && (
         <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}>
           <SkeletonMapa />
@@ -1593,11 +1622,28 @@ const Linhas = () => {
         />
       )}
 
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          creditoStyle,
+          { position: "absolute", left: 8, zIndex: 25, paddingHorizontal: 5, paddingVertical: 1, borderRadius: 999, backgroundColor: temaAtual === "escuro" ? "rgba(15,23,42,.72)" : "rgba(255,255,255,.78)" },
+        ]}
+      >
+        <Text style={{ fontSize: 7.2, color: temaAtual === "escuro" ? "#e2e8f0" : "#1e293b" }}>
+          © OpenStreetMap contributors © CARTO
+        </Text>
+      </Animated.View>
+
       {/* Panel inferior */}
       <Animated.View
         style={[
           animStyle,
           {
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            zIndex: 20,
             backgroundColor: cores.fundoApp,
             borderTopLeftRadius: 24,
             borderTopRightRadius: 24,
@@ -1611,27 +1657,18 @@ const Linhas = () => {
         ]}
       >
         <GestureDetector gesture={panGesture}>
-          <View
-            accessibilityLabel="Arraste para ajustar o tamanho do mapa"
-            style={{ alignItems: "center", justifyContent: "center", minHeight: 34, paddingVertical: 10 }}
-          >
-            <View style={{ width: 52, height: 5, borderRadius: 999, backgroundColor: cores.textoSecundario, opacity: 0.55 }} />
+          <View accessibilityLabel="Arraste para ajustar o tamanho do mapa">
+            <View style={{ alignItems: "center", justifyContent: "center", minHeight: 30, paddingTop: 10, paddingBottom: 4 }}>
+              <View style={{ width: 52, height: 5, borderRadius: 999, backgroundColor: cores.textoSecundario, opacity: 0.55 }} />
+            </View>
+            <Text style={{ fontSize: 22, fontWeight: "700", textAlign: "center", color: cores.textoPrimario, marginTop: 2, paddingBottom: 2 }}>
+              Linhas e Horários
+            </Text>
           </View>
         </GestureDetector>
 
         {/* Seletor de modal */}
         <View style={{ paddingBottom: 8, backgroundColor: cores.fundoApp }}>
-          <Text
-            style={{
-              fontSize: 22,
-              fontWeight: "700",
-              textAlign: "center",
-              color: cores.textoPrimario,
-              marginTop: 2,
-            }}
-          >
-            Linhas e Horários
-          </Text>
           <SelectTransporte
             modal={modal}
             setModal={(m) => {

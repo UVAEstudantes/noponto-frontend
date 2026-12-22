@@ -179,6 +179,12 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           `if(window.fecharCardParada) window.fecharCardParada();`,
         );
       },
+      definirPaddingInferior: (px) => {
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.setPaddingInferiorMapa) window.setPaddingInferiorMapa(${Math.max(0, Math.round(px))});`,
+        );
+      },
     }));
 
     // Só enviamos updates após a confirmação "map_ready" vinda da WebView.
