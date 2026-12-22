@@ -1259,10 +1259,8 @@ function setPopupHTMLPreservingDetails(popup,html){
 
 function modalIconSvg(modal){
   var m=(modal||'onibus').toLowerCase();
-  if(m==='trem'||m==='metro'){
-    return '<i data-lucide="train" class="modal-icon"></i>';
-  }
-  return '<i data-lucide="bus" class="modal-icon"></i>';
+  var icon=m==='trem'?'train':m==='metro'?'train-front-tunnel':m==='vlt'?'tram-front':m==='brt'?'bus':'bus-front';
+  return '<i data-lucide="'+icon+'" class="modal-icon"></i>';
 }
 
 function buildPopup(linha,p,vid,heading){
@@ -1340,7 +1338,7 @@ function buildPopup(linha,p,vid,heading){
 function buildStopPopup(parada,modal){
   var nome=(parada&&parada.nome)?parada.nome:'Parada';
   var ordem='Ponto de embarque';
-  var html='<div class="stop-popup"><div class="stop-popup-icon"><i data-lucide="'+((modal||'').toLowerCase()==='trem'?'train-front':'bus-front')+'"></i></div><div class="stop-popup-copy">';
+  var html='<div class="stop-popup"><div class="stop-popup-icon">'+modalIconSvg(modal)+'</div><div class="stop-popup-copy">';
   html+='<div class="stop-title">'+escapeHtml(nome)+'</div>';
   if(ordem)html+='<div class="stop-sub">'+escapeHtml(ordem)+'</div>';
   html+='</div><div class="stop-chevron">›</div></div>';
