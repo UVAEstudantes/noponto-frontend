@@ -697,7 +697,7 @@ const Home = () => {
       categoriaAlteradaPeloUsuario.current = true;
       setViewMode("favoritos"); setSearchCategory("todos"); return;
     }
-    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro") {
+    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro" || id === "vlt") {
       modalAlteradoPeloUsuario.current = true;
       setViewMode("normal"); setNormalModal(id);
       // Sair de Favoritos restaura o mapa sem reescrever a categoria escolhida na busca.
@@ -705,7 +705,7 @@ const Home = () => {
     }
   }, [viewMode]);
   const selecionarCategoriaBusca = useCallback((id: string) => {
-    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro") return;
+    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro" && id !== "vlt") return;
     focoRequestRef.current += 1;
     setLinhaFoco(null);
     categoriaAlteradaPeloUsuario.current = true;
