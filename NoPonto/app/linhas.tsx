@@ -1408,53 +1408,6 @@ const Linhas = () => {
     mapRef.current?.limparPoi();
   }, [modal]);
 
-  const mostrarPoiNoMapa = useCallback(() => {
-    if (!poiSelecionado) return;
-    const cor = corGrupoCategoria(poiSelecionado.categoria);
-    const distancia =
-      poiSelecionado.distanciaAPeMetros ??
-      poiSelecionado.distanciaAproximadaMetros;
-    mapRef.current?.mostrarPoi({
-      poi: {
-        lat: poiSelecionado.latitude,
-        lng: poiSelecionado.longitude,
-        nome: poiSelecionado.nome,
-      },
-      parada: paradaPoi
-        ? {
-            lat: paradaPoi.latitude,
-            lng: paradaPoi.longitude,
-            nome: paradaPoi.nome,
-          }
-        : null,
-      distancia: Math.round(distancia),
-      icone: iconeWebCategoria(poiSelecionado.categoria),
-      cor: cor.texto,
-    });
-    if (paradaPoi) {
-      mapRef.current?.fitToCoordinates([
-        { latitude: paradaPoi.latitude, longitude: paradaPoi.longitude },
-        {
-          latitude: poiSelecionado.latitude,
-          longitude: poiSelecionado.longitude,
-        },
-      ]);
-    } else {
-      mapRef.current?.fitToCoordinates([
-        {
-          latitude: poiSelecionado.latitude,
-          longitude: poiSelecionado.longitude,
-        },
-        {
-          latitude: poiSelecionado.latitude + 0.0005,
-          longitude: poiSelecionado.longitude + 0.0005,
-        },
-      ]);
-    }
-    // Recolhe o painel para o mapa aparecer com parada e caminho.
-    containerH.value = withSpring(MIN_H);
-  }, [poiSelecionado, paradaPoi, containerH, MIN_H]);
-
   const abrirNoMapa = useCallback(() => {
     if (!poiSelecionado) return;
     const destino = `${poiSelecionado.latitude},${poiSelecionado.longitude}`;
@@ -1543,6 +1496,53 @@ const Linhas = () => {
   const localButtonStyle = useAnimatedStyle(() => ({
     bottom: containerH.value + 16,
   }));
+
+  const mostrarPoiNoMapa = useCallback(() => {
+    if (!poiSelecionado) return;
+    const cor = corGrupoCategoria(poiSelecionado.categoria);
+    const distancia =
+      poiSelecionado.distanciaAPeMetros ??
+      poiSelecionado.distanciaAproximadaMetros;
+    mapRef.current?.mostrarPoi({
+      poi: {
+        lat: poiSelecionado.latitude,
+        lng: poiSelecionado.longitude,
+        nome: poiSelecionado.nome,
+      },
+      parada: paradaPoi
+        ? {
+            lat: paradaPoi.latitude,
+            lng: paradaPoi.longitude,
+            nome: paradaPoi.nome,
+          }
+        : null,
+      distancia: Math.round(distancia),
+      icone: iconeWebCategoria(poiSelecionado.categoria),
+      cor: cor.texto,
+    });
+    if (paradaPoi) {
+      mapRef.current?.fitToCoordinates([
+        { latitude: paradaPoi.latitude, longitude: paradaPoi.longitude },
+        {
+          latitude: poiSelecionado.latitude,
+          longitude: poiSelecionado.longitude,
+        },
+      ]);
+    } else {
+      mapRef.current?.fitToCoordinates([
+        {
+          latitude: poiSelecionado.latitude,
+          longitude: poiSelecionado.longitude,
+        },
+        {
+          latitude: poiSelecionado.latitude + 0.0005,
+          longitude: poiSelecionado.longitude + 0.0005,
+        },
+      ]);
+    }
+    // Recolhe o painel para o mapa aparecer com parada e caminho.
+    containerH.value = withSpring(MIN_H);
+  }, [poiSelecionado, paradaPoi, containerH, MIN_H]);
 
   const scrollRef = useRef<FlatList>(null);
   const aoMapaPronto = useCallback(() => setMapaPronto(true), []);
