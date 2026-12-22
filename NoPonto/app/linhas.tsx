@@ -24,7 +24,7 @@ import { localizarVeiculoDoEvento } from "@/src/services/eventosParada";
 import { buscarIntervaloLinha } from "@/src/services/intervaloLinha";
 import {
   distanciaGeografica,
-  RAIO_RADAR_METROS,
+  escolherParadaObservadaLinha,
   type ParadaRadar,
 } from "@/src/services/radarParada";
 import { useConsultaEventosParada } from "@/src/hooks/useConsultaEventosParada";
@@ -1224,24 +1224,16 @@ const Linhas = () => {
     setParadaManualId(null);
   }, [linhaSelecionada?.linha.id, padraoVersaoSelecionado]);
 
-  const paradaAutomatica = useMemo(() => {
-    if (!location?.coords || paradasSentido.length === 0) return null;
-    return paradasSentido.reduce<Parada | null>((melhor, parada) => {
-      const distancia = distanciaGeografica(location.coords, parada);
-      if (distancia > RAIO_RADAR_METROS) return melhor;
-      if (!melhor) return parada;
-      return distancia < distanciaGeografica(location.coords, melhor)
-        ? parada
-        : melhor;
-    }, null);
-  }, [location, paradasSentido]);
-
+  // Manual (setas ou toque no mapa) vence; perto, a mais proxima;
+  // longe, comeca no terminal inicial do sentido e as setas percorrem.
   const paradaAtual = useMemo(
     () =>
-      (paradaManualId
-        ? paradasSentido.find((parada) => parada.paradaId === paradaManualId)
-        : null) ?? paradaAutomatica,
-    [paradaManualId, paradasSentido, paradaAutomatica],
+      escolherParadaObservadaLinha(
+        paradasSentido,
+        paradaManualId,
+        location?.coords ?? null,
+      ),
+    [paradaManualId, paradasSentido, location],
   );
 
   const paradasOrdenadas = useMemo(
@@ -1705,8 +1697,10 @@ const Linhas = () => {
   const scrollRef = useRef<FlatList>(null);
   const aoMapaPronto = useCallback(() => setMapaPronto(true), []);
   const aoTocarParadaMapa = useCallback((parada: Parada) => {
-    if (paradasSentido.some((item) => item.paradaId === parada.paradaId))
-      setParadaManualId(parada.paradaId);
+    const escolhida = paradasSentido.find(
+      (item) => String(item.paradaId) === String(parada.paradaId),
+    );
+    if (escolhida) setParadaManualId(escolhida.paradaId);
   }, [paradasSentido]);
   const scrollDown = useCallback(() => {
     setTimeout(
