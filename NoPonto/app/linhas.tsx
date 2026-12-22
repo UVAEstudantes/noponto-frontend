@@ -108,7 +108,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Store,
-  Train,
+  TrainTrack,
   TrainFrontTunnel,
   TramFront,
   Trees,
@@ -158,7 +158,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context"; // [TECLADO]
 const ICONE_CAT: Record<string, LucideIcon> = {
   hospital: Hospital,
   terminal: Bus,
-  estacao: Train,
+  estacao: TrainTrack,
   shopping: ShoppingBag,
   universidade: University,
   estadio: Trophy,
@@ -880,7 +880,7 @@ const Linhas = () => {
 
   const iconeBusca = useMemo<LucideIcon>(() => {
     if (modal === "BRT") return Bus;
-    if (modal === "Trem") return Train;
+    if (modal === "Trem") return TrainTrack;
     if (modal === "Metro") return TrainFrontTunnel;
     if (modal === "VLT") return TramFront;
     return BusFront;

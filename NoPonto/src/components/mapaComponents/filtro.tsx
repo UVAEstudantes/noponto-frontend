@@ -2,7 +2,7 @@ import {
   Bus,
   BusFront,
   Car,
-  Train,
+  TrainTrack,
   TrainFrontTunnel,
   TramFront,
   TriangleAlert,
@@ -148,7 +148,7 @@ export default function Filtro({
               {
                 id: "trem",
                 label: "Trem",
-                Icon: Train,
+                Icon: TrainTrack,
                 cor: colors.trem,
                 bg: colors.tremBG,
               },

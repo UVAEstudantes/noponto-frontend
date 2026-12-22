@@ -644,7 +644,7 @@ const Home = () => {
         prev.filter((l) => l.linhaId !== linhaId),
       );
       if (linha) mostrarToast({ tipo: "neutro",
-        titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linha.linhaCodigo, nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo} removida da lista` });
+        titulo: `${apresentarIdentidadeLinha({ codigo: linha.linhaCodigo, nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo} removida da lista` });
     },
     [linhasSelecionadas, removerItinerario, favoritos.linhas],
   );
@@ -1270,7 +1270,7 @@ const Home = () => {
     setViewMode("normal");
     setNormalModal(linhaFoco.modal);
     sairDoFoco();
-    mostrarToast({ tipo: "sucesso", titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
+    mostrarToast({ tipo: "sucesso", titulo: `${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
   }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas.length, sairDoFoco]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
