@@ -9,11 +9,11 @@ import {
   Footprints,
   LockKeyhole,
   Route,
-  TrainFront,
 } from "lucide-react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 
 export function AvatarIniciais({
   perfil,
@@ -246,7 +246,7 @@ export function FavoritaPerfil({
   modal: string;
 }) {
   const { cores, texto, secundario } = useVisualDemo();
-  const Icon = modal === "trem" || modal === "metro" ? TrainFront : BusFront;
+  const Icon = identidadeModalMapa(modal).Icon;
   const identidade = apresentarIdentidadeLinha({ codigo, nome, modal });
   return (
     <View
