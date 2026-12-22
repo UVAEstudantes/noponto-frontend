@@ -113,6 +113,11 @@ Padrão compacto, para não comer a tela com fileiras de chips:
   borda. Contagem entra no rótulo: `Saúde · 12`.
 - Pill de estado (Atualizado, Nova versão, Dev): pequena, ícone mais
   texto curto, cor só quando pede ação.
+- Fileira rolável de chips fica dentro da margem lateral da tela
+  (20): a margem vai no `ScrollView`, não só como padding do
+  conteúdo, para o chip ser cortado na margem ao rolar e nunca ir
+  até a ponta da tela. Sem padding horizontal no conteúdo, para
+  não dobrar a margem.
 
 ### Toast e aviso flutuante
 
