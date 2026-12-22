@@ -110,6 +110,7 @@ import {
   Store,
   Train,
   TrainFrontTunnel,
+  TramFront,
   Trees,
   Trophy,
   University,
@@ -195,6 +196,7 @@ function normalizarModal(m: string | null): ModalApiTransporte | null {
   if (v === "brt") return "brt";
   if (v === "trem") return "trem";
   if (v === "metro") return "metro";
+  if (v === "vlt") return "vlt";
   return null;
 }
 const normalizarModalNome = (nome?: string | null) =>
@@ -866,6 +868,8 @@ const Linhas = () => {
       { id: "onibus", nome: "Onibus" },
       { id: "brt", nome: "BRT" },
       { id: "trem", nome: "Trem" },
+      { id: "metro", nome: "Metro" },
+      { id: "vlt", nome: "VLT" },
     ];
     carregarModalSelecionado().then((salvo) => {
       if (!ativa || modalAlteradoPeloUsuario.current) return;
@@ -879,6 +883,7 @@ const Linhas = () => {
     if (modal === "BRT") return Bus;
     if (modal === "Trem") return Train;
     if (modal === "Metro") return TrainFrontTunnel;
+    if (modal === "VLT") return TramFront;
     return BusFront;
   }, [modal]);
 
