@@ -11,7 +11,7 @@
     android:paddingStart="12dp"
     android:paddingTop="0dp"
     android:paddingEnd="12dp"
-    android:paddingBottom="10dp">
+    android:paddingBottom="14dp">
   <TextView
       android:id="@+id/heads_up_stop_name"
       android:layout_width="match_parent"
