@@ -1,5 +1,8 @@
 // Frequencia e movimento da tela da linha: contrato do backend
-// (GET /frequencia/por-padrao-versao/{id}?tipoDia=util|sabado|domingo).
+// (GET /frequencia/por-padrao-versao/{id}, sem query: a resposta traz
+// os tres tipos de dia em tiposDia, intervalos em minutos e
+// atualizadoEmUtc; celula sem amostra minima vem medindo=true com os
+// numeros de ritmo nulos).
 // Mesmo desenho da flag dos POIs: ligado no build de desenvolvimento
 // (APK dev da develop, para teste no aparelho) e desligado em
 // producao ate liberacao separada; a variavel
@@ -22,12 +25,16 @@ export const TIPOS_DIA_FREQUENCIA: {
   { tipoDia: "domingo", rotulo: "Domingo" },
 ];
 
-// Uma hora do dia neste sentido. Campo que o backend ainda nao tem
-// base para afirmar vem null, nunca zero inventado: zero diria que
-// nao passa onibus, null diz que ainda esta medindo.
+// Uma hora do dia neste sentido, ja convertida do contrato (minutos)
+// para segundos, que e a unidade do destaque e do grafico. Campo que
+// o backend ainda nao tem base para afirmar vem null, nunca zero
+// inventado: zero diria que nao passa onibus, null diz que ainda esta
+// medindo.
 export interface HoraFrequencia {
   hora: number;
   passagens: number | null;
+  amostraIntervalos: number | null;
+  medindo: boolean;
   intervaloTipicoSegundos: number | null;
   faixaMinSegundos: number | null;
   faixaMaxSegundos: number | null;
@@ -69,6 +76,13 @@ function numeroPositivo(valor: unknown): number | null {
   return Number.isFinite(numero) && numero > 0 ? numero : null;
 }
 
+// Intervalo do contrato vem em minutos (uma casa decimal); por
+// dentro, segundos inteiros para o destaque e o grafico.
+function minutosParaSegundos(valor: unknown): number | null {
+  const minutos = numeroPositivo(valor);
+  return minutos === null ? null : Math.round(minutos * 60);
+}
+
 function horaValida(valor: unknown): number | null {
   const numero =
     typeof valor === "number"
@@ -81,40 +95,56 @@ function horaValida(valor: unknown): number | null {
     : null;
 }
 
-// Resposta do servidor nao e confiavel por si: hora fora do dia ou
-// repetida fica de fora, campo invalido vira null e a lista sai em
-// ordem de hora. Qualquer formato inesperado vira null, que a tela
-// mostra como "ainda medindo" sem quebrar.
+// Resposta do servidor nao e confiavel por si: seleciona o tipo de
+// dia pedido dentro de tiposDia, hora fora do dia ou repetida fica de
+// fora, campo invalido vira null e a lista sai em ordem de hora.
+// Celula medindo nao afirma ritmo mesmo se vier numero junto: os
+// campos de intervalo e viagens viram null e so as contagens ficam.
+// Qualquer formato inesperado vira null, que a tela mostra como
+// "ainda medindo" sem quebrar.
 export function normalizarFrequencia(
   resposta: unknown,
   tipoDiaEsperado: TipoDiaFrequencia,
 ): FrequenciaPorPadraoVersao | null {
   if (!resposta || typeof resposta !== "object") return null;
   const dados = resposta as Record<string, unknown>;
-  if (!Array.isArray(dados.horas)) return null;
+  if (!Array.isArray(dados.tiposDia)) return null;
+
+  const doTipoDia = dados.tiposDia.find(
+    (bruto): bruto is Record<string, unknown> =>
+      !!bruto &&
+      typeof bruto === "object" &&
+      (bruto as Record<string, unknown>).tipoDia === tipoDiaEsperado,
+  );
+  if (!doTipoDia || !Array.isArray(doTipoDia.horas)) return null;
 
   const porHora = new Map<number, HoraFrequencia>();
-  for (const bruto of dados.horas) {
+  for (const bruto of doTipoDia.horas) {
     if (!bruto || typeof bruto !== "object") continue;
     const item = bruto as Record<string, unknown>;
     const hora = horaValida(item.hora);
     if (hora === null || porHora.has(hora)) continue;
-    const faixaMin = numeroPositivo(item.faixaMinSegundos);
-    const faixaMax = numeroPositivo(item.faixaMaxSegundos);
+    const medindo = item.medindo === true;
+    const faixaMin = medindo
+      ? null
+      : minutosParaSegundos(item.intervaloP25Minutos);
+    const faixaMax = medindo
+      ? null
+      : minutosParaSegundos(item.intervaloP75Minutos);
+    // Faixa invertida nao e faixa: descarta os dois lados.
+    const faixaValida =
+      faixaMin !== null && faixaMax !== null && faixaMin <= faixaMax;
     porHora.set(hora, {
       hora,
       passagens: numeroPositivo(item.passagens),
-      intervaloTipicoSegundos: numeroPositivo(item.intervaloTipicoSegundos),
-      // Faixa invertida nao e faixa: descarta os dois lados.
-      faixaMinSegundos:
-        faixaMin !== null && faixaMax !== null && faixaMin <= faixaMax
-          ? faixaMin
-          : null,
-      faixaMaxSegundos:
-        faixaMin !== null && faixaMax !== null && faixaMin <= faixaMax
-          ? faixaMax
-          : null,
-      viagensPorHora: numeroPositivo(item.viagensPorHora),
+      amostraIntervalos: numeroPositivo(item.amostraIntervalos),
+      medindo,
+      intervaloTipicoSegundos: medindo
+        ? null
+        : minutosParaSegundos(item.intervaloTipicoMinutos),
+      faixaMinSegundos: faixaValida ? faixaMin : null,
+      faixaMaxSegundos: faixaValida ? faixaMax : null,
+      viagensPorHora: medindo ? null : numeroPositivo(item.viagensPorHora),
     });
   }
 
@@ -126,8 +156,8 @@ export function normalizarFrequencia(
       typeof dados.padraoVersaoId === "string" ? dados.padraoVersaoId : "",
     tipoDia: tipoDiaEsperado,
     atualizadoEm:
-      typeof dados.atualizadoEm === "string" && dados.atualizadoEm
-        ? dados.atualizadoEm
+      typeof dados.atualizadoEmUtc === "string" && dados.atualizadoEmUtc
+        ? dados.atualizadoEmUtc
         : null,
     horas,
   };
