@@ -638,7 +638,7 @@ function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDo
             const cor = corGrupoCategoria(poi.categoria);
             const isLast = index === exibidos.length - 1;
             return (
-              <Animated.View key={poi.poiId} entering={FadeInUp.duration(220).delay(Math.min(index, 7) * 25)}>
+              <Animated.View key={`poi-${poi.poiId}`} entering={FadeInUp.duration(220).delay(Math.min(index, 7) * 25)}>
                 <PressablePadrao
                   onPress={() => aoClicarPoi(poi)}
                   semEscala
@@ -1831,7 +1831,7 @@ const Linhas = () => {
                 {linhaSelecionada && (
                   <View style={{ marginTop: 16 }}>
                     <Select
-                      key={linhaSelecionada.linha.id}
+                      key={`percurso-${linhaSelecionada.linha.id}`}
                       placeholder={
                         estadoPercurso?.estado === "erro" ? "Percursos temporariamente indisponíveis"
                           : !estadoPercurso || estadoPercurso.estado === "carregando" ? "Carregando percursos…"
@@ -1916,7 +1916,7 @@ const Linhas = () => {
 
                   {FREQUENCIA_LINHA_ENABLED && (
                     <FrequenciaMovimento
-                      key={padraoVersaoSelecionado}
+                      key={`frequencia-${padraoVersaoSelecionado}`}
                       padraoVersaoId={padraoVersaoSelecionado}
                     />
                   )}
@@ -1926,7 +1926,7 @@ const Linhas = () => {
                       <PoisSkeleton />
                     ) : (
                       <PoisLista
-                        key={poisResposta.padraoVersaoId || "pois"}
+                        key={`pois-${poisResposta.padraoVersaoId || "sem-padrao"}`}
                         resposta={poisResposta}
                         paradaAtual={paradaAtual}
                         aoClicarPoi={aoClicarPoi}
