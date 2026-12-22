@@ -33,9 +33,20 @@ import { useTema } from "@/src/hooks/useTema";
 import {
   buscarOpcoesPorNome,
   buscarSugestoesBusca,
-  buscarPoisPorItinerario,
-  buscarPoisPorParada,
 } from "@/src/services/mobilidadeRio";
+import {
+  categoriasPresentes,
+  deveBuscarPois,
+  filtrarPois,
+  iconeWebCategoria,
+  POIS_LINHA_ENABLED,
+  rotuloCategoria,
+  textoDescida,
+  textoResumoPois,
+  type PoiLinha,
+  type PoisPorPadraoVersao,
+} from "@/src/services/pois";
+import { buscarPoisPorPadraoVersao } from "@/src/services/poisApi";
 import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
 import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca }
@@ -51,7 +62,6 @@ import {
   ModalApiTransporte,
   OpcaoBusca,
   Parada,
-  PoiDto,
   VeiculoTempoReal,
 } from "@/src/types/transporte";
 import {
@@ -61,33 +71,29 @@ import {
   getForegroundPermissionsAsync,
 } from "expo-location";
 import {
-  AlertTriangle,
   Banknote,
-  BookOpen,
-  Building2,
   Bus,
   BusFront,
+  Camera,
   ChevronDown,
   ChevronUp,
-  Clapperboard,
-  Coffee,
-  Flame,
-  Fuel,
+  GraduationCap,
   Hospital,
-  LandmarkIcon,
+  Landmark,
   LucideIcon,
+  Mail,
   MapPin,
-  Milestone,
   Pill,
   School,
   ShoppingBag,
   ShoppingCart,
   Star,
   Stethoscope,
-  Theater,
+  Store,
   Train,
   TrainFrontTunnel,
   Trees,
+  Trophy,
   University,
   X,
 } from "lucide-react-native";
@@ -106,6 +112,7 @@ import {
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StatusBar,
   Text,
   View,
@@ -121,67 +128,27 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context"; // [TECLADO]
 
 // ─── Categorias → ícones ──────────────────────────────────────────────────────
+// So os codigos fechados do backend; o icone do mapa web vem de
+// iconeWebCategoria, no mesmo cadastro de categorias.
 
 const ICONE_CAT: Record<string, LucideIcon> = {
-  Hospital: Hospital,
-  "Terminal de Ônibus": Bus,
-  "Terminal de Barcas": Milestone,
-  "Estação de Trem/Metrô": Train,
-  "Entrada do Metrô": TrainFrontTunnel,
-  Shopping: ShoppingBag,
-  "Loja de Departamentos": Building2,
-  Estádio: Star,
-  Universidade: University,
-  Faculdade: University,
-  Clínica: Stethoscope,
-  Supermercado: ShoppingCart,
-  "Mercado/Feira": ShoppingCart,
-  Farmácia: Pill,
-  Banco: Banknote,
-  Correios: MapPin,
-  "Delegacia/Polícia": AlertTriangle,
-  Bombeiros: Flame,
-  Teatro: Theater,
-  Cinema: Clapperboard,
-  Museu: LandmarkIcon,
-  Biblioteca: BookOpen,
-  "Posto de Gasolina": Fuel,
-  "Conveniência/Mercearia": Coffee,
-  Escola: School,
-  Parque: Trees,
-  "Atração Turística": Star,
-  "Marco Histórico": LandmarkIcon,
-};
-
-const ICONE_CAT_WEB: Record<string, string> = {
-  Hospital: "hospital",
-  "Terminal de Ônibus": "bus",
-  "Terminal de Barcas": "milestone",
-  "Estação de Trem/Metrô": "train",
-  "Entrada do Metrô": "train-front",
-  Shopping: "shopping-bag",
-  "Loja de Departamentos": "building-2",
-  Estádio: "star",
-  Universidade: "university",
-  Faculdade: "university",
-  Clínica: "stethoscope",
-  Supermercado: "shopping-cart",
-  "Mercado/Feira": "shopping-cart",
-  Farmácia: "pill",
-  Banco: "banknote",
-  Correios: "map-pin",
-  "Delegacia/Polícia": "alert-triangle",
-  Bombeiros: "flame",
-  Teatro: "theater",
-  Cinema: "clapperboard",
-  Museu: "landmark",
-  Biblioteca: "book-open",
-  "Posto de Gasolina": "fuel",
-  "Conveniência/Mercearia": "coffee",
-  Escola: "school",
-  Parque: "trees",
-  "Atração Turística": "star",
-  "Marco Histórico": "landmark",
+  hospital: Hospital,
+  terminal: Bus,
+  estacao: Train,
+  shopping: ShoppingBag,
+  universidade: University,
+  estadio: Trophy,
+  clinica_upa: Stethoscope,
+  supermercado: ShoppingCart,
+  farmacia: Pill,
+  banco: Banknote,
+  correios: Mail,
+  faculdade: GraduationCap,
+  mercado_feira: Store,
+  escola: School,
+  parque: Trees,
+  atracao: Camera,
+  marco: Landmark,
 };
 
 const COR_PRIORIDADE = [
@@ -193,9 +160,16 @@ function iconeParaCategoria(cat: string): LucideIcon {
   return ICONE_CAT[cat] ?? MapPin;
 }
 
-function iconeWebParaCategoria(cat: string): string {
-  return ICONE_CAT_WEB[cat] ?? "map-pin";
+function corPrioridade(prioridade: number) {
+  return COR_PRIORIDADE[Math.min(Math.max(prioridade - 1, 0), 2)];
 }
+
+const POIS_VAZIO: PoisPorPadraoVersao = {
+  padraoVersaoId: "",
+  total: 0,
+  truncado: false,
+  itens: [],
+};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -217,7 +191,7 @@ const normalizarModalNome = (nome?: string | null) =>
 // ─── Painel POI (parte inferior) ──────────────────────────────────────────────
 
 interface PainelPoiProps {
-  poi: PoiDto;
+  poi: PoiLinha;
   parada?: Parada | null;
   onFechar: () => void;
   onAbrirMapa?: () => void;
@@ -227,7 +201,7 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
   const { cores } = useTema();
   const insets = useSafeAreaInsets();
   const Icon = iconeParaCategoria(poi.categoria);
-  const cor = COR_PRIORIDADE[Math.min(poi.prioridade - 1, 2)];
+  const cor = corPrioridade(poi.prioridade);
 
   return (
     <Animated.View
@@ -276,7 +250,8 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
             {poi.nome}
           </Text>
           <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-            {poi.categoria}
+            {rotuloCategoria(poi.categoria)}
+            {poi.destaque ? " · destaque" : ""}
           </Text>
         </View>
         <Pressable
@@ -294,7 +269,7 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
         </Pressable>
       </View>
 
-      {/* Info parada associada + distância */}
+      {/* Onde descer e quanto anda depois da parada */}
       <View
         style={{
           marginTop: 12,
@@ -311,15 +286,14 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
           <Text
             style={{
               fontSize: 12,
-              fontWeight: "600",
+              fontWeight: "700",
               color: cores.textoPrimario,
             }}
           >
-            {poi.nomeParada || parada?.nome || "Parada"}
+            Desça aqui: {poi.nomeParada || parada?.nome || "parada indicada"}
           </Text>
           <Text style={{ fontSize: 11, color: cores.textoSecundario }}>
-            {Math.round(poi.distanciaMetros)} m da parada · linha pontilhada no
-            mapa
+            {textoDescida(poi)} · linha pontilhada no mapa
           </Text>
         </View>
       </View>
@@ -354,17 +328,28 @@ function PainelPoi({ poi, parada, onFechar, onAbrirMapa }: PainelPoiProps) {
 // ─── Lista POIs ───────────────────────────────────────────────────────────────
 
 interface PoisListaProps {
-  pois: PoiDto[];
-  aoClicarPoi: (poi: PoiDto) => void;
+  resposta: PoisPorPadraoVersao;
+  aoClicarPoi: (poi: PoiLinha) => void;
   scrollDown?: () => void;
 }
 
-function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
+// Resumo no topo, filtro so das categorias presentes neste sentido
+// e itens na ordem do itinerario, cada um com a parada de descida.
+function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   const { cores } = useTema();
   const [mostrar, setMostrar] = useState(false);
-  const exibidos = mostrar ? pois : pois.slice(0, 4);
+  const [categoria, setCategoria] = useState<string | null>(null);
+  const pois = resposta.itens;
+  const presentes = categoriasPresentes(pois);
+  const filtrados = filtrarPois(pois, categoria);
+  const exibidos = mostrar ? filtrados : filtrados.slice(0, 4);
 
   if (pois.length === 0) return null;
+
+  const selecionarCategoria = (nova: string | null) => {
+    setCategoria(nova);
+    setMostrar(false);
+  };
 
   return (
     <View style={{ marginBottom: 16 }}>
@@ -373,7 +358,7 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
           flexDirection: "row",
           alignItems: "center",
           marginHorizontal: 20,
-          marginBottom: 10,
+          marginBottom: 4,
           marginTop: 4,
         }}
       >
@@ -387,7 +372,7 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
         >
           Pontos de Interesse
         </Text>
-        {pois.length > 4 && (
+        {filtrados.length > 4 && (
           <Pressable
             onPress={() => {
               const novo = !mostrar;
@@ -422,6 +407,60 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
         )}
       </View>
 
+      <Text
+        style={{
+          fontSize: 12,
+          color: cores.textoSecundario,
+          marginHorizontal: 20,
+          marginBottom: 10,
+        }}
+      >
+        {textoResumoPois(resposta)}
+      </Text>
+
+      {presentes.length > 1 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingBottom: 10,
+            gap: 8,
+          }}
+        >
+          {[{ categoria: null, rotulo: "Todos", quantidade: pois.length },
+            ...presentes].map((opcao) => {
+            const ativa = categoria === opcao.categoria;
+            return (
+              <Pressable
+                key={opcao.categoria ?? "todos"}
+                onPress={() => selecionarCategoria(opcao.categoria)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: ativa ? cores.fundoPrimario : cores.borda,
+                  backgroundColor: ativa
+                    ? cores.fundoPrimario
+                    : cores.fundoCard,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: "600",
+                    color: ativa ? cores.textoInverso : cores.textoPrimario,
+                  }}
+                >
+                  {opcao.rotulo} ({opcao.quantidade})
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      )}
+
       <View
         style={{
           marginHorizontal: 20,
@@ -434,11 +473,11 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
       >
         {exibidos.map((poi, index) => {
           const Icon = iconeParaCategoria(poi.categoria);
-          const cor = COR_PRIORIDADE[Math.min(poi.prioridade - 1, 2)];
+          const cor = corPrioridade(poi.prioridade);
           const isLast = index === exibidos.length - 1;
           return (
             <Pressable
-              key={poi.poiId + index}
+              key={poi.poiId}
               onPress={() => aoClicarPoi(poi)}
               style={{
                 flexDirection: "row",
@@ -462,24 +501,37 @@ function PoisLista({ pois, aoClicarPoi, scrollDown }: PoisListaProps) {
                 <Icon size={16} color={cor.texto} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text
+                <View
                   style={{
-                    fontWeight: "600",
-                    fontSize: 13,
-                    color: cores.textoPrimario,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
                   }}
-                  numberOfLines={1}
                 >
-                  {poi.nome}
-                </Text>
+                  <Text
+                    style={{
+                      fontWeight: "600",
+                      fontSize: 13,
+                      color: cores.textoPrimario,
+                      flexShrink: 1,
+                    }}
+                    numberOfLines={1}
+                  >
+                    {poi.nome}
+                  </Text>
+                  {poi.destaque && (
+                    <Star size={12} color={cor.texto} fill={cor.texto} />
+                  )}
+                </View>
                 <Text
                   style={{
                     fontSize: 11,
                     color: cores.textoSecundario,
                     marginTop: 1,
                   }}
+                  numberOfLines={1}
                 >
-                  {poi.categoria}
+                  {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
                 </Text>
               </View>
               <ChevronDown
@@ -713,7 +765,7 @@ const Linhas = () => {
       setLinhaSelecionada(null);
       setSentidoSelecionado(null);
       setPadraoVersaoSelecionado(null);
-      setPois([]);
+      setPoisResposta(POIS_VAZIO);
       setPoiSelecionado(null);
     }
   };
@@ -762,13 +814,14 @@ const Linhas = () => {
 
   // ─── POIs ─────────────────────────────────────────────────────────────────
 
-  const [pois, setPois] = useState<PoiDto[]>([]);
+  const [poisResposta, setPoisResposta] =
+    useState<PoisPorPadraoVersao>(POIS_VAZIO);
   const [carregandoPois, setCarregandoPois] = useState(false);
-  const [poiSelecionado, setPoiSelecionado] = useState<PoiDto | null>(null);
+  const [poiSelecionado, setPoiSelecionado] = useState<PoiLinha | null>(null);
   const [paradaPoi, setParadaPoi] = useState<Parada | null>(null);
 
   const aoClicarPoi = useCallback(
-    async (poi: PoiDto) => {
+    (poi: PoiLinha) => {
       setPoiSelecionado(poi);
 
       const itId = padraoVersaoSelecionado;
@@ -779,33 +832,16 @@ const Linhas = () => {
         paradasRef?.find((p) => p.paradaId === poi.paradaId) ?? null;
       setParadaPoi(parada ?? null);
 
-      let distancia = poi.distanciaMetros;
-      if (poi.paradaId) {
-        try {
-          const res = await buscarPoisPorParada(poi.paradaId);
-          const match = res.find((p) => p.poiId === poi.poiId);
-          if (match?.distanciaMetros != null) {
-            distancia = match.distanciaMetros;
-            setPoiSelecionado((prev) =>
-              prev && prev.poiId === poi.poiId
-                ? { ...prev, distanciaMetros: match.distanciaMetros }
-                : prev,
-            );
-          }
-        } catch {
-          // ignora erro ao atualizar distancia
-        }
-      }
-
-      const cor = COR_PRIORIDADE[Math.min(poi.prioridade - 1, 2)];
+      const cor = corPrioridade(poi.prioridade);
+      const distancia = poi.distanciaAPeMetros ?? poi.distanciaAproximadaMetros;
 
       mapRef.current?.mostrarPoi({
         poi: { lat: poi.latitude, lng: poi.longitude, nome: poi.nome },
         parada: parada
           ? { lat: parada.latitude, lng: parada.longitude, nome: parada.nome }
           : null,
-        distancia: distancia != null ? Math.round(distancia) : null,
-        icone: iconeWebParaCategoria(poi.categoria),
+        distancia: Math.round(distancia),
+        icone: iconeWebCategoria(poi.categoria),
         cor: cor.texto,
       });
 
@@ -842,7 +878,7 @@ const Linhas = () => {
       setLinhaSelecionada(opcao);
       setSentidoSelecionado(null);
       setPadraoVersaoSelecionado(null);
-      setPois([]);
+      setPoisResposta(POIS_VAZIO);
       setPoiSelecionado(null);
       setBuscaFocada(false);
       setTecladoAberto(false); // [TECLADO]
@@ -861,29 +897,26 @@ const Linhas = () => {
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
 
   // ─── Ao selecionar sentido: carrega POIs ─────────────────────────────────
+  // Atras de EXPO_PUBLIC_POIS_LINHA_ENABLED, desligada por padrao:
+  // desligada, a secao nem aparece e o endpoint nem e chamado.
 
   useEffect(() => {
-    if (!sentidoSelecionado || !itinerario) {
-      setPois([]);
-      return;
-    }
-
-    // A versão escolhida identifica o percurso; o nome não determina o sentido.
     const itId = padraoVersaoSelecionado;
-    if (!itId) {
-      setPois([]);
+    if (!sentidoSelecionado || !itinerario || !deveBuscarPois(POIS_LINHA_ENABLED, itId)) {
+      setPoisResposta(POIS_VAZIO);
+      setCarregandoPois(false);
       return;
     }
 
     let cancelado = false;
-    setPois([]);
+    setPoisResposta(POIS_VAZIO);
     setCarregandoPois(true);
-    buscarPoisPorItinerario(itId, "prioridade,-ordemParada")
+    buscarPoisPorPadraoVersao(itId as string)
       .then((res) => {
-        if (!cancelado) setPois(res);
+        if (!cancelado) setPoisResposta(res);
       })
       .catch(() => {
-        if (!cancelado) setPois([]);
+        if (!cancelado) setPoisResposta(POIS_VAZIO);
       })
       .finally(() => {
         if (!cancelado) setCarregandoPois(false);
@@ -1220,7 +1253,7 @@ const Linhas = () => {
     setLinhaSelecionada(null);
     setSentidoSelecionado(null);
     setPadraoVersaoSelecionado(null);
-    setPois([]);
+    setPoisResposta(POIS_VAZIO);
     setPoiSelecionado(null);
     setParadaPoi(null);
     mapRef.current?.limparPoi();
@@ -1486,7 +1519,7 @@ const Linhas = () => {
                         if (!percurso) return;
                         setSentidoSelecionado(percurso.sentidoId);
                         setPadraoVersaoSelecionado(percurso.value);
-                        setPois([]);
+                        setPoisResposta(POIS_VAZIO);
                         setPoiSelecionado(null);
                         setParadaPoi(null);
                         mapRef.current?.limparPoi();
@@ -1553,15 +1586,16 @@ const Linhas = () => {
                     linhaId={linhaSelecionada.linha.id}
                   />
 
-                  {carregandoPois ? (
-                    <PoisSkeleton />
-                  ) : (
-                    <PoisLista
-                      pois={pois}
-                      aoClicarPoi={aoClicarPoi}
-                      scrollDown={scrollDown}
-                    />
-                  )}
+                  {POIS_LINHA_ENABLED &&
+                    (carregandoPois ? (
+                      <PoisSkeleton />
+                    ) : (
+                      <PoisLista
+                        resposta={poisResposta}
+                        aoClicarPoi={aoClicarPoi}
+                        scrollDown={scrollDown}
+                      />
+                    ))}
                 </Animated.View>
               )}
             </>

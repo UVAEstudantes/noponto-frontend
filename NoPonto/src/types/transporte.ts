@@ -234,28 +234,3 @@ export interface VeiculosLinhaDto {
   posicoes: PosicaoVeiculo[];
 }
 
-// ===== POI Types =====
-
-export interface PoiDto {
-  poiId: string;
-  paradaId: string;
-  ordemParada: number;
-  nomeParada: string;
-  nome: string;
-  categoria: string;
-  prioridade: number;
-  latitude: number;
-  longitude: number;
-  distanciaMetros: number;
-}
-
-export interface PoiParadaDto {
-  poiId: string;
-  paradaId: string;
-  nome: string;
-  categoria: string;
-  prioridade: number;
-  latitude: number;
-  longitude: number;
-  distanciaMetros: number;
-}
