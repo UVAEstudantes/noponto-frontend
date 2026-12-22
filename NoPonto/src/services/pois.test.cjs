@@ -23,6 +23,7 @@ const {
   corGrupoCategoria,
   deveBuscarPois,
   filtrarPois,
+  filtrarPoisPorEscopo,
   formatarDistancia,
   grupoDaCategoria,
   gruposPresentes,
@@ -242,4 +243,12 @@ test('paginacao mostra uma pagina por vez', () => {
   const terceira = paginarPois(pois, 3);
   assert.equal(terceira.exibidos.length, 20);
   assert.equal(terceira.temMais, false);
+});
+
+
+test('escopo por parada mostra so lugares com descida nela', () => {
+  const pois = [poi({ poiId: '1', paradaId: 'a' }), poi({ poiId: '2', paradaId: 'b' })];
+  assert.deepEqual(filtrarPoisPorEscopo(pois, 'parada', 'a').map((item) => item.poiId), ['1']);
+  assert.equal(filtrarPoisPorEscopo(pois, 'linha', 'a').length, 2);
+  assert.equal(filtrarPoisPorEscopo(pois, 'parada', null).length, 2);
 });

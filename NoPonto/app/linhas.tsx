@@ -37,6 +37,7 @@ import {
 import {
   buscarPois,
   corGrupoCategoria,
+  filtrarPoisPorEscopo,
   deveBuscarPois,
   gruposPresentes,
   iconeWebCategoria,
@@ -47,6 +48,7 @@ import {
   textoDescida,
   textoResumoPois,
   type CriterioPois,
+  type EscopoPois,
   type GrupoPoi,
   type PoiLinha,
   type PoisPorPadraoVersao,
@@ -82,6 +84,12 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  CircleHelp,
+  Footprints,
+  ListFilter,
+  MapPinned,
+  Route,
+  Sparkles,
   GraduationCap,
   Hospital,
   Landmark,
@@ -91,12 +99,10 @@ import {
   Pill,
   School,
   Search,
-  SlidersHorizontal,
   ArrowUpDown,
   Check,
   ShoppingBag,
   ShoppingCart,
-  Star,
   Store,
   Train,
   TrainFrontTunnel,
@@ -128,6 +134,8 @@ import {
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
+  FadeIn,
   FadeInUp,
   FadeOutDown,
   useAnimatedStyle,
@@ -364,43 +372,81 @@ function PainelPoi({
 
 interface PoisListaProps {
   resposta: PoisPorPadraoVersao;
+  paradaAtual?: Parada | null;
   aoClicarPoi: (poi: PoiLinha) => void;
+  aoMudancaMapa: (itens: PoiLinha[]) => void;
   scrollDown?: () => void;
 }
 
-const CRITERIOS_POIS: { criterio: CriterioPois; rotulo: string }[] = [
-  { criterio: "relevancia", rotulo: "Relevância" },
-  { criterio: "itinerario", rotulo: "No caminho" },
-  { criterio: "distancia", rotulo: "Perto da parada" },
+const CRITERIOS_POIS: {
+  criterio: CriterioPois;
+  rotulo: string;
+  descricao: string;
+  Icone: LucideIcon;
+}[] = [
+  {
+    criterio: "relevancia",
+    rotulo: "Mais úteis primeiro",
+    descricao: "Lugares mais procurados e perto da parada aparecem antes.",
+    Icone: Sparkles,
+  },
+  {
+    criterio: "itinerario",
+    rotulo: "Na ordem da viagem",
+    descricao: "Segue a sequência das paradas neste sentido.",
+    Icone: Route,
+  },
+  {
+    criterio: "distancia",
+    rotulo: "Menor caminhada",
+    descricao: "Quem fica mais perto da parada de descida vem primeiro.",
+    Icone: Footprints,
+  },
 ];
 
-// Abaixo da tarifa: busca por nome dentro da linha, filtro por tipo,
-// ordenacao por relevancia e paginacao local para nao poluir o
-// painel. Clicar abre o painel do POI com a opcao de mostrar no mapa.
-function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
+const ICONE_GRUPO: Record<GrupoPoi, LucideIcon> = {
+  saude: Hospital,
+  transporte: Bus,
+  compras: ShoppingBag,
+  educacao: GraduationCap,
+  lazer: Trees,
+  servicos: Banknote,
+};
+
+// Abaixo da tarifa. A pergunta que a secao responde e simples: esta
+// linha passa perto de onde eu quero ir, e onde eu desco?
+function PoisLista({ resposta, paradaAtual, aoClicarPoi, aoMudancaMapa, scrollDown }: PoisListaProps) {
   const { cores } = useTema();
   const [termo, setTermo] = useState("");
   const [grupo, setGrupo] = useState<GrupoPoi | null>(null);
-  const [somenteDestaques, setSomenteDestaques] = useState(false);
   const [criterio, setCriterio] = useState<CriterioPois>("relevancia");
+  const [escopo, setEscopo] = useState<EscopoPois>("linha");
+  const [mostrarNoMapa, setMostrarNoMapa] = useState(false);
+  const [ajudaAberta, setAjudaAberta] = useState(false);
+  const [ordenacaoAberta, setOrdenacaoAberta] = useState(false);
   const [paginas, setPaginas] = useState(1);
-  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const pois = resposta.itens;
-  const grupos = gruposPresentes(pois);
-  const filtrados = ordenarPoisPor(
-    buscarPois(pois, { termo, grupo, somenteDestaques }),
-    criterio,
-  );
+  const escopoEfetivo: EscopoPois = paradaAtual ? escopo : "linha";
+  const daParada = filtrarPoisPorEscopo(pois, "parada", paradaAtual?.paradaId);
+  const base = filtrarPoisPorEscopo(pois, escopoEfetivo, paradaAtual?.paradaId);
+  const grupos = gruposPresentes(base);
+  const filtrados = ordenarPoisPor(buscarPois(base, { termo, grupo }), criterio);
   const { exibidos, total, temMais } = paginarPois(filtrados, paginas);
+  const criterioAtual = CRITERIOS_POIS.find((item) => item.criterio === criterio)!;
+
+  useEffect(() => {
+    aoMudancaMapa(mostrarNoMapa ? filtrados : []);
+    // filtrados muda a cada render; a chave abaixo resume o que o mapa ve.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mostrarNoMapa, termo, grupo, criterio, escopoEfetivo, paradaAtual?.paradaId, resposta.padraoVersaoId]);
+  useEffect(() => () => aoMudancaMapa([]), [aoMudancaMapa]);
 
   if (pois.length === 0) return null;
-
   const reiniciar = () => setPaginas(1);
-  const filtrosAtivos = (grupo ? 1 : 0) + (somenteDestaques ? 1 : 0) + (criterio !== "relevancia" ? 1 : 0);
-
   const chip = (ativa: boolean) => ({
+    minHeight: 40,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: ativa ? cores.fundoPrimario : cores.borda,
@@ -408,308 +454,215 @@ function PoisLista({ resposta, aoClicarPoi, scrollDown }: PoisListaProps) {
   });
   const chipTexto = (ativa: boolean) => ({
     fontSize: 12,
-    fontWeight: "600" as const,
+    fontWeight: "700" as const,
     color: ativa ? cores.textoSobrePrimario : cores.textoPrimario,
   });
 
   return (
     <View style={{ marginBottom: 16 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          marginHorizontal: 20,
-          marginBottom: 4,
-          marginTop: 4,
-        }}
-      >
-        <Text
-          style={{
-            fontSize: 16,
-            fontWeight: "700",
-            flex: 1,
-            color: cores.textoPrimario,
-          }}
-        >
+      <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 20, marginBottom: 4, marginTop: 4 }}>
+        <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
           Pontos de Interesse
         </Text>
-        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-          {exibidos.length} de {total}
-        </Text>
+        <Pressable
+          onPress={() => setAjudaAberta(!ajudaAberta)}
+          accessibilityRole="button"
+          accessibilityLabel="O que são os pontos de interesse"
+          accessibilityState={{ expanded: ajudaAberta }}
+          hitSlop={10}
+          style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
+        >
+          <CircleHelp size={17} color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario} />
+        </Pressable>
+        <View style={{ flex: 1 }} />
+        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{exibidos.length} de {total}</Text>
       </View>
 
-      <Text
-        style={{
-          fontSize: 12,
-          color: cores.textoSecundario,
-          marginHorizontal: 20,
-          marginBottom: 10,
-        }}
-      >
-        {textoResumoPois(resposta)}
+      {ajudaAberta && (
+        <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
+          <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+            São lugares perto das paradas desta linha, como hospitais, shoppings e escolas. Toque em um lugar para ver onde descer e quanto você anda depois da parada.
+          </Text>
+        </Animated.View>
+      )}
+
+      <Text style={{ fontSize: 12, color: cores.textoSecundario, marginHorizontal: 20, marginBottom: 10 }}>
+        {escopoEfetivo === "parada"
+          ? `${daParada.length} ${daParada.length === 1 ? "lugar" : "lugares"} para descer em ${paradaAtual?.nome}`
+          : textoResumoPois(resposta)}
       </Text>
 
-      {/* Busca e filtros numa linha so: o painel abre embaixo, sem
-          empurrar a lista com duas fileiras de chips permanentes. */}
+      {/* Escopo: a linha inteira ou so a parada observada. */}
+      <View style={{ flexDirection: "row", marginHorizontal: 20, marginBottom: 10, padding: 3, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
+        {([
+          { valor: "linha" as EscopoPois, rotulo: "Linha toda", Icone: Route, quantidade: pois.length },
+          { valor: "parada" as EscopoPois, rotulo: "Nesta parada", Icone: MapPin, quantidade: daParada.length },
+        ]).map((opcao) => {
+          const ativa = escopoEfetivo === opcao.valor;
+          const desabilitada = opcao.valor === "parada" && !paradaAtual;
+          const Icone = opcao.Icone;
+          return (
+            <Pressable
+              key={opcao.valor}
+              disabled={desabilitada}
+              onPress={() => { setEscopo(opcao.valor); setGrupo(null); reiniciar(); }}
+              accessibilityState={{ selected: ativa, disabled: desabilitada }}
+              style={({ pressed }) => ({ flex: 1, minHeight: 42, borderRadius: 11, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: ativa ? cores.fundoCard : "transparent", opacity: desabilitada ? 0.45 : pressed ? 0.7 : 1 })}
+            >
+              <Icone size={15} color={ativa ? cores.textoDestaque : cores.textoSecundario} />
+              <Text style={{ fontSize: 12, fontWeight: ativa ? "800" : "600", color: ativa ? cores.textoPrimario : cores.textoSecundario }}>
+                {opcao.rotulo} · {opcao.quantidade}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginBottom: 10 }}>
-        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
-          <Search size={15} color={cores.textoSecundario} />
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+          <Search size={16} color={cores.textoSecundario} />
           <TextInput
             value={termo}
             onChangeText={(texto) => { setTermo(texto); reiniciar(); }}
-            placeholder="Buscar nesta linha"
+            placeholder="Procurar hospital, shopping..."
             placeholderTextColor={cores.textoSecundario}
             returnKeyType="search"
             accessibilityLabel="Buscar ponto de interesse nesta linha"
-            style={{ flex: 1, paddingVertical: 10, fontSize: 13, color: cores.textoPrimario }}
+            style={{ flex: 1, minHeight: 46, fontSize: 13, color: cores.textoPrimario }}
           />
           {termo.length > 0 && (
             <Pressable onPress={() => { setTermo(""); reiniciar(); }} accessibilityLabel="Limpar busca" hitSlop={8}>
-              <X size={15} color={cores.textoSecundario} />
+              <X size={16} color={cores.textoSecundario} />
             </Pressable>
           )}
         </View>
         <Pressable
-          onPress={() => setFiltrosAbertos(!filtrosAbertos)}
-          accessibilityRole="button"
-          accessibilityLabel={filtrosAbertos ? "Fechar filtros" : "Abrir filtros e ordenação"}
-          accessibilityState={{ expanded: filtrosAbertos }}
-          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: filtrosAtivos > 0 ? cores.fundoPrimario : cores.borda, backgroundColor: filtrosAtivos > 0 ? cores.fundoPrimario : cores.fundoCard }}
+          onPress={() => setMostrarNoMapa(!mostrarNoMapa)}
+          accessibilityRole="switch"
+          accessibilityLabel="Mostrar pontos de interesse no mapa"
+          accessibilityState={{ checked: mostrarNoMapa }}
+          style={({ pressed }) => ({ minWidth: 76, minHeight: 46, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: mostrarNoMapa ? cores.fundoPrimario : cores.borda, backgroundColor: mostrarNoMapa ? cores.fundoPrimario : cores.fundoCard, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: pressed ? 0.75 : 1 })}
         >
-          <SlidersHorizontal size={15} color={filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoPrimario} />
-          <Text style={{ fontSize: 12, fontWeight: "700", color: filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoPrimario }}>
-            Filtros{filtrosAtivos > 0 ? ` (${filtrosAtivos})` : ""}
-          </Text>
-          <ChevronDown size={13} color={filtrosAtivos > 0 ? cores.textoSobrePrimario : cores.textoSecundario} style={{ transform: [{ rotate: filtrosAbertos ? "180deg" : "0deg" }] }} />
+          <MapPinned size={17} color={mostrarNoMapa ? cores.textoSobrePrimario : cores.textoPrimario} />
+          <Text style={{ fontSize: 12, fontWeight: "800", color: mostrarNoMapa ? cores.textoSobrePrimario : cores.textoPrimario }}>Mapa</Text>
         </Pressable>
       </View>
 
-      {!filtrosAbertos && filtrosAtivos > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}>
-          {grupo && (
-            <Pressable onPress={() => { setGrupo(null); reiniciar(); }} accessibilityLabel="Remover filtro de tipo" style={chip(true)}>
-              <Text style={chipTexto(true)}>{grupos.find((g) => g.grupo === grupo)?.rotulo ?? grupo}  ×</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 10, gap: 8 }}>
+        {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: base.length }, ...grupos].map((opcao) => {
+          const ativa = grupo === opcao.grupo;
+          const Icone = opcao.grupo ? ICONE_GRUPO[opcao.grupo] : ListFilter;
+          return (
+            <Pressable
+              key={opcao.grupo ?? "todos"}
+              onPress={() => { setGrupo(opcao.grupo); reiniciar(); }}
+              accessibilityState={{ selected: ativa }}
+              style={({ pressed }) => [chip(ativa), { flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.75 : 1 }]}
+            >
+              <Icone size={15} color={ativa ? cores.textoSobrePrimario : cores.textoSecundario} />
+              <Text style={chipTexto(ativa)}>{opcao.rotulo}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: ativa ? cores.textoSobrePrimario : cores.textoSecundario }}>{opcao.quantidade}</Text>
             </Pressable>
-          )}
-          {somenteDestaques && (
-            <Pressable onPress={() => { setSomenteDestaques(false); reiniciar(); }} accessibilityLabel="Remover filtro só destaques" style={chip(true)}>
-              <Text style={chipTexto(true)}>Só destaques  ×</Text>
-            </Pressable>
-          )}
-          {criterio !== "relevancia" && (
-            <Pressable onPress={() => { setCriterio("relevancia"); reiniciar(); }} accessibilityLabel="Voltar ordenação para relevância" style={chip(true)}>
-              <Text style={chipTexto(true)}>{CRITERIOS_POIS.find((c) => c.criterio === criterio)?.rotulo}  ×</Text>
-            </Pressable>
-          )}
-        </ScrollView>
-      )}
+          );
+        })}
+      </ScrollView>
 
-      {filtrosAbertos && (
-        <View style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard, gap: 12 }}>
-          <View style={{ flexDirection: "row", alignItems: "center" }}>
-            <Text style={{ flex: 1, fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Tipo de lugar</Text>
-            {filtrosAtivos > 0 && (
-              <Pressable onPress={() => { setGrupo(null); setSomenteDestaques(false); setCriterio("relevancia"); reiniciar(); }} hitSlop={8}>
-                <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoDestaque }}>Limpar</Text>
-              </Pressable>
-            )}
-          </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: pois.length }, ...grupos].map((opcao) => {
-              const ativa = grupo === opcao.grupo;
-              return (
-                <Pressable key={opcao.grupo ?? "todos"} onPress={() => { setGrupo(opcao.grupo); reiniciar(); }} accessibilityState={{ selected: ativa }} style={[chip(ativa), { flexDirection: "row", alignItems: "center", gap: 4 }]}>
-                  {ativa && <Check size={12} color={cores.textoSobrePrimario} strokeWidth={3} />}
-                  <Text style={chipTexto(ativa)}>{opcao.rotulo} · {opcao.quantidade}</Text>
-                </Pressable>
-              );
-            })}
-            <Pressable onPress={() => { setSomenteDestaques(!somenteDestaques); reiniciar(); }} accessibilityState={{ selected: somenteDestaques }} style={[chip(somenteDestaques), { flexDirection: "row", alignItems: "center", gap: 4 }]}>
-              <Star size={12} color={somenteDestaques ? cores.textoSobrePrimario : cores.textoSecundario} fill={somenteDestaques ? cores.textoSobrePrimario : "transparent"} />
-              <Text style={chipTexto(somenteDestaques)}>Só destaques</Text>
-            </Pressable>
-          </View>
-          <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <ArrowUpDown size={13} color={cores.textoSecundario} />
-            <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Ordenar por</Text>
-          </View>
-          <View style={{ flexDirection: "row", padding: 3, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+      <View style={{ marginHorizontal: 20, marginBottom: 10 }}>
+        <Pressable
+          onPress={() => setOrdenacaoAberta(!ordenacaoAberta)}
+          accessibilityRole="button"
+          accessibilityLabel={`Ordenação atual: ${criterioAtual.rotulo}. Trocar ordenação`}
+          accessibilityState={{ expanded: ordenacaoAberta }}
+          style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, opacity: pressed ? 0.75 : 1 })}
+        >
+          <ArrowUpDown size={15} color={cores.textoSecundario} />
+          <Text style={{ fontSize: 12, color: cores.textoSecundario }}>Ordenar:</Text>
+          <Text style={{ flex: 1, fontSize: 12, fontWeight: "800", color: cores.textoPrimario }}>{criterioAtual.rotulo}</Text>
+          <ChevronDown size={15} color={cores.textoSecundario} style={{ transform: [{ rotate: ordenacaoAberta ? "180deg" : "0deg" }] }} />
+        </Pressable>
+        {ordenacaoAberta && (
+          <Animated.View entering={FadeInUp.duration(180)} style={{ padding: 6, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
             {CRITERIOS_POIS.map((opcao) => {
               const ativa = criterio === opcao.criterio;
+              const Icone = opcao.Icone;
               return (
-                <Pressable key={opcao.criterio} onPress={() => { setCriterio(opcao.criterio); reiniciar(); }} accessibilityState={{ selected: ativa }} style={{ flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: "center", backgroundColor: ativa ? cores.fundoCard : "transparent" }}>
-                  <Text style={{ fontSize: 11, fontWeight: ativa ? "800" : "600", color: ativa ? cores.textoPrimario : cores.textoSecundario }}>{opcao.rotulo}</Text>
+                <Pressable
+                  key={opcao.criterio}
+                  onPress={() => { setCriterio(opcao.criterio); setOrdenacaoAberta(false); reiniciar(); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: ativa }}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderRadius: 12, backgroundColor: ativa ? cores.fundoSecundario : "transparent", opacity: pressed ? 0.75 : 1 })}
+                >
+                  <View style={{ width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: ativa ? cores.fundoPrimario : cores.fundoSecundario }}>
+                    <Icone size={17} color={ativa ? cores.textoSobrePrimario : cores.textoSecundario} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>{opcao.rotulo}</Text>
+                    <Text style={{ fontSize: 11, lineHeight: 15, color: cores.textoSecundario }}>{opcao.descricao}</Text>
+                  </View>
+                  {ativa && <Check size={17} color={cores.textoDestaque} strokeWidth={3} />}
                 </Pressable>
               );
             })}
-          </View>
-          <Pressable onPress={() => setFiltrosAbertos(false)} style={{ paddingVertical: 10, borderRadius: 12, alignItems: "center", backgroundColor: cores.fundoPrimario }}>
-            <Text style={{ fontSize: 12, fontWeight: "800", color: cores.textoSobrePrimario }}>Ver {total} {total === 1 ? "ponto" : "pontos"}</Text>
-          </Pressable>
-        </View>
-      )}
+          </Animated.View>
+        )}
+      </View>
 
       {total === 0 ? (
-        <Text
-          style={{
-            fontSize: 13,
-            color: cores.textoSecundario,
-            marginHorizontal: 20,
-            paddingVertical: 12,
-          }}
-        >
-          Nenhum ponto nesta linha com esse filtro. Limpe a busca ou troque o
-          tipo.
-        </Text>
+        <View style={{ marginHorizontal: 20, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
+            {escopoEfetivo === "parada" && base.length === 0 ? "Nenhum lugar conhecido perto desta parada" : "Nada encontrado com esses filtros"}
+          </Text>
+          <Text style={{ fontSize: 12, lineHeight: 17, marginTop: 4, color: cores.textoSecundario }}>
+            {escopoEfetivo === "parada" && base.length === 0
+              ? "Troque para Linha toda para ver os lugares das outras paradas."
+              : "Limpe a busca ou escolha outro tipo de lugar."}
+          </Text>
+        </View>
       ) : (
-        <View
-          style={{
-            marginHorizontal: 20,
-            borderRadius: 16,
-            overflow: "hidden",
-            backgroundColor: cores.fundoCard,
-            borderWidth: 1,
-            borderColor: cores.borda,
-          }}
-        >
+        <View style={{ marginHorizontal: 20, borderRadius: 16, overflow: "hidden", backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda }}>
           {exibidos.map((poi, index) => {
             const Icon = iconeParaCategoria(poi.categoria);
             const cor = corGrupoCategoria(poi.categoria);
             const isLast = index === exibidos.length - 1;
             return (
-              <Pressable
-                key={poi.poiId}
-                onPress={() => aoClicarPoi(poi)}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  padding: 14,
-                  borderBottomWidth: isLast ? 0 : 1,
-                  borderBottomColor: cores.bordaSuave,
-                }}
-              >
-                <View
-                  style={{
-                    width: 36,
-                    height: 36,
-                    borderRadius: 10,
-                    backgroundColor: cor.fundo,
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginRight: 12,
-                  }}
+              <Animated.View key={poi.poiId} entering={FadeInUp.duration(220).delay(Math.min(index, 7) * 25)}>
+                <Pressable
+                  onPress={() => aoClicarPoi(poi)}
+                  accessibilityLabel={`${poi.nome}. ${textoDescida(poi)}`}
+                  style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", padding: 14, borderBottomWidth: isLast ? 0 : 1, borderBottomColor: cores.bordaSuave, opacity: pressed ? 0.72 : 1 })}
                 >
-                  <Icon size={16} color={cor.texto} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 4,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        fontWeight: "600",
-                        fontSize: 13,
-                        color: cores.textoPrimario,
-                        flexShrink: 1,
-                      }}
-                      numberOfLines={1}
-                    >
-                      {poi.nome}
-                    </Text>
-                    {poi.destaque && (
-                      <Star size={12} color="#d97706" fill="#d97706" />
-                    )}
+                  <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: cor.fundo, alignItems: "center", justifyContent: "center", marginRight: 12 }}>
+                    <Icon size={17} color={cor.texto} />
                   </View>
-                  <Text
-                    style={{
-                      fontSize: 11,
-                      color: cores.textoSecundario,
-                      marginTop: 1,
-                    }}
-                    numberOfLines={1}
-                  >
-                    {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
-                  </Text>
-                </View>
-                <ChevronDown
-                  size={14}
-                  color={cores.textoSecundario}
-                  style={{ transform: [{ rotate: "-90deg" }] }}
-                />
-              </Pressable>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontWeight: "700", fontSize: 13, color: cores.textoPrimario }} numberOfLines={1}>{poi.nome}</Text>
+                    <Text style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 2 }} numberOfLines={1}>
+                      {rotuloCategoria(poi.categoria)} · {textoDescida(poi)}
+                    </Text>
+                  </View>
+                  <ChevronDown size={14} color={cores.textoSecundario} style={{ transform: [{ rotate: "-90deg" }] }} />
+                </Pressable>
+              </Animated.View>
             );
           })}
         </View>
       )}
 
       {(temMais || paginas > 1) && (
-        <View
-          style={{
-            flexDirection: "row",
-            gap: 8,
-            marginHorizontal: 20,
-            marginTop: 10,
-          }}
-        >
+        <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginTop: 10 }}>
           {temMais && (
             <Pressable
-              onPress={() => {
-                setPaginas(paginas + 1);
-                if (scrollDown) setTimeout(scrollDown, 200);
-              }}
-              style={{
-                flex: 1,
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-                paddingVertical: 10,
-                borderRadius: 12,
-                backgroundColor: cores.fundoPrimario,
-              }}
+              onPress={() => { setPaginas(paginas + 1); if (scrollDown) setTimeout(scrollDown, 200); }}
+              style={({ pressed }) => ({ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, borderRadius: 12, backgroundColor: cores.fundoPrimario, opacity: pressed ? 0.8 : 1 })}
             >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "700",
-                  color: cores.textoInverso,
-                }}
-              >
-                Mostrar mais ({exibidos.length} de {total})
-              </Text>
-              <ChevronDown size={13} color={cores.textoInverso} />
+              <Text style={{ fontSize: 12, fontWeight: "800", color: cores.textoSobrePrimario }}>Mostrar mais ({exibidos.length} de {total})</Text>
+              <ChevronDown size={13} color={cores.textoSobrePrimario} />
             </Pressable>
           )}
           {paginas > 1 && (
-            <Pressable
-              onPress={() => setPaginas(1)}
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 4,
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                borderRadius: 12,
-                borderWidth: 1,
-                borderColor: cores.borda,
-                backgroundColor: cores.fundoCard,
-              }}
-            >
-              <Text
-                style={{
-                  fontSize: 12,
-                  fontWeight: "700",
-                  color: cores.textoPrimario,
-                }}
-              >
-                Menos
-              </Text>
+            <Pressable onPress={() => setPaginas(1)} style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoPrimario }}>Menos</Text>
               <ChevronUp size={13} color={cores.textoPrimario} />
             </Pressable>
           )}
@@ -984,6 +937,8 @@ const Linhas = () => {
     }
   }, [padraoVersaoSelecionado, padraoSelecionado]);
 
+  const mapRef = useRef<MapaOSMRef>(null);
+
   // ─── POIs ─────────────────────────────────────────────────────────────────
 
   const [poisResposta, setPoisResposta] =
@@ -1009,6 +964,31 @@ const Linhas = () => {
     },
     [itinerario, padraoVersaoSelecionado],
   );
+
+  const atualizarPoisMapa = useCallback((itens: PoiLinha[]) => {
+    if (itens.length === 0) {
+      mapRef.current?.limparPois();
+      return;
+    }
+    mapRef.current?.mostrarPois({
+      itens: itens.map((poi) => {
+        const cor = corGrupoCategoria(poi.categoria);
+        return {
+          poiId: poi.poiId,
+          lat: poi.latitude,
+          lng: poi.longitude,
+          nome: poi.nome,
+          icone: iconeWebCategoria(poi.categoria),
+          cor: cor.texto,
+          fundo: cor.fundo,
+        };
+      }),
+    });
+  }, []);
+  const aoClicarPoiMapa = useCallback((poiId: string) => {
+    const poi = poisResposta.itens.find((item) => item.poiId === poiId);
+    if (poi) aoClicarPoi(poi);
+  }, [poisResposta.itens, aoClicarPoi]);
 
   // ─── Selecionar linha ─────────────────────────────────────────────────────
 
@@ -1354,8 +1334,6 @@ const Linhas = () => {
     veiculos,
   ]);
 
-  const mapRef = useRef<MapaOSMRef>(null);
-
   const focarChegada = useCallback(
     (chegada: ChegadaParadaInfo) => {
       const evento = consultaChegada.eventosPorId.get(chegada.id);
@@ -1468,20 +1446,43 @@ const Linhas = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tecladoAberto]);
 
+  const pontosPainel = [MIN_H, DEF_H, screenH * 0.75, MAX_H];
   const panGesture = Gesture.Pan()
+    .activeOffsetY([-8, 8])
+    .failOffsetX([-24, 24])
     .onStart(() => {
+      cancelAnimation(containerH);
       startH.value = containerH.value;
     })
     .onUpdate((e) => {
-      const nh = startH.value - e.translationY;
-      if (nh >= MIN_H && nh <= MAX_H) containerH.value = nh;
+      const bruto = startH.value - e.translationY;
+      // Resistencia nas bordas: o painel acompanha o dedo sem bater
+      // num limite seco, e volta com mola ao soltar.
+      if (bruto < MIN_H) containerH.value = MIN_H - Math.min(42, (MIN_H - bruto) * 0.28);
+      else if (bruto > MAX_H) containerH.value = MAX_H + Math.min(42, (bruto - MAX_H) * 0.28);
+      else containerH.value = bruto;
     })
     .onEnd((e) => {
-      const nh = startH.value - e.translationY;
-      if (nh < MIN_H + 60) containerH.value = withSpring(MIN_H);
-      else if (nh > MAX_H - 60) containerH.value = withSpring(MAX_H);
-      else if (Math.abs(nh - DEF_H) < 90) containerH.value = withSpring(DEF_H);
-      else containerH.value = withSpring(Math.max(MIN_H, Math.min(MAX_H, nh)));
+      const projetado = startH.value - e.translationY - e.velocityY * 0.12;
+      let destino = pontosPainel[0];
+      let menorDistancia = Math.abs(projetado - destino);
+      for (const ponto of pontosPainel) {
+        const distancia = Math.abs(projetado - ponto);
+        if (distancia < menorDistancia) {
+          destino = ponto;
+          menorDistancia = distancia;
+        }
+      }
+      // Perto de um ponto de parada, encaixa; longe, fica onde soltou.
+      const alvo = menorDistancia < 110
+        ? destino
+        : Math.max(MIN_H, Math.min(MAX_H, startH.value - e.translationY));
+      containerH.value = withSpring(alvo, {
+        damping: 26,
+        stiffness: 260,
+        mass: 0.9,
+        velocity: -e.velocityY,
+      });
     });
 
   const animStyle = useAnimatedStyle(() => ({
@@ -1515,6 +1516,7 @@ const Linhas = () => {
       distancia: Math.round(distancia),
       icone: iconeWebCategoria(poiSelecionado.categoria),
       cor: cor.texto,
+      fundo: cor.fundo,
     });
     if (paradaPoi) {
       mapRef.current?.fitToCoordinates([
@@ -1566,6 +1568,7 @@ const Linhas = () => {
           posicaoCreditoMapa="separacao-infos"
           onReady={aoMapaPronto}
           onStopPress={aoTocarParadaMapa}
+          onPoiPress={aoClicarPoiMapa}
         />
       ) : (
         <SkeletonMapa />
@@ -1608,15 +1611,11 @@ const Linhas = () => {
         ]}
       >
         <GestureDetector gesture={panGesture}>
-          <View style={{ alignItems: "center", paddingVertical: 14 }}>
-            <View
-              style={{
-                width: 44,
-                height: 5,
-                borderRadius: 3,
-                backgroundColor: cores.borda,
-              }}
-            />
+          <View
+            accessibilityLabel="Arraste para ajustar o tamanho do mapa"
+            style={{ alignItems: "center", justifyContent: "center", minHeight: 34, paddingVertical: 10 }}
+          >
+            <View style={{ width: 52, height: 5, borderRadius: 999, backgroundColor: cores.textoSecundario, opacity: 0.55 }} />
           </View>
         </GestureDetector>
 
@@ -1786,7 +1785,9 @@ const Linhas = () => {
                       <PoisLista
                         key={poisResposta.padraoVersaoId || "pois"}
                         resposta={poisResposta}
+                        paradaAtual={paradaAtual}
                         aoClicarPoi={aoClicarPoi}
+                        aoMudancaMapa={atualizarPoisMapa}
                         scrollDown={scrollDown}
                       />
                     ))}

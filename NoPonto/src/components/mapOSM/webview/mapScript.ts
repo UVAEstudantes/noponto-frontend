@@ -39,7 +39,7 @@ var map,userMarker;
 var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
-var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null;
+var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers=[];
 var activeStopPopup=null,activeStopParadaId=null;
 function postStopCardMessage(value){
   if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
@@ -1051,12 +1051,13 @@ function applyStopStyle(el,zoom,modal){
   el.style.setProperty('--stop-hit',stopHitSizeForZoom(zoom)+'px');
 }
 
-function poiIcon(iconName,color){
+function poiIcon(iconName,color,fundo,selecionado){
   var icon=iconName||'map-pin';
   var el=document.createElement('div');
-  el.className='poi-marker';
+  el.className='poi-marker'+(selecionado?' poi-marker-selecionado':'');
   el.style.setProperty('--c',color);
-  el.innerHTML='<i data-lucide="'+icon+'"></i>';
+  if(fundo)el.style.setProperty('--poi-fundo',fundo);
+  el.innerHTML='<span class="poi-marker-inner"><i data-lucide="'+icon+'"></i></span>';
   return el;
 }
 
@@ -1581,8 +1582,8 @@ function showPoi(payload){
   var parada=payload.parada||null;
   var color=payload.cor||'#f59e0b';
   var icon=payload.icone||'map-pin';
-  var el=poiIcon(icon,color);
-  poiMarker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([poi.lng,poi.lat]).addTo(map);
+  var el=poiIcon(icon,color,payload.fundo,true);
+  poiMarker=new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([poi.lng,poi.lat]).addTo(map);
 
   if(parada&&parada.lat!=null&&parada.lng!=null){
     setPoiLine([[parada.lng,parada.lat],[poi.lng,poi.lat]],color);
@@ -1596,6 +1597,31 @@ function showPoi(payload){
     }
   }
 
+  refreshIcons();
+}
+
+function clearPois(){
+  poiMarkers.forEach(function(marker){marker.remove()});
+  poiMarkers=[];
+}
+
+function showPois(payload){
+  if(!map)return;
+  clearPois();
+  var itens=payload&&Array.isArray(payload.itens)?payload.itens:[];
+  itens.forEach(function(item){
+    if(!item||item.lat==null||item.lng==null)return;
+    var el=poiIcon(item.icone||'map-pin',item.cor||'#b45309',item.fundo,false);
+    el.setAttribute('role','button');
+    el.setAttribute('aria-label',item.nome||'Ponto de interesse');
+    el.addEventListener('click',function(event){
+      event.preventDefault();event.stopPropagation();
+      if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
+        window.ReactNativeWebView.postMessage(JSON.stringify({type:'poi_click',poiId:item.poiId}));
+      }
+    });
+    poiMarkers.push(new maplibregl.Marker({element:el,anchor:'bottom'}).setLngLat([item.lng,item.lat]).addTo(map));
+  });
   refreshIcons();
 }
 
@@ -2056,6 +2082,8 @@ window.onload=function(){
     if(window.pendingData)window.updateMap(window.pendingData);
     window.mostrarConexaoPoi=showPoi;
     window.limparConexaoPoi=clearPoi;
+    window.mostrarPoisMapa=showPois;
+    window.limparPoisMapa=clearPois;
     if(window.ReactNativeWebView&&window.ReactNativeWebView.postMessage){
       window.ReactNativeWebView.postMessage('map_ready');
     }
@@ -2372,7 +2400,7 @@ window.updateMap=function(data){
               var pending=popup.pendingPopup;popup.pendingPopup=null;
               setPopupHTMLPreservingDetails(popup,pending.physical?buildPhysicalPopup(pending.physical):buildPopup(pending.linha,pending.p,pending.vid,pending.heading));
             }
-            popup.roadElement=popup.getElement&&popup.getElement();refreshIcons();
+            popup.roadElement=popup.getElement&&popup.getElement();if(popup.roadElement)popup.roadElement.classList.add('vehicle-popup');refreshIcons();
           });
           popup.on('close',function(){resetPopupDetails(popup)});
         }

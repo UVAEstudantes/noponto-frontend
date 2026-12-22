@@ -434,3 +434,16 @@ export function textoResumoPois(resposta: PoisPorPadraoVersao): string {
     : `${total} ${total === 1 ? "ponto" : "pontos"} neste sentido`;
   return presentes ? `${contagem} · ${presentes}` : contagem;
 }
+
+// Escopo da lista e do mapa: a linha inteira ou so os lugares cuja
+// melhor descida e a parada observada. Sem parada, nao inventa filtro.
+export type EscopoPois = "linha" | "parada";
+
+export function filtrarPoisPorEscopo(
+  pois: readonly PoiLinha[],
+  escopo: EscopoPois,
+  paradaId: string | null | undefined,
+): PoiLinha[] {
+  if (escopo !== "parada" || !paradaId) return [...pois];
+  return pois.filter((poi) => poi.paradaId === paradaId);
+}

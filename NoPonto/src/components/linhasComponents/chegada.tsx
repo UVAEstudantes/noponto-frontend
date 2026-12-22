@@ -3,11 +3,13 @@ import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSh
 import type { Parada } from "@/src/types/transporte";
 import {
   BusFront,
+  CircleHelp,
   HistoryIcon,
   Hourglass,
   Map,
   MapPin,
 } from "lucide-react-native";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import SetaParada from "@/src/components/ui/SetaParada";
@@ -76,6 +78,7 @@ export default function Chegada({
       ? `Aprox. ${minutos(proxima?.etaSeg)} min`
       : null);
 
+  const [ajudaProxima, setAjudaProxima] = useState(false);
   const arraste = useSharedValue(0);
   const gestureParada = Gesture.Pan()
     .activeOffsetX([-12, 12])
@@ -83,8 +86,10 @@ export default function Chegada({
       arraste.value = Math.max(-90, Math.min(90, evento.translationX));
     })
     .onEnd((evento) => {
-      const avancar = evento.translationX > 50 && podeProxima && onProximaParada;
-      const voltar = evento.translationX < -50 && podeAnterior && onParadaAnterior;
+      // Como passar uma pagina: arrastar da direita para a esquerda
+      // avanca para a proxima parada; da esquerda para a direita volta.
+      const avancar = evento.translationX < -50 && podeProxima && onProximaParada;
+      const voltar = evento.translationX > 50 && podeAnterior && onParadaAnterior;
       arraste.value = withTiming(0, {
         duration: movimentoReduzido ? 0 : 120,
         easing: Easing.out(Easing.quad),
@@ -248,33 +253,46 @@ export default function Chegada({
       </View>
 
       {/* próxima viagem */}
-      <PressablePadrao
-        semEscala
-        accessibilityRole={podeFocarProxima ? "button" : undefined}
-        accessibilityLabel={
-          podeFocarProxima
-            ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa`
-            : undefined
-        }
-        disabled={!podeFocarProxima}
-        onPress={() => proxima && onFocarChegada?.(proxima)}
-        className="p-4 flex-row items-center"
-        style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}
-      >
-        <BusFront color={cores.iconeSecundario} size={20} />
-        <Text
-          className="font-semibold ml-3 flex-1"
-          style={{ color: cores.textoPrimario }}
-        >
-          Próxima Viagem
-        </Text>
-        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-          {proximaLabel ?? "Sem informação"}
-        </Text>
-        {podeFocarProxima && (
-          <Map size={14} color={cores.iconeSecundario} style={{ marginLeft: 6 }} />
+      <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>
+        <View className="p-4 flex-row items-center">
+          <BusFront color={cores.iconeSecundario} size={20} />
+          <Text className="font-semibold ml-3" style={{ color: cores.textoPrimario }}>
+            Próxima Viagem
+          </Text>
+          <PressablePadrao
+            semEscala
+            accessibilityRole="button"
+            accessibilityLabel="O que é a próxima viagem"
+            accessibilityState={{ expanded: ajudaProxima }}
+            onPress={() => setAjudaProxima(!ajudaProxima)}
+            hitSlop={10}
+            style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
+          >
+            <CircleHelp size={16} color={ajudaProxima ? cores.textoDestaque : cores.textoSecundario} />
+          </PressablePadrao>
+          <View style={{ flex: 1 }} />
+          <PressablePadrao
+            semEscala
+            accessibilityRole={podeFocarProxima ? "button" : undefined}
+            accessibilityLabel={podeFocarProxima ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa` : undefined}
+            disabled={!podeFocarProxima}
+            onPress={() => proxima && onFocarChegada?.(proxima)}
+            style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}
+          >
+            <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+              {proximaLabel ?? "Sem informação"}
+            </Text>
+            {podeFocarProxima && <Map size={14} color={cores.iconeSecundario} style={{ marginLeft: 6 }} />}
+          </PressablePadrao>
+        </View>
+        {ajudaProxima && (
+          <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+            <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+              É o veículo seguinte ao da chegada estimada. Se você perder o primeiro, esta é a previsão do próximo que vem para esta parada.
+            </Text>
+          </Animated.View>
         )}
-      </PressablePadrao>
+      </View>
 
       {/* intervalo */}
       <View className="p-4 flex-row items-center">
