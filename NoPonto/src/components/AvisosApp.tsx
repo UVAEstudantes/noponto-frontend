@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, AppState, Dimensions, Easing, Linking, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { Megaphone, TriangleAlert } from 'lucide-react-native';
+import { Download, Megaphone, TriangleAlert } from 'lucide-react-native';
+import { deveFecharArrasto } from './ui/toastLogica';
 import BotaoFechar from './ui/BotaoFechar';
 import { Portal } from 'react-native-paper';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +25,8 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   // Download/instalacao em andamento segura o aviso na tela.
   const [fluxoAtualizacaoAtivo, setFluxoAtualizacaoAtivo] = useState(false);
   const progresso = useRef(new Animated.Value(0)).current;
+  const barra = useRef(new Animated.Value(1)).current;
+  const arrastoX = useRef(new Animated.Value(0)).current;
   const decisaoRef = useRef<DecisaoExibicao | null>(null);
   const indiceRef = useRef(0);
   decisaoRef.current = decisao;
@@ -49,14 +52,20 @@ export function AvisosApp({ ready }: { ready: boolean }) {
   // prazo nem a animacao do toast que ja esta na tela.
   useEffect(() => {
     if (!itemAtual || fluxoAtualizacaoAtivo) return;
+    barra.setValue(1);
+    const animacaoBarra = Animated.timing(barra, {
+      toValue: 0, duration: 15000, easing: Easing.linear, useNativeDriver: true,
+    });
+    animacaoBarra.start();
     const temporizador = setTimeout(() => dispensarComAnimacao(itemAtual), 15000);
-    return () => clearTimeout(temporizador);
+    return () => { clearTimeout(temporizador); animacaoBarra.stop(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chaveAtual, fluxoAtualizacaoAtivo]);
 
   useEffect(() => {
     if (!chaveAtual) return;
     progresso.setValue(0);
+    arrastoX.setValue(0);
     const animacao = Animated.timing(progresso, {
       toValue: 1,
       duration: movimentoReduzido ? 0 : 300,
@@ -95,6 +104,30 @@ export function AvisosApp({ ready }: { ready: boolean }) {
       assinaturaPush.remove();
     };
   }, [ready]);
+
+  const dispensarRef = useRef(dispensarComAnimacao);
+  dispensarRef.current = dispensarComAnimacao;
+  const itemRef = useRef(itemAtual);
+  itemRef.current = itemAtual;
+  const fluxoRef = useRef(fluxoAtualizacaoAtivo);
+  fluxoRef.current = fluxoAtualizacaoAtivo;
+  const panResponder = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, gesto) =>
+      !fluxoRef.current && Math.abs(gesto.dx) > 12 && Math.abs(gesto.dx) > Math.abs(gesto.dy) * 1.4,
+    onPanResponderMove: (_e, gesto) => arrastoX.setValue(gesto.dx),
+    onPanResponderRelease: (_e, gesto) => {
+      const item = itemRef.current;
+      if (item && deveFecharArrasto(gesto.dx, gesto.vx)) {
+        Animated.timing(arrastoX, {
+          toValue: (gesto.dx >= 0 ? 1 : -1) * Dimensions.get('window').width,
+          duration: 180, easing: Easing.in(Easing.cubic), useNativeDriver: true,
+        }).start(() => dispensarRef.current(item));
+      } else {
+        Animated.spring(arrastoX, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+      }
+    },
+    onPanResponderTerminate: () => Animated.spring(arrastoX, { toValue: 0, useNativeDriver: true }).start(),
+  })).current;
 
   if (!decisao) return null;
 
@@ -168,13 +201,14 @@ export function AvisosApp({ ready }: { ready: boolean }) {
               opacity: progresso,
               transform: [
                 { translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
+                { translateX: arrastoX },
               ],
             },
           ]}
         >
         <View style={styles.conteudo}>
           <View style={[styles.icone, { backgroundColor: '#FFC10718' }]}>
-            <Megaphone size={23} color={destaque} strokeWidth={2} />
+            {item.atualizacao ? <Download size={23} color={destaque} strokeWidth={2} /> : <Megaphone size={23} color={destaque} strokeWidth={2} />}
           </View>
           <View style={styles.textos}>
             <Text style={[styles.titulo, { color: cores.textoPrimario }]}>{item.titulo}</Text>
@@ -203,6 +237,11 @@ export function AvisosApp({ ready }: { ready: boolean }) {
           </View>
           <BotaoFechar rotulo="Fechar aviso" onPress={dispensar} tamanho={44} />
         </View>
+        {!fluxoAtualizacaoAtivo && (
+          <View style={[styles.trilhaBarra, { backgroundColor: cores.bordaSuave }]}>
+            <Animated.View style={[styles.barra, { backgroundColor: destaque, transform: [{ scaleX: barra }] }]} />
+          </View>
+        )}
         </Animated.View>
       </View>
     </Portal>
@@ -224,6 +263,7 @@ const styles = StyleSheet.create({
   },
   conteudo: {
     padding: 14,
+    paddingBottom: 16,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -233,6 +273,8 @@ const styles = StyleSheet.create({
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: '700' },
   descricao: { fontSize: 12, lineHeight: 17 },
   link: { fontSize: 13, fontWeight: '700' },
+  trilhaBarra: { position: 'absolute', left: 14, right: 14, bottom: 6, height: 3, borderRadius: 2, overflow: 'hidden' },
+  barra: { height: '100%', borderRadius: 2, transformOrigin: 'left' },
   bloqueio: {
     zIndex: 1001,
     elevation: 25,
