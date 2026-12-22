@@ -29,6 +29,7 @@ const ROTULOS_TIPO: Record<CategoriaTransporteV2, string> = {
   brt: "BRT",
   trem: "Trem",
   metro: "Metrô",
+  vlt: "VLT",
 };
 
 export function rotuloTipoBusca(categoria: CategoriaTransporteV2): string {

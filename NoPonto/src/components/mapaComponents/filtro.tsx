@@ -4,6 +4,7 @@ import {
   Car,
   Train,
   TrainFrontTunnel,
+  TramFront,
   TriangleAlert,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -27,6 +28,8 @@ const colorsLight = {
   tremBG: "#EAD3D3",
   metro: "#EA790F",
   metroBG: "#F2E2D4",
+  vlt: "#BE185D",
+  vltBG: "#FCE7F3",
   transito: "#1E1E1E",
   transitoBG: "#DEDEDE",
   risco: "#EEB600",
@@ -42,6 +45,8 @@ const colorsDark = {
   tremBG: "#4A1F25",
   metro: "#FFC270",
   metroBG: "#4D3515",
+  vlt: "#F9A8D4",
+  vltBG: "#500724",
   transito: "#D5E2F5",
   transitoBG: "#2A3441",
   risco: "#FFD166",
@@ -148,9 +153,17 @@ export default function Filtro({
                 bg: colors.tremBG,
               },
               {
+                id: "vlt",
+                label: "VLT",
+                Icon: TramFront,
+                cor: colors.vlt,
+                bg: colors.vltBG,
+              },
+              {
                 id: "metro",
                 label: "Metrô",
                 Icon: TrainFrontTunnel,
+  TramFront,
                 cor: colors.metro,
                 bg: colors.metroBG,
               },

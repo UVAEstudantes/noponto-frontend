@@ -193,7 +193,7 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       const pedido = pedidosRef.current.get(id);
       return itinerario && pedido ? [{ linhaId: id, linhaCodigo: pedido.codigo, modal: pedido.modal }] : [];
     });
-    return [...new Set(linhas.filter((linha) => linha.modal === "onibus" || linha.modal === "brt")
+    return [...new Set(linhas.filter((linha) => linha.modal === "onibus" || linha.modal === "brt" || linha.modal === "vlt")
       .map((linha) => normalizarCodigoLinha(linha.linhaCodigo)).filter((codigo): codigo is string => codigo !== null))].sort().join("\n");
   }, [linhasRealtime, itinerariosPorId]);
   codigosVisiveisRef.current = new Set(enabled && codigosRealtime ? codigosRealtime.split("\n") : []);

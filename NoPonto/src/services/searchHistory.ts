@@ -64,7 +64,7 @@ export function normalizarHistoricoPersistido(value: unknown): SearchHistoryItem
   return value.filter((item): item is SearchHistoryItem => Boolean(
     item && typeof item === "object"
       && typeof item.linhaId === "string" && item.linhaId.length
-      && (item.categoria === "onibus" || item.categoria === "brt" || item.categoria === "trem")
+      && (item.categoria === "onibus" || item.categoria === "brt" || item.categoria === "trem" || item.categoria === "metro" || item.categoria === "vlt")
       && typeof item.codigo === "string" && typeof item.nome === "string"
       && typeof item.modalId === "string"
       && Number.isFinite(item.lastSelectedAt) && Number.isFinite(item.selectionCount),

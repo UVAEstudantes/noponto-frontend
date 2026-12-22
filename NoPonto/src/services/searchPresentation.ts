@@ -78,7 +78,7 @@ const idTecnico = (valor: string) =>
   /^[A-Za-zÀ-Ú]{2,}[-_][A-Za-z0-9À-Ú]+(?:[-_][A-Za-z0-9À-Ú]+)*$/.test(valor.trim());
 
 const formatarIdTecnico = (valor: string) => titleCase(
-  valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
+  valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|VLT|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
     .replace(/[-_]+/g, " ").trim() || valor.trim());
 
 const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome: string):
@@ -86,6 +86,7 @@ const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome
   const texto = normalizarBusca(`${modal ?? ""} ${codigo} ${nome}`);
   if (/\btrem\b|\bramal\b/.test(texto)) return "trem";
   if (/\bmetro\b/.test(texto)) return "metro";
+  if (/\bvlt\b/.test(texto)) return "vlt";
   if (/\bbrt\b/.test(texto)) return "brt";
   return "onibus";
 };

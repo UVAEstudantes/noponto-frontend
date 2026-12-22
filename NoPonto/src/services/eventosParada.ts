@@ -9,7 +9,7 @@ export type TipoEventoParada = "ARRIVAL" | "DEPARTURE";
 
 export interface EventoParadaDto {
   eventId: string; eventType: TipoEventoParada; linhaId: string; codigoLinha: string;
-  modal: "onibus" | "trem"; tipoRota: "onibus" | "brt" | "trem"; sentidoId: string;
+  modal: "onibus" | "brt" | "vlt" | "trem"; tipoRota: "onibus" | "brt" | "vlt" | "trem"; sentidoId: string;
   padraoOperacionalId?: string | null; padraoVersaoId: string; paradaId: string;
   ocorrenciaParadaPadraoId: string; vehicleId?: string | null; railVehicleId?: string | null;
   expectedRunId?: string | null; codigoVeiculo?: string | null; trainCode?: string | null;

@@ -28,6 +28,7 @@ import {
   Plus,
   Train,
   TrainFront,
+  TramFront,
   Trash2,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -206,6 +207,8 @@ function IconeModal({ modal, cor }: { modal: string; cor: string }) {
       return <Train color={cor} size={18} />;
     case "metro":
       return <TrainFront color={cor} size={18} />;
+    case "vlt":
+      return <TramFront color={cor} size={18} />;
     default:
       return <Bus color={cor} size={18} />;
   }
@@ -646,6 +649,8 @@ function LinhasContainer({
                 />
               ) : modalAtivo === "trem" ? (
                 <Train color={cores.iconePrimario} size={21} />
+              ) : modalAtivo === "vlt" ? (
+                <TramFront color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "metro" ? (
                 <TrainFront color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "onibus" ? (
