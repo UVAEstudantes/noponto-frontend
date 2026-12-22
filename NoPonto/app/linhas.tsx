@@ -1001,8 +1001,18 @@ const Linhas = () => {
     const nomeCurto = (nome: string) => nome.split("/")
       .map((parte) => parte.split("::")[0].trim()).filter(Boolean).join(" / ");
     const padroes = itinerario?.padroesV2 ?? [];
-    const opcoes = padroes.map((padrao) => ({
-      value: padrao.padraoVersaoId,
+    // A mesma versao pode vir repetida na lista; a identidade da opcao e
+    // versao + sentido. Repeticao exata sai, sentido diferente fica.
+    const vistos = new Set<string>();
+    const padroesUnicos = padroes.filter((padrao) => {
+      const identidade = `${padrao.padraoVersaoId}::${padrao.sentidoId}`;
+      if (vistos.has(identidade)) return false;
+      vistos.add(identidade);
+      return true;
+    });
+    const opcoes = padroesUnicos.map((padrao) => ({
+      value: `${padrao.padraoVersaoId}::${padrao.sentidoId}`,
+      padraoVersaoId: padrao.padraoVersaoId,
       sentidoId: padrao.sentidoId,
       label: nomeCurto(padrao.rotulo) || nomeCurto(padrao.sentidoNome),
       destino: nomeCurto(padrao.sentidoNome),
@@ -1830,12 +1840,13 @@ const Linhas = () => {
                       }
                       className="!w-[90%] self-center"
                       options={opcoesPercurso}
-                      value={padraoVersaoSelecionado}
-                      onChange={(versaoId) => {
-                        const percurso = opcoesPercurso.find((item) => item.value === versaoId);
+                      value={padraoVersaoSelecionado && sentidoSelecionado
+                        ? `${padraoVersaoSelecionado}::${sentidoSelecionado}` : null}
+                      onChange={(identidade) => {
+                        const percurso = opcoesPercurso.find((item) => item.value === identidade);
                         if (!percurso) return;
                         setSentidoSelecionado(percurso.sentidoId);
-                        setPadraoVersaoSelecionado(percurso.value);
+                        setPadraoVersaoSelecionado(percurso.padraoVersaoId);
                         setPoisResposta(POIS_VAZIO);
                         setPoiSelecionado(null);
                         setParadaPoi(null);
@@ -1878,7 +1889,7 @@ const Linhas = () => {
                         color: cores.textoSecundario,
                       }}
                     >
-                      {opcoesPercurso.find((percurso) => percurso.value === padraoVersaoSelecionado)?.label}
+                      {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
                     </Text>
                   </Text>
 
