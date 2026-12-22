@@ -22,6 +22,12 @@
     <use href="#padrao-train-body" fill="url(#padrao-train-volume)" stroke="#000" stroke-opacity=".2" stroke-width=".8"/>
     <path d="M19 205V97Q19 79 29 79H51" stroke="#fff" stroke-opacity=".3" stroke-width="2" stroke-linecap="round"/>
   </g>
+  <g id="teto">
+    <rect x="28" y="84" width="24" height="46" rx="6" fill="#31373a"/>
+    <rect x="28" y="176" width="24" height="34" rx="6" fill="#31373a"/>
+    <path d="M33 96H47M33 108H47M33 188H47M33 198H47" stroke="#fff" stroke-opacity=".16" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M40 138L28 152H52ZM40 166L28 152M40 166L52 152M30 138H50" stroke="#22282b" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
   <g id="vidros">
     <path d="M40 21C31 21 27 34 24 47L22 57Q20 71 31 72H49Q60 71 58 57L56 47C53 34 49 21 40 21Z" fill="url(#padrao-train-glass)" stroke="#111719" stroke-width="1.2"/>
     <path d="M27 51Q40 45 53 51" stroke="#fff" stroke-opacity=".28" stroke-linecap="round"/>

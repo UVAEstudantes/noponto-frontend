@@ -128,10 +128,10 @@ window.updateVehicleDirections=function(show){
   showVehicleDirections=show!==false;
   document.body.classList.toggle('hide-vehicle-directions',!showVehicleDirections);
 };
-var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao',vlt:'padrao'};
+var indicatorStyles={onibus:'padrao',brt:'padrao',trem:'padrao',metro:'padrao',vlt:'padrao'};
 function applyVehiclePresentation(el,color,modal){
   modal=String(modal||'onibus').toLowerCase();
-  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='vlt')return;
+  if(modal!=='onibus'&&modal!=='brt'&&modal!=='trem'&&modal!=='metro'&&modal!=='vlt')return;
   var style=indicatorStyles[modal],signature=style+':'+modal+':'+color;
   if(el.getAttribute('data-indicator-signature')===signature)return;
   el.setAttribute('data-indicator-modal',modal);

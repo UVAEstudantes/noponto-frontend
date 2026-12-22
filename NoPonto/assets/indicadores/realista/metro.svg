@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
+  <!-- Frente no topo. Recolorir somente fill do grupo carroceria. -->
+  <defs>
+    <linearGradient id="metro-volume" x1="10" y1="0" x2="70" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#000" stop-opacity=".28"/><stop offset=".12" stop-color="#fff" stop-opacity=".34"/><stop offset=".3" stop-color="#fff" stop-opacity=".08"/><stop offset=".7" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".28"/></linearGradient>
+    <linearGradient id="metro-glass" x1="24" y1="13" x2="56" y2="46" gradientUnits="userSpaceOnUse"><stop stop-color="#474b4c"/><stop offset="1" stop-color="#15191b"/></linearGradient>
+    <linearGradient id="metro-roof" x1="27" y1="0" x2="53" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#404546"/><stop offset=".5" stop-color="#2c3133"/><stop offset="1" stop-color="#1f2325"/></linearGradient>
+  </defs>
+  <g id="estrutura" fill="#202426">
+    <rect x="6" y="58" width="7" height="34" rx="3"/><rect x="67" y="58" width="7" height="34" rx="3"/>
+    <rect x="6" y="158" width="7" height="34" rx="3"/><rect x="67" y="158" width="7" height="34" rx="3"/>
+    <path d="M11 211H69V222Q67 233 54 234H26Q13 233 11 222Z"/>
+  </g>
+  <g id="carroceria" fill="#FFC400">
+    <path id="metro-body" d="M25 7H55Q70 7 70 24V215Q70 231 54 231H26Q10 231 10 215V24Q10 7 25 7Z"/>
+  </g>
+  <g id="volume">
+    <use href="#metro-body" fill="url(#metro-volume)"/>
+    <use href="#metro-body" stroke="#604100" stroke-opacity=".5" stroke-width=".8"/>
+    <path d="M18 12Q40 8 62 12" stroke="#fff" stroke-opacity=".6" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M16 214Q40 225 64 214" stroke="#885000" stroke-opacity=".35"/>
+  </g>
+  <g id="vidros" stroke="#101314" stroke-width="1.2">
+    <path d="M19 15Q40 11 61 15Q67 16 66 24L64 40Q63 46 56 46H24Q17 46 16 40L14 24Q13 16 19 15Z" fill="url(#metro-glass)"/>
+    <path d="M13 52H17V196H13Q11 124 13 52ZM67 52H63V196H67Q69 124 67 52Z" fill="#24292b"/>
+    <rect x="27" y="58" width="26" height="132" rx="9" fill="url(#metro-roof)"/>
+  </g>
+  <g id="acabamento" stroke-linecap="round">
+    <path d="M40 13V45M20 19Q40 15 60 19" stroke="#090d0f" stroke-width="1.5"/>
+    <path d="M32 76H48M32 94H48M32 112H48M32 136H48M32 154H48M32 172H48" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>
+    <path d="M40 60V188" stroke="#000" stroke-opacity=".3"/>
+    <path d="M15 66V90M15 112V136M15 158V182M65 66V90M65 112V136M65 158V182" stroke="#fff" stroke-opacity=".4" stroke-width="2"/>
+    <path d="M15 30Q13 38 15 44L19 43Q18 36 19 29Z" fill="#fff" fill-opacity=".9"/>
+    <path d="M65 30Q67 38 65 44L61 43Q62 36 61 29Z" fill="#fff" fill-opacity=".9"/>
+    <path d="M24 218Q40 222 56 218L54 228H26Z" fill="#24292b" stroke="#111517"/>
+    <circle cx="20" cy="222" r="3.2" fill="#202426"/><circle cx="60" cy="222" r="3.2" fill="#202426"/>
+    <circle cx="20" cy="222" r="1.9" fill="#ed3b2f"/><circle cx="60" cy="222" r="1.9" fill="#ed3b2f"/>
+  </g>
+</svg>
