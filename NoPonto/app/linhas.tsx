@@ -1982,6 +1982,8 @@ const Linhas = () => {
                     codigoLinha={linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome}
                     origemParadaCodigo={modalAtual === "trem" ? paradaAtual?.codigo : paradasOrdenadas[0]?.codigo}
                     origemNome={modalAtual === "trem" ? paradaAtual?.nome : paradasOrdenadas[0]?.nome}
+                    padraoVersaoId={padraoVersaoSelecionado}
+                    sentidoId={sentidoSelecionado}
                     onIntervaloGrade={aoIntervaloGrade}
                   />
                   <Tarifas
