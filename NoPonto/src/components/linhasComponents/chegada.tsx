@@ -248,7 +248,7 @@ export default function Chegada({
         style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1, gap: 12 }}
       >
         <HistoryIcon color={cores.iconeSecundario} size={20} />
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexBasis: 142, flexShrink: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <Text
               className="font-semibold"
@@ -297,7 +297,7 @@ export default function Chegada({
                 {valorChegada(chegada).principal}
               </Text>
               {valorChegada(chegada).apoio && (
-                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                   {valorChegada(chegada).apoio}
                 </Text>
               )}
@@ -323,8 +323,8 @@ export default function Chegada({
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>
         <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
           {ehBarca(chegada) || ehBarca(proxima) ? <IconeBarca color={cores.iconeSecundario} size={20} /> : <BusFront color={cores.iconeSecundario} size={20} />}
-          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
-            <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+          <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
               Próxima Viagem
             </Text>
             <PressablePadrao
@@ -352,7 +352,7 @@ export default function Chegada({
                 {proxima ? valorChegada(proxima).principal : "Sem informação"}
               </Text>
               {proxima && valorChegada(proxima).apoio && (
-                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                   {valorChegada(proxima).apoio}
                 </Text>
               )}
@@ -374,20 +374,20 @@ export default function Chegada({
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: movimento ? 1 : 0 }}>
         <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
           <Hourglass color={cores.iconeSecundario} size={20} />
-          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
-            <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+          <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
               Intervalo
             </Text>
             <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o intervalo é medido" accessibilityState={{ expanded: ajudaIntervalo }} onPress={() => setAjudaIntervalo(!ajudaIntervalo)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
               <CircleHelp size={16} color={ajudaIntervalo ? cores.textoDestaque : cores.textoSecundario} />
             </PressablePadrao>
           </View>
-          <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
-            <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+          <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700", textAlign: "right" }}>
               {intervalo ?? "Sem informação"}
             </Text>
             {(intervaloApoio || (intervalo && ehBarca(chegada))) && (
-              <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+              <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                 {intervaloApoio ?? "pela grade"}
               </Text>
             )}
@@ -408,19 +408,19 @@ export default function Chegada({
         <View>
           <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
             <Users color={cores.iconeSecundario} size={20} />
-            <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
-              <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+            <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
                 Movimento
               </Text>
               <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o movimento é medido" accessibilityState={{ expanded: ajudaMovimento }} onPress={() => setAjudaMovimento(!ajudaMovimento)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
                 <CircleHelp size={16} color={ajudaMovimento ? cores.textoDestaque : cores.textoSecundario} />
               </PressablePadrao>
             </View>
-            <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
-              <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+            <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700", textAlign: "right" }}>
                 {movimento.titulo}
               </Text>
-              <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+              <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                 {movimento.apoio}
               </Text>
             </View>

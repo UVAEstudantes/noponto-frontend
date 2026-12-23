@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import { Activity, ChevronDown, ChevronUp, CircleHelp } from "lucide-react-native";
+import { Activity } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { useTema } from "@/src/hooks/useTema";
 import type { CoresTema } from "@/src/constants/tema";
@@ -423,55 +424,23 @@ export default function FrequenciaMovimento({
   }, [chaveResumo, onResumoRapido]);
 
   return (
-    <View style={{ marginBottom: 16 }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          marginHorizontal: 20,
-          marginBottom: 8,
-          marginTop: 4,
-        }}
-      >
-        <PressablePadrao
-          onPress={() => setAberto(!aberto)}
-          accessibilityRole="button"
-          accessibilityLabel={aberto ? "Recolher frequência e movimento" : "Expandir frequência e movimento"}
-          accessibilityState={{ expanded: aberto }}
-          semEscala
-          style={({ pressed }) => ({ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.75 : 1 })}
-        >
-          <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
-            Frequência e movimento
-          </Text>
-          {aberto ? <ChevronUp size={18} color={cores.textoSecundario} /> : <ChevronDown size={18} color={cores.textoSecundario} />}
-        </PressablePadrao>
-        <PressablePadrao
-          onPress={() => setAjudaAberta(!ajudaAberta)}
-          accessibilityRole="button"
-          accessibilityLabel="Como a frequência e o movimento são medidos"
-          accessibilityState={{ expanded: ajudaAberta }}
-          hitSlop={10}
-          style={{
-            width: 32,
-            height: 32,
-            marginLeft: 2,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <CircleHelp
-            size={17}
-            color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario}
-          />
-        </PressablePadrao>
-      </View>
-
+    <SecaoRecolhivel
+      titulo="Frequência e movimento"
+      subtitulo={resumoRapido.intervalo ? `Agora ${resumoRapido.intervalo}` : "Ritmo e embarques por hora"}
+      resumo={resumoRapido.movimento?.titulo ?? null}
+      Icone={Activity}
+      aberto={aberto}
+      onAlternar={() => setAberto(!aberto)}
+      ajudaAberta={ajudaAberta}
+      onAlternarAjuda={() => { setAjudaAberta(!ajudaAberta); if (!ajudaAberta) setAberto(true); }}
+      rotuloAjuda="Como a frequência e o movimento são medidos"
+    >
       {ajudaAberta && (
         <Animated.View
           entering={FadeIn.duration(180)}
           style={{
-            marginHorizontal: 20,
+            marginHorizontal: 16,
+            marginTop: 14,
             marginBottom: 10,
             padding: 12,
             borderRadius: 14,
@@ -517,17 +486,7 @@ export default function FrequenciaMovimento({
 
       {/* Recolhido por padrao: a lista rapida ja traz intervalo e
           movimento; o grafico e detalhe para quem quiser abrir. */}
-      {aberto && (
-      <View
-        style={{
-          marginHorizontal: 20,
-          padding: 16,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: cores.borda,
-          backgroundColor: cores.fundoCard,
-        }}
-      >
+      <View style={{ padding: 16 }}>
         <View style={{ flexDirection: "row", gap: 8, marginBottom: 14 }}>
           {TIPOS_DIA_FREQUENCIA.map((opcao) => {
             const ativa = tipoDia === opcao.tipoDia;
@@ -1005,7 +964,6 @@ export default function FrequenciaMovimento({
           </>
         )}
       </View>
-      )}
-    </View>
+    </SecaoRecolhivel>
   );
 }
