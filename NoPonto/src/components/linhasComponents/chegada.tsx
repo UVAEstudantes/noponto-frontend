@@ -88,6 +88,7 @@ export default function Chegada({
       : null;
 
   const [ajudaProxima, setAjudaProxima] = useState(false);
+  const [ajudaGrade, setAjudaGrade] = useState(false);
   const arraste = useSharedValue(0);
   const gestureParada = Gesture.Pan()
     .activeOffsetX([-12, 12])
@@ -229,11 +230,25 @@ export default function Chegada({
       >
         <HistoryIcon color={cores.iconeSecundario} size={20} />
         <Text
-          className="font-semibold ml-3 flex-1"
+          className="font-semibold ml-3"
           style={{ color: cores.textoPrimario }}
         >
           {ehBarca(chegada) ? "Próxima saída (programado)" : "Chegada Estimada"}
         </Text>
+        {ehBarca(chegada) && (
+          <PressablePadrao
+            semEscala
+            accessibilityRole="button"
+            accessibilityLabel="Sobre o horário programado"
+            accessibilityState={{ expanded: ajudaGrade }}
+            onPress={() => setAjudaGrade(!ajudaGrade)}
+            hitSlop={10}
+            style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
+          >
+            <CircleHelp size={16} color={ajudaGrade ? cores.textoDestaque : cores.textoSecundario} />
+          </PressablePadrao>
+        )}
+        <View style={{ flex: 1 }} />
         {chegada ? (
           <PressablePadrao
             onPress={() => onFocarChegada?.(chegada)}
@@ -263,10 +278,12 @@ export default function Chegada({
         )}
       </View>
 
-      {ehBarca(chegada) && (
-        <Text style={{ paddingHorizontal: 16, paddingBottom: 12, fontSize: 12, color: cores.textoSecundario }}>
-          Horário da grade da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial.
-        </Text>
+      {ehBarca(chegada) && ajudaGrade && (
+        <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+          <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+            Horário da grade da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial.
+          </Text>
+        </Animated.View>
       )}
 
       {/* próxima viagem */}

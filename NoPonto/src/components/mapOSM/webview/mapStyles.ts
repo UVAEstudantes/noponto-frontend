@@ -30,6 +30,12 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-card[data-road] .popup-stat:nth-child(odd){padding-left:0}
     .popup-card[data-road] .popup-stat:nth-child(even){border-right:0}
     .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding:7px 0 0}
+    /* Card da barca: nome em ate duas linhas legiveis, meta numa linha
+       so e detalhes abertos sem scroll interno. */
+    .popup-card-barca{max-height:none;overflow:visible}
+    .popup-card-barca .popup-title{font-size:16px;line-height:1.2}
+    .popup-meta-barca{flex-wrap:nowrap;white-space:nowrap}
+    .popup-card[data-road] .popup-details-barca.open{max-height:none;overflow:visible}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
     .popup-status[data-stale="true"]:before{background:#b7791f}
     .gps-warning{font-size:10px;color:#92400e}.gps-warning:empty{display:none}
