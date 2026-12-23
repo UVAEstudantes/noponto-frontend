@@ -1976,6 +1976,8 @@ const Linhas = () => {
                   />
                   <Tarifas
                     linhaId={linhaSelecionada.linha.id}
+                    padraoVersaoId={padraoVersaoSelecionado}
+                    modal={modalAtual}
                   />
 
                   {FREQUENCIA_LINHA_ENABLED && !modalDeGrade && (
