@@ -18,18 +18,29 @@ type AssetIndicador = {
   ancoraY: number;
   orientacao: number;
 };
-function asset(caminho: string, classico = false): AssetIndicador {
+function asset(
+  caminho: string,
+  dimensoes: { largura: number; altura: number } = { largura: 14, altura: 42 },
+): AssetIndicador {
   const svg = fontesIndicadores[caminho];
   if (!svg) throw new Error(`Indicador ausente: ${caminho}`);
   return {
     svg,
-    largura: classico ? 20 : 14,
-    altura: classico ? 23 : 42,
-    ancoraY: classico ? 10 : 21,
-    orientacao: classico ? 180 : 0,
+    largura: dimensoes.largura,
+    altura: dimensoes.altura,
+    ancoraY: dimensoes.altura / 2,
+    orientacao: 0,
   };
 }
-const pin = asset("classico/pin.svg", true);
+// Barca bem menos comprida e mais larga (perto de 3 de comprimento por 2 de
+// largura); VLT e metro so um pouco mais largos que o padrao, sem exagerar.
+const dimensoesBarca = { largura: 25, altura: 35 };
+const dimensoesLargo = { largura: 16, altura: 42 };
+const pin: AssetIndicador = {
+  ...asset("classico/pin.svg", { largura: 20, altura: 23 }),
+  ancoraY: 10,
+  orientacao: 180,
+};
 export const familiasIndicadores = {
   classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, metro: pin, vlt: pin, barca: pin } },
   padrao: {
@@ -38,9 +49,9 @@ export const familiasIndicadores = {
       onibus: asset("padrao/onibus.svg"),
       brt: asset("padrao/brt.svg"),
       trem: asset("padrao/trem.svg"),
-      metro: asset("padrao/metro.svg"),
-      vlt: asset("padrao/vlt.svg"),
-      barca: asset("padrao/barca.svg"),
+      metro: asset("padrao/metro.svg", dimensoesLargo),
+      vlt: asset("padrao/vlt.svg", dimensoesLargo),
+      barca: asset("padrao/barca.svg", dimensoesBarca),
     },
   },
   realista: {
@@ -49,9 +60,9 @@ export const familiasIndicadores = {
       onibus: asset("realista/onibus.svg"),
       brt: asset("realista/brt.svg"),
       trem: asset("realista/trem.svg"),
-      metro: asset("realista/metro.svg"),
-      vlt: asset("realista/vlt.svg"),
-      barca: asset("realista/barca.svg"),
+      metro: asset("realista/metro.svg", dimensoesLargo),
+      vlt: asset("realista/vlt.svg", dimensoesLargo),
+      barca: asset("realista/barca.svg", dimensoesBarca),
     },
   },
 };
