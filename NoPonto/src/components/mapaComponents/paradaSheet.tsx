@@ -916,98 +916,43 @@ const ParadaSheet = ({
                     badge: ['trem','metro','vlt','barca'].includes(c.modal ?? physicalModal ?? '')
                       ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
                       : <BusFront size={19} color={indicadorCor}/>,
-                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
-                    metadata:<><Text
-                          style={{
-                            fontSize: 12,
-                            color: cores.textoSecundario,
-                            marginTop: 2,
-                          }}
-                        >
-                          {metadados.join(" · ")}
-                        </Text>
-                        <View
-                          style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: "700", paddingHorizontal: 6,
-                            paddingVertical: 2, borderRadius: 999,
+                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:1,
+                    metadata:<View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
+                            paddingVertical: 1, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
                             {c.qualidade}
                           </Text>
                           {statusLabel && (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: cores.perigo,
-                                fontWeight: "700",
-                              }}
-                            >
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: cores.perigo, fontWeight: "700" }}>
                               {statusLabel}
                             </Text>
                           )}
-                          {confiancaLabel && (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: cores.textoSecundario,
-                              }}
-                            >
-                              Confianca {confiancaLabel}
+                        </View>,
+                    trailing:<View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: 8, flexShrink: 0 }}>
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text numberOfLines={1} style={{ fontSize: c.etaSeg == null ? 13 : 16, fontWeight: "800", color: textoPrimario }}>
+                            {c.etaSeg == null ? 'Sem previsão' : etaLabel || horarioLabel}
+                          </Text>
+                          {!!etaLabel && !!c.horarioPrevistoLocal && (
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 1 }}>
+                              {c.horarioPrevistoLocal}
                             </Text>
                           )}
-                        </View></>,
-                    trailing:<View style={{ alignItems: "flex-end",maxWidth:110,marginLeft:8,flexShrink:0 }}>
-                        <Text
-                          style={{
-                            fontSize: 17,
-                            fontWeight: "800",
-                            color: textoPrimario,
-                          }}
-                        >
-                          {horarioLabel}
-                        </Text>
-                        {etaLabel && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            {etaLabel}
-                          </Text>
-                        )}
-                        {!itemExpandido && c.distanciaMetros != null && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            {Math.round(c.distanciaMetros)} m
-                          </Text>
-                        )}
-                        {/* Programado ja diz que o horario vem da grade;
-                            repetir a estimativa pela grade no card e o
-                            mesmo significado duas vezes. */}
-                        {!c.referenciaDisponivel && c.qualidade !== "Programado" && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            Sem posição no mapa
-                          </Text>
-                        )}
+                        </View>
                         {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
                           : <ChevronRight size={15} color={cores.textoSecundario} />}
                       </View>,
                     children:itemExpandido && (
                         <View style={{ width: "100%", marginTop: 10, paddingTop: 10,
                           borderTopWidth: 1, borderTopColor: cores.bordaSuave }}>
+                          {(metadados.length > 0 || confiancaLabel || (!c.referenciaDisponivel && c.qualidade !== "Programado")) && (
+                            <Text style={{ fontSize: 12, color: cores.textoSecundario, marginBottom: 8 }}>
+                              {[metadados.join(" · "), confiancaLabel && `Confiança ${confiancaLabel}`,
+                                !c.referenciaDisponivel && c.qualidade !== "Programado" && "Sem posição no mapa"]
+                                .filter(Boolean).join(" · ")}
+                            </Text>
+                          )}
                           <View style={{ flexDirection: "row", gap: 6 }}>
                             {[
                               ...(c.distanciaMetros != null ? [{ Icon: MapPin,
