@@ -86,13 +86,17 @@ export const MAP_WEBVIEW_STYLES = `
        mapa. Efeito visual vai no elemento interno, como em .bus-inner
        e .stop-pin. */
     .user-container{width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
-    .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
+    .user-dot{position:relative;width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
+    .user-dot::after{content:"";position:absolute;inset:-7px;border-radius:50%;background:rgba(56,189,248,.22);animation:user-halo 2.4s ease-out infinite;z-index:-1}
+    @keyframes user-halo{0%{transform:scale(.55);opacity:.9}70%{transform:scale(1.25);opacity:0}100%{transform:scale(1.25);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.user-dot::after{animation:none;opacity:0}}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;
       border-left:7px solid transparent;border-right:7px solid transparent;
       border-bottom:11px solid #38bdf8;
       transform:translate(-50%,-50%) rotate(var(--h,0deg)) translateY(-16px);
-      transform-origin:50% 50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))
+      transform-origin:50% 50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));
+      will-change:transform
     }
 
     .bus-marker{background:transparent;border:none}
