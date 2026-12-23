@@ -7,8 +7,8 @@ import {
 } from "@/src/services/gradeHorarios";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { CalendarClock, ChevronDown } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 
 interface Props {
@@ -24,20 +24,21 @@ const ROTULO_DIA: Record<string, string> = {
   domingo: "domingo",
 };
 
-// Grade do dia de modal de horario programado: todos os horarios para
-// olhar, passados apagados, proxima saida em destaque com a espera e a
-// faixa rolando sozinha ate ela. Recolhida por padrao para nao empurrar
-// tarifa e POIs para longe.
+// Grade do dia de modal de horario programado. Aberta, a proxima saida
+// ganha destaque no topo com a espera, e os horarios vem em malha
+// legivel: passados apagados, futuros normais. Com grade longa, a
+// janela inicial mostra o entorno da proxima e o resto abre no botao.
 export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome }: Props) {
   const { cores } = useTema();
   const [grade, setGrade] = useState<Grade | null>(null);
-  const [aberta, setAberta] = useState(false);
+  const [aberta, setAberta] = useState(true);
+  const [completa, setCompleta] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
-  const faixa = useRef<ScrollView>(null);
 
   useEffect(() => {
     setGrade(null);
-    setAberta(false);
+    setAberta(true);
+    setCompleta(false);
     if (modal !== "barca" || !codigoLinha || !origemParadaCodigo) return;
     let ativo = true;
     buscarGradeBarca(codigoLinha, origemParadaCodigo)
@@ -58,18 +59,16 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
     [grade, agora],
   );
 
-  useEffect(() => {
-    if (!aberta || proxima <= 0) return;
-    // Cada horario ocupa 76px com o respiro; centra a proxima saida.
-    const destino = Math.max(0, proxima * 76 - 110);
-    const timer = setTimeout(() => faixa.current?.scrollTo({ x: destino, animated: true }), 80);
-    return () => clearTimeout(timer);
-  }, [aberta, proxima]);
-
   if (!grade) return null;
   const espera = proxima >= 0
     ? formatarTempoEspera(Math.max(0, Math.round((Date.parse(grade.saidasUtc[proxima]) - agora) / 1000)))
     : null;
+  const total = grade.saidasUtc.length;
+  // Janela inicial: 4 passadas para contexto e as proximas 12.
+  const inicio = completa || proxima < 0 ? 0 : Math.max(0, proxima - 4);
+  const fim = completa ? total : Math.min(total, inicio + 16);
+  const visiveis = grade.saidasUtc.slice(inicio, fim);
+  const temMais = fim - inicio < total;
 
   return (
     <View
@@ -85,14 +84,13 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
         style={{ flexDirection: "row", alignItems: "center", padding: 16, minHeight: 56 }}
       >
         <CalendarClock color={cores.iconeSecundario} size={20} />
-        <View style={{ flex: 1, marginLeft: 12 }}>
+        <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
           <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
             Grade de horários
           </Text>
           <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
             {ROTULO_DIA[grade.tipoDia] ?? grade.tipoDia}
             {origemNome ? ` · saindo de ${origemNome}` : ""}
-            {proxima >= 0 ? ` · próxima ${formatarHoraLocal(grade.saidasUtc[proxima])}` : " · sem mais saídas hoje"}
           </Text>
         </View>
         <ChevronDown
@@ -103,51 +101,108 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
       </PressablePadrao>
 
       {aberta && (
-        <View style={{ borderTopColor: cores.bordaSuave, borderTopWidth: 1, paddingVertical: 14 }}>
-          <ScrollView
-            ref={faixa}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
-          >
-            {grade.saidasUtc.map((saida, indice) => {
+        <View style={{ borderTopColor: cores.bordaSuave, borderTopWidth: 1, padding: 16, paddingTop: 14 }}>
+          {proxima >= 0 ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 12,
+                padding: 14,
+                borderRadius: 16,
+                backgroundColor: cores.fundoPrimario,
+                marginBottom: 14,
+              }}
+            >
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 11, fontWeight: "800", letterSpacing: 0.6, color: cores.textoSobrePrimario, opacity: 0.75 }}>
+                  PRÓXIMA SAÍDA
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: cores.textoSobrePrimario }}>
+                  {origemNome ? `de ${origemNome}` : "pela grade"}
+                  {grade.duracaoMinutos ? ` · travessia de ${grade.duracaoMinutos} min` : ""}
+                </Text>
+              </View>
+              <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
+                <Text style={{ fontSize: 28, fontWeight: "900", color: cores.textoSobrePrimario }}>
+                  {formatarHoraLocal(grade.saidasUtc[proxima])}
+                </Text>
+                {espera && (
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: cores.textoSobrePrimario, opacity: 0.8 }}>
+                    em {espera}
+                  </Text>
+                )}
+              </View>
+            </View>
+          ) : (
+            <Text style={{ fontSize: 13, fontWeight: "600", color: cores.textoSecundario, marginBottom: 14 }}>
+              Sem mais saídas hoje neste sentido.
+            </Text>
+          )}
+
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {visiveis.map((saida, deslocamento) => {
+              const indice = inicio + deslocamento;
               const ehProxima = indice === proxima;
               const passou = proxima === -1 || indice < proxima;
               return (
                 <View
                   key={saida}
+                  accessibilityLabel={`${formatarHoraLocal(saida)}${ehProxima ? ", próxima saída" : passou ? ", já saiu" : ""}`}
                   style={{
-                    width: 68,
-                    paddingVertical: 10,
-                    borderRadius: 14,
+                    width: "22.5%",
+                    paddingVertical: 9,
+                    borderRadius: 12,
                     alignItems: "center",
-                    backgroundColor: ehProxima ? cores.textoDestaque : cores.fundoSecundario,
-                    opacity: passou ? 0.45 : 1,
+                    borderWidth: ehProxima ? 2 : 1,
+                    borderColor: ehProxima ? cores.fundoPrimario : cores.bordaSuave,
+                    backgroundColor: ehProxima ? cores.fundoPrimarioSuave : cores.fundoSecundario,
+                    opacity: passou ? 0.42 : 1,
                   }}
                 >
                   <Text
                     style={{
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: "800",
-                      color: ehProxima ? cores.fundoCard : cores.textoPrimario,
+                      color: cores.textoPrimario,
+                      textDecorationLine: passou ? "line-through" : "none",
                     }}
                   >
                     {formatarHoraLocal(saida)}
                   </Text>
-                  <Text
-                    style={{
-                      fontSize: 10,
-                      fontWeight: "700",
-                      color: ehProxima ? cores.fundoCard : cores.textoSecundario,
-                    }}
-                  >
-                    {ehProxima ? `em ${espera ?? ""}` : passou ? "já saiu" : "programado"}
-                  </Text>
+                  {ehProxima && (
+                    <Text style={{ fontSize: 9, fontWeight: "900", letterSpacing: 0.5, color: cores.textoPrimario }}>
+                      PRÓXIMA
+                    </Text>
+                  )}
                 </View>
               );
             })}
-          </ScrollView>
-          <Text style={{ paddingHorizontal: 16, paddingTop: 12, fontSize: 12, color: cores.textoSecundario }}>
+          </View>
+
+          {temMais && (
+            <PressablePadrao
+              semEscala
+              accessibilityRole="button"
+              accessibilityState={{ expanded: completa }}
+              onPress={() => setCompleta(!completa)}
+              style={{
+                marginTop: 14,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: cores.borda,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
+                {completa ? "Mostrar só o entorno da próxima" : `Ver grade completa (${total} saídas)`}
+              </Text>
+            </PressablePadrao>
+          )}
+
+          <Text style={{ paddingTop: 12, fontSize: 12, lineHeight: 17, color: cores.textoSecundario }}>
             Horário programado da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial.
           </Text>
         </View>

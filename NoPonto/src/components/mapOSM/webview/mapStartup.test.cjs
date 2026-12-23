@@ -253,3 +253,20 @@ test('idle: trem parado e veiculo sem projecao nao mantem loops', () => {
     velocidade: 0, gpsTimestamp: now,
   }, now), false);
 });
+
+test('fit com painel expandido nao clampa no zoom maximo', () => {
+  const {c} = assertStartup(build());
+  const fits = [], paddings = [];
+  c.window.innerHeight = 800;
+  c.map.fitBounds = (bounds, opcoes) => fits.push([bounds, opcoes]);
+  c.map.setPadding = (valor) => paddings.push(valor);
+  // Painel a 75% da tela: padding inferior tem teto de 55%.
+  c.window.setPaddingInferiorMapa(600);
+  assert.equal(paddings.at(-1).bottom, 440);
+  // Foco numa parada: caixa minima de ~500 m e teto de zoom no fit.
+  c.window.fitToCoordinates([{latitude: -22.9, longitude: -43.12}]);
+  const [bounds, opcoes] = fits.at(-1);
+  assert.ok(bounds[1][0] - bounds[0][0] >= 0.0044, 'largura minima');
+  assert.ok(bounds[1][1] - bounds[0][1] >= 0.0044, 'altura minima');
+  assert.equal(opcoes.maxZoom, 16.5);
+});

@@ -54,6 +54,16 @@ function chegadaLabel(chegada?: ChegadaParadaInfo | null) {
   return `Aprox. ${espera}`;
 }
 
+// Horario e espera em linhas separadas: juntos numa linha so, o valor
+// cortava na borda do card ("05:40 · em").
+function valorChegada(chegada?: ChegadaParadaInfo | null) {
+  const espera = formatarTempoEspera(chegada?.etaSeg);
+  if (ehBarca(chegada) && chegada?.horarioPrevistoLocal) {
+    return { principal: chegada.horarioPrevistoLocal, apoio: espera ? `em ${espera}` : null };
+  }
+  return { principal: espera ? `Aprox. ${espera}` : "Sem previsão", apoio: null };
+}
+
 export default function Chegada({
   parada,
   chegada,
@@ -226,29 +236,35 @@ export default function Chegada({
       {/* chegada estimada */}
       <View
         className="p-4 flex-row items-center"
-        style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}
+        style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1, gap: 12 }}
       >
         <HistoryIcon color={cores.iconeSecundario} size={20} />
-        <Text
-          className="font-semibold ml-3"
-          style={{ color: cores.textoPrimario }}
-        >
-          {ehBarca(chegada) ? "Próxima saída (programado)" : "Chegada Estimada"}
-        </Text>
-        {ehBarca(chegada) && (
-          <PressablePadrao
-            semEscala
-            accessibilityRole="button"
-            accessibilityLabel="Sobre o horário programado"
-            accessibilityState={{ expanded: ajudaGrade }}
-            onPress={() => setAjudaGrade(!ajudaGrade)}
-            hitSlop={10}
-            style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
-          >
-            <CircleHelp size={16} color={ajudaGrade ? cores.textoDestaque : cores.textoSecundario} />
-          </PressablePadrao>
-        )}
-        <View style={{ flex: 1 }} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: "row", alignItems: "center" }}>
+            <Text
+              className="font-semibold"
+              style={{ color: cores.textoPrimario, flexShrink: 1 }}
+            >
+              {ehBarca(chegada) ? "Próxima saída" : "Chegada Estimada"}
+            </Text>
+            {ehBarca(chegada) && (
+              <PressablePadrao
+                semEscala
+                accessibilityRole="button"
+                accessibilityLabel="Sobre o horário programado"
+                accessibilityState={{ expanded: ajudaGrade }}
+                onPress={() => setAjudaGrade(!ajudaGrade)}
+                hitSlop={10}
+                style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+              >
+                <CircleHelp size={16} color={ajudaGrade ? cores.textoDestaque : cores.textoSecundario} />
+              </PressablePadrao>
+            )}
+          </View>
+          {ehBarca(chegada) && (
+            <Text style={{ fontSize: 12, color: cores.textoSecundario }}>horário programado</Text>
+          )}
+        </View>
         {chegada ? (
           <PressablePadrao
             onPress={() => onFocarChegada?.(chegada)}
@@ -262,17 +278,25 @@ export default function Chegada({
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 4,
+              gap: 6,
               minHeight: 48,
+              flexShrink: 0,
             }}
           >
-            <Text style={{ color: headerAccent, fontSize: 19, fontWeight: "800" }}>
-              {chegadaLabel(chegada)}
-            </Text>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: headerAccent, fontSize: 20, fontWeight: "800" }}>
+                {valorChegada(chegada).principal}
+              </Text>
+              {valorChegada(chegada).apoio && (
+                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                  {valorChegada(chegada).apoio}
+                </Text>
+              )}
+            </View>
             {podeFocar && <Map size={14} color={headerAccent} />}
           </PressablePadrao>
         ) : (
-          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700" }}>
+          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700", flexShrink: 0 }}>
             {carregando ? "Consultando…" : "Sem previsão"}
           </Text>
         )}
@@ -288,34 +312,42 @@ export default function Chegada({
 
       {/* próxima viagem */}
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>
-        <View className="p-4 flex-row items-center">
+        <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
           {ehBarca(chegada) || ehBarca(proxima) ? <IconeBarca color={cores.iconeSecundario} size={20} /> : <BusFront color={cores.iconeSecundario} size={20} />}
-          <Text className="font-semibold ml-3" style={{ color: cores.textoPrimario }}>
-            Próxima Viagem
-          </Text>
-          <PressablePadrao
-            semEscala
-            accessibilityRole="button"
-            accessibilityLabel="O que é a próxima viagem"
-            accessibilityState={{ expanded: ajudaProxima }}
-            onPress={() => setAjudaProxima(!ajudaProxima)}
-            hitSlop={10}
-            style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
-          >
-            <CircleHelp size={16} color={ajudaProxima ? cores.textoDestaque : cores.textoSecundario} />
-          </PressablePadrao>
-          <View style={{ flex: 1 }} />
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+              Próxima Viagem
+            </Text>
+            <PressablePadrao
+              semEscala
+              accessibilityRole="button"
+              accessibilityLabel="O que é a próxima viagem"
+              accessibilityState={{ expanded: ajudaProxima }}
+              onPress={() => setAjudaProxima(!ajudaProxima)}
+              hitSlop={10}
+              style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+            >
+              <CircleHelp size={16} color={ajudaProxima ? cores.textoDestaque : cores.textoSecundario} />
+            </PressablePadrao>
+          </View>
           <PressablePadrao
             semEscala
             accessibilityRole={podeFocarProxima ? "button" : undefined}
             accessibilityLabel={podeFocarProxima ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa` : undefined}
             disabled={!podeFocarProxima}
             onPress={() => proxima && onFocarChegada?.(proxima)}
-            style={{ flexDirection: "row", alignItems: "center", minHeight: 44 }}
+            style={{ flexDirection: "row", alignItems: "center", minHeight: 44, flexShrink: 0 }}
           >
-            <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-              {proximaLabel ?? "Sem informação"}
-            </Text>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>
+                {proxima ? valorChegada(proxima).principal : "Sem informação"}
+              </Text>
+              {proxima && valorChegada(proxima).apoio && (
+                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                  {valorChegada(proxima).apoio}
+                </Text>
+              )}
+            </View>
             {podeFocarProxima && <Map size={14} color={cores.iconeSecundario} style={{ marginLeft: 6 }} />}
           </PressablePadrao>
         </View>
