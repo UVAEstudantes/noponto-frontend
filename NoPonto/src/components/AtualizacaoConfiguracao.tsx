@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import { ArrowRight, CheckCircle2, Download, RefreshCw } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { compararVersoes, type VersaoAppInfo } from '../services/avisos';
@@ -9,6 +9,7 @@ import { atualizacaoInternaDisponivel } from '../services/atualizacaoApp';
 import { FluxoAtualizacao } from './AtualizacaoApp';
 import { AtualizacaoOtaConfiguracao } from './AtualizacaoOta';
 import { mostrarToast } from './ui/ToastAcao';
+import PressablePadrao from './ui/PressablePadrao';
 
 // Card "Atualizacao do app" em Configuracoes: mostra a versao instalada e
 // permite verificar manualmente, sem esperar o aviso da abertura. No canal
@@ -104,7 +105,7 @@ export function AtualizacaoConfiguracao() {
             A versão {anunciada?.versaoRecente} já está disponível no site.
           </Text>
           {!!anunciada?.urlAtualizacao && (
-            <Pressable
+            <PressablePadrao
               accessibilityRole="button"
               accessibilityLabel="Atualizar agora pelo site"
               onPress={() =>
@@ -116,10 +117,11 @@ export function AtualizacaoConfiguracao() {
                   }),
                 )
               }
-              style={({ pressed }) => [styles.botao, { opacity: pressed ? 0.7 : 1 }]}
+              style={[styles.botao, { backgroundColor: cores.fundoPrimario }]}
             >
-              <Text style={styles.textoBotao}>Atualizar agora</Text>
-            </Pressable>
+              <Download size={18} color={cores.textoSobrePrimario} />
+              <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Atualizar agora</Text>
+            </PressablePadrao>
           )}
         </>
       )}
@@ -127,27 +129,38 @@ export function AtualizacaoConfiguracao() {
       {producao && !temNova && (
         <>
           {verificado && (
-            <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-              Você já está na versão mais recente.
-              {ultimaVerificacao ? ` Verificado às ${ultimaVerificacao.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : ''}
-            </Text>
+            <View style={[styles.status, { backgroundColor: cores.fundoSecundario }]}>
+              <CheckCircle2 size={16} color={temaAtual === 'escuro' ? '#4ADE80' : '#15803D'} />
+              <Text style={[styles.statusTexto, { color: cores.textoPrimario }]}>
+                Você já está na versão mais recente.
+                {ultimaVerificacao ? ` Verificado às ${ultimaVerificacao.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : ''}
+              </Text>
+            </View>
           )}
-          <Pressable
+          <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel="Verificar atualização"
             accessibilityState={{ disabled: verificando, busy: verificando }}
             disabled={verificando}
             onPress={() => void verificar()}
-            style={({ pressed }) => [
-              styles.botao,
-              { opacity: verificando ? 0.85 : pressed ? 0.8 : 1 },
+            style={[
+              styles.botaoSecundario,
+              {
+                backgroundColor: cores.fundoSecundario,
+                borderColor: cores.borda,
+                opacity: verificando ? 0.85 : 1,
+              },
             ]}
           >
-            {verificando && <ActivityIndicator size="small" color="#1A1A1A" />}
-            <Text style={styles.textoBotao}>
-              {verificando ? 'Verificando...' : 'Verificar atualização'}
+            {verificando ? (
+              <ActivityIndicator size="small" color={cores.textoPrimario} />
+            ) : (
+              <Download size={18} color={cores.textoPrimario} />
+            )}
+            <Text style={[styles.textoBotao, { color: cores.textoPrimario }]}>
+              {verificando ? 'Verificando...' : 'Verificar nova versão (APK)'}
             </Text>
-          </Pressable>
+          </PressablePadrao>
         </>
       )}
     </View>
@@ -156,14 +169,14 @@ export function AtualizacaoConfiguracao() {
 
 const styles = StyleSheet.create({
   card: {
-    marginTop: 24,
+    marginTop: 16,
     padding: 16,
     gap: 12,
-    borderRadius: 20,
+    borderRadius: 16,
     borderWidth: 1,
   },
   cabecalho: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  icone: { padding: 12, borderRadius: 14, backgroundColor: '#FFC10720' },
+  icone: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFC10720' },
   textos: { flex: 1, gap: 4 },
   titulo: { fontSize: 17, fontWeight: '700' },
   descricao: { fontSize: 14, lineHeight: 20 },
@@ -180,17 +193,37 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     minHeight: 52,
-    backgroundColor: '#FFC107',
     borderRadius: 14,
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
+  botaoSecundario: {
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    minHeight: 52,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 24,
+    paddingVertical: 14,
+  },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  statusTexto: { flex: 1, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   textoBotao: {
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
-    color: '#1A1A1A',
     textAlign: 'center',
     flexShrink: 1,
   },
 });
+
