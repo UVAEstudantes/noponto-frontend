@@ -40,8 +40,6 @@ import Animated, {
   runOnJS,
 } from "react-native-reanimated";
 import {
-  Animated as NativeAnimated,
-  useWindowDimensions,
   Dimensions,
   Modal,
   Pressable,
@@ -223,63 +221,65 @@ function IconeModal({ modal, cor }: { modal: string; cor: string }) {
 }
 
 // ─── SelectModalLinhas ──────────────────────────────────────────────────────
-function SegmentoModal({ largura, children }: { largura: number; children: React.ReactNode }) {
-  const reduzido = useMovimentoReduzido();
-  const value = React.useRef(new NativeAnimated.Value(largura)).current;
-  const primeiraMedicao = React.useRef(true);
-  React.useEffect(() => {
-    if (primeiraMedicao.current) { primeiraMedicao.current = false; value.setValue(largura); return; }
-    const animation = NativeAnimated.timing(value, { toValue: largura, duration: reduzido ? 0 : 180, useNativeDriver: false });
-    animation.start(); return () => animation.stop();
-  }, [largura, reduzido, value]);
-  return <NativeAnimated.View style={{ width: value }}>{children}</NativeAnimated.View>;
-}
+// Faixa linear rolavel: com 6 modais a grade quebrava a leitura. O
+// selecionado expande com o nome e entra na tela sozinho; os demais
+// ficam so com o icone, como antes.
 function SelectModalLinhas({ opcoes, selecionadoId, onSelecionar }: {
   opcoes: { id: string; nome: string }[]; selecionadoId?: string | null; onSelecionar: (id: string) => void;
 }) {
   const { cores } = useTema();
-  const { fontScale } = useWindowDimensions();
   const reduzido = useMovimentoReduzido();
-  const [largura, setLargura] = React.useState(0);
-  const inner = Math.max(0, largura - 4);
+  const rolagemRef = React.useRef<ScrollView>(null);
+  const posicoesRef = React.useRef<Record<string, number>>({});
   const idx = opcoes.findIndex(item => item.id === selecionadoId);
-  const fallback = fontScale > 1.25 || (largura > 0 && inner < (opcoes.length - 1) * 48 + 88);
-  const cols = Math.max(1, fallback ? Math.min(fontScale > 1.8 ? 1 : 2, opcoes.length) : opcoes.length);
-  const rowHeight = fallback ? Math.max(48, Math.ceil(fontScale * 22 + 18)) : 44;
-  const activeWidth = Math.max(44, inner - (opcoes.length - 1) * 48);
-  const cell = Math.max(44, (inner - (cols - 1) * 4) / cols);
-  const widths = opcoes.map((_, i) => fallback || idx < 0 ? cell : i === idx ? activeWidth : 44);
-  const left = 2 + (fallback ? Math.max(0, idx) % cols * (cell + 4) : Math.max(0, idx) * 48);
-  const top = 2 + (fallback ? Math.floor(Math.max(0, idx) / cols) * (rowHeight + 4) : 0);
-  const targetWidth = widths[idx] ?? cell;
-  const indicator = React.useRef({ left: new NativeAnimated.Value(left), top: new NativeAnimated.Value(top), width: new NativeAnimated.Value(targetWidth) }).current;
-  const indicadorMedido = React.useRef(false);
   React.useEffect(() => {
-    if (!indicadorMedido.current) {
-      if (largura <= 0) return;
-      indicadorMedido.current = true;
-      indicator.left.setValue(left); indicator.top.setValue(top); indicator.width.setValue(targetWidth);
-      return;
-    }
-    const animation = NativeAnimated.parallel([
-      NativeAnimated.timing(indicator.left, { toValue: left, duration: reduzido ? 0 : 180, useNativeDriver: false }),
-      NativeAnimated.timing(indicator.top, { toValue: top, duration: reduzido ? 0 : 180, useNativeDriver: false }),
-      NativeAnimated.timing(indicator.width, { toValue: targetWidth, duration: reduzido ? 0 : 180, useNativeDriver: false }),
-    ]);
-    animation.start(); return () => animation.stop();
-  }, [left, top, targetWidth, largura, reduzido, indicator]);
-  const rows = Array.from({ length: Math.ceil(opcoes.length / cols) }, (_, row) => opcoes.slice(row * cols, (row + 1) * cols));
-  return <View onLayout={event => setLargura(event.nativeEvent.layout.width)} style={{ marginHorizontal: 8, marginVertical: 8, padding: 2, gap: 4, borderRadius: 15, backgroundColor: cores.fundoSecundario }}>
-    <NativeAnimated.View pointerEvents="none" style={{ position: "absolute", left: 0, top: 0, height: rowHeight, borderRadius: 11, backgroundColor: "#FFC107", transform: [{ translateX: indicator.left }, { translateY: indicator.top }], width: indicator.width, opacity: idx >= 0 && largura > 0 ? 1 : 0 }}/>
-    {rows.filter(row => row.length).map((row, r) => <View key={r} style={{ flexDirection: "row", gap: 4 }}>
-      {row.map((item, c) => { const i = r * cols + c; const selected = i === idx; const { Icon } = identidadeModalMapa(item.id);
-        return <SegmentoModal key={item.id} largura={widths[i]}><Pressable accessibilityRole="button" accessibilityLabel={item.nome} accessibilityState={{ selected }} onPress={() => onSelecionar(item.id)} android_ripple={{ color: "rgba(0,0,0,.12)" }}
-          style={{ minHeight: rowHeight, paddingHorizontal: 5, paddingVertical: 8, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderRadius: 11 }}>
-          <Icon size={21} color={selected ? "#302600" : cores.textoSecundario}/>{selected && <Text numberOfLines={fallback ? undefined : 1} style={{ flexShrink: 1, fontSize: 12, fontWeight: "700", color: "#302600" }}>{item.nome}</Text>}
-        </Pressable></SegmentoModal>;
+    if (idx < 0) return;
+    const x = posicoesRef.current[opcoes[idx].id];
+    if (x != null) rolagemRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: !reduzido });
+  }, [idx, opcoes, reduzido]);
+  return (
+    <ScrollView
+      ref={rolagemRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: 8, marginVertical: 8, borderRadius: 15, backgroundColor: cores.fundoSecundario }}
+      contentContainerStyle={{ padding: 4, gap: 4, flexDirection: "row" }}
+    >
+      {opcoes.map((item) => {
+        const selected = item.id === selecionadoId;
+        const { Icon } = identidadeModalMapa(item.id);
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityLabel={item.nome}
+            accessibilityState={{ selected }}
+            onPress={() => onSelecionar(item.id)}
+            onLayout={(event) => { posicoesRef.current[item.id] = event.nativeEvent.layout.x; }}
+            android_ripple={{ color: "rgba(0,0,0,.12)" }}
+            style={{
+              minWidth: selected ? 104 : 52,
+              minHeight: 48,
+              paddingHorizontal: selected ? 14 : 8,
+              flexDirection: "row",
+              gap: 7,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 11,
+              backgroundColor: selected ? "#FFC107" : "transparent",
+            }}
+          >
+            <Icon size={21} color={selected ? "#302600" : cores.textoSecundario} />
+            {selected && (
+              <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "700", color: "#302600" }}>
+                {item.nome}
+              </Text>
+            )}
+          </Pressable>
+        );
       })}
-    </View>)}
-  </View>;
+    </ScrollView>
+  );
 }
 
 // ─── LinhaCard ────────────────────────────────────────────────────────────
@@ -310,7 +310,9 @@ function LinhaCard({
   const iconeBg = misturar(linha.cor, cores.fundoSecundario, 0.25);
 
   const identidade = apresentarIdentidadeLinha({ codigo: linha.linhaCodigo,
-    nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal });
+    nome: linha.modal === "onibus" || linha.modal === "brt"
+      ? linha.subtitulo || linha.nomeExibicao : linha.nomeExibicao,
+    modal: linha.modal });
   const codigo = identidade.titulo;
   const descricao = identidade.subtitulo;
 
@@ -791,7 +793,7 @@ function LinhasContainer({
             </Pressable>
           </View>
           {limiteLinhasAtingido && <Text style={{ marginTop: 6, fontSize: 11,
-            color: cores.textoSecundario }}>Limite de 10 linhas atingido. Remova uma linha para adicionar outra.</Text>}
+            color: cores.textoSecundario }}>Limite de 10 linhas neste modal. Remova uma para adicionar outra.</Text>}
         </View>}
 
         {/* Lista */}

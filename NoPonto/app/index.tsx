@@ -82,6 +82,7 @@ import {
 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosFerroviariosVisiveis } from "@/src/services/veiculosMapa";
 import { apresentarIdentidadeLinha, deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
+import { MAX_LINHAS_POR_MODAL, limiteDoModalAtingido } from "@/src/services/limiteLinhas";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
@@ -107,7 +108,6 @@ import React, {
 import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const MAX_LINHAS = 10;
 const Home = () => {
   const tutorial = useTutorial();
   const reportStartupReady = React.useContext(StartupContext);
@@ -554,16 +554,16 @@ const Home = () => {
     async (opcao: OpcaoBusca) => {
       const { linha, nomeExibicao } = opcao;
       if (!linha?.id) { selecionandoBuscaRef.current = false; return; }
-      if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && linhasSelecionadas.length >= MAX_LINHAS) {
-        selecionandoBuscaRef.current = false;
-        fecharBusca();
-        mostrarToast({ tipo: 'neutro', titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
-      }
       const linhaCodigo = linha.codigo || linha.nome;
       const modal = categoriaLinhaV2({
         tipoRota: linha.tipoRota ?? "",
         modal: linha.modal ?? "",
       }) as ModalApiTransporte;
+      if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && limiteDoModalAtingido(linhasSelecionadas, modal)) {
+        selecionandoBuscaRef.current = false;
+        fecharBusca();
+        mostrarToast({ tipo: 'neutro', titulo: 'Limite de linhas', descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para selecionar outra.` }); return;
+      }
       focoRequestRef.current += 1;
       setLinhaFoco(null);
       mapRef.current?.fecharCardParada();
@@ -577,7 +577,7 @@ const Home = () => {
       setLinhasSelecionadas((prev) => {
         if (
           prev.some((l) => l.linhaId === linha.id) ||
-          prev.length >= MAX_LINHAS
+          limiteDoModalAtingido(prev, modal)
         ) {
           return prev;
         }
@@ -680,10 +680,10 @@ const Home = () => {
   const adicionarFavoritaSelecionadas = useCallback((id: string) => {
     const linha = favoritasConfiguradas.find((item) => item.linhaId === id);
     if (!linha || linhasSelecionadas.some((item) => item.linhaId === id)) return;
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: "Remova uma linha da lista normal antes de adicionar outra." }); return;
+    if (limiteDoModalAtingido(linhasSelecionadas, linha.modal)) {
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para adicionar outra.` }); return;
     }
-    setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || prev.length >= MAX_LINHAS
+    setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || limiteDoModalAtingido(prev, linha.modal)
       ? prev : [...prev, { ...linha }]);
   }, [favoritasConfiguradas, linhasSelecionadas]);
   const toggleContainer = useCallback(() => {
@@ -718,15 +718,15 @@ const Home = () => {
   }, [viewMode, tutorial.filterSelected]);
 
   const adicionarLinha = useCallback(() => {
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.` });
+    if (limiteDoModalAtingido(linhasSelecionadas, normalModal)) {
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS_POR_MODAL} linhas por modal. Remova uma deste modal para adicionar outra.` });
       return;
     }
     // A busca conserva sua categoria independente da visualização.
     adicionarLinhaPendenteRef.current = true;
     setBuscaAberta(false);
     setContainerAberto(false);
-  }, [linhasSelecionadas.length]);
+  }, [linhasSelecionadas, normalModal]);
 
   const aoRecolherLinhas = useCallback(() => {
     if (!adicionarLinhaPendenteRef.current) return;
@@ -1263,18 +1263,18 @@ const Home = () => {
   const adicionarLinhaFoco = useCallback(() => {
     if (!linhaFoco) return;
     if (linhaFocoNaLista) { sairDoFoco(); return; }
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
+    if (limiteDoModalAtingido(linhasSelecionadas, linhaFoco.modal)) {
       mostrarToast({ tipo: "neutro", titulo: "Limite de linhas",
-        descricao: "Remova uma linha da lista normal antes de adicionar outra." });
+        descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para adicionar outra.` });
       return;
     }
     setLinhasSelecionadas((prev) => prev.some((linha) => linha.linhaId === linhaFoco.linhaId)
-      || prev.length >= MAX_LINHAS ? prev : [...prev, { ...linhaFoco }]);
+      || limiteDoModalAtingido(prev, linhaFoco.modal) ? prev : [...prev, { ...linhaFoco }]);
     setViewMode("normal");
     setNormalModal(linhaFoco.modal);
     sairDoFoco();
     mostrarToast({ tipo: "sucesso", titulo: `${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
-  }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas.length, sairDoFoco]);
+  }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas, sairDoFoco]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
     const indice = homonimasEscolha.indice + delta;
@@ -1457,7 +1457,7 @@ const Home = () => {
         aoSelecionarModal={selecionarModalPainel}
         aoAdicionarLinha={adicionarLinha}
         aoRecolher={aoRecolherLinhas}
-        limiteLinhasAtingido={linhasSelecionadas.length >= MAX_LINHAS}
+        limiteLinhasAtingido={limiteDoModalAtingido(linhasSelecionadas, normalModal)}
       />
 
       {linhaFoco && (() => {
