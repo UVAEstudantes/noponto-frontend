@@ -694,13 +694,19 @@ export function resumoMovimentoRapido(
           : percentual > -15
             ? "Movimento típico"
             : "Movimento baixo";
+  // Texto de apoio em linguagem simples: percentual solto com
+  // "vs" nao diz nada de relance; dizer mais/menos embarques que
+  // a media do dia responde direto. Perto da media, a frase e
+  // qualitativa em vez de percentual pequeno sem significado.
   const comparacao =
-    percentual === 0
-      ? "na média do dia"
-      : `${percentual > 0 ? "+" : ""}${percentual}% vs média do dia`;
+    Math.abs(percentual) <= 5
+      ? "quase igual à média do dia"
+      : percentual > 0
+        ? `${percentual}% mais embarques que a média do dia`
+        : `${-percentual}% menos embarques que a média do dia`;
   const apoio =
     pico && pico.hora !== hora && percentual >= 15
       ? `${comparacao} · pico às ${pico.hora}h`
-      : `${comparacao} ${onde(perfil.escopo)}`;
+      : comparacao;
   return { titulo, apoio };
 }

@@ -412,9 +412,9 @@ export default function FrequenciaMovimento({
     intervalo: intervaloAgora !== null ? `a cada ~${formatarIntervalo(intervaloAgora)}` : null,
     intervaloApoio:
       itemAgora?.faixaMinSegundos != null && itemAgora?.faixaMaxSegundos != null
-        ? `geralmente ${formatarIntervalo(itemAgora.faixaMinSegundos)}–${formatarIntervalo(itemAgora.faixaMaxSegundos)} · neste sentido`
+        ? `costuma variar de ${formatarIntervalo(itemAgora.faixaMinSegundos)} a ${formatarIntervalo(itemAgora.faixaMaxSegundos)}`
         : intervaloAgora !== null
-          ? "neste sentido"
+          ? "medido neste sentido"
           : null,
     movimento: movimentoHoje ? resumoMovimentoRapido(movimentoHoje, horaAtual) : null,
   };

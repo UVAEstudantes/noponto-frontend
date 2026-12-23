@@ -249,9 +249,9 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
   // parada), valor e faixa curta; numero inteiro fica no detalhe.
   assert.equal(agora.rotulo, 'Agora · neste sentido');
   assert.equal(agora.valor, 'a cada ~8 min');
-  assert.equal(agora.faixa, 'geralmente 6–11 min');
-  assert.equal(agora.complemento, 'geralmente 6–11 min');
-  assert.match(agora.detalhe, /Geralmente 6–11 min/);
+  assert.equal(agora.faixa, 'costuma variar de 6 a 11 min');
+  assert.equal(agora.complemento, 'costuma variar de 6 a 11 min');
+  assert.match(agora.detalhe, /Costuma variar de 6 a 11 min/);
   assert.match(agora.detalhe, /~8 viagens por hora/);
   assert.doesNotMatch(agora.detalhe, /\d,\d/);
   assert.match(agora.detalhe, /120 passagens observadas/);
