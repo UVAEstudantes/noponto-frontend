@@ -13,6 +13,23 @@ import {
   type ModalIndicador,
 } from "../constants/indicadores";
 import { renderizarIndicador } from "../services/apresentacaoIndicadores";
+import {
+  IconeBarca,
+  IconeBrt,
+  IconeMetro,
+  IconeOnibus,
+  IconeTrem,
+  IconeVlt,
+} from "./iconesModais";
+
+const iconesModais = {
+  onibus: IconeOnibus,
+  brt: IconeBrt,
+  trem: IconeTrem,
+  metro: IconeMetro,
+  vlt: IconeVlt,
+  barca: IconeBarca,
+};
 
 export default function IndicadoresConfiguracao() {
   const { cores } = useTema();
@@ -91,48 +108,58 @@ export default function IndicadoresConfiguracao() {
             style={{ color: cores.textoSecundario }}
           >
             {preferencias.global
-              ? "O estilo selecionado vale para Ônibus, BRT e Trem."
+              ? "O estilo selecionado vale para todos os modais."
               : "Escolha um modal para personalizar seu indicador."}
           </Text>
           {!preferencias.global && (
-            <View className="mb-3 flex-row">
-              {modaisIndicadores.map((item, index) => (
-                <Pressable
-                  key={item.id}
-                  disabled={carregando}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`${item.nome}: ${familiasIndicadores[preferencias.individuais[item.id]].nome}`}
-                  accessibilityState={{ selected: modal === item.id }}
-                  onPress={() => setModal(item.id)}
-                  className="flex-1 rounded-xl p-3 items-center mb-2"
-                  style={{
-                    marginRight: index < 2 ? 8 : 0,
-                    backgroundColor:
-                      modal === item.id
+            <View
+              className="mb-3 flex-row flex-wrap"
+              style={{ gap: 8 }}
+              accessibilityRole="radiogroup"
+            >
+              {modaisIndicadores.map((item) => {
+                const ativo = modal === item.id;
+                const Icone = iconesModais[item.id];
+                return (
+                  <Pressable
+                    key={item.id}
+                    disabled={carregando}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`${item.nome}: ${familiasIndicadores[preferencias.individuais[item.id]].nome}`}
+                    accessibilityState={{ selected: ativo }}
+                    onPress={() => setModal(item.id)}
+                    className="rounded-2xl px-2 py-3 items-center"
+                    style={{
+                      flexBasis: "31%",
+                      flexGrow: 1,
+                      backgroundColor: ativo
                         ? cores.fundoSecundario
                         : cores.fundoPainel,
-                    borderWidth: 1,
-                    borderColor:
-                      modal === item.id ? cores.fundoPrimario : cores.borda,
-                  }}
-                >
-                  <Text
-                    className="text-sm font-semibold"
-                    style={{ color: cores.textoPrimario }}
+                      borderWidth: 1,
+                      borderColor: ativo ? cores.fundoPrimario : cores.borda,
+                    }}
                   >
-                    {item.nome}
-                  </Text>
-                  <Text
-                    className="text-xs mt-1"
-                    style={{ color: cores.textoSecundario }}
-                  >
-                    {
-                      familiasIndicadores[preferencias.individuais[item.id]]
-                        .nome
-                    }
-                  </Text>
-                </Pressable>
-              ))}
+                    <Icone
+                      size={22}
+                      color={ativo ? cores.fundoPrimario : cores.iconeSecundario}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      className="text-sm font-semibold mt-1"
+                      style={{ color: cores.textoPrimario }}
+                    >
+                      {item.nome}
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      className="text-xs"
+                      style={{ color: cores.textoSecundario }}
+                    >
+                      {familiasIndicadores[preferencias.individuais[item.id]].nome}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
           )}
           {estilosIndicadores.map((estilo) => {
@@ -156,30 +183,28 @@ export default function IndicadoresConfiguracao() {
                         },
                   )
                 }
-                className="rounded-xl p-3 mb-2 flex-row items-center"
+                className="rounded-2xl p-3 mb-2"
                 style={{
                   backgroundColor: ativo
                     ? cores.fundoSecundario
                     : cores.fundoPainel,
                   borderColor: ativo ? cores.fundoPrimario : cores.bordaSuave,
                   borderWidth: 1,
-                  flexWrap: "wrap",
-                  gap: 8,
                 }}
               >
-                <View style={{ flexGrow: 1, flexBasis: 80 }}>
+                <View className="flex-row items-center justify-between mb-2">
                   <Text
+                    numberOfLines={1}
                     className="text-sm font-semibold"
                     style={{ color: cores.textoPrimario }}
                   >
                     {estilo.nome}
                   </Text>
-                  <View style={{ marginTop: 6 }}>
-                    <CheckSelecao selecionado={ativo} tamanho={20} mostrarVazio={false} />
-                  </View>
+                  <CheckSelecao selecionado={ativo} tamanho={20} mostrarVazio={false} />
                 </View>
                 <View
-                  className="flex-row"
+                  className="flex-row flex-wrap"
+                  style={{ gap: 4 }}
                   pointerEvents="none"
                   accessibilityElementsHidden
                   importantForAccessibility="no-hide-descendants"
@@ -193,23 +218,29 @@ export default function IndicadoresConfiguracao() {
                     return (
                       <View
                         key={item.id}
-                        style={{ width: 48, alignItems: "center" }}
+                        style={{
+                          flexBasis: preferencias.global ? "31%" : "100%",
+                          flexGrow: 1,
+                          alignItems: "center",
+                          paddingVertical: 4,
+                        }}
                       >
                         <View
                           style={{
-                            height: 68,
+                            height: 64,
                             alignItems: "center",
                             justifyContent: "center",
                           }}
                         >
                           <SvgXml
                             xml={previa.svg}
-                            width={previa.largura * 1.5}
-                            height={previa.altura * 1.5}
+                            width={previa.largura * 1.4}
+                            height={previa.altura * 1.4}
                           />
                         </View>
                         <Text
-                          className="text-xs"
+                          numberOfLines={1}
+                          className="text-xs mt-1"
                           style={{ color: cores.textoSecundario }}
                         >
                           {item.nome}
