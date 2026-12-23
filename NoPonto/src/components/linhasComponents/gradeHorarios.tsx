@@ -1,6 +1,7 @@
 import { useTema } from "@/src/hooks/useTema";
 import {
   buscarGradeBarca,
+  buscarGradeTrem,
   formatarHoraLocal,
   indiceProximaSaida,
   intervaloDaGrade,
@@ -11,6 +12,7 @@ import { CalendarClock, ChevronDown, ChevronUp } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 
 interface Props {
   modal?: string | null;
@@ -34,17 +36,17 @@ const ROTULO_DIA: Record<string, string> = {
 export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome, onIntervaloGrade }: Props) {
   const { cores } = useTema();
   const [grade, setGrade] = useState<Grade | null>(null);
-  const [aberta, setAberta] = useState(true);
+  const [aberta, setAberta] = useState(false);
   const [completa, setCompleta] = useState(false);
   const [agora, setAgora] = useState(() => Date.now());
 
   useEffect(() => {
     setGrade(null);
-    setAberta(true);
+    setAberta(false);
     setCompleta(false);
-    if (modal !== "barca" || !codigoLinha || !origemParadaCodigo) return;
+    if ((modal !== "barca" && modal !== "trem") || !codigoLinha || !origemParadaCodigo) return;
     let ativo = true;
-    buscarGradeBarca(codigoLinha, origemParadaCodigo)
+    (modal === "trem" ? buscarGradeTrem : buscarGradeBarca)(codigoLinha, origemParadaCodigo)
       .then((resultado) => { if (ativo) setGrade(resultado); })
       .catch(() => { if (ativo) setGrade(null); });
     return () => { ativo = false; };
@@ -78,37 +80,15 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
   const temMais = fim - inicio < total;
 
   return (
-    <View
-      className="m-5 mt-0 rounded-2xl shadow-md overflow-hidden"
-      style={{ backgroundColor: cores.fundoCard, borderColor: cores.borda, borderWidth: 1 }}
+    <SecaoRecolhivel
+      titulo="Grade de horários"
+      subtitulo={`${ROTULO_DIA[grade.tipoDia] ?? grade.tipoDia}${origemNome ? ` · saindo de ${origemNome}` : ""}`}
+      resumo={proxima >= 0 ? formatarHoraLocal(grade.saidasUtc[proxima]) : null}
+      Icone={CalendarClock}
+      aberto={aberta}
+      onAlternar={() => setAberta(!aberta)}
     >
-      <PressablePadrao
-        semEscala
-        accessibilityRole="button"
-        accessibilityState={{ expanded: aberta }}
-        accessibilityLabel={`Grade de horários${origemNome ? ` saindo de ${origemNome}` : ""}`}
-        onPress={() => setAberta(!aberta)}
-        style={{ flexDirection: "row", alignItems: "center", padding: 16, minHeight: 56 }}
-      >
-        <CalendarClock color={cores.iconeSecundario} size={20} />
-        <View style={{ flex: 1, marginLeft: 12, minWidth: 0 }}>
-          <Text className="font-semibold" style={{ color: cores.textoPrimario }}>
-            Grade de horários
-          </Text>
-          <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-            {ROTULO_DIA[grade.tipoDia] ?? grade.tipoDia}
-            {origemNome ? ` · saindo de ${origemNome}` : ""}
-          </Text>
-        </View>
-        <ChevronDown
-          size={18}
-          color={cores.textoSecundario}
-          style={{ transform: [{ rotate: aberta ? "180deg" : "0deg" }] }}
-        />
-      </PressablePadrao>
-
-      {aberta && (
-        <View style={{ borderTopColor: cores.bordaSuave, borderTopWidth: 1, padding: 16, paddingTop: 14 }}>
+        <View style={{ padding: 16, paddingTop: 14 }}>
           {proxima >= 0 ? (
             <View
               style={{
@@ -127,7 +107,7 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
                 </Text>
                 <Text style={{ fontSize: 13, fontWeight: "600", color: cores.textoSobrePrimario }}>
                   {origemNome ? `de ${origemNome}` : "pela grade"}
-                  {grade.duracaoMinutos ? ` · travessia de ${grade.duracaoMinutos} min` : ""}
+                  {grade.duracaoMinutos ? ` · ${modal === "trem" ? "viagem" : "travessia"} de ${grade.duracaoMinutos} min` : ""}
                 </Text>
               </View>
               <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
@@ -240,10 +220,11 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
           )}
 
           <Text style={{ paddingTop: 12, fontSize: 12, lineHeight: 17, color: cores.textoSecundario }}>
-            Horário programado da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial.
+            {modal === "trem"
+              ? "Horário programado da operadora. A chegada estimada pode variar conforme a operação."
+              : "Horário programado da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial."}
           </Text>
         </View>
-      )}
-    </View>
+    </SecaoRecolhivel>
   );
 }

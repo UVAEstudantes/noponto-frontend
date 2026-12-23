@@ -2,6 +2,7 @@ import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import {
 import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
@@ -90,7 +91,6 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
-  CircleHelp,
   Footprints,
   ListFilter,
   MapPinned,
@@ -497,31 +497,20 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
   });
 
   return (
-    <View style={{ marginBottom: 16 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 20, marginBottom: 4, marginTop: 4 }}>
-        <PressablePadrao onPress={() => setAberto(!aberto)} accessibilityRole="button" accessibilityLabel={aberto ? "Recolher pontos de interesse" : "Expandir pontos de interesse"} accessibilityState={{ expanded: aberto }} semEscala style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, opacity: pressed ? 0.75 : 1 })}>
-          <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
-            Pontos de Interesse
-          </Text>
-          {aberto ? <ChevronUp size={18} color={cores.textoSecundario} /> : <ChevronDown size={18} color={cores.textoSecundario} />}
-        </PressablePadrao>
-        <PressablePadrao
-          onPress={() => setAjudaAberta(!ajudaAberta)}
-          accessibilityRole="button"
-          accessibilityLabel="O que são os pontos de interesse"
-          accessibilityState={{ expanded: ajudaAberta }}
-          hitSlop={10}
-          style={{ width: 32, height: 32, marginLeft: 2, alignItems: "center", justifyContent: "center" }}
-        >
-          <CircleHelp size={17} color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario} />
-        </PressablePadrao>
-        <View style={{ flex: 1 }} />
-        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{total} {total === 1 ? "lugar" : "lugares"}</Text>
-      </View>
-
-      {aberto && (<>
+    <SecaoRecolhivel
+      titulo="Pontos de Interesse"
+      subtitulo="Onde descer nesta linha"
+      resumo={`${total} ${total === 1 ? "lugar" : "lugares"}`}
+      Icone={MapPinned}
+      aberto={aberto}
+      onAlternar={() => setAberto(!aberto)}
+      ajudaAberta={ajudaAberta}
+      onAlternarAjuda={() => { setAjudaAberta(!ajudaAberta); if (!ajudaAberta) setAberto(true); }}
+      rotuloAjuda="O que são os pontos de interesse"
+      conteudoSemCard
+    >
       {ajudaAberta && (
-        <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
+        <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 0, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
           <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
             São lugares perto das {rotuloParadas} desta linha, como hospitais, shoppings e escolas. Toque em um lugar para ver onde descer e quanto você anda depois da {rotuloParada}.
           </Text>
@@ -529,14 +518,14 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       )}
 
       {/* lineHeight fixo: o skeleton reserva exatamente esta altura. */}
-      <Text style={{ fontSize: 12, lineHeight: 15, color: cores.textoSecundario, marginHorizontal: 20, marginBottom: 10 }}>
+      <Text style={{ fontSize: 12, lineHeight: 15, color: cores.textoSecundario, marginHorizontal: 0, marginBottom: 10 }}>
         {escopoEfetivo === "parada"
           ? `${daParada.length} ${daParada.length === 1 ? "lugar" : "lugares"} para descer em ${paradaAtual?.nome}`
           : textoResumoPois(resposta)}
       </Text>
 
       {/* Escopo: a linha inteira ou so a parada observada. */}
-      <View style={{ flexDirection: "row", marginHorizontal: 20, marginBottom: 10, padding: 3, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
+      <View style={{ flexDirection: "row", marginHorizontal: 0, marginBottom: 10, padding: 3, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
         {([
           { valor: "linha" as EscopoPois, rotulo: "Linha toda", Icone: Route, quantidade: pois.length },
           { valor: "parada" as EscopoPois, rotulo: `Nesta ${rotuloParada}`, Icone: MapPin, quantidade: daParada.length },
@@ -562,7 +551,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
         })}
       </View>
 
-      <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginBottom: 10 }}>
+      <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 0, marginBottom: 10 }}>
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
           <Search size={16} color={cores.textoSecundario} />
           <TextInput
@@ -595,7 +584,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       {/* A margem fica no ScrollView, nao so no conteudo: assim os
           chips sao cortados na margem da tela ao rolar, sem ir ate
           a ponta. O padding do conteudo sai para nao dobrar a margem. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 20 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 0 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
         {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: base.length }, ...grupos].map((opcao) => {
           const ativa = grupo === opcao.grupo;
           const Icone = opcao.grupo === "transporte"
@@ -616,7 +605,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
         })}
       </ScrollView>
 
-      <View style={{ marginHorizontal: 20, marginBottom: 10 }}>
+      <View style={{ marginHorizontal: 0, marginBottom: 10 }}>
         <PressablePadrao
           onPress={() => setOrdenacaoAberta(!ordenacaoAberta)}
           accessibilityRole="button"
@@ -659,7 +648,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       </View>
 
       {total === 0 ? (
-        <View style={{ marginHorizontal: 20, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
+        <View style={{ marginHorizontal: 0, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.fundoCard }}>
           <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
             {escopoEfetivo === "parada" && base.length === 0 ? `Nenhum lugar conhecido perto desta ${rotuloParada}` : "Nada encontrado com esses filtros"}
           </Text>
@@ -670,7 +659,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
           </Text>
         </View>
       ) : (
-        <View style={{ marginHorizontal: 20, borderRadius: 16, overflow: "hidden", backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda }}>
+        <View style={{ marginHorizontal: 0, borderRadius: 16, overflow: "hidden", backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda }}>
           {exibidos.map((poi, index) => {
             const Icon = iconeParaCategoria(poi.categoria, modalAtual);
             const cor = corGrupoCategoria(poi.categoria);
@@ -701,7 +690,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       )}
 
       {(temMais || paginas > 1) && (
-        <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 20, marginTop: 10 }}>
+        <View style={{ flexDirection: "row", gap: 8, marginHorizontal: 0, marginTop: 10 }}>
           {temMais && (
             <PressablePadrao
               onPress={() => { setPaginas(paginas + 1); if (scrollDown) setTimeout(scrollDown, 200); }}
@@ -719,8 +708,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
           )}
         </View>
       )}
-      </>)}
-    </View>
+    </SecaoRecolhivel>
   );
 }
 
@@ -1943,8 +1931,8 @@ const Linhas = () => {
                       gap: 12,
                     }}
                   >
-                    <View style={{ minWidth: 56, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: cores.fundoPrimario, alignItems: "center" }}>
-                      <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 18, color: cores.textoSobrePrimario }}>
+                    <View style={{ minWidth: 56, maxWidth: "46%", flexShrink: 1, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: cores.fundoPrimario, alignItems: "center" }}>
+                      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.72} style={{ fontWeight: "800", fontSize: 18, lineHeight: 21, textAlign: "center", color: cores.textoSobrePrimario }}>
                         {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
                       </Text>
                     </View>
@@ -1956,7 +1944,7 @@ const Linhas = () => {
                         {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica && <SeloTuristica />}
                       </View>
                       <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-                        Sentido selecionado · toque nas setas da parada para percorrer
+                        Sentido selecionado
                       </Text>
                     </View>
                   </View>
@@ -1992,8 +1980,8 @@ const Linhas = () => {
                   <GradeHorarios
                     modal={modalAtual}
                     codigoLinha={linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome}
-                    origemParadaCodigo={paradasOrdenadas[0]?.codigo}
-                    origemNome={paradasOrdenadas[0]?.nome}
+                    origemParadaCodigo={modalAtual === "trem" ? paradaAtual?.codigo : paradasOrdenadas[0]?.codigo}
+                    origemNome={modalAtual === "trem" ? paradaAtual?.nome : paradasOrdenadas[0]?.nome}
                     onIntervaloGrade={aoIntervaloGrade}
                   />
                   <Tarifas

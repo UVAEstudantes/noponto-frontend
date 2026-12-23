@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, ScrollView, Text } from "react-native";
+import { LayoutAnimation, Platform, Pressable, ScrollView, Text, UIManager } from "react-native";
 import { useTema } from "@/src/hooks/useTema";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
@@ -16,6 +16,20 @@ export default function SelectModalLinhas({ opcoes, selecionadoId, onSelecionar 
   const rolagemRef = React.useRef<ScrollView>(null);
   const posicoesRef = React.useRef<Record<string, number>>({});
   const idx = opcoes.findIndex(item => item.id === selecionadoId);
+  React.useEffect(() => {
+    if (Platform.OS === "android") UIManager.setLayoutAnimationEnabledExperimental?.(true);
+  }, []);
+  const selecionar = (id: string) => {
+    if (!reduzido && id !== selecionadoId) {
+      LayoutAnimation.configureNext({
+        duration: 260,
+        create: { type: "easeOut", property: "opacity" },
+        update: { type: "spring", springDamping: 0.82 },
+        delete: { type: "easeOut", property: "opacity" },
+      });
+    }
+    onSelecionar(id);
+  };
   React.useEffect(() => {
     if (idx < 0) return;
     const x = posicoesRef.current[opcoes[idx].id];
@@ -38,7 +52,7 @@ export default function SelectModalLinhas({ opcoes, selecionadoId, onSelecionar 
             accessibilityRole="button"
             accessibilityLabel={item.nome}
             accessibilityState={{ selected }}
-            onPress={() => onSelecionar(item.id)}
+            onPress={() => selecionar(item.id)}
             onLayout={(event) => { posicoesRef.current[item.id] = event.nativeEvent.layout.x; }}
             android_ripple={{ color: "rgba(0,0,0,.12)" }}
             style={{
