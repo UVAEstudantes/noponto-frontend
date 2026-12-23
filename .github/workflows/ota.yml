@@ -3,15 +3,15 @@ name: Atualizacao rapida (OTA)
 # Publica correcao de JavaScript e assets pelo Expo Updates, sem APK
 # novo. O pacote so chega em APK que ja tenha OTA embutido, do mesmo
 # canal e da mesma versao do app (runtimeVersion = appVersion).
-# Publica sempre a partir da develop: e la que a correcao JS entra e
-# e testada no canal development antes de ir para production.
-# Mudanca nativa continua exigindo APK novo pelo workflow APK.
-# Requer o secret EXPO_TOKEN no repositorio.
+# Canal production publica a partir da main; development e preview
+# publicam a partir da develop. Mudanca nativa continua exigindo APK
+# novo pelo workflow APK. Requer o secret EXPO_TOKEN no repositorio.
+# Este arquivo precisa estar na main para aparecer em Actions.
 on:
   workflow_dispatch:
     inputs:
       canal:
-        description: Canal do update (development = APK dev, production = APK de producao)
+        description: Canal do update (production sai da main; development/preview saem da develop)
         type: choice
         options: [development, preview, production]
         default: development
@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: develop
+          ref: ${{ inputs.canal == 'production' && 'main' || 'develop' }}
 
       - uses: pnpm/action-setup@v4
         with:
@@ -59,9 +59,10 @@ jobs:
         run: |
           test -n "$EXPO_TOKEN" || { echo "Secret EXPO_TOKEN ausente no repositorio." >&2; exit 1; }
           versao="$(node -p "require('./app.json').expo.version")"
-          echo "Publicando canal $CANAL a partir da develop, versao $versao."
+          branch="develop"; [ "$CANAL" = "production" ] && branch="main"
+          echo "Publicando canal $CANAL a partir da $branch, versao $versao."
           echo "So recebe quem tem APK com OTA embutido, canal $CANAL e versao $versao." >> "$GITHUB_STEP_SUMMARY"
-          echo "Canal: $CANAL | Versao (runtime): $versao" >> "$GITHUB_STEP_SUMMARY"
+          echo "Canal: $CANAL | Branch: $branch | Versao (runtime): $versao" >> "$GITHUB_STEP_SUMMARY"
 
       # As EXPO_PUBLIC_* entram no bundle na hora de publicar: precisam
       # ser as mesmas do APK, senao o update troca a config do app.
