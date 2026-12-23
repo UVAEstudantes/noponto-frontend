@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { withAndroidManifest, withAppBuildGradle, withDangerousMod } = require('@expo/config-plugins');
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withGradleProperties } = require('@expo/config-plugins');
 
 const marker = '// NoPonto local Android flavors';
 
@@ -74,9 +74,24 @@ function flavorizeSchemes(manifest) {
   return manifest;
 }
 
+// O KSP do expo-updates estoura a Metaspace padrao de 512 MiB no
+// build release; 1 GiB resolve sem aumentar o heap de 2 GiB.
+const gradleJvmArgs = '-Xmx2048m -XX:MaxMetaspaceSize=1024m';
+
+function setGradleJvmArgs(properties) {
+  const existing = properties.find(item => item.type === 'property' && item.key === 'org.gradle.jvmargs');
+  if (existing) existing.value = gradleJvmArgs;
+  else properties.push({ type: 'property', key: 'org.gradle.jvmargs', value: gradleJvmArgs });
+  return properties;
+}
+
 function withLocalAndroidVariants(config) {
   config = withAppBuildGradle(config, mod => {
     mod.modResults.contents = addLocalFlavors(mod.modResults.contents);
+    return mod;
+  });
+  config = withGradleProperties(config, mod => {
+    mod.modResults = setGradleJvmArgs(mod.modResults);
     return mod;
   });
   config = withAndroidManifest(config, mod => {
@@ -103,3 +118,4 @@ function withLocalAndroidVariants(config) {
 module.exports = withLocalAndroidVariants;
 module.exports.addLocalFlavors = addLocalFlavors;
 module.exports.flavorizeSchemes = flavorizeSchemes;
+module.exports.setGradleJvmArgs = setGradleJvmArgs;
