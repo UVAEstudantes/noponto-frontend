@@ -1258,16 +1258,22 @@ function setPopupHTMLPreservingDetails(popup,html){
 }
 
 function modalIconSvg(modal){
-  var m=(modal||'onibus').toLowerCase();
+  // Mesmo desenho do seletor de modal do app (MaterialCommunityIcons:
+  // bus, bus-side, train, subway, tram, ferry), para o card da parada
+  // no mapa falar a mesma lingua visual do filtro.
+  var m=String(modal||'onibus').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(m==='barcas'||m==='ferry')m='barca';
+  if(m==='onibus'||m==='bus')m='onibus';
   var paths={
-    trem:'<path d="M5 20.5 8.2 16M19 20.5 15.8 16M3.5 20.5h17"/><path d="M6 16V6.8C6 5.2 7.2 4 8.8 4h6.4C16.8 4 18 5.2 18 6.8V16"/><path d="M6 16h12M6 10.2h12M12 4v6.2M8.5 16v1.6M15.5 16v1.6"/>',
-    metro:'<path d="M3.5 20.5v-7.2C3.5 7.6 7.3 3.5 12 3.5s8.5 4.1 8.5 9.8v7.2"/><path d="M7 20.5v-8.1c0-2.8 2.2-5 5-5s5 2.2 5 5v8.1"/><path d="M7.6 12.4c1.3-1 2.8-1.5 4.4-1.5s3.1.5 4.4 1.5M7 16h10M2.8 20.5h18.4"/>',
-    vlt:'<path d="M7.5 3h9M9 3l3 2.4L15 3M10 6.2h4"/><path d="M5.2 19V10c0-2.1 1.7-3.8 3.8-3.8h6c2.1 0 3.8 1.7 3.8 3.8v9"/><path d="M5.2 19h13.6M5.8 11.8h12.4M12 6.2v12.8M7.2 15.4h2.5M14.3 15.4h2.5M3 21h18M6.5 19l-1 2M17.5 19l1 2"/>',
-    barca:'<path fill="currentColor" stroke="none" d="M11 2h2v2.2h3.4v2H7.6v-2H11V2Zm-4.5 5.2h11l1.7 4.1H5L6.5 7.2Zm-2.7 5.1h16.4l-2.3 4.4a1.6 1.6 0 0 1-1.4.9H7.5a1.6 1.6 0 0 1-1.4-.9L3.8 12.3Z"/><path d="M2.5 20.4c1.6-1.2 3.2-1.2 4.8 0s3.2 1.2 4.7 0 3.2-1.2 4.8 0 3.1 1.2 4.7 0"/>'
+    onibus:'M384 213H128V320H384ZM352 85Q339 85 329.5 94.5Q320 104 320.0 117.5Q320 131 329.5 140.0Q339 149 352.0 149.0Q365 149 374.5 140.0Q384 131 384.0 117.5Q384 104 374.5 94.5Q365 85 352 85ZM160 85Q147 85 137.5 94.5Q128 104 128.0 117.5Q128 131 137.5 140.0Q147 149 160.0 149.0Q173 149 182.5 140.0Q192 131 192.0 117.5Q192 104 182.5 94.5Q173 85 160 85ZM85 107Q85 79 107 59V21Q107 12 113.0 6.0Q119 0 128 0H149Q158 0 164.5 6.0Q171 12 171 21V43H341V21Q341 12 347.5 6.0Q354 0 363 0H384Q393 0 399.0 6.0Q405 12 405 21V59Q427 79 427 107V320Q427 371 377 391Q339 405 256.0 405.0Q173 405 135 391Q85 371 85 320Z',
+    brt:'M64 320Q46 320 33.5 307.5Q21 295 21 277V128H64Q64 101 82.5 82.5Q101 64 128.0 64.0Q155 64 173.5 82.5Q192 101 192 128H320Q320 101 338.5 82.5Q357 64 384.0 64.0Q411 64 429.5 82.5Q448 101 448 128H491V277Q491 295 478.5 307.5Q466 320 448 320ZM53 288H139V235H53ZM171 288H256V235H171ZM288 288H373V235H288ZM405 288H459V171L405 213ZM128 160Q141 160 150.5 150.5Q160 141 160.0 128.0Q160 115 150.5 105.5Q141 96 128.0 96.0Q115 96 105.5 105.5Q96 115 96.0 128.0Q96 141 105.5 150.5Q115 160 128 160ZM384 160Q397 160 406.5 150.5Q416 141 416.0 128.0Q416 115 406.5 105.5Q397 96 384.0 96.0Q371 96 361.5 105.5Q352 115 352.0 128.0Q352 141 361.5 150.5Q371 160 384 160Z',
+    trem:'M256 405Q178 405 139 391Q85 371 85 320V117Q85 86 107.0 64.5Q129 43 160 43L128 11V0H176L218 43H299L341 0H384V11L352 43Q383 43 405.0 64.5Q427 86 427 117V320Q427 371 377 391Q339 405 256 405ZM160 85Q147 85 137.5 94.5Q128 104 128.0 117.5Q128 131 137.5 140.0Q147 149 160.0 149.0Q173 149 182.5 140.0Q192 131 192.0 117.5Q192 104 182.5 94.5Q173 85 160 85ZM235 235H128V320H235ZM277 235V320H384V235ZM352 85Q339 85 329.5 94.5Q320 104 320.0 117.5Q320 131 329.5 140.0Q339 149 352.0 149.0Q365 149 374.5 140.0Q384 131 384.0 117.5Q384 104 374.5 94.5Q365 85 352 85Z',
+    metro:'M181 128Q190 128 196.5 122.0Q203 116 203.0 107.0Q203 98 196.5 91.5Q190 85 181.0 85.0Q172 85 166.0 91.5Q160 98 160.0 107.0Q160 116 166.0 122.0Q172 128 181 128ZM149 256H363V149H149ZM331 128Q340 128 346.0 122.0Q352 116 352.0 107.0Q352 98 346.0 91.5Q340 85 331.0 85.0Q322 85 315.5 91.5Q309 98 309.0 107.0Q309 116 315.5 122.0Q322 128 331 128ZM384 109V256Q384 294 347 309Q318 320 256 320Q197 320 168 309Q128 294 128 256V109Q128 86 144.5 69.5Q161 53 184 53L160 29V21H196L228 53H288L320 21H352V29L328 53Q351 53 367.5 69.5Q384 86 384 109ZM380 388Q422 372 445.5 338.0Q469 304 469 259V-21H43V259Q43 304 66.5 338.0Q90 372 132 388Q158 399 194 402Q219 405 256.0 405.0Q293 405 318 402Q354 399 380 388Z',
+    vlt:'M405 87V267Q405 308 368 326Q339 340 277 341L293 373H363V405H149V373H251L235 341Q176 339 146 325Q107 307 107 267V87Q107 64 123.0 46.0Q139 28 162 23L128 -11V-21H176L218 21H299L341 -21H384V-11L352 21H350Q376 21 390.5 39.5Q405 58 405 87ZM256 53Q243 53 233.5 62.5Q224 72 224.0 85.5Q224 99 233.5 108.0Q243 117 256.0 117.0Q269 117 278.5 108.0Q288 99 288.0 85.5Q288 72 278.5 62.5Q269 53 256 53ZM363 149H149V256H363Z',
+    barca:'M128 320H384V236L256 277L128 236ZM84 43H85Q110 43 133 55Q153 66 171 85Q188 66 209 55Q232 43 256.0 43.0Q280 43 303 55Q324 66 341 85Q359 66 379 55Q402 43 427 43H428L468 185Q471 193 467.0 201.5Q463 210 454 212L427 221V320Q427 338 414.5 350.5Q402 363 384 363H320V427H192V363H128Q110 363 97.5 350.5Q85 338 85 320V221L58 212Q49 210 45.0 201.5Q41 193 44 185ZM427 0Q382 0 341 28Q302 1 256.0 1.0Q210 1 171 28Q130 0 85 0H43V-43H85Q129 -43 171 -21Q211 -42 256.0 -42.0Q301 -42 341 -21Q383 -43 427 -43H469V0Z'
   };
-  if(paths[m])return '<svg class="modal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+paths[m]+'</svg>';
-  var icon=m==='brt'?'bus':'bus-front';
-  return '<i data-lucide="'+icon+'" class="modal-icon"></i>';
+  var d=paths[m]||paths.onibus;
+  return '<svg class="modal-icon" viewBox="0 0 512 512" fill="currentColor" aria-hidden="true"><path transform="translate(0 448) scale(1 -1)" d="'+d+'"/></svg>';
 }
 
 function buildPopup(linha,p,vid,heading){
@@ -1354,7 +1360,11 @@ function buildPopup(linha,p,vid,heading){
 function buildStopPopup(parada,modal){
   var nome=(parada&&parada.nome)?parada.nome:'Parada';
   var ordem='Ponto de embarque';
-  var html='<div class="stop-popup"><div class="stop-popup-icon">'+modalIconSvg(modal)+'</div><div class="stop-popup-copy">';
+  var coresModal={onibus:'#A65D00',brt:'#036A99',trem:'#7E22CE',metro:'#0F766E',vlt:'#BE185D',barca:'#075985'};
+  var m=String(modal||'onibus').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  if(m==='barcas'||m==='ferry')m='barca';
+  var cor=coresModal[m]||coresModal.onibus;
+  var html='<div class="stop-popup"><div class="stop-popup-icon" style="color:'+cor+';background:color-mix(in srgb,'+cor+' 14%,var(--popup-surface))">'+modalIconSvg(modal)+'</div><div class="stop-popup-copy">';
   html+='<div class="stop-title">'+escapeHtml(nome)+'</div>';
   if(ordem)html+='<div class="stop-sub">'+escapeHtml(ordem)+'</div>';
   html+='</div><div class="stop-chevron">›</div></div>';

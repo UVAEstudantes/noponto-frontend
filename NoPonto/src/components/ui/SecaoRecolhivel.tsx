@@ -1,4 +1,4 @@
-import { ChevronDown, CircleHelp, type LucideIcon } from "lucide-react-native";
+import { ChevronDown, ChevronUp, CircleHelp, type LucideIcon } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -83,19 +83,17 @@ export default function SecaoRecolhivel({
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text
                 numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
                 style={{ fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}
               >
                 {titulo}
               </Text>
-              {subtitulo ? (
+              {subtitulo && !aberto ? (
                 <Text numberOfLines={1} style={{ marginTop: 2, fontSize: 12, color: cores.textoSecundario }}>
                   {subtitulo}
                 </Text>
               ) : null}
             </View>
-            {resumo ? (
+            {resumo && !aberto ? (
               <Text
                 numberOfLines={1}
                 style={{ maxWidth: 96, fontSize: 12, fontWeight: "700", color: cores.textoSecundario, textAlign: "right" }}
@@ -105,20 +103,26 @@ export default function SecaoRecolhivel({
             ) : null}
             <View
               style={{
-                width: 30,
-                height: 30,
+                minWidth: 34,
+                height: 34,
+                paddingHorizontal: aberto ? 10 : 0,
                 borderRadius: 999,
+                flexDirection: "row",
+                gap: 2,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: aberto ? cores.fundoPrimario : cores.fundoSecundario,
                 flexShrink: 0,
               }}
             >
-              <ChevronDown
-                size={17}
-                color={aberto ? cores.textoSobrePrimario : cores.textoSecundario}
-                style={{ transform: [{ rotate: aberto ? "180deg" : "0deg" }] }}
-              />
+              {aberto ? (
+                <>
+                  <Text style={{ fontSize: 11, fontWeight: "800", color: cores.textoSobrePrimario }}>Recolher</Text>
+                  <ChevronUp size={16} color={cores.textoSobrePrimario} strokeWidth={2.6} />
+                </>
+              ) : (
+                <ChevronDown size={17} color={cores.textoSecundario} strokeWidth={2.6} />
+              )}
             </View>
           </PressablePadrao>
           {onAlternarAjuda ? (

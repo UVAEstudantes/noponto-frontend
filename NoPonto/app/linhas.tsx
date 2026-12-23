@@ -507,8 +507,8 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       ajudaAberta={ajudaAberta}
       onAlternarAjuda={() => { setAjudaAberta(!ajudaAberta); if (!ajudaAberta) setAberto(true); }}
       rotuloAjuda="O que são os pontos de interesse"
-      conteudoSemCard
     >
+      <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
       {ajudaAberta && (
         <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 0, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
           <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
@@ -708,6 +708,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
           )}
         </View>
       )}
+      </View>
     </SecaoRecolhivel>
   );
 }
@@ -1931,8 +1932,8 @@ const Linhas = () => {
                       gap: 12,
                     }}
                   >
-                    <View style={{ minWidth: 56, maxWidth: "46%", flexShrink: 1, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: cores.fundoPrimario, alignItems: "center" }}>
-                      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.72} style={{ fontWeight: "800", fontSize: 18, lineHeight: 21, textAlign: "center", color: cores.textoSobrePrimario }}>
+                    <View style={{ minWidth: 56, maxWidth: "52%", flexShrink: 1, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: cores.fundoPrimario, alignItems: "center", justifyContent: "center" }}>
+                      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.72} style={{ fontWeight: "800", fontSize: 17, lineHeight: 20, textAlign: "center", color: cores.textoSobrePrimario }}>
                         {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
                       </Text>
                     </View>
@@ -1977,6 +1978,11 @@ const Linhas = () => {
                     onFocarParada={focarParada}
                     onFocarChegada={focarChegada}
                   />
+                  <Tarifas
+                    linhaId={linhaSelecionada.linha.id}
+                    padraoVersaoId={padraoVersaoSelecionado}
+                    modal={modalAtual}
+                  />
                   <GradeHorarios
                     modal={modalAtual}
                     codigoLinha={linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome}
@@ -1985,11 +1991,6 @@ const Linhas = () => {
                     padraoVersaoId={padraoVersaoSelecionado}
                     sentidoId={sentidoSelecionado}
                     onIntervaloGrade={aoIntervaloGrade}
-                  />
-                  <Tarifas
-                    linhaId={linhaSelecionada.linha.id}
-                    padraoVersaoId={padraoVersaoSelecionado}
-                    modal={modalAtual}
                   />
 
                   {FREQUENCIA_LINHA_ENABLED && !modalDeGrade && (
