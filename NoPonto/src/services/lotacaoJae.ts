@@ -1,7 +1,7 @@
 import type { TipoDiaFrequencia } from "./frequencia";
 
-// Lotacao tipica inferida dos pagamentos do Jae, sobreposta ao grafico
-// de frequencia da linha. O Jae mede embarque (validacao paga), nao
+// Lotacao tipica inferida dos pagamentos do Jae, na aba propria do
+// card de frequencia da linha. O Jae mede embarque (validacao paga), nao
 // ocupacao do veiculo: a lotacao aqui e tendencia inferida de
 // embarques por viagem na linha ou na estacao, nunca percentual e
 // nunca tempo real (a base validada do Jae e D-1). Por isso a tela
@@ -206,6 +206,16 @@ export function rotuloNivel(nivel: NivelLotacao): string {
   return "Tranquilo";
 }
 
+// Frase do resumo no topo do card, concordando com "lotacao": a
+// pessoa le "costuma estar cheia/moderada/tranquila" de relance, sem
+// precisar traduzir o nivel tecnico.
+export function fraseNivelLotacao(nivel: NivelLotacao): string {
+  if (nivel === "cheio") return "costuma estar cheia";
+  if (nivel === "movimentado") return "costuma estar movimentada";
+  if (nivel === "moderado") return "costuma estar moderada";
+  return "costuma estar tranquila";
+}
+
 // Embarque e media de janela longa: inteiro basta para ler de
 // relance, decimal so polui ("13,4 embarques"). Media abaixo de
 // meio embarque nao vira zero, que diria que ninguem embarca.
@@ -247,50 +257,43 @@ export function textoLotacaoHora(
   };
 }
 
-export interface PontoGraficoLotacao {
+export interface BarraGraficoLotacao {
   hora: number;
   x: number;
   y: number;
-  medida: number;
-  nivel: NivelLotacao | null;
+  nivel: NivelLotacao;
 }
 
-// Geometria da serie de lotacao sobre o mesmo desenho da frequencia:
-// uma coluna por hora do dia, escala propria (o pico de lotacao usa a
-// altura toda, com folga), porque viagens por hora e embarques por
-// viagem nao dividem unidade. Hora sem medida nao vira ponto.
-export function pontosGraficoLotacao(
+// Altura da barra e o proprio nivel, em degraus: tranquilo baixo,
+// cheio alto, e a cor repete o mesmo nivel. Um dado so na aba de
+// lotacao; embarques por viagem sao detalhe da ajuda, nao uma
+// segunda escala escondida na altura da barra. Hora sem nivel nao
+// vira barra, fica o vao honesto.
+const DEGRAU_NIVEL: Record<NivelLotacao, number> = {
+  tranquilo: 1,
+  moderado: 2,
+  movimentado: 3,
+  cheio: 4,
+};
+
+export function barrasGraficoLotacao(
   horas: readonly HoraLotacaoJae[],
   largura: number,
   altura: number,
-): { pontos: PontoGraficoLotacao[]; caminhoLinha: string } {
-  const medidas = horas
-    .map((item) => ({ hora: item.hora, medida: medidaDaHora(item), nivel: item.nivel }))
-    .filter(
-      (item): item is { hora: number; medida: number; nivel: NivelLotacao | null } =>
-        item.medida !== null,
-    )
-    .sort((a, b) => a.hora - b.hora);
-  if (medidas.length === 0 || largura <= 0 || altura <= 0) {
-    return { pontos: [], caminhoLinha: "" };
-  }
-
+): BarraGraficoLotacao[] {
+  if (largura <= 0 || altura <= 0) return [];
   const coluna = largura / 24;
-  const teto = Math.max(...medidas.map((item) => item.medida), 1) * 1.15;
-  const pontos = medidas.map((item) => ({
-    hora: item.hora,
-    x: coluna * (item.hora + 0.5),
-    y: altura - (item.medida / teto) * altura,
-    medida: item.medida,
-    nivel: item.nivel,
-  }));
-
-  const caminhoLinha = pontos
-    .map(
-      (ponto, indice) =>
-        `${indice === 0 ? "M" : "L"}${ponto.x.toFixed(1)},${ponto.y.toFixed(1)}`,
+  return horas
+    .filter(
+      (item): item is HoraLotacaoJae & { nivel: NivelLotacao } =>
+        item.nivel !== null,
     )
-    .join(" ");
-
-  return { pontos, caminhoLinha };
+    .sort((a, b) => a.hora - b.hora)
+    .map((item) => ({
+      hora: item.hora,
+      x: coluna * (item.hora + 0.5),
+      // Folga no topo para a barra cheia nao encostar na borda.
+      y: altura - (DEGRAU_NIVEL[item.nivel] / 4) * altura * 0.92,
+      nivel: item.nivel,
+    }));
 }
