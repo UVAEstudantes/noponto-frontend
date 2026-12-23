@@ -161,50 +161,9 @@ test('credito encolhido: fonte menor, fundo translucido e sem sublinhado', () =>
   assert.match(css, /#map\.dark-mode \.maplibregl-ctrl-attrib\{background:rgba\(15,23,42,\.72\)/);
 });
 
-test('destaque do Rio: mascara cinza fora do contorno, abaixo das linhas, pintura por tema', () => {
-  const {c} = assertStartup(build());
-  const fontes = {}, camadas = [], pinturas = [];
-  c.map.getSource = id => fontes[id];
-  c.map.addSource = (id, fonte) => { fontes[id] = fonte; };
-  c.map.getLayer = id => camadas.some(camada => camada.id === id) || id === 'lines-solid';
-  c.map.addLayer = (camada, antesDe) => camadas.push({...camada, antesDe});
-  c.map.setPaintProperty = (id, prop, valor) => pinturas.push([id, prop, valor]);
-  c.ensureDestaqueRio();
-  // Mascara e o mundo com buracos no contorno real do estado (IBGE
-  // 2025 simplificado): continente mais as ilhas de 1 km2 ou mais.
-  const aneis = JSON.parse(JSON.stringify(fontes['rio-destaque'].data.geometry.coordinates));
-  assert.equal(aneis.length, 19, 'mundo + continente + 17 ilhas');
-  assert.deepEqual(aneis[0][0], [-180, -85]);
-  assert.equal(aneis[1].length, 528, 'continente simplificado a 750 m');
-  for (const anel of aneis.slice(1)) {
-    assert.deepEqual(anel[0], anel.at(-1), 'anel fechado');
-    for (let i = 0; i < anel.length; i++) {
-      const [lng, lat] = anel[i];
-      // Limites do estado na malha bruta, com folga da simplificacao.
-      assert.ok(lng >= -44.9 && lng <= -40.95, `lng fora do estado: ${lng}`);
-      assert.ok(lat >= -23.38 && lat <= -20.75, `lat fora do estado: ${lat}`);
-      if (i > 0) assert.notDeepEqual(anel[i], anel[i - 1], 'sem ponto duplicado seguido');
-    }
-  }
-  const mascara = camadas.find(camada => camada.id === 'rio-mascara');
-  const contorno = camadas.find(camada => camada.id === 'rio-contorno');
-  assert.equal(mascara.type, 'fill');
-  assert.equal(mascara.antesDe, 'lines-solid', 'abaixo das linhas do app');
-  assert.equal(contorno.type, 'line');
-  assert.equal(contorno.antesDe, 'lines-solid');
-  // Claro: cinza dessaturado; escuro: veu escuro com contorno ambar.
-  assert.equal(mascara.paint['fill-color'], '#64748b');
-  c.setDark(true);
-  // A mascara so repinta no style.load, sobre os tiles novos.
-  c.restaurarCamadas();
-  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#0f172a'));
-  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-contorno' && prop === 'line-color' && valor === '#FFC107'));
-  c.setDark(false);
-  c.restaurarCamadas();
-  assert.ok(pinturas.some(([id, prop, valor]) => id === 'rio-mascara' && prop === 'fill-color' && valor === '#64748b'));
-  // Recriar nao duplica source nem camadas (troca de estilo reaproveita).
-  c.ensureDestaqueRio();
-  assert.equal(camadas.filter(camada => camada.id === 'rio-mascara').length, 1);
+test('mapa base sem mascara nem contorno do estado', () => {
+  const fonte = fs.readFileSync(__dirname + '/mapScript.ts', 'utf8');
+  assert.doesNotMatch(fonte, /rio-mascara|rio-contorno|rio-destaque|ensureDestaqueRio|contornoRio/);
 });
 
 test('personalizacao: minimalista no claro, escuro intacto, rotulos e POIs por camada', () => {
