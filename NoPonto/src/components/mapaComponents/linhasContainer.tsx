@@ -793,7 +793,7 @@ function LinhasContainer({
             </Pressable>
           </View>
           {limiteLinhasAtingido && <Text style={{ marginTop: 6, fontSize: 11,
-            color: cores.textoSecundario }}>Limite de 10 linhas atingido. Remova uma linha para adicionar outra.</Text>}
+            color: cores.textoSecundario }}>Limite de 10 linhas neste modal. Remova uma para adicionar outra.</Text>}
         </View>}
 
         {/* Lista */}
