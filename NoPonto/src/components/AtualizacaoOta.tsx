@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import * as Updates from 'expo-updates';
 import { CheckCircle2, RefreshCw } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import {
   baixarOta,
+  carregarUpdates,
   otaDisponivel,
   reiniciarComOta,
   verificarOta,
@@ -16,7 +16,9 @@ type Fase = 'ocioso' | 'verificando' | 'baixando' | 'reiniciando';
 // Baixa o pacote OTA mostrando progresso e reinicia com confirmacao
 // visual. Falha nao troca nada: o app segue na versao atual.
 function useFluxoOta() {
-  const { downloadProgress } = Updates.useUpdates();
+  // So monta com OTA disponivel (guard nos componentes abaixo),
+  // entao o modulo nativo existe aqui.
+  const { downloadProgress } = carregarUpdates()!.useUpdates();
   const [fase, setFase] = useState<Fase>('ocioso');
   const [erro, setErro] = useState<string | null>(null);
   const ocupado = useRef(false);
@@ -95,6 +97,11 @@ function BarraProgresso({ progresso, reiniciando }: { progresso: number; reinici
 // e oferece atualizar sem baixar APK. Recusar nao bloqueia nada; a
 // verificacao manual fica em Configuracoes.
 export function AtualizacaoOtaHost({ ready }: { ready: boolean }) {
+  if (!otaDisponivel()) return null;
+  return <AtualizacaoOtaHostInterno ready={ready} />;
+}
+
+function AtualizacaoOtaHostInterno({ ready }: { ready: boolean }) {
   const { cores } = useTema();
   const { fase, progresso, baixarEAplicar, verificar } = useFluxoOta();
   const verificou = useRef(false);
@@ -146,9 +153,13 @@ export function AtualizacaoOtaHost({ ready }: { ready: boolean }) {
 
 // Botao manual dentro do card de atualizacao em Configuracoes.
 export function AtualizacaoOtaConfiguracao() {
+  if (!otaDisponivel()) return null;
+  return <AtualizacaoOtaConfiguracaoInterno />;
+}
+
+function AtualizacaoOtaConfiguracaoInterno() {
   const { cores } = useTema();
   const { fase, erro, progresso, baixarEAplicar, verificar } = useFluxoOta();
-  if (!otaDisponivel()) return null;
 
   const aoVerificar = async () => {
     const disponivel = await verificar();
