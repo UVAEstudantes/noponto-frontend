@@ -16,8 +16,6 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
-  Bus,
-  BusFront,
   ChevronDown,
   ChevronUp,
   ChevronRight,
@@ -52,7 +50,14 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import {
+  IconeBarca,
+  IconeBrt,
+  IconeMetro,
+  IconeOnibus,
+  IconeTrem,
+  IconeVlt,
+} from "@/src/components/iconesModais";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 
@@ -209,8 +214,10 @@ function IconeModal({ modal, cor }: { modal: string; cor: string }) {
       return <IconeVlt color={cor} size={18} />;
     case "barca":
       return <IconeBarca color={cor} size={18} />;
+    case "brt":
+      return <IconeBrt color={cor} size={18} />;
     default:
-      return <Bus color={cor} size={18} />;
+      return <IconeOnibus color={cor} size={18} />;
   }
 }
 
@@ -656,9 +663,9 @@ function LinhasContainer({
               ) : modalAtivo === "barca" ? (
                 <IconeBarca color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "onibus" ? (
-                <BusFront color={cores.iconePrimario} size={21} />
+                <IconeOnibus color={cores.iconePrimario} size={21} />
               ) : (
-                <Bus color={cores.iconePrimario} size={21} />
+                <IconeBrt color={cores.iconePrimario} size={21} />
               )}
             </View>
           </Pressable>
