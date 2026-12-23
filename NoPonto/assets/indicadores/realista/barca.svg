@@ -1,4 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
+  <!-- Proporcao curta e larga: desenho original achatado na vertical
+       e alargado, para nao ler fino e comprido no mapa. -->
+  <g transform="translate(-14 26) scale(1.35 0.78)">
   <!-- Frente (proa) no topo. Catamara vista de cima: conves branco, laterais
        na cor da linha, para-brisa escuro, janelas laterais, boias salva-vidas
        e dois cascos na popa. Recolorir somente o fill de carroceria. -->
@@ -60,4 +63,5 @@
   <path d="M30 210.5h20" stroke="#41657f" stroke-width="1.6" stroke-linecap="round"/>
   <circle cx="20.5" cy="40" r="1.9" fill="#fff"/><circle cx="59.5" cy="40" r="1.9" fill="#fff"/>
   <circle cx="20.5" cy="202" r="1.9" fill="#e23a30"/><circle cx="59.5" cy="202" r="1.9" fill="#e23a30"/>
+  </g>
 </svg>

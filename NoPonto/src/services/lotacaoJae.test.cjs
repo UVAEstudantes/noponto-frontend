@@ -26,6 +26,7 @@ const {
   textoJanelaBase,
   textoLimiaresMovimento,
   textoMovimentoHora,
+  resumoMovimentoRapido,
 } = carregarTs('lotacaoJae.ts').exports;
 
 // Hora como o backend novo responde, dentro de tiposDia: indice
@@ -409,4 +410,20 @@ test('lotacaoJaeApi chama o endpoint e so manda paradaId no BRT', () => {
   // Fallback BRT sem casamento cai no perfil da linha.
   assert.match(fonte, /buscarUmaVez\(padraoVersaoId, null, tipoDia, signal\)/);
   assert.match(fonte, /deveBuscarLotacaoJae/);
+});
+
+test('resumo rapido compara com a media das horas com embarques', () => {
+  const horas = [100, 100, 100, 100, 200].map((embarquesPorHora, i) =>
+    horaSemIndice({ hora: 5 + i, embarquesPorHora }),
+  );
+  const perfil = normalizarPerfilLotacaoJae(
+    resposta(horas, { escopo: 'linha', paradaId: null, base: 'embarques' }),
+    'util',
+  );
+  // Media 120; 200 e +67%, arredondado para +65%.
+  assert.deepEqual(resumoMovimentoRapido(perfil, 9), {
+    titulo: 'Horário de pico',
+    apoio: '+65% vs média do dia nesta linha',
+  });
+  assert.equal(resumoMovimentoRapido(perfil, 5).titulo, 'Movimento baixo');
 });

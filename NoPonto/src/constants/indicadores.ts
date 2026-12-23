@@ -32,14 +32,12 @@ function asset(
     orientacao: 0,
   };
 }
-// Barca curta e larga no mapa. O desenho ocupa so o meio do canvas
-// 80x240 (corpo de x=17 a x=63, quase toda a altura), entao a caixa
-// precisa ser bem mais larga que alta para o corpo visivel ler largo
-// e curto: em 54x40 ele aparece com ~31x38 px no mapa e ~43x54 na
-// previa de Configuracoes (1.4x), em vez dos ~24x42 de antes, que
-// liam finos e compridos como um trem na agua. VLT e metro so um
-// pouco mais largos que o padrao, sem exagerar.
-const dimensoesBarca = { largura: 54, altura: 40 };
+// Barca curta e larga no mapa. O SVG ja vem alargado e achatado
+// (corpo de x=9 a x=71 e y=29 a y=209 no canvas 80x240), entao em
+// 44x50 o corpo visivel fica ~34x38 px, quase quadrado, em vez dos
+// ~31x38 finos e compridos de antes. VLT e metro so um pouco mais
+// largos que o padrao, sem exagerar.
+const dimensoesBarca = { largura: 44, altura: 50 };
 const dimensoesLargo = { largura: 16, altura: 42 };
 const pin: AssetIndicador = {
   ...asset("classico/pin.svg", { largura: 20, altura: 23 }),
