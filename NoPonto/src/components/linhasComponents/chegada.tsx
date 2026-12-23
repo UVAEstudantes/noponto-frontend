@@ -354,9 +354,9 @@ export default function Chegada({
       {/* intervalo da hora atual: medida do sentido quando ainda
           nao ha medida so da parada, e o apoio diz o escopo. */}
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: movimento ? 1 : 0 }}>
-        <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
+        <View className="p-4 flex-row items-center" style={{ gap: 8 }}>
           <Hourglass color={cores.iconeSecundario} size={20} />
-          <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+          <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
               Intervalo
             </Text>
@@ -369,7 +369,7 @@ export default function Chegada({
               {intervalo ?? "Sem informação"}
             </Text>
             {(intervaloApoio || (intervalo && ehBarca(chegada))) && (
-              <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                 {intervaloApoio ?? "pela grade"}
               </Text>
             )}
@@ -388,9 +388,9 @@ export default function Chegada({
           contra a media do dia, detalhe no ?. */}
       {movimento && (
         <View>
-          <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
+          <View className="p-4 flex-row items-center" style={{ gap: 8 }}>
             <Users color={cores.iconeSecundario} size={20} />
-            <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+            <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
                 Movimento
               </Text>
@@ -402,7 +402,7 @@ export default function Chegada({
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700", textAlign: "right" }}>
                 {movimento.titulo}
               </Text>
-              <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                 {movimento.apoio}
               </Text>
             </View>
