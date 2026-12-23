@@ -1913,34 +1913,33 @@ const Linhas = () => {
                     style={{
                       marginHorizontal: 20,
                       marginBottom: 12,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
+                      gap: 2,
                     }}
                   >
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        flexShrink: 1,
-                        fontWeight: "700",
-                        fontSize: 17,
-                        color: cores.textoPrimario,
-                      }}
-                    >
-                      {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
-                      {"  "}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <Text
+                        numberOfLines={2}
                         style={{
-                          fontWeight: "400",
-                          fontSize: 13,
-                          color: cores.textoSecundario,
+                          flexShrink: 1,
+                          fontWeight: "700",
+                          fontSize: 17,
+                          color: cores.textoPrimario,
                         }}
                       >
-                        {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
+                        {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
                       </Text>
+                      {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica
+                        && <SeloTuristica />}
+                    </View>
+                    <Text
+                      style={{
+                        fontWeight: "400",
+                        fontSize: 13,
+                        color: cores.textoSecundario,
+                      }}
+                    >
+                      {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
                     </Text>
-                    {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica
-                      && <SeloTuristica />}
                   </View>
 
                   <Chegada
