@@ -187,9 +187,9 @@ const Home = () => {
     ]);
     carregarModalSelecionado().then((salvo) => {
       if (!ativo) return;
-      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt"))
+      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt" || salvo === "barca"))
         setNormalModal(salvo);
-      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt"))
+      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt" || salvo === "barca"))
         setSearchCategory(salvo);
       setModalHidratado(true);
     });
@@ -199,14 +199,14 @@ const Home = () => {
     let ativo = true;
     buscarModais().then((catalogo) => {
       if (!ativo) return;
-      for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }] as const)
+      for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }, { id: "barca", nome: "Barcas" }] as const)
         if (catalogo.some((modal) => categoriaLinhaV2({ modal: modal.nome, tipoRota: "" }) === extra.id))
           setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
     }).catch((erro) => console.warn("Catálogo de modais temporariamente indisponível", erro));
     return () => { ativo = false; };
   }, []);
   useEffect(() => {
-    for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }] as const)
+    for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }, { id: "barca", nome: "Barcas" }] as const)
       if (normalModal === extra.id || favoritasConfiguradas.some((linha) => linha.modal === extra.id))
         setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
   }, [normalModal, favoritasConfiguradas]);
@@ -697,7 +697,7 @@ const Home = () => {
       categoriaAlteradaPeloUsuario.current = true;
       setViewMode("favoritos"); setSearchCategory("todos"); return;
     }
-    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro" || id === "vlt") {
+    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro" || id === "vlt" || id === "barca") {
       modalAlteradoPeloUsuario.current = true;
       setViewMode("normal"); setNormalModal(id);
       // Sair de Favoritos restaura o mapa sem reescrever a categoria escolhida na busca.
@@ -705,7 +705,7 @@ const Home = () => {
     }
   }, [viewMode]);
   const selecionarCategoriaBusca = useCallback((id: string) => {
-    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro" && id !== "vlt") return;
+    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro" && id !== "vlt" && id !== "barca") return;
     focoRequestRef.current += 1;
     setLinhaFoco(null);
     categoriaAlteradaPeloUsuario.current = true;

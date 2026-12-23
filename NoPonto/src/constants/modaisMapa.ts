@@ -1,5 +1,5 @@
 import { Bus, BusFront, Layers, Star } from "lucide-react-native";
-import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 
 // sobreCor: texto/icone legivel quando a cor do modal vira fundo (item
 // ativo do menu). Branco sobre ambar/azul/verde ficava ilegivel.
@@ -11,6 +11,7 @@ const IDENTIDADE_MODAL = {
   trem: { Icon: IconeTrem, cor: "#A855F7", texto: "#7E22CE", sobreCor: "#FFFFFF" },
   metro: { Icon: IconeMetro, cor: "#14B8A6", texto: "#0F766E", sobreCor: "#1E1E1E" },
   vlt: { Icon: IconeVlt, cor: "#EC4899", texto: "#BE185D", sobreCor: "#FFFFFF" },
+  barca: { Icon: IconeBarca, cor: "#0284C7", texto: "#075985", sobreCor: "#FFFFFF" },
 };
 
 export function identidadeModalMapa(id?: string | null) {

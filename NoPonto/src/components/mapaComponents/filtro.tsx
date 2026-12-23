@@ -4,7 +4,7 @@ import {
   Car,
   TriangleAlert,
 } from "lucide-react-native";
-import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import { useTema } from "@/src/hooks/useTema";
 import { PreferenciaLateralidade } from "@/src/services/storage";
 import React from "react";
@@ -28,6 +28,8 @@ const colorsLight = {
   metroBG: "#F2E2D4",
   vlt: "#BE185D",
   vltBG: "#FCE7F3",
+  barca: "#0369A1",
+  barcaBG: "#E0F2FE",
   transito: "#1E1E1E",
   transitoBG: "#DEDEDE",
   risco: "#EEB600",
@@ -45,6 +47,8 @@ const colorsDark = {
   metroBG: "#4D3515",
   vlt: "#F9A8D4",
   vltBG: "#500724",
+  barca: "#7DD3FC",
+  barcaBG: "#082F49",
   transito: "#D5E2F5",
   transitoBG: "#2A3441",
   risco: "#FFD166",
@@ -163,6 +167,13 @@ export default function Filtro({
                 Icon: IconeMetro,
                 cor: colors.metro,
                 bg: colors.metroBG,
+              },
+              {
+                id: "barca",
+                label: "Barcas",
+                Icon: IconeBarca,
+                cor: colors.barca,
+                bg: colors.barcaBG,
               },
             ].map(({ id, label, Icon, cor, bg }) => (
               <TouchableOpacity

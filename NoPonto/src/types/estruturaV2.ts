@@ -1,4 +1,4 @@
-export type CategoriaTransporteV2 = "onibus" | "brt" | "trem" | "metro" | "vlt";
+export type CategoriaTransporteV2 = "onibus" | "brt" | "trem" | "metro" | "vlt" | "barca";
 
 export interface ModalV2 { id: string; nome: string }
 export interface LinhaV2 {
@@ -41,6 +41,7 @@ const normalizar = (value?: string | null) =>
 export function categoriaModalV2(nome?: string | null): CategoriaTransporteV2 | undefined {
   const modal = normalizar(nome);
   if (modal === "vlt") return "vlt";
+  if (modal === "barca" || modal === "barcas" || modal === "ferry") return "barca";
   if (modal === "brt" || modal === "bus rapid transit") return "brt";
   if (modal.includes("trem") || modal.includes("train")) return "trem";
   if (modal.includes("metro") || modal === "subway") return "metro";
@@ -57,6 +58,7 @@ export function categoriaLinhaV2(
   if (normalizar(linha.tipoRota) === "brt") return "brt";
   if (normalizar(linha.tipoRota) === "vlt") return "vlt";
   if (normalizar(linha.tipoRota) === "metro") return "metro";
+  if (["barca", "barcas", "ferry"].includes(normalizar(linha.tipoRota))) return "barca";
   return "onibus";
 }
 

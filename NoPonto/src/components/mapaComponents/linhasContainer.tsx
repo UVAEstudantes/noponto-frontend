@@ -52,7 +52,7 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 
@@ -207,6 +207,8 @@ function IconeModal({ modal, cor }: { modal: string; cor: string }) {
       return <IconeMetro color={cor} size={18} />;
     case "vlt":
       return <IconeVlt color={cor} size={18} />;
+    case "barca":
+      return <IconeBarca color={cor} size={18} />;
     default:
       return <Bus color={cor} size={18} />;
   }
@@ -651,6 +653,8 @@ function LinhasContainer({
                 <IconeVlt color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "metro" ? (
                 <IconeMetro color={cores.iconePrimario} size={21} />
+              ) : modalAtivo === "barca" ? (
+                <IconeBarca color={cores.iconePrimario} size={21} />
               ) : modalAtivo === "onibus" ? (
                 <BusFront color={cores.iconePrimario} size={21} />
               ) : (

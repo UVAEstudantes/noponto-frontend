@@ -40,4 +40,6 @@ function criarIconeModal(nome: NomeIcone) {
 export const IconeTrem = criarIconeModal("train");
 export const IconeMetro = criarIconeModal("subway");
 export const IconeVlt = criarIconeModal("tram");
+// Provisorio, na mesma biblioteca dos demais: ferry de frente sobre as ondas.
+export const IconeBarca = criarIconeModal("ferry");
 export const IconeLinhas = criarIconeModal("bus-multiple");

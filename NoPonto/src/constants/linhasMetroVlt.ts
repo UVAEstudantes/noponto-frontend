@@ -10,6 +10,17 @@ export const LINHAS_METRO_TECLADO: OpcaoTecladoLinha[][] = [
   ],
 ];
 
+export const LINHAS_BARCA_TECLADO: OpcaoTecladoLinha[][] = [
+  [
+    { rotulo: "Arariboia", busca: "Arariboia", cor: "#0284C7" },
+    { rotulo: "Charitas", busca: "Charitas", cor: "#0D9488" },
+  ],
+  [
+    { rotulo: "Paquetá", busca: "Paquetá", cor: "#7C3AED" },
+    { rotulo: "Cocotá", busca: "Cocotá", cor: "#EA580C" },
+  ],
+];
+
 export const LINHAS_VLT_TECLADO: OpcaoTecladoLinha[][] = [
   [
     { rotulo: "Linha 1 Azul", busca: "Linha 1 Azul", cor: "#2563EB" },
