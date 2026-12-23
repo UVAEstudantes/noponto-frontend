@@ -19,6 +19,17 @@ import {
   type TipoDiaFrequencia,
 } from "@/src/services/frequencia";
 import { buscarFrequenciaPorPadraoVersao } from "@/src/services/frequenciaApi";
+import {
+  deveBuscarLotacaoJae,
+  horaLotacao,
+  LOTACAO_JAE_ENABLED,
+  pontosGraficoLotacao,
+  rotuloNivel,
+  textoLotacaoHora,
+  type NivelLotacao,
+  type PerfilLotacaoJae,
+} from "@/src/services/lotacaoJae";
+import { buscarPerfilLotacaoJae } from "@/src/services/lotacaoJaeApi";
 
 const ALTURA_GRAFICO = 96;
 
@@ -26,11 +37,20 @@ const ALTURA_GRAFICO = 96;
 // card responde: de quanto em quanto tempo esta linha costuma passar
 // neste sentido, agora e ao longo do dia? A resposta vem das viagens
 // reais medidas; sem base, o card diz que ainda esta medindo em vez
-// de inventar um numero.
+// de inventar um numero. No BRT, a mesma curva ganha a serie de
+// lotacao tipica inferida dos embarques Jae na estacao selecionada:
+// pagamento mede embarque, nao ocupacao, entao a serie e rotulada
+// como inferida, com a data da base, e some sem o perfil do backend.
 export default function FrequenciaMovimento({
   padraoVersaoId,
+  modal,
+  paradaId,
+  paradaNome,
 }: {
   padraoVersaoId: string;
+  modal?: string | null;
+  paradaId?: string | null;
+  paradaNome?: string | null;
 }) {
   const { cores } = useTema();
   const agora = useMemo(() => new Date(), []);
@@ -49,8 +69,9 @@ export default function FrequenciaMovimento({
   const buscadosRef = useRef(new Set<TipoDiaFrequencia>());
 
   useEffect(() => {
-    if (buscadosRef.current.has(tipoDia)) return;
-    buscadosRef.current.add(tipoDia);
+    const buscados = buscadosRef.current;
+    if (buscados.has(tipoDia)) return;
+    buscados.add(tipoDia);
     const controller = new AbortController();
     let cancelado = false;
     let concluido = false;
@@ -72,12 +93,57 @@ export default function FrequenciaMovimento({
       controller.abort();
       // Se saiu antes da resposta, permite buscar de novo ao voltar;
       // resposta ja guardada fica no cache do card.
-      if (!concluido) buscadosRef.current.delete(tipoDia);
+      if (!concluido) buscados.delete(tipoDia);
     };
   }, [padraoVersaoId, tipoDia]);
 
+  // Lotacao Jae segue o mesmo cache por tipo de dia da frequencia.
+  // Fora do BRT ou sem estacao nem busca; null e "sem perfil", e a
+  // serie some sem mexer no grafico de frequencia.
+  const elegivelLotacao = deveBuscarLotacaoJae(
+    LOTACAO_JAE_ENABLED,
+    modal,
+    padraoVersaoId,
+    paradaId,
+  );
+  const [lotacaoPorTipoDia, setLotacaoPorTipoDia] = useState<
+    Partial<Record<TipoDiaFrequencia, PerfilLotacaoJae | null>>
+  >({});
+  const lotacaoBuscadosRef = useRef(new Set<TipoDiaFrequencia>());
+
+  useEffect(() => {
+    const buscados = lotacaoBuscadosRef.current;
+    if (!elegivelLotacao || buscados.has(tipoDia)) return;
+    buscados.add(tipoDia);
+    const controller = new AbortController();
+    let cancelado = false;
+    let concluido = false;
+    buscarPerfilLotacaoJae(modal, padraoVersaoId, paradaId, tipoDia, controller.signal)
+      .then((resposta) => {
+        concluido = true;
+        if (!cancelado) {
+          setLotacaoPorTipoDia((atual) => ({ ...atual, [tipoDia]: resposta }));
+        }
+      })
+      .catch(() => {
+        concluido = true;
+        if (!cancelado) {
+          setLotacaoPorTipoDia((atual) => ({ ...atual, [tipoDia]: null }));
+        }
+      });
+    return () => {
+      cancelado = true;
+      controller.abort();
+      if (!concluido) buscados.delete(tipoDia);
+    };
+  }, [elegivelLotacao, modal, padraoVersaoId, paradaId, tipoDia]);
+
   const frequencia = porTipoDia[tipoDia];
-  const carregando = frequencia === undefined;
+  const lotacao = elegivelLotacao ? lotacaoPorTipoDia[tipoDia] : null;
+  // No BRT o skeleton espera as duas series, para a curva de lotacao
+  // nao entrar empurrando o card depois; fora dele, so a frequencia.
+  const carregando =
+    frequencia === undefined || (elegivelLotacao && lotacao === undefined);
   const itemSelecionado = horaDaFrequencia(frequencia ?? null, horaSelecionada);
   const destaque = textoDestaqueFrequencia({
     tipoDia,
@@ -93,9 +159,32 @@ export default function FrequenciaMovimento({
         : { pontos: [], caminhoArea: "", caminhoLinha: "" },
     [frequencia, larguraGrafico],
   );
+  const graficoLotacao = useMemo(
+    () =>
+      lotacao
+        ? pontosGraficoLotacao(lotacao.horas, larguraGrafico, ALTURA_GRAFICO)
+        : { pontos: [], caminhoLinha: "" },
+    [lotacao, larguraGrafico],
+  );
   const pontoSelecionado = grafico.pontos.find(
     (ponto) => ponto.hora === horaSelecionada,
   );
+  const pontoLotacaoSelecionado = graficoLotacao.pontos.find(
+    (ponto) => ponto.hora === horaSelecionada,
+  );
+  const itemLotacaoSelecionado = horaLotacao(lotacao ?? null, horaSelecionada);
+  const textoLotacao = textoLotacaoHora(itemLotacaoSelecionado);
+  const corNivel = (nivel: NivelLotacao | null) =>
+    nivel === "cheio"
+      ? cores.perigo
+      : nivel === "movimentado"
+        ? cores.textoDestaque
+        : nivel === "tranquilo"
+          ? cores.sucesso
+          : cores.textoSecundario;
+  const textoBaseJae = lotacao?.baseAte
+    ? ` Base de embarques até ${lotacao.baseAte.slice(8, 10)}/${lotacao.baseAte.slice(5, 7)}.`
+    : "";
   const atualizadoEm = frequencia?.atualizadoEm
     ? new Date(frequencia.atualizadoEm)
     : null;
@@ -163,6 +252,9 @@ export default function FrequenciaMovimento({
             hora; toque numa hora para ver o intervalo típico dela. A faixa
             usual é onde a maioria dos intervalos caiu, então um ônibus pode
             demorar mais ou menos que o número principal.
+            {lotacao
+              ? " A linha tracejada é a lotação típica inferida dos embarques pagos no Jaé nesta estação (embarques por viagem): é tendência de horário, não a ocupação do veículo agora."
+              : ""}
           </Text>
         </Animated.View>
       )}
@@ -243,7 +335,7 @@ export default function FrequenciaMovimento({
               style={{ width: "48%", height: 11, borderRadius: 5, marginTop: 10 }}
             />
           </View>
-        ) : frequencia === null ? (
+        ) : frequencia === null && !lotacao ? (
           <View
             style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
             accessibilityLiveRegion="polite"
@@ -294,7 +386,7 @@ export default function FrequenciaMovimento({
                 color: cores.textoPrimario,
               }}
             >
-              {destaque.titulo}
+              {frequencia ? destaque.titulo : textoLotacao?.titulo}
             </Text>
             <Text
               style={{
@@ -305,8 +397,41 @@ export default function FrequenciaMovimento({
                 color: cores.textoSecundario,
               }}
             >
-              {destaque.detalhe}
+              {frequencia ? destaque.detalhe : textoLotacao?.detalhe}
             </Text>
+            {frequencia && textoLotacao && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "flex-start",
+                  gap: 8,
+                  marginTop: 8,
+                }}
+              >
+                <View
+                  style={{
+                    width: 9,
+                    height: 9,
+                    borderRadius: 5,
+                    marginTop: 4,
+                    backgroundColor: corNivel(itemLotacaoSelecionado?.nivel ?? null),
+                  }}
+                />
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    flex: 1,
+                    fontSize: 12,
+                    lineHeight: 17,
+                    color: cores.textoPrimario,
+                  }}
+                >
+                  <Text style={{ fontWeight: "700" }}>{textoLotacao.titulo}</Text>
+                  {paradaNome ? ` em ${paradaNome}` : " nesta estação"}
+                  {textoLotacao.detalhe ? ` · ${textoLotacao.detalhe}` : ""}
+                </Text>
+              </View>
+            )}
 
             <View
               style={{ marginTop: 12 }}
@@ -333,18 +458,41 @@ export default function FrequenciaMovimento({
                       strokeLinecap="round"
                     />
                   )}
-                  {pontoSelecionado && (
+                  {graficoLotacao.caminhoLinha !== "" && (
+                    <Path
+                      d={graficoLotacao.caminhoLinha}
+                      fill="none"
+                      stroke={cores.textoSecundario}
+                      strokeWidth={2}
+                      strokeDasharray="5 4"
+                      strokeLinejoin="round"
+                      strokeLinecap="round"
+                    />
+                  )}
+                  {graficoLotacao.pontos.map((ponto) => (
+                    <Circle
+                      key={`lotacao-${ponto.hora}`}
+                      cx={ponto.x}
+                      cy={ponto.y}
+                      r={ponto.hora === horaSelecionada ? 5 : 3.5}
+                      fill={corNivel(ponto.nivel)}
+                      stroke={cores.fundoCard}
+                      strokeWidth={1.5}
+                    />
+                  ))}
+                  {(pontoSelecionado ?? pontoLotacaoSelecionado) && (
                     <>
                       <Line
-                        x1={pontoSelecionado.x}
+                        x1={(pontoSelecionado ?? pontoLotacaoSelecionado)!.x}
                         y1={0}
-                        x2={pontoSelecionado.x}
+                        x2={(pontoSelecionado ?? pontoLotacaoSelecionado)!.x}
                         y2={ALTURA_GRAFICO}
                         stroke={cores.textoSecundario}
                         strokeWidth={1}
                         strokeDasharray="3 3"
                         opacity={0.55}
                       />
+                      {pontoSelecionado && (
                       <Circle
                         cx={pontoSelecionado.x}
                         cy={pontoSelecionado.y}
@@ -353,6 +501,7 @@ export default function FrequenciaMovimento({
                         stroke={cores.fundoCard}
                         strokeWidth={2}
                       />
+                      )}
                     </>
                   )}
                 </Svg>
@@ -370,7 +519,8 @@ export default function FrequenciaMovimento({
                 }}
               >
                 {Array.from({ length: 24 }, (_, hora) => {
-                  const item = horaDaFrequencia(frequencia, hora);
+                  const item = horaDaFrequencia(frequencia ?? null, hora);
+                  const itemLotacao = horaLotacao(lotacao ?? null, hora);
                   const intervalo = item ? intervaloDaHora(item) : null;
                   const selecionada = hora === horaSelecionada;
                   return (
@@ -379,11 +529,16 @@ export default function FrequenciaMovimento({
                       onPress={() => setHoraSelecionada(hora)}
                       accessibilityRole="button"
                       accessibilityState={{ selected: selecionada }}
-                      accessibilityLabel={
+                      accessibilityLabel={[
                         intervalo !== null
                           ? `${rotuloHora(hora)}, a cada cerca de ${formatarIntervalo(intervalo)}`
-                          : `${rotuloHora(hora)}, ainda medindo`
-                      }
+                          : `${rotuloHora(hora)}, ainda medindo`,
+                        itemLotacao?.nivel
+                          ? `lotação típica: ${rotuloNivel(itemLotacao.nivel).toLowerCase()}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(", ")}
                       semEscala
                       semRipple
                       style={({ pressed }) => ({
@@ -438,8 +593,12 @@ export default function FrequenciaMovimento({
                 color: cores.textoSecundario,
               }}
             >
-              Viagens por hora neste sentido, medido das viagens reais
-              {textoAtualizado}.
+              {frequencia
+                ? `Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
+                : "Frequência deste sentido ainda medindo."}
+              {lotacao
+                ? ` Tracejado: lotação típica inferida dos embarques Jaé nesta estação, não é tempo real.${textoBaseJae}`
+                : ""}
             </Text>
           </>
         )}

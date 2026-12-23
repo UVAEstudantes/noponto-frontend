@@ -1980,8 +1980,11 @@ const Linhas = () => {
 
                   {FREQUENCIA_LINHA_ENABLED && !modalDeGrade && (
                     <FrequenciaMovimento
-                      key={`frequencia-${padraoVersaoSelecionado}`}
+                      key={`frequencia-${padraoVersaoSelecionado}-${modalAtual === "brt" ? paradaAtual?.paradaId ?? "sem-estacao" : ""}`}
                       padraoVersaoId={padraoVersaoSelecionado}
+                      modal={modalAtual}
+                      paradaId={paradaAtual?.paradaId}
+                      paradaNome={paradaAtual?.nome}
                     />
                   )}
 
