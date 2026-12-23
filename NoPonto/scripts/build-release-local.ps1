@@ -31,7 +31,8 @@ try {
         'EXPO_PUBLIC_API_BASE_URL',
         'EXPO_PUBLIC_RADAR_API_BASE_URL',
         'EXPO_PUBLIC_GPS_HUB_URL',
-        'EXPO_PUBLIC_GPS_HUB_ROUTE'
+        'EXPO_PUBLIC_GPS_HUB_ROUTE',
+        'EXPO_PUBLIC_POIS_LINHA_ENABLED'
     )) {
         $saved[$name] = [Environment]::GetEnvironmentVariable(
             $name, 'Process'
@@ -151,6 +152,7 @@ try {
     $env:APP_VARIANT = 'production'
     $env:NODE_ENV = 'production'
     $env:EXPO_PUBLIC_RADAR_REMOTE_ENABLED = 'true'
+    $env:EXPO_PUBLIC_POIS_LINHA_ENABLED = 'true'
 
     $env:NOPONTO_PRODUCTION_GOOGLE_SERVICES_FILE = (
         Resolve-Path 'android/app/src/production/google-services.json'
