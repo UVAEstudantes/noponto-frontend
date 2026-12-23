@@ -1962,6 +1962,7 @@ const Linhas = () => {
                   </View>
 
                   <Chegada
+                    modal={modalAtual}
                     parada={paradaAtual}
                     chegada={chegadas[0] ?? null}
                     proxima={proximaChegada}

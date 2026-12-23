@@ -260,12 +260,13 @@ const ParadaSheet = ({
   const physicalNow = agora ?? Date.now();
   const terminalVehicles = contextoIndisponivel||!['onibus','todos'].includes(physicalModal)?[]:terminalRadarVehicles(terminalPresence,parada?.paradaId,vinculos??linhas.filter(l=>l.ativa).map(l=>({linhaId:l.linhaId})),chegadas,physicalNow);
   const ferroviaria = physicalModal === 'trem' || chegadas.some(c => c.modal === 'trem');
-  // Modal do titulo: o unico modal das chegadas manda (o filtro da
-  // tela pode estar em onibus numa estacao de VLT); sem chegada ou com
-  // mistura, vale o modal do lugar. Barca pela grade e saida programada.
+  // Modal do titulo: o modal selecionado na tela manda, para o icone
+  // da parada ser o mesmo do filtro aberto; so sem selecao (todos/
+  // favoritos) o unico modal das chegadas decide. Barca pela grade e
+  // saida programada.
   const modaisChegadas = [...new Set(chegadas.map(c => c.modal ?? c.tipoRota).filter(Boolean))];
-  const modalTitulo = modaisChegadas.length === 1 ? modaisChegadas[0]
-    : physicalModal && physicalModal !== 'todos' ? physicalModal
+  const modalTitulo = physicalModal && physicalModal !== 'todos' && physicalModal !== 'favoritos' ? physicalModal
+    : modaisChegadas.length === 1 ? modaisChegadas[0]
     : ferroviaria ? 'trem'
     : chegadas.length > 0 && chegadas.every(c => c.nextVehiclesMode === "Departures") ? 'barca'
     : null;

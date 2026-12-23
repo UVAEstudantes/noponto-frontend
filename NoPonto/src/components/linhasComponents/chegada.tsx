@@ -8,7 +8,6 @@ import {
   Hourglass,
   Users,
   Map,
-  MapPin,
 } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -17,6 +16,7 @@ import SetaParada from "@/src/components/ui/SetaParada";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { IconeBarca } from "@/src/components/iconesModais";
+import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -27,6 +27,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 interface Props {
+  modal?: string | null;
   parada?: Parada | null;
   chegada?: ChegadaParadaInfo | null;
   proxima?: ChegadaParadaInfo | null;
@@ -68,6 +69,7 @@ function valorChegada(chegada?: ChegadaParadaInfo | null) {
 }
 
 export default function Chegada({
+  modal,
   parada,
   chegada,
   proxima,
@@ -188,7 +190,7 @@ export default function Chegada({
                       gap: 6,
                     }}
                   >
-                    <MapPin size={16} color={cores.iconeSecundario} />
+                    {(() => { const IconeModal = identidadeModalMapa(modal).Icon; return <IconeModal size={16} color={cores.iconeSecundario} />; })()}
                     <Text
                       numberOfLines={1}
                       style={{
