@@ -569,6 +569,22 @@ internal class RadarVoicePlaybackService : Service() {
         }
         return "Trem $route com $action em ${eta(item)}"
       }
+      // VLT, barca e metro anunciam pelo nome da linha, nao pelo codigo
+      // tecnico (VLT-1, BARCA-...), igual ao trem anuncia pela rota.
+      val modalNome = when (item.modal?.lowercase()) {
+        "vlt" -> "VLT"
+        "barca", "barcas" -> "Barca"
+        "metro" -> "Metrô"
+        else -> null
+      }
+      if (modalNome != null) {
+        val nome = item.lineName?.takeIf(String::isNotBlank) ?: pronounceLine(item.code)
+        val destino = item.destinationName?.takeIf(String::isNotBlank)
+          ?.let { " para $it" } ?: ""
+        val acao = if (item.departure) "saída programada" else "chegada"
+        return if (item.kind == "arriving") "$modalNome $nome$destino chegando"
+          else "$modalNome $nome$destino com $acao em ${eta(item)}"
+      }
       val line = pronounceLine(item.code)
       val departure = if (capitalize) "Saída" else "saída"
       if (item.kind == "arriving") return if (item.departure) "$departure da linha $line chegando" else "${if (capitalize) "Linha" else "linha"} $line chegando"
@@ -588,7 +604,7 @@ internal class RadarVoicePlaybackService : Service() {
     if (style == "brief") return "$brief."
 
     fun clause(item: SpeechItem, includeArticle: Boolean): String {
-      if (item.isRail) return description(item)
+      if (item.isRail || item.modal?.lowercase() in setOf("vlt", "barca", "barcas", "metro")) return description(item)
       val line = pronounceLine(item.code)
       val subject = if (item.departure) "saída da linha $line" else "linha $line"
       val article = if (includeArticle) "A " else if (item.departure) "a " else "a "
@@ -599,7 +615,7 @@ internal class RadarVoicePlaybackService : Service() {
       }
     }
     val text = if (second == null) {
-      "${clause(first, true)} ${if (first.isRail) "na estação" else "à parada"} $stopName"
+      "${clause(first, true)} ${if (first.isRail || first.modal?.lowercase() in setOf("vlt", "metro")) "na estação" else if (first.modal?.lowercase() in setOf("barca", "barcas")) "no terminal" else "à parada"} $stopName"
     } else {
       val sameLine = first.code == second.code
       when {
