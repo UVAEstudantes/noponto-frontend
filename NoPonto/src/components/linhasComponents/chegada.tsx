@@ -369,9 +369,16 @@ export default function Chegada({
         >
           Intervalo
         </Text>
-        <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-          {intervalo ?? (ehBarca(chegada) ? "Pela grade" : "Sem informação")}
-        </Text>
+        <View style={{ alignItems: "flex-end" }}>
+          <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+            {intervalo ?? "Sem informação"}
+          </Text>
+          {intervalo && ehBarca(chegada) && (
+            <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+              pela grade
+            </Text>
+          )}
+        </View>
       </View>
 
       {erro && (
