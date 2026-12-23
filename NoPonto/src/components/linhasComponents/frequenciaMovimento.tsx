@@ -328,8 +328,8 @@ export default function FrequenciaMovimento({
               {frequencia
                 ? `Às ${rotuloHora(horaSelecionada)}: ${destaque.detalhe || "ainda medindo neste horário"}. Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
                 : "Frequência deste sentido ainda medindo."}
-              {movimento
-                ? ` ${detalheEmbarquesHora(movimento, horaSelecionada)}${janelaBase ? ` ${janelaBase}.` : ""}`
+              {movimento && textoMovimento
+                ? ` ${textoMovimento.detalhe} ${detalheEmbarquesHora(movimento, horaSelecionada)}${janelaBase ? ` ${janelaBase}.` : ""}`
                 : ""}
             </Text>
           )}
