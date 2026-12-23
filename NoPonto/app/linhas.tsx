@@ -10,6 +10,7 @@ import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import InputBusca from "@/src/components/inputBusca";
 import Chegada from "@/src/components/linhasComponents/chegada";
+import GradeHorarios from "@/src/components/linhasComponents/gradeHorarios";
 import TecladoPesquisa from "@/src/components/linhasComponents/TecladoPesquisa"; // [TECLADO]
 import LocalButton from "@/src/components/mapaComponents/localButton";
 import SelectTransporte from "@/src/components/linhasComponents/selectTransporte";
@@ -1958,6 +1959,12 @@ const Linhas = () => {
                     onProximaParada={() => irParaParada(indiceParadaAtual + 1)}
                     onFocarParada={focarParada}
                     onFocarChegada={focarChegada}
+                  />
+                  <GradeHorarios
+                    modal={modalAtual}
+                    codigoLinha={linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome}
+                    origemParadaCodigo={paradasOrdenadas[0]?.codigo}
+                    origemNome={paradasOrdenadas[0]?.nome}
                   />
                   <Tarifas
                     linhaId={linhaSelecionada.linha.id}
