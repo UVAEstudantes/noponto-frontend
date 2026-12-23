@@ -55,7 +55,7 @@
         "EXPO_PUBLIC_RADAR_REMOTE_ENABLED": "true",
         "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps",
         "EXPO_PUBLIC_POIS_LINHA_ENABLED": "true",
-        "EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED": "false"
+        "EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED": "true"
       }
     },
     "production": {
@@ -72,7 +72,7 @@
         "EXPO_PUBLIC_RADAR_REMOTE_ENABLED": "true",
         "EXPO_PUBLIC_GPS_HUB_ROUTE": "/hub/gps",
         "EXPO_PUBLIC_POIS_LINHA_ENABLED": "true",
-        "EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED": "false"
+        "EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED": "true"
       }
     }
   },

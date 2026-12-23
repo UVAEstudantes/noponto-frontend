@@ -3,16 +3,11 @@
 // os tres tipos de dia em tiposDia, intervalos em minutos e
 // atualizadoEmUtc; celula sem amostra minima vem medindo=true com os
 // numeros de ritmo nulos).
-// Mesmo desenho da flag dos POIs: ligado no build de desenvolvimento
-// (APK dev da develop, para teste no aparelho) e desligado em
-// producao ate liberacao separada; a variavel
-// EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED forca o estado em qualquer
-// build. Com a flag desligada a tela nem chama o endpoint.
+// Mesmo desenho da flag dos POIs: ligado por padrao em qualquer
+// build, inclusive producao; EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED=false
+// desliga. Com a flag desligada a tela nem chama o endpoint.
 export const FREQUENCIA_LINHA_ENABLED =
-  process.env.EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED === "true" ||
-  (process.env.EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED !== "false" &&
-    typeof __DEV__ !== "undefined" &&
-    __DEV__ === true);
+  process.env.EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED !== "false";
 
 export type TipoDiaFrequencia = "util" | "sabado" | "domingo";
 

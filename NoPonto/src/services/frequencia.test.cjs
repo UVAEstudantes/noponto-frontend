@@ -74,8 +74,8 @@ function resposta(horasUtil, extra = {}) {
   };
 }
 
-test('flag desligada fora do build dev e so busca com flag e versao', () => {
-  assert.equal(FREQUENCIA_LINHA_ENABLED, false);
+test('flag ligada por padrao, igual a dos POIs, e so busca com flag e versao', () => {
+  assert.equal(FREQUENCIA_LINHA_ENABLED, true);
   assert.equal(deveBuscarFrequencia(false, 'versao-1'), false);
   assert.equal(deveBuscarFrequencia(true, null), false);
   assert.equal(deveBuscarFrequencia(true, ''), false);
