@@ -22,9 +22,9 @@ function asset(caminho: string, classico = false): AssetIndicador {
   if (!svg) throw new Error(`Indicador ausente: ${caminho}`);
   return {
     svg,
-    largura: classico ? 32 : 14,
-    altura: classico ? 36 : 42,
-    ancoraY: classico ? 15 : 21,
+    largura: classico ? 20 : 14,
+    altura: classico ? 23 : 42,
+    ancoraY: classico ? 10 : 21,
     orientacao: classico ? 180 : 0,
   };
 }
