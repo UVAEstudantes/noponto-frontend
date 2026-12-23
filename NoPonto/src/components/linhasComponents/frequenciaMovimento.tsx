@@ -25,8 +25,8 @@ import {
   deveBuscarLotacaoJae,
   formatarValorIndice,
   LOTACAO_JAE_ENABLED,
-  rotuloFaixaMovimento,
   textoJanelaBase,
+  textoLimiaresMovimento,
   textoMovimentoHora,
   type FaixaMovimento,
   type PerfilLotacaoJae,
@@ -42,11 +42,10 @@ const ABAS_GRAFICO: { aba: AbaGrafico; rotulo: string }[] = [
   { aba: "frequencia", rotulo: "Frequência" },
   { aba: "movimento", rotulo: "Movimento" },
 ];
-const FAIXAS_MOVIMENTO: FaixaMovimento[] = [
-  "tranquilo",
-  "moderado",
-  "alto",
-  "forte",
+const FAIXAS_MOVIMENTO: { faixa: FaixaMovimento; rotulo: string }[] = [
+  { faixa: "pouco_movimento", rotulo: "Pouco" },
+  { faixa: "moderado_movimento", rotulo: "Moderado" },
+  { faixa: "muito_movimento", rotulo: "Muito" },
 ];
 
 // Abaixo da tarifa, perto dos pontos de interesse. Quem abre a linha
@@ -54,9 +53,9 @@ const FAIXAS_MOVIMENTO: FaixaMovimento[] = [
 // cada quantos minutos costuma passar e como costuma ser o
 // movimento. O grafico e apoio e mostra um dado por vez, nas abas
 // Frequencia e Movimento, em barras com eixo rotulado: viagens por
-// hora numa, embarques por viagem (ou por hora, sem o cruzamento
-// com a frequencia) na outra, altura e cor do mesmo indice, sem
-// misturar escalas. A frequencia medida e do sentido inteiro
+// hora numa, embarques por viagem com a faixa do backend (ou
+// embarques por hora em cor neutra, sem indice fechado) na outra,
+// sem misturar escalas e sem faixa relativa ao pico. A frequencia medida e do sentido inteiro
 // (ainda nao ha medida so da parada selecionada) e o texto diz
 // isso. O movimento e inferido dos embarques Jae da linha e, no
 // BRT, da estacao; pagamento mede embarque, nao ocupacao, entao a
@@ -200,20 +199,27 @@ export default function FrequenciaMovimento({
   const textoMovimento = movimento
     ? textoMovimentoHora(movimento, horaSelecionada)
     : null;
-  // Cor da faixa nos dois temas, sem vermelho: tranquilo no verde do
-  // tema e o resto na escala do amarelo da marca, mais forte
-  // conforme a faixa, sempre com contorno legivel sobre o card.
-  const corFaixa = (faixa: FaixaMovimento) =>
-    faixa === "tranquilo"
+  // Cor da faixa nos dois temas, sem vermelho: pouco movimento no
+  // verde do tema e o resto na escala do amarelo da marca, mais
+  // forte conforme a faixa, sempre com contorno legivel sobre o
+  // card. Barra sem faixa (embarques por hora, indice ainda nao
+  // fechado) e neutra: cor nao afirma faixa que o backend nao deu.
+  const corFaixa = (faixa: FaixaMovimento | null) =>
+    faixa === "pouco_movimento"
       ? { fill: cores.sucesso, fillOpacity: 0.75, stroke: cores.sucesso }
-      : {
-          fill: cores.fundoPrimario,
-          fillOpacity:
-            faixa === "moderado" ? 0.4 : faixa === "alto" ? 0.72 : 1,
-          stroke: cores.iconePrimario,
-        };
+      : faixa === null
+        ? {
+            fill: cores.textoSecundario,
+            fillOpacity: 0.45,
+            stroke: cores.textoSecundario,
+          }
+        : {
+            fill: cores.fundoPrimario,
+            fillOpacity: faixa === "moderado_movimento" ? 0.55 : 1,
+            stroke: cores.iconePrimario,
+          };
   // Resumo do movimento no topo: frase de relance da hora escolhida,
-  // faixa e relacao com o pico, sem numero de embarques. O perfil da
+  // faixa do backend quando ha indice, sem numero de embarques. O perfil da
   // linha soma os dois sentidos no backend, entao o rotulo e "nesta
   // linha"; no BRT com estacao casada, a estacao. Sem medida na hora,
   // o resumo diz que ainda esta medindo em vez de sumir.
@@ -311,7 +317,7 @@ export default function FrequenciaMovimento({
             selecionada. A faixa usual é onde a maioria dos intervalos caiu,
             então um ônibus pode demorar mais ou menos que o número principal.
             {movimento
-              ? ` Na aba Movimento, altura e cor da barra leem o mesmo índice, ${unidadeMovimento}, dos embarques pagos no Jaé ${escopoMovimento}: barra mais alta e mais forte é mais embarque naquele horário. É tendência de horário, não a ocupação do veículo agora.${movimento.escopo === "linha" ? " O perfil da linha soma os dois sentidos." : ""}`
+              ? ` Na aba Movimento, a altura da barra é ${unidadeMovimento}, dos embarques pagos no Jaé ${escopoMovimento}: barra mais alta é mais embarque naquele horário. ${textoLimiaresMovimento(movimento)} É tendência de horário, não a ocupação do veículo agora.${movimento.escopo === "linha" ? " O perfil da linha soma os dois sentidos." : ""}`
               : elegivelMovimento
                 ? " Sem perfil de embarques do Jaé para esta linha, o movimento fica ainda medindo em vez de estimado."
                 : ""}
@@ -775,7 +781,7 @@ export default function FrequenciaMovimento({
               })}
             </View>
 
-            {aba === "movimento" && movimento && (
+            {aba === "movimento" && movimento?.indice === "embarquesPorViagem" && (
               <View
                 style={{
                   flexDirection: "row",
@@ -785,7 +791,7 @@ export default function FrequenciaMovimento({
                   marginLeft: LARGURA_EIXO,
                 }}
               >
-                {FAIXAS_MOVIMENTO.map((faixa) => (
+                {FAIXAS_MOVIMENTO.map(({ faixa, rotulo }) => (
                   <View
                     key={faixa}
                     style={{
@@ -808,7 +814,7 @@ export default function FrequenciaMovimento({
                     <Text
                       style={{ fontSize: 11, color: cores.textoSecundario }}
                     >
-                      {rotuloFaixaMovimento(faixa).replace("Movimento ", "")}
+                      {rotulo}
                     </Text>
                   </View>
                 ))}
@@ -826,7 +832,7 @@ export default function FrequenciaMovimento({
               {aba === "frequencia"
                 ? "Viagens por hora neste sentido · toque numa hora"
                 : movimento
-                  ? `Movimento típico dos embarques Jaé ${escopoMovimento}, não é ocupação do veículo nem tempo real.${janelaBase ? ` ${janelaBase}.` : ""} Toque numa hora.`
+                  ? `Movimento típico dos embarques Jaé ${escopoMovimento}, não é ocupação do veículo nem tempo real.${movimento.indice === "embarquesPorHora" ? " Ainda sem índice por viagem: barras em embarques por hora, sem faixa." : ""}${janelaBase ? ` ${janelaBase}.` : ""} Toque numa hora.`
                   : "Ainda medindo o movimento dos embarques Jaé."}
             </Text>
           </>

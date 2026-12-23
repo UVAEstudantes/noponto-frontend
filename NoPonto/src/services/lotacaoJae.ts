@@ -6,37 +6,54 @@ import type { TipoDiaFrequencia } from "./frequencia";
 // lotacao, veiculo cheio ou percentual de ocupacao, e nunca em tempo
 // real (a base validada do Jae e D-1, numa janela de semanas).
 //
-// Um indice so por perfil, para altura e cor do grafico dizerem a
-// mesma coisa: embarques por viagem quando o backend cruza os
-// embarques com a frequencia observada; sem esse cruzamento (catraca
-// da estacao BRT, linha sem frequencia na celula), embarques por
-// hora. A faixa de cor sai desse mesmo indice, nao do nivel que o
-// backend manda, que pode ter sido calculado no outro indice.
+// A faixa e do backend, nao da tela: ele cruza os embarques da
+// janela so com viagens GPS das mesmas datas e classifica com
+// limiares absolutos congelados por modal. Sem viagens nessas
+// datas, sem amostra ou com cobertura baixa, a celula vem sem
+// indice e sem faixa, com o motivo em motivoSemIndice, e a tela
+// mostra so embarques por hora, em cor neutra. Nao ha faixa
+// relativa ao pico da propria linha: o pico so escala a altura do
+// eixo, nunca vira cor nem rotulo. Base "movimento" e o perfil com
+// alguma celula fechando o indice; base "embarques" e so embarque.
 //
 // Contrato do backend (perfil por hora e tipo de dia):
 //   GET /jae/perfil-lotacao/por-padrao-versao/{padraoVersaoId}?paradaId={paradaId}
 //   {
 //     padraoVersaoId: string,
 //     paradaId: string | null,
+//     modal: string,
 //     escopo: "linha" | "estacao",  // backend antigo nao manda
 //     atualizadoEmUtc: string,
 //     janelaInicio: string,         // backend antigo nao manda
 //     baseAte: string,              // ultimo dia validado, "2026-12-22"
+//     base: "movimento" | "embarques",
+//     limiaresVersao: string,       // versao dos limiares congelados
+//     limiarModeradoMovimento: number | null,  // quando o backend manda
+//     limiarMuitoMovimento: number | null,
 //     tiposDia: [{
 //       tipoDia: "util" | "sabado" | "domingo",
 //       horas: [{
 //         hora: number,                 // 0 a 23, hora local
 //         embarquesPorHora: number | null,
-//         embarquesPorViagem: number | null,
-//         nivelLotacao: string | null,  // lido por compatibilidade;
-//                                       // a tela nao usa
+//         embarquesPorViagem: number | null,  // so com o indice fechado
+//         faixaMovimento: "pouco_movimento" | "moderado_movimento"
+//           | "muito_movimento" | null,
+//         coberturaGps: number | null,  // fracao das datas com viagem
+//         amostraViagens: number,
+//         amostraDiasGps: number,
+//         motivoSemIndice: string | null,  // sem_viagens_mesmas_datas,
+//           // amostra_insuficiente, cobertura_gps_baixa,
+//           // sem_limiar_modal
+//         nivelLotacao: string | null,  // nome antigo; a tela nao usa
 //         amostraDias: number | null,
 //         medindo: boolean
 //       }]
 //     }]
 //   }
-// Backend antigo so tinha estacao BRT e nao mandava escopo nem
-// janelaInicio: sem escopo, paradaId presente e leitura da estacao.
+// Backend antigo so tinha estacao BRT e nao mandava escopo,
+// janelaInicio, base nem faixaMovimento: sem escopo, paradaId
+// presente e leitura da estacao; sem faixa, a tela nao inventa uma
+// a partir dos embarques, mostra embarques por hora em cor neutra.
 // Sem o endpoint, sem base ou fora de onibus/BRT, a aba Movimento
 // diz que ainda esta medindo e a frequencia segue como esta. Mesmo
 // desenho da flag da frequencia: ligado por padrao;
@@ -47,12 +64,26 @@ export const LOTACAO_JAE_ENABLED =
 
 export type EscopoMovimentoJae = "linha" | "estacao";
 export type IndiceMovimentoJae = "embarquesPorViagem" | "embarquesPorHora";
-export type FaixaMovimento = "tranquilo" | "moderado" | "alto" | "forte";
+export type BaseMovimentoJae = "movimento" | "embarques";
+export type FaixaMovimento =
+  | "pouco_movimento"
+  | "moderado_movimento"
+  | "muito_movimento";
+export type MotivoSemIndiceJae =
+  | "sem_viagens_mesmas_datas"
+  | "amostra_insuficiente"
+  | "cobertura_gps_baixa"
+  | "sem_limiar_modal";
 
 export interface HoraLotacaoJae {
   hora: number;
   embarquesPorHora: number | null;
   embarquesPorViagem: number | null;
+  faixaMovimento: FaixaMovimento | null;
+  coberturaGps: number | null;
+  amostraViagens: number | null;
+  amostraDiasGps: number | null;
+  motivoSemIndice: MotivoSemIndiceJae | null;
   amostraDias: number | null;
   medindo: boolean;
 }
@@ -60,12 +91,24 @@ export interface HoraLotacaoJae {
 export interface PerfilLotacaoJae {
   padraoVersaoId: string;
   paradaId: string;
+  modal: string | null;
   // "estacao": catraca da estacao BRT selecionada; "linha": perfil
   // da linha aberta. O texto da tela segue o escopo, nunca chama
   // perfil de linha de leitura da parada.
   escopo: EscopoMovimentoJae;
-  // Indice unico do perfil: altura, cor e faixa saem dele.
+  // Base que o backend fechou para o perfil inteiro, e o indice
+  // deste tipo de dia: base "movimento" com alguma hora deste tipo
+  // fechando o indice mostra embarques por viagem com a faixa do
+  // backend; qualquer outro caso mostra embarques por hora, sem
+  // faixa. Backend antigo nao manda base: null, e vale o segundo.
+  base: BaseMovimentoJae | null;
   indice: IndiceMovimentoJae;
+  // Limiares congelados do modal, na versao que o backend declara.
+  // Os valores so aparecem quando a resposta os traz; a tela nao
+  // guarda copia da tabela para nao dessincronizar da versao.
+  limiaresVersao: string | null;
+  limiarModeradoMovimento: number | null;
+  limiarMuitoMovimento: number | null;
   tipoDia: TipoDiaFrequencia;
   atualizadoEm: string | null;
   janelaInicio: string | null;
@@ -122,12 +165,33 @@ function dataValida(valor: unknown): string | null {
     : null;
 }
 
+function faixaValida(valor: unknown): FaixaMovimento | null {
+  return valor === "pouco_movimento" ||
+    valor === "moderado_movimento" ||
+    valor === "muito_movimento"
+    ? valor
+    : null;
+}
+
+function motivoValido(valor: unknown): MotivoSemIndiceJae | null {
+  return valor === "sem_viagens_mesmas_datas" ||
+    valor === "amostra_insuficiente" ||
+    valor === "cobertura_gps_baixa" ||
+    valor === "sem_limiar_modal"
+    ? valor
+    : null;
+}
+
 // Resposta do servidor nao e confiavel por si: seleciona o tipo de
 // dia pedido dentro de tiposDia, hora fora do dia ou repetida fica
 // de fora, campo invalido vira null e a lista sai em ordem de hora.
 // Celula medindo nao afirma movimento mesmo se vier numero junto.
-// Qualquer formato inesperado, ou perfil sem nenhuma hora com
-// medida, vira null e a aba diz que ainda esta medindo.
+// Faixa sem embarques por viagem nao entra: altura, cor e frase
+// leem o mesmo indice, e faixa orfa afirmaria o que o grafico nao
+// mostra. Com faixa fechada o motivo some; sem faixa, o motivo do
+// backend fica para a tela explicar a ausencia do indice. Qualquer
+// formato inesperado, ou perfil sem nenhuma hora com embarques,
+// vira null e a aba diz que ainda esta medindo.
 export function normalizarPerfilLotacaoJae(
   resposta: unknown,
   tipoDiaEsperado: TipoDiaFrequencia,
@@ -151,14 +215,28 @@ export function normalizarPerfilLotacaoJae(
     const hora = horaValida(item.hora);
     if (hora === null || porHora.has(hora)) continue;
     const medindo = item.medindo === true;
+    const embarquesPorViagem = medindo
+      ? null
+      : numeroNaoNegativo(item.embarquesPorViagem);
+    const faixa =
+      embarquesPorViagem === null ? null : faixaValida(item.faixaMovimento);
+    const cobertura = medindo ? null : numeroNaoNegativo(item.coberturaGps);
     porHora.set(hora, {
       hora,
       embarquesPorHora: medindo
         ? null
         : numeroNaoNegativo(item.embarquesPorHora),
-      embarquesPorViagem: medindo
+      embarquesPorViagem,
+      faixaMovimento: faixa,
+      coberturaGps: cobertura !== null && cobertura <= 1 ? cobertura : null,
+      amostraViagens: medindo
         ? null
-        : numeroNaoNegativo(item.embarquesPorViagem),
+        : numeroNaoNegativo(item.amostraViagens),
+      amostraDiasGps: medindo
+        ? null
+        : numeroNaoNegativo(item.amostraDiasGps),
+      motivoSemIndice:
+        medindo || faixa !== null ? null : motivoValido(item.motivoSemIndice),
       amostraDias: numeroNaoNegativo(item.amostraDias),
       medindo,
     });
@@ -175,10 +253,15 @@ export function normalizarPerfilLotacaoJae(
   }
 
   const paradaId = typeof dados.paradaId === "string" ? dados.paradaId : "";
+  const base =
+    dados.base === "movimento" || dados.base === "embarques"
+      ? dados.base
+      : null;
   return {
     padraoVersaoId:
       typeof dados.padraoVersaoId === "string" ? dados.padraoVersaoId : "",
     paradaId,
+    modal: typeof dados.modal === "string" && dados.modal ? dados.modal : null,
     // Backend antigo nao mandava escopo e so respondia estacao BRT
     // com paradaId; sem nenhum dos dois, e perfil da linha.
     escopo:
@@ -187,9 +270,21 @@ export function normalizarPerfilLotacaoJae(
         : paradaId
           ? "estacao"
           : "linha",
-    indice: horas.some((item) => item.embarquesPorViagem !== null)
-      ? "embarquesPorViagem"
-      : "embarquesPorHora",
+    base,
+    // O indice por viagem so aparece quando o backend declara base
+    // de movimento e este tipo de dia tem hora com o indice
+    // fechado; base de movimento pode vir de outro tipo de dia, e
+    // ai este mostra embarques por hora sem faixa inventada.
+    indice:
+      base === "movimento" && horas.some((item) => item.faixaMovimento !== null)
+        ? "embarquesPorViagem"
+        : "embarquesPorHora",
+    limiaresVersao:
+      typeof dados.limiaresVersao === "string" && dados.limiaresVersao
+        ? dados.limiaresVersao
+        : null,
+    limiarModeradoMovimento: numeroNaoNegativo(dados.limiarModeradoMovimento),
+    limiarMuitoMovimento: numeroNaoNegativo(dados.limiarMuitoMovimento),
     tipoDia: tipoDiaEsperado,
     atualizadoEm:
       typeof dados.atualizadoEmUtc === "string" && dados.atualizadoEmUtc
@@ -202,8 +297,9 @@ export function normalizarPerfilLotacaoJae(
 }
 
 // Valor da hora no indice do perfil. Hora sem o indice nao entra no
-// grafico nem ganha faixa emprestada do outro indice: ela esta
-// ainda medindo naquele indice.
+// grafico nem ganha faixa emprestada do outro indice: no indice por
+// viagem ela fica sem barra e a frase explica o motivo; no indice
+// por hora toda hora com embarques entra, em cor neutra.
 export function medidaDaHora(
   item: HoraLotacaoJae,
   indice: IndiceMovimentoJae,
@@ -220,35 +316,13 @@ export function horaLotacao(
   return perfil?.horas.find((item) => item.hora === hora) ?? null;
 }
 
-// Faixa do mesmo indice da altura. Embarques por viagem usa os
-// limiares que o backend ja calibrou (15/35/60); embarques por hora
-// nao tem limiar absoluto que sirva para toda estacao, entao a faixa
-// e a posicao no pico do proprio perfil. O topo e "forte": embarque
-// nao prova veiculo cheio, entao a tela nunca diz isso.
-export function faixaMovimento(
-  valor: number,
-  pico: number,
-  indice: IndiceMovimentoJae,
-): FaixaMovimento {
-  if (indice === "embarquesPorViagem") {
-    if (valor < 15) return "tranquilo";
-    if (valor < 35) return "moderado";
-    if (valor < 60) return "alto";
-    return "forte";
-  }
-  if (pico <= 0) return "tranquilo";
-  const relativo = valor / pico;
-  if (relativo < 0.25) return "tranquilo";
-  if (relativo < 0.5) return "moderado";
-  if (relativo < 0.8) return "alto";
-  return "forte";
-}
-
+// Rotulo da faixa que o backend classificou pelos limiares do
+// modal. A tela nao classifica nada: sem faixaMovimento na celula,
+// nao ha rotulo de faixa, so embarques.
 export function rotuloFaixaMovimento(faixa: FaixaMovimento): string {
-  if (faixa === "forte") return "Movimento forte";
-  if (faixa === "alto") return "Movimento alto";
-  if (faixa === "moderado") return "Movimento moderado";
-  return "Movimento tranquilo";
+  if (faixa === "muito_movimento") return "Muito movimento";
+  if (faixa === "moderado_movimento") return "Movimento moderado";
+  return "Pouco movimento";
 }
 
 export function picoMovimento(
@@ -286,19 +360,52 @@ function rotuloTipoDia(tipoDia: TipoDiaFrequencia): string {
   return "em dia útil";
 }
 
-// Frase de relance da hora selecionada: faixa e relacao com o pico,
-// sem numero de embarques (o detalhe fica no "?"). "Costuma" esta
-// implicito no tipico do rodape e da ajuda; aqui a frase e direta
-// para ler de relance. Hora sem medida no indice diz ainda medindo,
-// sem faixa inventada.
+// Por que a celula nao tem indice, em linguagem da tela. O motivo
+// vem do backend; sem ele (backend antigo, ou celula fora do
+// contrato), a frase fica generica em vez de chutar a causa. Na
+// estacao BRT o indice por viagem nao se aplica: e catraca, e o
+// motivo de viagens das mesmas datas viraria explicacao errada.
+function textoMotivoSemIndice(
+  perfil: PerfilLotacaoJae,
+  item: HoraLotacaoJae,
+): string {
+  if (perfil.escopo === "estacao") {
+    return "A estação mostra os embarques da catraca, sem índice por viagem.";
+  }
+  const grafico =
+    perfil.indice === "embarquesPorViagem"
+      ? "esta hora fica sem barra no índice por viagem"
+      : "o gráfico mostra embarques por hora, sem faixa de cor";
+  if (item.motivoSemIndice === "sem_viagens_mesmas_datas") {
+    return `Ainda sem viagens observadas nas mesmas datas da base para fechar o índice por viagem; ${grafico}.`;
+  }
+  if (item.motivoSemIndice === "amostra_insuficiente") {
+    return `Ainda sem viagens observadas o bastante nas datas da base para fechar o índice por viagem; ${grafico}.`;
+  }
+  if (item.motivoSemIndice === "cobertura_gps_baixa") {
+    return `A cobertura das viagens observadas nas datas da base ainda é baixa para fechar o índice por viagem; ${grafico}.`;
+  }
+  if (item.motivoSemIndice === "sem_limiar_modal") {
+    return `Este modal ainda não tem limiar de movimento calibrado; ${grafico}.`;
+  }
+  return `Sem índice por viagem nesta hora; ${grafico}.`;
+}
+
+// Frase de relance da hora selecionada, sem numero de embarques (o
+// detalhe fica no "?"). Com faixa do backend, o titulo e a faixa e
+// o detalhe situa a hora em relacao ao pico do indice. Sem faixa,
+// o titulo so afirma embarques tipicos e o detalhe explica o
+// motivoSemIndice: nenhuma posicao no pico vira faixa. Hora sem
+// embarques diz ainda medindo.
 export function textoMovimentoHora(
   perfil: PerfilLotacaoJae,
   hora: number,
 ): { titulo: string; detalhe: string; faixa: FaixaMovimento | null } {
   const item = horaLotacao(perfil, hora);
-  const valor = item ? medidaDaHora(item, perfil.indice) : null;
-  const pico = picoMovimento(perfil);
-  if (valor === null || pico === null) {
+  if (
+    !item ||
+    (item.embarquesPorHora === null && item.embarquesPorViagem === null)
+  ) {
     return {
       titulo: `Ainda medindo o movimento às ${hora}h`,
       detalhe:
@@ -306,24 +413,50 @@ export function textoMovimentoHora(
       faixa: null,
     };
   }
-  const faixa = faixaMovimento(valor, pico.valor, perfil.indice);
+  if (item.faixaMovimento === null || perfil.indice !== "embarquesPorViagem") {
+    return {
+      titulo: `Embarques típicos às ${hora}h ${onde(perfil.escopo)}`,
+      detalhe: textoMotivoSemIndice(perfil, item),
+      faixa: null,
+    };
+  }
+  const valor = item.embarquesPorViagem;
+  const pico = picoMovimento(perfil);
   const detalhe =
-    hora === pico.hora
-      ? `É o horário de maior movimento ${rotuloTipoDia(perfil.tipoDia)} ${onde(perfil.escopo)}.`
-      : valor >= pico.valor * 0.8
-        ? `Perto do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
-        : valor >= pico.valor * 0.4
-          ? `Abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
-          : `Bem abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`;
+    valor === null || pico === null
+      ? textoMotivoSemIndice(perfil, item)
+      : hora === pico.hora
+        ? `É o horário de maior movimento ${rotuloTipoDia(perfil.tipoDia)} ${onde(perfil.escopo)}.`
+        : valor >= pico.valor * 0.8
+          ? `Perto do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
+          : valor >= pico.valor * 0.4
+            ? `Abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
+            : `Bem abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`;
   return {
-    titulo: `${rotuloFaixaMovimento(faixa)} às ${hora}h ${onde(perfil.escopo)}`,
+    titulo: `${rotuloFaixaMovimento(item.faixaMovimento)} às ${hora}h ${onde(perfil.escopo)}`,
     detalhe,
-    faixa,
+    faixa: item.faixaMovimento,
   };
 }
 
+// Como a faixa e decidida, para a ajuda do "?": limiares fixos por
+// modal, com os valores quando a resposta os traz. Sem os valores,
+// a frase nao inventa numero nem expoe a versao interna da tabela.
+export function textoLimiaresMovimento(perfil: PerfilLotacaoJae): string {
+  if (perfil.base !== "movimento") {
+    return "Ainda sem índice por viagem neste perfil: as barras são embarques por hora, sem faixa de cor, até haver viagens observadas nas mesmas datas da base com amostra e cobertura suficientes.";
+  }
+  const moderado = perfil.limiarModeradoMovimento;
+  const muito = perfil.limiarMuitoMovimento;
+  if (moderado !== null && muito !== null && muito > moderado) {
+    return `A cor da barra é a faixa do índice: pouco movimento abaixo de ${formatarValorIndice(moderado)} embarques por viagem, movimento moderado a partir de ${formatarValorIndice(moderado)} e muito movimento a partir de ${formatarValorIndice(muito)}. São limiares fixos do modal, os mesmos em toda importação.`;
+  }
+  return "A cor da barra é a faixa do índice, pelos limiares fixos de embarques por viagem do modal, os mesmos em toda importação: pouco movimento, movimento moderado e muito movimento.";
+}
+
 // Detalhe numerico, so na ajuda do "?": embarques da hora
-// selecionada e tamanho da base dela.
+// selecionada, amostra de viagens que fechou o indice e tamanho da
+// base dela.
 export function detalheEmbarquesHora(
   perfil: PerfilLotacaoJae,
   hora: number,
@@ -340,6 +473,19 @@ export function detalheEmbarquesHora(
   }
   if (item.embarquesPorHora !== null) {
     partes.push(`${formatarEmbarques(item.embarquesPorHora)} embarques por hora`);
+  }
+  if (item.amostraViagens !== null && item.amostraViagens > 0) {
+    const viagens = Math.round(item.amostraViagens);
+    const diasGps =
+      item.amostraDiasGps !== null && item.amostraDiasGps > 0
+        ? ` em ${Math.round(item.amostraDiasGps)} ${Math.round(item.amostraDiasGps) === 1 ? "dia" : "dias"}`
+        : "";
+    partes.push(
+      `${viagens} ${viagens === 1 ? "viagem observada" : "viagens observadas"}${diasGps} nas datas da base`,
+    );
+  }
+  if (item.coberturaGps !== null && item.amostraViagens) {
+    partes.push(`cobertura de ${Math.round(item.coberturaGps * 100)}% das datas`);
   }
   if (item.amostraDias !== null && item.amostraDias > 0) {
     const dias = Math.round(item.amostraDias);
@@ -381,12 +527,16 @@ export interface BarraGraficoMovimento {
   largura: number;
   altura: number;
   valor: number;
-  faixa: FaixaMovimento;
+  // Faixa do backend, so no indice por viagem; null e barra neutra
+  // de embarques por hora, sem faixa.
+  faixa: FaixaMovimento | null;
 }
 
-// Barras do movimento: uma coluna por hora, altura e cor do mesmo
-// indice do perfil, pico encostando no topo do eixo (o rotulo do
-// eixo e o valor do pico). Hora sem o indice nao vira barra.
+// Barras do movimento: uma coluna por hora com medida no indice do
+// perfil, altura proporcional ao valor e cor da faixa que o
+// backend mandou. O pico so escala o eixo (o rotulo do topo e o
+// valor dele); posicao no pico nao vira faixa. Hora sem o indice
+// nao vira barra.
 export function barrasGraficoMovimento(
   perfil: PerfilLotacaoJae,
   largura: number,
@@ -410,7 +560,8 @@ export function barrasGraficoMovimento(
       largura: coluna * 0.62,
       altura: alturaBarra,
       valor,
-      faixa: faixaMovimento(valor, pico.valor, perfil.indice),
+      faixa:
+        perfil.indice === "embarquesPorViagem" ? item.faixaMovimento : null,
     });
   }
   return { barras, picoValor: pico.valor };
