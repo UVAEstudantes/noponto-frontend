@@ -7,12 +7,18 @@ import {
   Coins, PiggyBank, CircleDollarSign, Receipt, WalletCards,
 } from "lucide-react-native";
 import { resolverTarifa, type TarifaResolvida } from "@/src/services/tarifas";
+import { buscarPerfilLotacaoJae } from "@/src/services/lotacaoJaeApi";
 import { apresentarPagamento, type IconePagamento } from "@/src/utils/apresentacaoPagamento";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 
 interface Props {
   linhaId: string;
+  // Chave do perfil Jae da linha aberta: presenca de embarques na
+  // base infere aceitacao do Jae como pagamento. Sem padrao/modal
+  // de onibus ou BRT, nao busca e nada muda.
+  padraoVersaoId?: string | null;
+  modal?: string | null;
 }
 
 interface FormaPagamentoProps {
@@ -77,6 +83,24 @@ export default function Tarifas(props: Props) {
     : new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(consulta.dados!.tarifa.valor!);
 
   const pagamentos = estado === "sucesso" ? consulta.dados?.formasPagamento ?? [] : [];
+  // Jae inferido dos embarques, rotulado como inferido: nao e
+  // cadastro curado e nao substitui forma manual ja vinculada.
+  // Falha ou linha sem perfil Jae so nao mostra a tag.
+  const [aceitaJaeInferido, setAceitaJaeInferido] = useState(false);
+  useEffect(() => {
+    setAceitaJaeInferido(false);
+    if (!props.padraoVersaoId) return;
+    const controller = new AbortController();
+    let ativa = true;
+    buscarPerfilLotacaoJae(props.modal, props.padraoVersaoId, null, "util", controller.signal)
+      .then((perfil) => {
+        if (ativa) setAceitaJaeInferido(perfil?.aceitaJaeInferido === true);
+      })
+      .catch(() => {});
+    return () => { ativa = false; controller.abort(); };
+  }, [props.padraoVersaoId, props.modal]);
+  const jaTemJaeManual = pagamentos.some((pagamento) =>
+    pagamento.nome.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes("jae"));
 
   return (
     <View
@@ -130,7 +154,7 @@ export default function Tarifas(props: Props) {
             style={{ width: largura, height: 26, borderRadius: 999, marginRight: 8, marginBottom: 8 }} />
         ))}
         {estado === "erro" && <Text style={{ color: cores.textoSecundario }}>Métodos de pagamento indisponíveis</Text>}
-        {estado === "sucesso" && pagamentos.length === 0 &&
+        {estado === "sucesso" && pagamentos.length === 0 && !aceitaJaeInferido &&
           <Text style={{ color: cores.textoSecundario }}>Métodos de pagamento não informados</Text>}
         {pagamentos.map((pagamento) => {
           const visual = apresentarPagamento(pagamento, cores.fundoCard, isDark);
@@ -139,6 +163,11 @@ export default function Tarifas(props: Props) {
             cor={visual.cor} bgCor={visual.fundo} bordaCor={visual.borda}
             icon={<Icon color={visual.cor} size={14} />} />;
         })}
+        {estado === "sucesso" && aceitaJaeInferido && !jaTemJaeManual && (
+          <Tag label="Jaé · inferido" cor={cores.textoPrimario}
+            bgCor={cores.fundoSecundario} bordaCor={cores.borda}
+            icon={<Nfc color={cores.textoPrimario} size={14} />} />
+        )}
       </View>
     </View>
   );

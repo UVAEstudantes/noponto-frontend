@@ -183,7 +183,7 @@ test('celula medindo nao afirma movimento e hora sem indice fica ainda medindo',
   assert.match(textoMovimentoHora(perfil, 3).titulo, /Ainda medindo o movimento às 3h/);
   const semIndice = textoMovimentoHora(perfil, 10);
   assert.equal(semIndice.faixa, null);
-  assert.match(semIndice.titulo, /Embarques típicos às 10h nesta linha: ~420 por hora, ainda sem faixa/);
+  assert.match(semIndice.titulo, /às 10h nesta linha: embarques típicos de ~420 por hora, ainda sem faixa/);
   assert.match(semIndice.detalhe, /viagens observadas o bastante/);
   const { barras } = barrasGraficoMovimento(perfil, 240, 100);
   assert.deepEqual(barras.map((barra) => barra.hora), [7]);
@@ -286,12 +286,21 @@ test('base embarques: sem faixa relativa ao pico, motivo explicado', () => {
   assert.deepEqual(barras.map((barra) => barra.faixa), [null, null, null]);
   const pico = textoMovimentoHora(perfil, 7);
   assert.equal(pico.faixa, null);
-  // Sem indice, o relance e o embarque tipico em forma curta, sem
-  // faixa inventada nem frase de veiculo cheio.
-  assert.equal(pico.rotulo, 'Embarques · nesta linha');
-  assert.equal(pico.valor, '~800/h');
-  assert.equal(pico.complemento, 'típico às 7h · sem faixa ainda');
-  assert.equal(pico.titulo, 'Embarques típicos às 7h nesta linha: ~800 por hora, ainda sem faixa');
+  // Sem indice, o relance e a posicao no pico da propria linha,
+  // sem faixa inventada nem frase de veiculo cheio; o numero de
+  // embarques fica no titulo acessivel e no detalhe.
+  assert.equal(pico.rotulo, 'Movimento · nesta linha');
+  assert.equal(pico.valor, 'Horário de pico');
+  assert.match(pico.complemento, /maior movimento em dia útil/);
+  assert.match(pico.titulo, /Horário de pico às 7h nesta linha: embarques típicos de ~800 por hora/);
+  assert.equal(textoMovimentoHora(perfil, 12).valor, 'Bem fora do pico');
+  assert.equal(textoMovimentoHora(perfil, 12).complemento, 'às 12h · pico às 7h');
+  assert.equal(perfil.aceitaJaeInferido, false);
+  const comJae = normalizarPerfilLotacaoJae(
+    resposta([horaSemIndice({ hora: 7 })], { escopo: 'linha', paradaId: null, aceitaJaeInferido: true }),
+    'util',
+  );
+  assert.equal(comJae.aceitaJaeInferido, true);
   assert.match(pico.detalhe, /sem viagens observadas nas mesmas datas/);
   assert.doesNotMatch(pico.titulo + pico.valor + pico.complemento, /cheio|encher/i);
   assert.doesNotMatch(pico.titulo + pico.detalhe, /muito movimento|pouco movimento|moderado/i);
@@ -339,9 +348,9 @@ test('estacao BRT: embarques da catraca, sem faixa nem motivo de viagens', () =>
   assert.equal(perfil.escopo, 'estacao');
   assert.equal(perfil.indice, 'embarquesPorHora');
   const texto = textoMovimentoHora(perfil, 7);
-  assert.equal(texto.titulo, 'Embarques típicos às 7h nesta estação: ~900 por hora');
-  assert.equal(texto.valor, '~900/h');
-  assert.equal(texto.complemento, 'da catraca às 7h');
+  assert.match(texto.titulo, /Horário de pico às 7h nesta estação/);
+  assert.equal(texto.valor, 'Horário de pico');
+  assert.match(texto.complemento, /maior movimento/);
   assert.match(texto.detalhe, /embarques da catraca/);
 });
 
@@ -357,7 +366,7 @@ test('eixo e resumo em forma curta, inteiro so no detalhe', () => {
     'util',
   );
   const texto = textoMovimentoHora(perfil, 17);
-  assert.equal(texto.valor, '~1,3 mil/h');
+  assert.equal(texto.valor, 'Horário de pico');
   assert.match(detalheEmbarquesHora(perfil, 17), /~1\.282 embarques por hora/);
 });
 

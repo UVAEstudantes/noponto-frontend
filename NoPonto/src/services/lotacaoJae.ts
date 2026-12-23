@@ -110,6 +110,10 @@ export interface PerfilLotacaoJae {
   limiarModeradoMovimento: number | null;
   limiarMuitoMovimento: number | null;
   tipoDia: TipoDiaFrequencia;
+  // Presenca de embarques na base infere aceitacao do Jae como
+  // pagamento nesta linha/estacao; nao e cadastro curado e a tela
+  // rotula como inferido. Backend antigo nao manda: false.
+  aceitaJaeInferido: boolean;
   atualizadoEm: string | null;
   janelaInicio: string | null;
   baseAte: string | null;
@@ -286,6 +290,7 @@ export function normalizarPerfilLotacaoJae(
     limiarModeradoMovimento: numeroNaoNegativo(dados.limiarModeradoMovimento),
     limiarMuitoMovimento: numeroNaoNegativo(dados.limiarMuitoMovimento),
     tipoDia: tipoDiaEsperado,
+    aceitaJaeInferido: dados.aceitaJaeInferido === true,
     atualizadoEm:
       typeof dados.atualizadoEmUtc === "string" && dados.atualizadoEmUtc
         ? dados.atualizadoEmUtc
@@ -404,11 +409,10 @@ function textoMotivoSemIndice(
 
 // Resumo da hora selecionada, em tres partes para a coluna de
 // relance: rotulo (o que e onde), valor (faixa do backend ou, sem
-// indice, os embarques por hora em forma curta) e complemento
-// (hora e posicao no pico, ou que ainda nao ha faixa). Sem faixa, o
-// valor e o embarque tipico: dizer so "embarques tipicos" nao
-// informa nada, e inventar faixa a partir dele afirmaria o que o
-// backend nao classificou. O titulo junta as partes numa frase,
+// indice, a posicao no pico do dia) e complemento (hora e pico).
+// Sem faixa, embarque por hora sozinho e vago: o valor diz se e
+// horario de pico da propria linha, sem inventar faixa nem
+// afirmar veiculo cheio; o numero fica no detalhe. O titulo junta as partes numa frase,
 // para acessibilidade; numero inteiro e amostra ficam no "?".
 // Hora sem embarques diz ainda medindo.
 export function textoMovimentoHora(
@@ -439,21 +443,51 @@ export function textoMovimentoHora(
     };
   }
   if (item.faixaMovimento === null || perfil.indice !== "embarquesPorViagem") {
+    // Sem indice por viagem, o relance e a posicao no dia da
+    // propria linha/estacao: "horario de pico" responde o que o
+    // usuario quer saber sem afirmar veiculo cheio. O numero de
+    // embarques, que sozinho e vago, fica no detalhe do ?. A
+    // comparacao e com o pico dela mesma, e o detalhe diz isso:
+    // linha fraca no pico continua sendo so o pico dela.
     const embarques = item.embarquesPorHora;
+    // Pico sempre em embarques por hora aqui, mesmo se o perfil
+    // fechou o indice por viagem em outras horas: misturar as
+    // duas medidas na razao daria posicao errada.
+    let picoEmbarques: { hora: number; valor: number } | null = null;
+    for (const outra of perfil.horas) {
+      if (outra.embarquesPorHora !== null &&
+          (picoEmbarques === null || outra.embarquesPorHora > picoEmbarques.valor)) {
+        picoEmbarques = { hora: outra.hora, valor: outra.embarquesPorHora };
+      }
+    }
+    const razao =
+      embarques === null || picoEmbarques === null || picoEmbarques.valor <= 0
+        ? null
+        : embarques / picoEmbarques.valor;
     const valor =
-      embarques === null ? "Ainda medindo" : `~${formatarValorIndice(embarques)}/h`;
+      razao === null
+        ? "Ainda medindo"
+        : hora === picoEmbarques!.hora
+          ? "Horário de pico"
+          : razao >= 0.8
+            ? "Perto do pico"
+            : razao >= 0.45
+              ? "Fora do pico"
+              : "Bem fora do pico";
     const complemento =
-      perfil.escopo === "estacao"
-        ? `da catraca às ${hora}h`
-        : `típico às ${hora}h · sem faixa ainda`;
+      razao === null || picoEmbarques === null
+        ? `às ${hora}h · sem base ainda`
+        : hora === picoEmbarques.hora
+          ? `às ${hora}h · maior movimento ${rotuloTipoDia(perfil.tipoDia)}`
+          : `às ${hora}h · pico às ${picoEmbarques.hora}h`;
     return {
       titulo:
         embarques === null
-          ? `Embarques típicos às ${hora}h ${escopo}, ainda sem faixa`
-          : `Embarques típicos às ${hora}h ${escopo}: ${valor.replace("/h", " por hora")}${perfil.escopo === "estacao" ? "" : ", ainda sem faixa"}`,
-      detalhe: textoMotivoSemIndice(perfil, item),
+          ? `Movimento às ${hora}h ${escopo}, ainda sem faixa`
+          : `${valor} às ${hora}h ${escopo}: embarques típicos de ~${formatarValorIndice(embarques)} por hora, ainda sem faixa de movimento`,
+      detalhe: `${textoMotivoSemIndice(perfil, item)} A posição de pico compara só com o maior horário ${rotuloTipoDia(perfil.tipoDia)} ${escopo}, não mede ocupação do veículo.`,
       faixa: null,
-      rotulo: `Embarques · ${escopo}`,
+      rotulo: `Movimento · ${escopo}`,
       valor,
       complemento,
     };
