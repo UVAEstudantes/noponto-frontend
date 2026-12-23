@@ -32,9 +32,10 @@ function asset(
     orientacao: 0,
   };
 }
-// Barca bem menos comprida e mais larga (perto de 3 de comprimento por 2 de
-// largura); VLT e metro so um pouco mais largos que o padrao, sem exagerar.
-const dimensoesBarca = { largura: 25, altura: 35 };
+// Barca curta, larga e grande no mapa (perto de 3 de comprimento por 2 de
+// largura): em 25x35 ela lia fina e pequena na agua. VLT e metro so um
+// pouco mais largos que o padrao, sem exagerar.
+const dimensoesBarca = { largura: 36, altura: 50 };
 const dimensoesLargo = { largura: 16, altura: 42 };
 const pin: AssetIndicador = {
   ...asset("classico/pin.svg", { largura: 20, altura: 23 }),

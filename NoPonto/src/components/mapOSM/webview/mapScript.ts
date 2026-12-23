@@ -1263,7 +1263,7 @@ function modalIconSvg(modal){
     trem:'<path d="M5 20.5 8.2 16M19 20.5 15.8 16M3.5 20.5h17"/><path d="M6 16V6.8C6 5.2 7.2 4 8.8 4h6.4C16.8 4 18 5.2 18 6.8V16"/><path d="M6 16h12M6 10.2h12M12 4v6.2M8.5 16v1.6M15.5 16v1.6"/>',
     metro:'<path d="M3.5 20.5v-7.2C3.5 7.6 7.3 3.5 12 3.5s8.5 4.1 8.5 9.8v7.2"/><path d="M7 20.5v-8.1c0-2.8 2.2-5 5-5s5 2.2 5 5v8.1"/><path d="M7.6 12.4c1.3-1 2.8-1.5 4.4-1.5s3.1.5 4.4 1.5M7 16h10M2.8 20.5h18.4"/>',
     vlt:'<path d="M7.5 3h9M9 3l3 2.4L15 3M10 6.2h4"/><path d="M5.2 19V10c0-2.1 1.7-3.8 3.8-3.8h6c2.1 0 3.8 1.7 3.8 3.8v9"/><path d="M5.2 19h13.6M5.8 11.8h12.4M12 6.2v12.8M7.2 15.4h2.5M14.3 15.4h2.5M3 21h18M6.5 19l-1 2M17.5 19l1 2"/>',
-    barca:'<path d="M8 10V6.5C8 5.7 8.7 5 9.5 5h5C15.3 5 16 5.7 16 6.5V10"/><path d="M4 10h16l-1.8 5.2a2 2 0 0 1-1.9 1.3H7.7a2 2 0 0 1-1.9-1.3Z"/><path d="M2.5 20c1.6-1.2 3.2-1.2 4.8 0s3.2 1.2 4.7 0 3.2-1.2 4.8 0 3.1 1.2 4.7 0"/>'
+    barca:'<path fill="currentColor" stroke="none" d="M11 2h2v2.2h3.4v2H7.6v-2H11V2Zm-4.5 5.2h11l1.7 4.1H5L6.5 7.2Zm-2.7 5.1h16.4l-2.3 4.4a1.6 1.6 0 0 1-1.4.9H7.5a1.6 1.6 0 0 1-1.4-.9L3.8 12.3Z"/><path d="M2.5 20.4c1.6-1.2 3.2-1.2 4.8 0s3.2 1.2 4.7 0 3.2-1.2 4.8 0 3.1 1.2 4.7 0"/>'
   };
   if(paths[m])return '<svg class="modal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+paths[m]+'</svg>';
   var icon=m==='brt'?'bus':'bus-front';
@@ -1302,7 +1302,7 @@ function buildPopup(linha,p,vid,heading){
   var detailsId=popupId+'_details';
   var tempoHtml=tsMs?('<span class="ts-ago" data-ts="'+tsMs+'">'+formatElapsed(tsMs)+'</span>'):'-';
   var ordemRaw=p.ordem!=null?p.ordem:(p.id!=null?p.id:(p.codigo!=null?p.codigo:null));
-  var ordemLabel=ordemRaw!=null?String(ordemRaw):'-';
+  var ordemLabel=linha.modal==='barca'?'Estimado':(ordemRaw!=null?String(ordemRaw):'-');
   var speedHtml=speed!==null?Math.round(speed)+' km/h':'-';
   var prox=p.proximaParadaNome?destinoPrincipal(p.proximaParadaNome):'-';
   if(p.proximaParadaNome&&p.contextConfidence&&p.contextConfidence!=='confirmed')prox+=' (prov\u00e1vel)';
@@ -1317,14 +1317,14 @@ function buildPopup(linha,p,vid,heading){
   }
   if(speed!==null){roadStatCount++;roadStats+='<div class="popup-stat" data-live-speed="true"><i data-lucide="gauge"></i><div class="popup-stat-value">'+speedHtml+'</div><div class="popup-stat-label" data-speed-label="true" data-speed-estimated="'+(estimatedSpeed?'true':'false')+'">'+(p.backendUnified&&(p.velocidade==null||Date.now()-(p.speedObservedAt||tsMs)>=gpsPolicy.currentSpeedMs)?'\u00daltima velocidade':'Velocidade')+(estimatedSpeed?' estimada':'')+'</div></div>';}
   if(p.distanciaProximaParadaMetros!=null){roadStatCount++;roadStats+='<div class="popup-stat"><i data-lucide="map-pin"></i><div class="popup-stat-value">'+dist+'</div><div class="popup-stat-label">Distância</div></div>';}
-  if(p.proximaParadaNome)roadStats+='<div class="popup-stat" data-field="next-stop"><i data-lucide="bus-front"></i><div class="popup-stat-value">'+escapeHtml(prox)+'</div><div class="popup-stat-label">'+(linha.modal==='barca'?'Próxima estação':'Próxima parada')+'</div></div>';
+  if(p.proximaParadaNome)roadStats+='<div class="popup-stat" data-field="next-stop">'+(linha.modal==='barca'?modalIconSvg('barca'):'<i data-lucide="bus-front"></i>')+<div class="popup-stat-value">'+escapeHtml(prox)+'</div><div class="popup-stat-label">'+(linha.modal==='barca'?'Próxima estação':'Próxima parada')+'</div></div>';
   if(p.physicalOnly&&movementDiagnostics&&window.__r28Debug===true)roadStats+='<div class="popup-stat"><div class="popup-stat-label">Viagem não confirmada</div></div>';
   var motionKey=linha.modal+':'+linha.nome+':'+vid,dr=drState[motionKey];
   var freshness=gpsFreshness(tsMs==null?NaN:tsMs,Date.now(),!!p.locationUncertain||!!p.physicalOnly||!!(dr&&dr.visualUncertain));
   var spatialUncertain=!!p.locationUncertain||!!(dr&&dr.visualUncertain);
   var freshnessText='Frescor temporal do GPS: '+freshness.label+(p.physicalOnly?' \u00b7 Trajeto n\u00e3o confirmado':'')+(spatialUncertain?' \u00b7 Localiza\u00e7\u00e3o incerta':'')+(dr&&(dr.projectedMetres>1||dr.visualAhead)?' \u00b7 Posi\u00e7\u00e3o estimada':'')+'. '+gpsFreshnessHelp;
   var freshnessHtml='<details class="gps-freshness" data-key="'+escapeHtml(motionKey)+'" data-uncertain="'+!!p.locationUncertain+'" data-route-unknown="'+!!p.physicalOnly+'" data-icon="'+freshness.icon+'" aria-label="'+escapeHtml(freshnessText)+'" title="'+escapeHtml(freshnessText)+'" style="color:'+freshness.color+'"><summary aria-label="Explicar frescor GPS">'+gpsSignalHtml(freshness.icon)+'</summary><div class="gps-freshness-help">'+gpsFreshnessPanel(freshness,p.timestamp,spatialUncertain)+'</div></details>';
-  var html='<div class="popup-card" data-road="true" data-empty-details="'+(!roadStats)+'" id="'+popupId+'">';
+  var html='<div class="popup-card'+(linha.modal==='barca'?' popup-card-barca':'')+'" data-road="true" data-empty-details="'+(!roadStats)+'" id="'+popupId+'">';
   html+='<div class="popup-header">';
   html+='<div class="popup-indicator" style="--c:'+corFinal+'">'+iconSvg+'</div>';
   html+='<div class="popup-main">';
@@ -1336,13 +1336,13 @@ function buildPopup(linha,p,vid,heading){
   html+='</div>';
   if(linha.modal==='barca'){
     // Sem GPS publico: posicao interpolada entre saida programada e chegada media.
-    html+='<div class="popup-meta"><span class="popup-status">Estimativa pela grade</span>'+(turisticaBarca?'<span class="popup-status">Turística</span>':'')+'<span class="popup-time">Horário programado, sem posição em tempo real</span></div>';
+    html+='<div class="popup-meta popup-meta-barca"><span class="popup-status">Estimativa pela grade</span>'+(turisticaBarca?'<span class="popup-status">Turística</span>':'')+'<span class="popup-time">Sem tempo real</span></div>';
   }else{
     html+='<div class="popup-meta"><span class="popup-status" data-stale="'+(p.locationUncertain||p.physicalOnly?'true':'false')+'" style="'+(p.locationUncertain||p.physicalOnly?'color:#b7791f':'')+'">'+escapeHtml(passengerStatusLabel(p.presencaRotulo||'Ao vivo'))+'</span><span class="popup-time">GPS há '+tempoHtml+'</span><span class="gps-warning">'+escapeHtml(p.gpsWarning||'')+'</span></div>';
   }
-  html+='<div class="popup-toggle" data-target="'+detailsId+'" onclick="toggleDetails(this,event)">'+
+  if(linha.modal!=='barca')html+='<div class="popup-toggle" data-target="'+detailsId+'" onclick="toggleDetails(this,event)">'+
         '<span class="toggle-label">Mais detalhes</span><span class="toggle-chevron"></span></div>';
-  html+='<div class="popup-details" id="'+detailsId+'">';
+  html+='<div class="popup-details'+(linha.modal==='barca'?' open popup-details-barca':'')+'" id="'+detailsId+'">';
   html+='<div class="popup-stats" data-stat-count="'+roadStatCount+'">'+roadStats+'</div>';
   html+='</div>';
   html+='</div>';
