@@ -656,6 +656,7 @@ const ParadaSheet = ({
                   {linhasUnicas.map((l) => {
                     const fundo = misturar(l.cor, cores.fundoCard, 0.12);
                     const borda = misturar(l.cor, cores.fundoCard, 0.35);
+                    const identidadeChip = apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao });
                     return (
                       <View
                         key={l.linhaId}
@@ -675,7 +676,8 @@ const ParadaSheet = ({
                             color: l.cor,
                           }}
                         >
-                          {apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao }).titulo}
+                          {identidadeChip.titulo}
+                          {identidadeChip.turistica ? " · Turística" : ""}
                         </Text>
                       </View>
                     );

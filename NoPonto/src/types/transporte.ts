@@ -169,6 +169,8 @@ export interface OpcaoBusca {
   displayName: string;
   displaySubtitle: string;
   searchTokens: string[];
+  /** Barca da Costa Verde: selo "Turistica" junto ao nome. */
+  turistica?: boolean;
 }
 
 export interface IntervaloLinhaDto {

@@ -19,6 +19,12 @@ export const LINHAS_BARCA_TECLADO: OpcaoTecladoLinha[][] = [
     { rotulo: "Paquetá", busca: "Paquetá", cor: "#7C3AED" },
     { rotulo: "Cocotá", busca: "Cocotá", cor: "#EA580C" },
   ],
+  // Costa Verde (turisticas): a tecla busca pela origem; o selo
+  // "Turistica" aparece no resultado.
+  [
+    { rotulo: "Mangaratiba", busca: "Mangaratiba", cor: "#0F766E" },
+    { rotulo: "Angra dos Reis", busca: "Angra dos Reis", cor: "#15803D" },
+  ],
 ];
 
 export const LINHAS_VLT_TECLADO: OpcaoTecladoLinha[][] = [

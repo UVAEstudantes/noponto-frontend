@@ -82,6 +82,7 @@ import {
 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosFerroviariosVisiveis } from "@/src/services/veiculosMapa";
 import { apresentarIdentidadeLinha, deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
 import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca,
@@ -1030,6 +1031,8 @@ const Home = () => {
             nome: l.nomeExibicao,
             linhaId: l.linhaId,
             descricao: l.subtitulo,
+            turistica: apresentarIdentidadeLinha({ codigo: l.linhaCodigo,
+              nome: l.subtitulo || l.nomeExibicao, modal: l.modal }).turistica,
             cor: l.cor,
             modal: l.modal,
             segmentos: geometriasVisiveis.map((item) => item.coordenadas),
@@ -1472,9 +1475,12 @@ const Home = () => {
               <IconeFoco size={21} color={temaAtual === "escuro" ? identidade.cor : identidade.texto} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
-                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
+                  {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo}
+                </Text>
+                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).turistica && <SeloTuristica />}
+              </View>
               <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
                 {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).subtitulo}
               </Text>

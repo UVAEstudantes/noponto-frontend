@@ -13,6 +13,8 @@ export interface LinhaParaMostrar {
   structureKey?: string;
   nome: string;
     descricao?: string;
+  /** Barca da Costa Verde: selo "Turistica" no popup do objeto. */
+  turistica?: boolean;
   cor?: string;
   modal?: string;
   segmentos?: [number, number][][];

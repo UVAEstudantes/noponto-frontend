@@ -9,6 +9,7 @@ import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import EstadoErro from "@/src/components/ui/EstadoErro";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { categoriaModalV2, type CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
@@ -132,7 +133,10 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
                     <Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{nomeFinal.titulo}</Text>
                   </View>
                   <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                      <Text numberOfLines={2} style={{ flexShrink: 1, color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text>
+                      {nomeFinal.turistica && <SeloTuristica />}
+                    </View>
                     {!!l.sentidos.length && <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
                     {variosModais && !!l.modalId && !!modais[l.modalId] && <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>{modais[l.modalId]}</Text>}
                   </View>

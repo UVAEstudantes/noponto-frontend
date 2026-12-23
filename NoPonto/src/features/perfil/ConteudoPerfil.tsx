@@ -13,6 +13,7 @@ import {
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 
 export function AvatarIniciais({
@@ -261,7 +262,10 @@ export function FavoritaPerfil({
     >
       <Icon size={21} color={cores.textoPrimario} />
       <View style={{ flex: 1 }}>
-        <Text style={[texto, { fontWeight: "800" }]}>{identidade.titulo}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          <Text numberOfLines={1} style={[texto, { fontWeight: "800", flexShrink: 1 }]}>{identidade.titulo}</Text>
+          {identidade.turistica && <SeloTuristica />}
+        </View>
         {!!identidade.subtitulo && <Text style={secundario}>{identidade.subtitulo}</Text>}
         <Text style={secundario}>
           {(

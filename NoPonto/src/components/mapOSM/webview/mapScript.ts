@@ -1328,13 +1328,15 @@ function buildPopup(linha,p,vid,heading){
   html+='<div class="popup-header">';
   html+='<div class="popup-indicator" style="--c:'+corFinal+'">'+iconSvg+'</div>';
   html+='<div class="popup-main">';
-  html+='<div class="popup-title-row"><div class="popup-title">'+escapeHtml(linha.nome)+'</div><span class="popup-vehicle" style="--c:'+corFinal+'">'+escapeHtml(ordemLabel)+'</span>'+(linha.modal==='barca'?'':freshnessHtml)+'</div>';
+  var turisticaBarca=linha.modal==='barca'&&(linha.turistica||/tur.stica/i.test(String(linha.nome||'')+' '+String(linha.descricao||'')));
+  var tituloPopup=linha.modal==='barca'?String(linha.nome||'').replace(/\s*\(tur.stica\)\s*/gi,' ').trim():linha.nome;
+  html+='<div class="popup-title-row"><div class="popup-title">'+escapeHtml(tituloPopup)+'</div><span class="popup-vehicle" style="--c:'+corFinal+'">'+escapeHtml(ordemLabel)+'</span>'+(linha.modal==='barca'?'':freshnessHtml)+'</div>';
   html+='<div class="popup-sub">'+escapeHtml(sentido ? 'Sentido: '+sentido : 'Sentido desconhecido')+'</div>';
   html+='</div>';
   html+='</div>';
   if(linha.modal==='barca'){
     // Sem GPS publico: posicao interpolada entre saida programada e chegada media.
-    html+='<div class="popup-meta"><span class="popup-status">Estimativa pela grade</span><span class="popup-time">Horário programado, sem posição em tempo real</span></div>';
+    html+='<div class="popup-meta"><span class="popup-status">Estimativa pela grade</span>'+(turisticaBarca?'<span class="popup-status">Turística</span>':'')+'<span class="popup-time">Horário programado, sem posição em tempo real</span></div>';
   }else{
     html+='<div class="popup-meta"><span class="popup-status" data-stale="'+(p.locationUncertain||p.physicalOnly?'true':'false')+'" style="'+(p.locationUncertain||p.physicalOnly?'color:#b7791f':'')+'">'+escapeHtml(passengerStatusLabel(p.presencaRotulo||'Ao vivo'))+'</span><span class="popup-time">GPS há '+tempoHtml+'</span><span class="gps-warning">'+escapeHtml(p.gpsWarning||'')+'</span></div>';
   }
