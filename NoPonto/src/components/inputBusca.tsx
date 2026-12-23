@@ -71,10 +71,10 @@ export default function InputBusca(props: Props) {
       />
 
       {props.icon && (
-        <props.icon
-          color={cores.iconeSecundario}
-          style={{ position: "absolute", left: 10, top: 10 }}
-        />
+        <View pointerEvents="none" style={{ position: "absolute", left: 14, top: 0,
+          width: 20, height: 48, alignItems: "center", justifyContent: "center" }}>
+          <props.icon size={20} color={cores.iconeSecundario} />
+        </View>
       )}
 
       {props.onClear && Boolean(props.value) && (
