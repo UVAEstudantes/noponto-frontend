@@ -43,3 +43,8 @@ export const IconeVlt = criarIconeModal("tram");
 // Provisorio, na mesma biblioteca dos demais: ferry de frente sobre as ondas.
 export const IconeBarca = criarIconeModal("ferry");
 export const IconeLinhas = criarIconeModal("bus-multiple");
+
+// Abas da barra inferior na mesma biblioteca e no mesmo peso do bus-multiple.
+export const IconePerfil = criarIconeModal("account-circle");
+export const IconeRotinas = criarIconeModal("calendar-clock");
+export const IconeMais = criarIconeModal("cog");

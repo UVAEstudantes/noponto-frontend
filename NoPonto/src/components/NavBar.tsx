@@ -3,14 +3,13 @@ import { useTutorial } from "./tutorial/TutorialProvider";
 import TutorialTarget from "./tutorial/TutorialTarget";
 import { useTema } from "@/src/hooks/useTema";
 import { router, usePathname } from "expo-router";
-import { IconeLinhas } from "./iconesModais";
 import {
-  MapPinned,
-  Settings,
-  Repeat2,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react-native";
+  IconeLinhas,
+  IconeMais,
+  IconePerfil,
+  IconeRotinas,
+} from "./iconesModais";
+import { MapPinned, type LucideIcon } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import NavBarIcon from "./NavBarIcon";
@@ -33,11 +32,11 @@ type TabItem = {
   Icon: LucideIcon | typeof IconeLinhas;
 };
 const tabs: TabItem[] = [
-  { href: "/perfil", label: "Perfil", Icon: UserRound },
-  { href: "/favoritos", label: "Rotinas", Icon: Repeat2 },
+  { href: "/perfil", label: "Perfil", Icon: IconePerfil },
+  { href: "/favoritos", label: "Rotinas", Icon: IconeRotinas },
   { href: "/", label: "Mapa", Icon: MapPinned },
   { href: "/linhas", label: "Linhas", Icon: IconeLinhas },
-  { href: "/configuracao", label: "Mais", Icon: Settings },
+  { href: "/configuracao", label: "Mais", Icon: IconeMais },
 ];
 function routeMatches(href: TabRoute, pathname: string) {
   return href === "/"
