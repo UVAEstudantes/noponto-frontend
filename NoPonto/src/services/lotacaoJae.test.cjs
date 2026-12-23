@@ -20,6 +20,7 @@ const {
   barrasGraficoMovimento,
   detalheEmbarquesHora,
   deveBuscarLotacaoJae,
+  formatarValorIndice,
   horaLotacao,
   normalizarPerfilLotacaoJae,
   textoJanelaBase,
@@ -182,7 +183,7 @@ test('celula medindo nao afirma movimento e hora sem indice fica ainda medindo',
   assert.match(textoMovimentoHora(perfil, 3).titulo, /Ainda medindo o movimento às 3h/);
   const semIndice = textoMovimentoHora(perfil, 10);
   assert.equal(semIndice.faixa, null);
-  assert.match(semIndice.titulo, /Embarques típicos às 10h/);
+  assert.match(semIndice.titulo, /Embarques típicos às 10h nesta linha: ~420 por hora, ainda sem faixa/);
   assert.match(semIndice.detalhe, /viagens observadas o bastante/);
   const { barras } = barrasGraficoMovimento(perfil, 240, 100);
   assert.deepEqual(barras.map((barra) => barra.hora), [7]);
@@ -217,6 +218,11 @@ test('frase de relance diz faixa e pico, sem numero de embarques', () => {
   );
   const pico = textoMovimentoHora(perfil, 7);
   assert.equal(pico.titulo, 'Muito movimento às 7h nesta linha');
+  assert.equal(pico.rotulo, 'Movimento · nesta linha');
+  assert.equal(pico.valor, 'Muito');
+  assert.equal(pico.complemento, 'às 7h · pico em dia útil');
+  assert.equal(textoMovimentoHora(perfil, 12).valor, 'Moderado');
+  assert.equal(textoMovimentoHora(perfil, 23).valor, 'Pouco');
   assert.match(pico.detalhe, /maior movimento em dia útil/);
   assert.doesNotMatch(pico.titulo + pico.detalhe, /embarques|cheio|%/);
   assert.equal(textoMovimentoHora(perfil, 12).titulo, 'Movimento moderado às 12h nesta linha');
@@ -280,8 +286,14 @@ test('base embarques: sem faixa relativa ao pico, motivo explicado', () => {
   assert.deepEqual(barras.map((barra) => barra.faixa), [null, null, null]);
   const pico = textoMovimentoHora(perfil, 7);
   assert.equal(pico.faixa, null);
-  assert.equal(pico.titulo, 'Embarques típicos às 7h nesta linha');
+  // Sem indice, o relance e o embarque tipico em forma curta, sem
+  // faixa inventada nem frase de veiculo cheio.
+  assert.equal(pico.rotulo, 'Embarques · nesta linha');
+  assert.equal(pico.valor, '~800/h');
+  assert.equal(pico.complemento, 'típico às 7h · sem faixa ainda');
+  assert.equal(pico.titulo, 'Embarques típicos às 7h nesta linha: ~800 por hora, ainda sem faixa');
   assert.match(pico.detalhe, /sem viagens observadas nas mesmas datas/);
+  assert.doesNotMatch(pico.titulo + pico.valor + pico.complemento, /cheio|encher/i);
   assert.doesNotMatch(pico.titulo + pico.detalhe, /muito movimento|pouco movimento|moderado/i);
   assert.match(textoMovimentoHora(perfil, 23).detalhe, /cobertura das viagens observadas/);
   assert.match(textoLimiaresMovimento(perfil), /Ainda sem índice por viagem/);
@@ -307,8 +319,8 @@ test('limiares: valores da resposta na ajuda, sem inventar numero', () => {
   assert.equal(comValores.limiarModeradoMovimento, 20);
   assert.equal(comValores.limiarMuitoMovimento, 45);
   const texto = textoLimiaresMovimento(comValores);
-  assert.match(texto, /pouco movimento abaixo de 20 embarques por viagem/);
-  assert.match(texto, /muito movimento a partir de 45/);
+  assert.match(texto, /moderado a partir de 20/);
+  assert.match(texto, /muito a partir de 45 embarques por viagem/);
   // Perfil sem os valores (so limiaresVersao): frase sem numero e
   // sem expor a versao interna.
   const semValores = normalizarPerfilLotacaoJae(
@@ -327,8 +339,26 @@ test('estacao BRT: embarques da catraca, sem faixa nem motivo de viagens', () =>
   assert.equal(perfil.escopo, 'estacao');
   assert.equal(perfil.indice, 'embarquesPorHora');
   const texto = textoMovimentoHora(perfil, 7);
-  assert.equal(texto.titulo, 'Embarques típicos às 7h nesta estação');
+  assert.equal(texto.titulo, 'Embarques típicos às 7h nesta estação: ~900 por hora');
+  assert.equal(texto.valor, '~900/h');
+  assert.equal(texto.complemento, 'da catraca às 7h');
   assert.match(texto.detalhe, /embarques da catraca/);
+});
+
+test('eixo e resumo em forma curta, inteiro so no detalhe', () => {
+  assert.equal(formatarValorIndice(20), '20');
+  assert.equal(formatarValorIndice(850), '850');
+  assert.equal(formatarValorIndice(1000), '1 mil');
+  assert.equal(formatarValorIndice(1282), '1,3 mil');
+  assert.equal(formatarValorIndice(12500), '13 mil');
+  const perfil = normalizarPerfilLotacaoJae(
+    resposta([horaSemIndice({ hora: 17, embarquesPorHora: 1282 })],
+      { escopo: 'linha', paradaId: null, base: 'embarques' }),
+    'util',
+  );
+  const texto = textoMovimentoHora(perfil, 17);
+  assert.equal(texto.valor, '~1,3 mil/h');
+  assert.match(detalheEmbarquesHora(perfil, 17), /~1\.282 embarques por hora/);
 });
 
 test('aba Movimento no componente, sem lotacao nem vermelho de perigo', () => {
@@ -343,9 +373,14 @@ test('aba Movimento no componente, sem lotacao nem vermelho de perigo', () => {
   assert.doesNotMatch(fonte, /lotação típica|Costuma encher/);
   // Detalhe numerico so entra pela ajuda.
   assert.match(fonte, /detalheEmbarquesHora\(movimento, horaSelecionada\)/);
-  // Resumo de relance e janela/base no rodape da aba.
+  // Resumo de relance em duas colunas; janela/base e detalhe da
+  // ajuda, nao do rodape, que e uma linha so.
+  assert.match(fonte, /ColunaResumo/);
   assert.match(fonte, /resumoMovimento/);
   assert.match(fonte, /janelaBase/);
+  assert.match(fonte, /TopicoAjuda/);
+  assert.match(fonte, /sem faixa ainda · toque numa hora/);
+  assert.doesNotMatch(fonte, /não é ocupação do veículo nem tempo real/);
   // Eixo rotulado com a unidade do indice.
   assert.match(fonte, /unidadeMovimento/);
   assert.match(fonte, /embarques por viagem/);

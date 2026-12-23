@@ -341,13 +341,28 @@ export function picoMovimento(
 // Embarque e media de janela longa: inteiro basta para ler de
 // relance, decimal so polui. Media abaixo de meio embarque nao vira
 // zero, que diria que ninguem embarca.
-function formatarEmbarques(valor: number): string {
-  const arredondado = Math.round(valor);
-  return arredondado < 1 && valor > 0 ? "menos de 1" : `~${arredondado}`;
+function agruparMilhar(inteiro: number): string {
+  return String(inteiro).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+function formatarEmbarques(valor: number): string {
+  const arredondado = Math.round(valor);
+  return arredondado < 1 && valor > 0
+    ? "menos de 1"
+    : `~${agruparMilhar(arredondado)}`;
+}
+
+// Valor do eixo e do resumo, em forma curta: embarque por hora de
+// linha movimentada passa de mil, e "1282" no eixo e precisao que
+// nao ajuda a ler de relance. "1,3 mil" diz a ordem de grandeza; o
+// numero inteiro fica no detalhe da ajuda. Abaixo de mil, inteiro.
 export function formatarValorIndice(valor: number): string {
-  return String(Math.round(valor));
+  const arredondado = Math.round(valor);
+  if (arredondado < 1000) return String(arredondado);
+  const mil = arredondado / 1000;
+  if (mil >= 10) return `${Math.round(mil)} mil`;
+  const umaCasa = Math.round(mil * 10) / 10;
+  return `${String(umaCasa).replace(".", ",")} mil`;
 }
 
 function onde(escopo: EscopoMovimentoJae): string {
@@ -370,72 +385,112 @@ function textoMotivoSemIndice(
   item: HoraLotacaoJae,
 ): string {
   if (perfil.escopo === "estacao") {
-    return "A estação mostra os embarques da catraca, sem índice por viagem.";
+    return "Na estação, são os embarques da catraca, sem índice por viagem.";
   }
-  const grafico =
-    perfil.indice === "embarquesPorViagem"
-      ? "esta hora fica sem barra no índice por viagem"
-      : "o gráfico mostra embarques por hora, sem faixa de cor";
   if (item.motivoSemIndice === "sem_viagens_mesmas_datas") {
-    return `Ainda sem viagens observadas nas mesmas datas da base para fechar o índice por viagem; ${grafico}.`;
+    return "Ainda sem viagens observadas nas mesmas datas da base para fechar o índice por viagem.";
   }
   if (item.motivoSemIndice === "amostra_insuficiente") {
-    return `Ainda sem viagens observadas o bastante nas datas da base para fechar o índice por viagem; ${grafico}.`;
+    return "Ainda sem viagens observadas o bastante nas datas da base para fechar o índice por viagem.";
   }
   if (item.motivoSemIndice === "cobertura_gps_baixa") {
-    return `A cobertura das viagens observadas nas datas da base ainda é baixa para fechar o índice por viagem; ${grafico}.`;
+    return "A cobertura das viagens observadas nas datas da base ainda é baixa para fechar o índice por viagem.";
   }
   if (item.motivoSemIndice === "sem_limiar_modal") {
-    return `Este modal ainda não tem limiar de movimento calibrado; ${grafico}.`;
+    return "Este modal ainda não tem limiar de movimento calibrado.";
   }
-  return `Sem índice por viagem nesta hora; ${grafico}.`;
+  return "Sem índice por viagem nesta hora.";
 }
 
-// Frase de relance da hora selecionada, sem numero de embarques (o
-// detalhe fica no "?"). Com faixa do backend, o titulo e a faixa e
-// o detalhe situa a hora em relacao ao pico do indice. Sem faixa,
-// o titulo so afirma embarques tipicos e o detalhe explica o
-// motivoSemIndice: nenhuma posicao no pico vira faixa. Hora sem
-// embarques diz ainda medindo.
+// Resumo da hora selecionada, em tres partes para a coluna de
+// relance: rotulo (o que e onde), valor (faixa do backend ou, sem
+// indice, os embarques por hora em forma curta) e complemento
+// (hora e posicao no pico, ou que ainda nao ha faixa). Sem faixa, o
+// valor e o embarque tipico: dizer so "embarques tipicos" nao
+// informa nada, e inventar faixa a partir dele afirmaria o que o
+// backend nao classificou. O titulo junta as partes numa frase,
+// para acessibilidade; numero inteiro e amostra ficam no "?".
+// Hora sem embarques diz ainda medindo.
 export function textoMovimentoHora(
   perfil: PerfilLotacaoJae,
   hora: number,
-): { titulo: string; detalhe: string; faixa: FaixaMovimento | null } {
+): {
+  titulo: string;
+  detalhe: string;
+  faixa: FaixaMovimento | null;
+  rotulo: string;
+  valor: string;
+  complemento: string;
+} {
   const item = horaLotacao(perfil, hora);
+  const escopo = onde(perfil.escopo);
   if (
     !item ||
     (item.embarquesPorHora === null && item.embarquesPorViagem === null)
   ) {
     return {
-      titulo: `Ainda medindo o movimento às ${hora}h`,
+      titulo: `Ainda medindo o movimento às ${hora}h ${escopo}`,
       detalhe:
         "Ainda não há embarques o bastante neste horário para afirmar o movimento típico.",
       faixa: null,
+      rotulo: `Movimento · ${escopo}`,
+      valor: "Ainda medindo",
+      complemento: `às ${hora}h, sem base ainda`,
     };
   }
   if (item.faixaMovimento === null || perfil.indice !== "embarquesPorViagem") {
+    const embarques = item.embarquesPorHora;
+    const valor =
+      embarques === null ? "Ainda medindo" : `~${formatarValorIndice(embarques)}/h`;
+    const complemento =
+      perfil.escopo === "estacao"
+        ? `da catraca às ${hora}h`
+        : `típico às ${hora}h · sem faixa ainda`;
     return {
-      titulo: `Embarques típicos às ${hora}h ${onde(perfil.escopo)}`,
+      titulo:
+        embarques === null
+          ? `Embarques típicos às ${hora}h ${escopo}, ainda sem faixa`
+          : `Embarques típicos às ${hora}h ${escopo}: ${valor.replace("/h", " por hora")}${perfil.escopo === "estacao" ? "" : ", ainda sem faixa"}`,
       detalhe: textoMotivoSemIndice(perfil, item),
       faixa: null,
+      rotulo: `Embarques · ${escopo}`,
+      valor,
+      complemento,
     };
   }
-  const valor = item.embarquesPorViagem;
+  const valorIndice = item.embarquesPorViagem;
   const pico = picoMovimento(perfil);
   const detalhe =
-    valor === null || pico === null
+    valorIndice === null || pico === null
       ? textoMotivoSemIndice(perfil, item)
       : hora === pico.hora
-        ? `É o horário de maior movimento ${rotuloTipoDia(perfil.tipoDia)} ${onde(perfil.escopo)}.`
-        : valor >= pico.valor * 0.8
-          ? `Perto do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
-          : valor >= pico.valor * 0.4
-            ? `Abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`
-            : `Bem abaixo do pico das ${pico.hora}h ${onde(perfil.escopo)}.`;
+        ? `É o horário de maior movimento ${rotuloTipoDia(perfil.tipoDia)} ${escopo}.`
+        : valorIndice >= pico.valor * 0.8
+          ? `Perto do pico das ${pico.hora}h ${escopo}.`
+          : valorIndice >= pico.valor * 0.4
+            ? `Abaixo do pico das ${pico.hora}h ${escopo}.`
+            : `Bem abaixo do pico das ${pico.hora}h ${escopo}.`;
+  const faixaTexto = rotuloFaixaMovimento(item.faixaMovimento);
   return {
-    titulo: `${rotuloFaixaMovimento(item.faixaMovimento)} às ${hora}h ${onde(perfil.escopo)}`,
+    titulo: `${faixaTexto} às ${hora}h ${escopo}`,
     detalhe,
     faixa: item.faixaMovimento,
+    rotulo: `Movimento · ${escopo}`,
+    // "Muito", "Moderado" ou "Pouco": a palavra da faixa sozinha le
+    // de relance, o rotulo ja diz que e movimento.
+    valor: faixaTexto
+      .replace(" movimento", "")
+      .replace("Movimento moderado", "Moderado"),
+    complemento:
+      valorIndice === null || pico === null
+        ? `às ${hora}h`
+        : hora === pico.hora
+          ? `às ${hora}h · pico ${rotuloTipoDia(perfil.tipoDia)}`
+          : valorIndice >= pico.valor * 0.8
+            ? `às ${hora}h · perto do pico das ${pico.hora}h`
+            : valorIndice >= pico.valor * 0.4
+              ? `às ${hora}h · abaixo do pico das ${pico.hora}h`
+              : `às ${hora}h · bem abaixo do pico das ${pico.hora}h`,
   };
 }
 
@@ -444,14 +499,14 @@ export function textoMovimentoHora(
 // a frase nao inventa numero nem expoe a versao interna da tabela.
 export function textoLimiaresMovimento(perfil: PerfilLotacaoJae): string {
   if (perfil.base !== "movimento") {
-    return "Ainda sem índice por viagem neste perfil: as barras são embarques por hora, sem faixa de cor, até haver viagens observadas nas mesmas datas da base com amostra e cobertura suficientes.";
+    return "Ainda sem índice por viagem: as barras são embarques por hora, sem faixa, até fechar com viagens das mesmas datas da base.";
   }
   const moderado = perfil.limiarModeradoMovimento;
   const muito = perfil.limiarMuitoMovimento;
   if (moderado !== null && muito !== null && muito > moderado) {
-    return `A cor da barra é a faixa do índice: pouco movimento abaixo de ${formatarValorIndice(moderado)} embarques por viagem, movimento moderado a partir de ${formatarValorIndice(moderado)} e muito movimento a partir de ${formatarValorIndice(muito)}. São limiares fixos do modal, os mesmos em toda importação.`;
+    return `Faixa pelos limiares fixos do modal: moderado a partir de ${formatarValorIndice(moderado)} e muito a partir de ${formatarValorIndice(muito)} embarques por viagem.`;
   }
-  return "A cor da barra é a faixa do índice, pelos limiares fixos de embarques por viagem do modal, os mesmos em toda importação: pouco movimento, movimento moderado e muito movimento.";
+  return "Faixa pelos limiares fixos de embarques por viagem do modal: pouco, moderado e muito movimento.";
 }
 
 // Detalhe numerico, so na ajuda do "?": embarques da hora

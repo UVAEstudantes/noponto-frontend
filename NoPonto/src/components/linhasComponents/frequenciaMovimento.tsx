@@ -6,6 +6,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { useTema } from "@/src/hooks/useTema";
+import type { CoresTema } from "@/src/constants/tema";
 import {
   barrasGraficoFrequencia,
   formatarIntervalo,
@@ -34,7 +35,7 @@ import {
 import { buscarPerfilLotacaoJae } from "@/src/services/lotacaoJaeApi";
 
 const ALTURA_GRAFICO = 96;
-const LARGURA_EIXO = 38;
+const LARGURA_EIXO = 46;
 
 type AbaGrafico = "frequencia" | "movimento";
 
@@ -49,21 +50,143 @@ const FAIXAS_MOVIMENTO: { faixa: FaixaMovimento; rotulo: string }[] = [
 ];
 
 // Abaixo da tarifa, perto dos pontos de interesse. Quem abre a linha
-// quer ler de relance, no topo: neste sentido e neste horario, a
-// cada quantos minutos costuma passar e como costuma ser o
-// movimento. O grafico e apoio e mostra um dado por vez, nas abas
-// Frequencia e Movimento, em barras com eixo rotulado: viagens por
-// hora numa, embarques por viagem com a faixa do backend (ou
-// embarques por hora em cor neutra, sem indice fechado) na outra,
-// sem misturar escalas e sem faixa relativa ao pico. A frequencia medida e do sentido inteiro
-// (ainda nao ha medida so da parada selecionada) e o texto diz
-// isso. O movimento e inferido dos embarques Jae da linha e, no
-// BRT, da estacao; pagamento mede embarque, nao ocupacao, entao a
-// aba se chama Movimento, nunca lotacao, e nenhuma frase afirma
-// veiculo cheio. Embarques, viagens, passagens e base sao detalhe
-// e ficam na ajuda do ?; a janela da base aparece no rodape da aba
-// Movimento. Sem base, cada aba diz que ainda esta medindo, em vez
+// quer ler de relance, no topo, em duas colunas: neste sentido e
+// neste horario, a cada quantos minutos costuma passar (e a faixa
+// usual) e como e o movimento (faixa do backend ou, sem indice, os
+// embarques por hora em forma curta). O grafico e apoio e mostra um
+// dado por vez, nas abas Frequencia e Movimento, em barras com eixo
+// rotulado e valor curto, sem misturar escalas e sem faixa relativa
+// ao pico. A frequencia medida e do sentido inteiro (ainda nao ha
+// medida so da parada selecionada) e o rotulo diz isso. O movimento
+// e inferido dos embarques Jae da linha e, no BRT, da estacao;
+// pagamento mede embarque, nao ocupacao, entao a aba se chama
+// Movimento, nunca lotacao, e nenhuma frase afirma veiculo cheio.
+// Numero inteiro, amostra, janela da base e o porque de cada medida
+// sao detalhe e ficam na ajuda do ?; o rodape do grafico e uma
+// linha so. Sem base, a coluna diz que ainda esta medindo, em vez
 // de inventar um numero.
+
+// Uma coluna do resumo de relance: rotulo pequeno (o que, quando e
+// onde), valor grande e complemento curto. O ponto colorido so
+// aparece com faixa do backend; sem faixa, ponto cinza lia como
+// desligado e nao informava nada.
+function ColunaResumo({
+  cores,
+  rotulo,
+  valor,
+  complemento,
+  titulo,
+  ponto,
+}: {
+  cores: CoresTema;
+  rotulo: string;
+  valor: string;
+  complemento: string;
+  titulo: string;
+  ponto?: { fundo: string; opacidade: number; borda: string } | null;
+}) {
+  return (
+    <View
+      style={{ flex: 1, minWidth: 0 }}
+      accessible
+      accessibilityLabel={titulo}
+      accessibilityLiveRegion="polite"
+    >
+      <Text
+        numberOfLines={2}
+        style={{
+          fontSize: 10,
+          lineHeight: 13,
+          fontWeight: "800",
+          letterSpacing: 0.4,
+          textTransform: "uppercase",
+          color: cores.textoSecundario,
+          minHeight: 26,
+        }}
+      >
+        {rotulo}
+      </Text>
+      <View
+        style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}
+      >
+        {ponto && (
+          <View
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: 5,
+              backgroundColor: ponto.fundo,
+              opacity: ponto.opacidade,
+              borderWidth: 1,
+              borderColor: ponto.borda,
+            }}
+          />
+        )}
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+          style={{
+            flexShrink: 1,
+            fontSize: valor.length > 14 ? 18 : valor.length > 10 ? 20 : 22,
+            lineHeight: 26,
+            fontWeight: "800",
+            color: cores.textoPrimario,
+          }}
+        >
+          {valor}
+        </Text>
+      </View>
+      <Text
+        numberOfLines={2}
+        style={{
+          fontSize: 12,
+          lineHeight: 16,
+          marginTop: 2,
+          color: cores.textoSecundario,
+          minHeight: 32,
+        }}
+      >
+        {complemento}
+      </Text>
+    </View>
+  );
+}
+
+// Topico da ajuda do ?: titulo curto e uma ou duas frases, em vez
+// de parede de texto. O detalhe mora aqui, nao no resumo.
+function TopicoAjuda({
+  cores,
+  titulo,
+  texto,
+  primeiro,
+}: {
+  cores: CoresTema;
+  titulo: string;
+  texto: string;
+  primeiro?: boolean;
+}) {
+  return (
+    <View style={{ marginTop: primeiro ? 0 : 10 }}>
+      <Text
+        style={{ fontSize: 12, fontWeight: "800", color: cores.textoPrimario }}
+      >
+        {titulo}
+      </Text>
+      <Text
+        style={{
+          fontSize: 12,
+          lineHeight: 17,
+          marginTop: 1,
+          color: cores.textoSecundario,
+        }}
+      >
+        {texto}
+      </Text>
+    </View>
+  );
+}
+
 export default function FrequenciaMovimento({
   padraoVersaoId,
   modal,
@@ -218,22 +341,29 @@ export default function FrequenciaMovimento({
             fillOpacity: faixa === "moderado_movimento" ? 0.55 : 1,
             stroke: cores.iconePrimario,
           };
-  // Resumo do movimento no topo: frase de relance da hora escolhida,
-  // faixa do backend quando ha indice, sem numero de embarques. O perfil da
-  // linha soma os dois sentidos no backend, entao o rotulo e "nesta
-  // linha"; no BRT com estacao casada, a estacao. Sem medida na hora,
-  // o resumo diz que ainda esta medindo em vez de sumir.
+  // Coluna do movimento no resumo: faixa do backend quando ha
+  // indice; sem indice, os embarques por hora em forma curta, sem
+  // faixa inventada. O perfil da linha soma os dois sentidos no
+  // backend, entao o rotulo e "nesta linha"; no BRT com estacao
+  // casada, a estacao. Sem perfil ainda, a coluna diz que esta
+  // medindo em vez de sumir; fora de onibus/BRT nao ha coluna.
   const escopoMovimento =
     movimento?.escopo === "estacao"
       ? paradaNome
         ? `em ${paradaNome}`
         : "nesta estação"
       : "nesta linha";
-  const resumoMovimento = textoMovimento
-    ? textoMovimento.titulo
-    : elegivelMovimento
-      ? "Ainda medindo o movimento neste horário"
-      : null;
+  const resumoMovimento =
+    textoMovimento ??
+    (elegivelMovimento
+      ? {
+          titulo: "Ainda medindo o movimento neste horário",
+          rotulo: "Movimento",
+          valor: "Ainda medindo",
+          complemento: "sem base de embarques Jaé ainda",
+          faixa: null,
+        }
+      : null);
   const janelaBase = movimento ? textoJanelaBase(movimento) : null;
   const unidadeMovimento =
     movimento?.indice === "embarquesPorViagem"
@@ -308,36 +438,39 @@ export default function FrequenciaMovimento({
             backgroundColor: cores.fundoSecundario,
           }}
         >
-          <Text
-            style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}
-          >
-            O resumo no topo é deste sentido e da hora escolhida; toque numa
-            hora do gráfico para trocar. A frequência é o ritmo real das
-            viagens neste sentido inteiro, ainda sem medida só da parada
-            selecionada. A faixa usual é onde a maioria dos intervalos caiu,
-            então um ônibus pode demorar mais ou menos que o número principal.
-            {movimento
-              ? ` Na aba Movimento, a altura da barra é ${unidadeMovimento}, dos embarques pagos no Jaé ${escopoMovimento}: barra mais alta é mais embarque naquele horário. ${textoLimiaresMovimento(movimento)} É tendência de horário, não a ocupação do veículo agora.${movimento.escopo === "linha" ? " O perfil da linha soma os dois sentidos." : ""}`
-              : elegivelMovimento
-                ? " Sem perfil de embarques do Jaé para esta linha, o movimento fica ainda medindo em vez de estimado."
-                : ""}
-          </Text>
+          <TopicoAjuda
+            cores={cores}
+            primeiro
+            titulo="Frequência"
+            texto="Ritmo real das viagens neste sentido inteiro, ainda sem medida só da parada selecionada. A faixa usual é onde a maioria dos intervalos caiu: pode demorar mais ou menos que o número principal."
+          />
+          <TopicoAjuda
+            cores={cores}
+            titulo="Movimento"
+            texto={
+              movimento
+                ? `Embarques pagos no Jaé ${escopoMovimento}${movimento.escopo === "linha" ? ", somando os dois sentidos" : ""}. Barra mais alta é mais embarque naquele horário. ${textoLimiaresMovimento(movimento)} É tendência de horário, não a ocupação do veículo agora.`
+                : elegivelMovimento
+                  ? "Sem perfil de embarques do Jaé para esta linha ainda: fica medindo, sem estimativa."
+                  : "Sem perfil de embarques do Jaé para este modal."
+            }
+          />
           {!carregando && (frequencia || movimento) && (
-            <Text
-              style={{
-                fontSize: 12,
-                lineHeight: 17,
-                marginTop: 8,
-                color: cores.textoSecundario,
-              }}
-            >
-              {frequencia
-                ? `Às ${rotuloHora(horaSelecionada)}: ${destaque.detalhe || "ainda medindo neste horário"}. Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
-                : "Frequência deste sentido ainda medindo."}
-              {movimento && textoMovimento
-                ? ` ${textoMovimento.detalhe} ${detalheEmbarquesHora(movimento, horaSelecionada)}${janelaBase ? ` ${janelaBase}.` : ""}`
-                : ""}
-            </Text>
+            <TopicoAjuda
+              cores={cores}
+              titulo={`Nesta hora · ${rotuloHora(horaSelecionada)}`}
+              texto={[
+                frequencia
+                  ? `Frequência: ${destaque.detalhe || "ainda medindo neste horário"}${textoAtualizado}.`
+                  : "Frequência deste sentido ainda medindo.",
+                movimento && textoMovimento
+                  ? `Movimento: ${detalheEmbarquesHora(movimento, horaSelecionada)} ${textoMovimento.detalhe}`
+                  : null,
+                janelaBase ? `${janelaBase}.` : null,
+              ]
+                .filter(Boolean)
+                .join(" ")}
+            />
           )}
         </Animated.View>
       )}
@@ -402,10 +535,26 @@ export default function FrequenciaMovimento({
             accessibilityLabel="Carregando frequência e movimento"
             accessibilityState={{ busy: true }}
           >
-            <Skeleton style={{ width: "72%", height: 19, borderRadius: 6 }} />
-            <Skeleton
-              style={{ width: "56%", height: 13, borderRadius: 5, marginTop: 7 }}
-            />
+            <View style={{ flexDirection: "row", gap: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Skeleton style={{ width: "80%", height: 11, borderRadius: 5 }} />
+                <Skeleton
+                  style={{ width: "64%", height: 22, borderRadius: 6, marginTop: 8 }}
+                />
+                <Skeleton
+                  style={{ width: "88%", height: 12, borderRadius: 5, marginTop: 8 }}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Skeleton style={{ width: "80%", height: 11, borderRadius: 5 }} />
+                <Skeleton
+                  style={{ width: "64%", height: 22, borderRadius: 6, marginTop: 8 }}
+                />
+                <Skeleton
+                  style={{ width: "88%", height: 12, borderRadius: 5, marginTop: 8 }}
+                />
+              </View>
+            </View>
             <Skeleton
               style={{ width: "100%", height: 44, borderRadius: 999, marginTop: 14 }}
             />
@@ -463,89 +612,49 @@ export default function FrequenciaMovimento({
           </View>
         ) : (
           <>
-            {/* Resumo rapido no topo, antes de qualquer grafico:
-                intervalo neste sentido e frase de relance do
-                movimento da hora. Faixa usual acompanha; embarques
-                e base ficam na ajuda do ?. */}
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{
-                fontSize: 17,
-                lineHeight: 22,
-                fontWeight: "700",
-                color: cores.textoPrimario,
-              }}
-            >
-              {frequencia
-                ? destaque.titulo
-                : (resumoMovimento ?? "Ainda medindo neste sentido")}
-            </Text>
-            <View
-              style={{
-                flexDirection: "row",
-                flexWrap: "wrap",
-                alignItems: "center",
-                columnGap: 8,
-                rowGap: 2,
-                marginTop: 3,
-                minHeight: 17,
-              }}
-            >
-              {frequencia && destaque.faixa && (
-                <Text
-                  style={{
-                    fontSize: 12,
-                    lineHeight: 17,
-                    color: cores.textoSecundario,
-                  }}
-                >
-                  {destaque.faixa}
-                </Text>
-              )}
-              {frequencia && destaque.faixa && resumoMovimento && (
-                <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-                  ·
-                </Text>
-              )}
-              {/* Sem frequencia o titulo ja e o resumo do movimento;
-                  repetir na linha de baixo seria eco. */}
-              {frequencia && resumoMovimento && (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
+            {/* Resumo de relance em duas colunas, antes de qualquer
+                grafico: intervalo e faixa usual neste sentido de um
+                lado, faixa do movimento ou embarques por hora do
+                outro. Numero inteiro, amostra e base ficam no ?. */}
+            <View style={{ flexDirection: "row", gap: 14 }}>
+              <ColunaResumo
+                cores={cores}
+                rotulo={destaque.rotulo}
+                valor={frequencia ? destaque.valor : "Ainda medindo"}
+                complemento={
+                  frequencia
+                    ? destaque.complemento
+                    : "sem viagens o bastante neste sentido"
+                }
+                titulo={destaque.titulo}
+              />
+              {resumoMovimento && (
+                <>
                   <View
-                    style={{
-                      width: 9,
-                      height: 9,
-                      borderRadius: 5,
-                      backgroundColor: textoMovimento?.faixa
-                        ? corFaixa(textoMovimento.faixa).fill
-                        : cores.textoSecundario,
-                      opacity: textoMovimento?.faixa
-                        ? corFaixa(textoMovimento.faixa).fillOpacity
-                        : 1,
-                      borderWidth: 1,
-                      borderColor: textoMovimento?.faixa
-                        ? corFaixa(textoMovimento.faixa).stroke
-                        : cores.textoSecundario,
-                    }}
+                    style={{ width: 1, backgroundColor: cores.bordaSuave }}
                   />
-                  <Text
-                    accessibilityLiveRegion="polite"
-                    style={{
-                      fontSize: 12,
-                      lineHeight: 17,
-                      fontWeight: "700",
-                      color: cores.textoPrimario,
-                    }}
-                  >
-                    {resumoMovimento}
-                  </Text>
-                </View>
+                  <ColunaResumo
+                    cores={cores}
+                    rotulo={
+                      movimento?.escopo === "estacao" && paradaNome
+                        ? `${resumoMovimento.faixa ? "Movimento" : "Embarques"} · em ${paradaNome}`
+                        : resumoMovimento.rotulo
+                    }
+                    valor={resumoMovimento.valor}
+                    complemento={resumoMovimento.complemento}
+                    titulo={resumoMovimento.titulo}
+                    ponto={
+                      resumoMovimento.faixa
+                        ? {
+                            fundo: corFaixa(resumoMovimento.faixa).fill,
+                            opacidade: corFaixa(resumoMovimento.faixa)
+                              .fillOpacity,
+                            borda: corFaixa(resumoMovimento.faixa).stroke,
+                          }
+                        : null
+                    }
+                  />
+                </>
               )}
             </View>
 
@@ -680,6 +789,12 @@ export default function FrequenciaMovimento({
                         : graficoMovimento.barras.map((barra) => {
                             const cor = corFaixa(barra.faixa);
                             const selecionada = barra.hora === horaSelecionada;
+                            // Sem faixa a barra e neutra, mas a hora
+                            // escolhida acende no amarelo da marca:
+                            // cinza igual nas 24 horas nao mostra
+                            // onde o resumo esta lendo.
+                            const semFaixaSelecionada =
+                              selecionada && barra.faixa === null;
                             return (
                               <Rect
                                 key={`movimento-${barra.hora}`}
@@ -688,8 +803,14 @@ export default function FrequenciaMovimento({
                                 width={barra.largura}
                                 height={barra.altura}
                                 rx={2}
-                                fill={cor.fill}
-                                fillOpacity={cor.fillOpacity}
+                                fill={
+                                  semFaixaSelecionada
+                                    ? cores.fundoPrimario
+                                    : cor.fill
+                                }
+                                fillOpacity={
+                                  semFaixaSelecionada ? 1 : cor.fillOpacity
+                                }
                                 stroke={
                                   selecionada ? cores.textoPrimario : cor.stroke
                                 }
@@ -822,6 +943,7 @@ export default function FrequenciaMovimento({
             )}
 
             <Text
+              numberOfLines={1}
               style={{
                 fontSize: 11,
                 lineHeight: 15,
@@ -830,10 +952,14 @@ export default function FrequenciaMovimento({
               }}
             >
               {aba === "frequencia"
-                ? "Viagens por hora neste sentido · toque numa hora"
-                : movimento
-                  ? `Movimento típico dos embarques Jaé ${escopoMovimento}, não é ocupação do veículo nem tempo real.${movimento.indice === "embarquesPorHora" ? " Ainda sem índice por viagem: barras em embarques por hora, sem faixa." : ""}${janelaBase ? ` ${janelaBase}.` : ""} Toque numa hora.`
-                  : "Ainda medindo o movimento dos embarques Jaé."}
+                ? "Toque numa hora para trocar o resumo."
+                : !movimento
+                  ? "Ainda medindo os embarques Jaé."
+                  : movimento.escopo === "estacao"
+                    ? "Embarques da catraca · toque numa hora."
+                    : movimento.indice === "embarquesPorViagem"
+                      ? `Faixa dos embarques Jaé ${escopoMovimento} · toque numa hora.`
+                      : "Embarques Jaé por hora, sem faixa ainda · toque numa hora."}
             </Text>
           </>
         )}
