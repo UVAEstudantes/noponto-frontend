@@ -32,7 +32,7 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
@@ -260,6 +260,15 @@ const ParadaSheet = ({
   const physicalNow = agora ?? Date.now();
   const terminalVehicles = contextoIndisponivel||!['onibus','todos'].includes(physicalModal)?[]:terminalRadarVehicles(terminalPresence,parada?.paradaId,vinculos??linhas.filter(l=>l.ativa).map(l=>({linhaId:l.linhaId})),chegadas,physicalNow);
   const ferroviaria = physicalModal === 'trem' || chegadas.some(c => c.modal === 'trem');
+  // Modal do titulo: o unico modal das chegadas manda (o filtro da
+  // tela pode estar em onibus numa estacao de VLT); sem chegada ou com
+  // mistura, vale o modal do lugar. Barca pela grade e saida programada.
+  const modaisChegadas = [...new Set(chegadas.map(c => c.modal ?? c.tipoRota).filter(Boolean))];
+  const modalTitulo = modaisChegadas.length === 1 ? modaisChegadas[0]
+    : physicalModal && physicalModal !== 'todos' ? physicalModal
+    : ferroviaria ? 'trem'
+    : chegadas.length > 0 && chegadas.every(c => c.nextVehiclesMode === "Departures") ? 'barca'
+    : null;
   const sentidos = [...new globalThis.Map((vinculos ?? []).map(v => [v.sentidoId, v])).values()];
   const opcoesSentido = sentidos.map(v => ({ ...v,
     rotulo: /santa\s*cruz/i.test(v.destino) ? 'Santa Cruz' : /central/i.test(v.destino) ? 'Central' : null,
@@ -763,9 +772,7 @@ const ParadaSheet = ({
                   flex: 1,
                 }}
               >
-                {ferroviaria ? "Próximos trens"
-                  : physicalModal === "barca" || (chegadas.length > 0 && chegadas.every((c) => c.modal === "barca" || c.tipoRota === "barca" || c.nextVehiclesMode === "Departures"))
-                    ? "Próximas saídas" : "Próximos ônibus"}
+                {tituloProximosVeiculos(modalTitulo)}
               </Text>
               {onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === 'trem') && (
                 <Pressable
