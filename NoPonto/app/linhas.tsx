@@ -1225,6 +1225,13 @@ const Linhas = () => {
 
   const [paradaManualId, setParadaManualId] = useState<string | null>(null);
   const [intervaloMinutos, setIntervaloMinutos] = useState<number | null>(null);
+  const [intervaloGrade, setIntervaloGrade] = useState<string | null>(null);
+  const aoIntervaloGrade = useCallback((intervalo: string | null) => {
+    setIntervaloGrade((atual) => (atual === intervalo ? atual : intervalo));
+  }, []);
+  // Modal de grade nao tem frequencia medida por GPS: o intervalo vem da
+  // propria grade e a secao Frequencia e movimento nao entra.
+  const modalDeGrade = modalAtual === "barca" || modalAtual === "trem" || modalAtual === "metro";
 
   useEffect(() => {
     setParadaManualId(null);
@@ -1947,9 +1954,11 @@ const Linhas = () => {
                     chegada={chegadas[0] ?? null}
                     proxima={proximaChegada}
                     intervalo={
-                      intervaloMinutos != null
-                        ? `~${Math.round(intervaloMinutos)} min`
-                        : null
+                      modalDeGrade
+                        ? intervaloGrade
+                        : intervaloMinutos != null
+                          ? `~${Math.round(intervaloMinutos)} min`
+                          : null
                     }
                     carregando={consultaChegada.carregando}
                     podeAnterior={podeParadaAnterior}
@@ -1964,12 +1973,13 @@ const Linhas = () => {
                     codigoLinha={linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome}
                     origemParadaCodigo={paradasOrdenadas[0]?.codigo}
                     origemNome={paradasOrdenadas[0]?.nome}
+                    onIntervaloGrade={aoIntervaloGrade}
                   />
                   <Tarifas
                     linhaId={linhaSelecionada.linha.id}
                   />
 
-                  {FREQUENCIA_LINHA_ENABLED && (
+                  {FREQUENCIA_LINHA_ENABLED && !modalDeGrade && (
                     <FrequenciaMovimento
                       key={`frequencia-${padraoVersaoSelecionado}`}
                       padraoVersaoId={padraoVersaoSelecionado}

@@ -3,10 +3,11 @@ import {
   buscarGradeBarca,
   formatarHoraLocal,
   indiceProximaSaida,
+  intervaloDaGrade,
   type GradeHorarios as Grade,
 } from "@/src/services/gradeHorarios";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
-import { CalendarClock, ChevronDown } from "lucide-react-native";
+import { CalendarClock, ChevronDown, ChevronUp } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
@@ -16,6 +17,8 @@ interface Props {
   codigoLinha?: string | null;
   origemParadaCodigo?: string | null;
   origemNome?: string | null;
+  /** Intervalo calculado da grade, para a linha de Intervalo do card. */
+  onIntervaloGrade?: (intervalo: string | null) => void;
 }
 
 const ROTULO_DIA: Record<string, string> = {
@@ -28,7 +31,7 @@ const ROTULO_DIA: Record<string, string> = {
 // ganha destaque no topo com a espera, e os horarios vem em malha
 // legivel: passados apagados, futuros normais. Com grade longa, a
 // janela inicial mostra o entorno da proxima e o resto abre no botao.
-export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome }: Props) {
+export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome, onIntervaloGrade }: Props) {
   const { cores } = useTema();
   const [grade, setGrade] = useState<Grade | null>(null);
   const [aberta, setAberta] = useState(true);
@@ -46,6 +49,10 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
       .catch(() => { if (ativo) setGrade(null); });
     return () => { ativo = false; };
   }, [modal, codigoLinha, origemParadaCodigo]);
+
+  useEffect(() => {
+    onIntervaloGrade?.(grade ? intervaloDaGrade(grade.saidasUtc) : null);
+  }, [grade, onIntervaloGrade]);
 
   useEffect(() => {
     if (!aberta) return;
@@ -140,6 +147,31 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
             </Text>
           )}
 
+          {completa && temMais && (
+            <PressablePadrao
+              semEscala
+              accessibilityRole="button"
+              accessibilityState={{ expanded: true }}
+              onPress={() => setCompleta(false)}
+              style={{
+                marginBottom: 14,
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: cores.borda,
+                flexDirection: "row",
+                gap: 6,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
+                Recolher grade completa
+              </Text>
+              <ChevronUp size={16} color={cores.textoSecundario} />
+            </PressablePadrao>
+          )}
+
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {visiveis.map((saida, deslocamento) => {
               const indice = inicio + deslocamento;
@@ -192,13 +224,18 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
                 borderRadius: 12,
                 borderWidth: 1,
                 borderColor: cores.borda,
+                flexDirection: "row",
+                gap: 6,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
               <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
-                {completa ? "Mostrar só o entorno da próxima" : `Ver grade completa (${total} saídas)`}
+                {completa ? "Recolher grade completa" : `Ver grade completa (${total} saídas)`}
               </Text>
+              {completa
+                ? <ChevronUp size={16} color={cores.textoSecundario} />
+                : <ChevronDown size={16} color={cores.textoSecundario} />}
             </PressablePadrao>
           )}
 
