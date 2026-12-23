@@ -1340,9 +1340,11 @@ function buildPopup(linha,p,vid,heading){
   }else{
     html+='<div class="popup-meta"><span class="popup-status" data-stale="'+(p.locationUncertain||p.physicalOnly?'true':'false')+'" style="'+(p.locationUncertain||p.physicalOnly?'color:#b7791f':'')+'">'+escapeHtml(passengerStatusLabel(p.presencaRotulo||'Ao vivo'))+'</span><span class="popup-time">GPS há '+tempoHtml+'</span><span class="gps-warning">'+escapeHtml(p.gpsWarning||'')+'</span></div>';
   }
-  if(linha.modal!=='barca')html+='<div class="popup-toggle" data-target="'+detailsId+'" onclick="toggleDetails(this,event)">'+
+  // Barca igual aos outros modais: detalhes atras do mostrar/esconder,
+  // nao abertos de cara ocupando o card.
+  html+='<div class="popup-toggle" data-target="'+detailsId+'" onclick="toggleDetails(this,event)">'+
         '<span class="toggle-label">Mais detalhes</span><span class="toggle-chevron"></span></div>';
-  html+='<div class="popup-details'+(linha.modal==='barca'?' open popup-details-barca':'')+'" id="'+detailsId+'">';
+  html+='<div class="popup-details'+(linha.modal==='barca'?' popup-details-barca':'')+'" id="'+detailsId+'">';
   html+='<div class="popup-stats" data-stat-count="'+roadStatCount+'">'+roadStats+'</div>';
   html+='</div>';
   html+='</div>';
