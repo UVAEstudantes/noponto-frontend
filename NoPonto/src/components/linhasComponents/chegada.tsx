@@ -14,6 +14,8 @@ import { Text, View } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import SetaParada from "@/src/components/ui/SetaParada";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
+import { formatarTempoEspera } from "@/src/services/tempoEspera";
+import { IconeBarca } from "@/src/components/iconesModais";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -38,17 +40,18 @@ interface Props {
   onFocarChegada?: (chegada: ChegadaParadaInfo) => void;
 }
 
-function minutos(segundos?: number | null) {
-  if (segundos == null) return null;
-  return Math.max(1, Math.ceil(segundos / 60));
-}
-
 const ehBarca = (chegada?: ChegadaParadaInfo | null) =>
   chegada?.modal === "barca" || chegada?.tipoRota === "barca";
 
 function chegadaLabel(chegada?: ChegadaParadaInfo | null) {
-  const min = minutos(chegada?.etaSeg);
-  return min == null ? "Sem previsão" : `Aprox. ${min} min`;
+  const espera = formatarTempoEspera(chegada?.etaSeg);
+  if (espera == null) return "Sem previsão";
+  // Barca longe da proxima saida: o horario da grade diz mais que a
+  // espera gigante, entao ele vem primeiro e a espera acompanha.
+  if (ehBarca(chegada) && chegada?.horarioPrevistoLocal) {
+    return `${chegada.horarioPrevistoLocal} · em ${espera}`;
+  }
+  return `Aprox. ${espera}`;
 }
 
 export default function Chegada({
@@ -75,11 +78,14 @@ export default function Chegada({
   const podeFocarProxima = Boolean(
     proxima?.referenciaDisponivel && onFocarChegada,
   );
-  const proximaLabel =
-    proxima?.horarioPrevistoLocal ??
-    (minutos(proxima?.etaSeg) != null
-      ? `Aprox. ${minutos(proxima?.etaSeg)} min`
-      : null);
+  const proximaEspera = formatarTempoEspera(proxima?.etaSeg);
+  const proximaLabel = proxima?.horarioPrevistoLocal
+    ? ehBarca(proxima) && proximaEspera
+      ? `${proxima.horarioPrevistoLocal} · em ${proximaEspera}`
+      : proxima.horarioPrevistoLocal
+    : proximaEspera
+      ? `Aprox. ${proximaEspera}`
+      : null;
 
   const [ajudaProxima, setAjudaProxima] = useState(false);
   const arraste = useSharedValue(0);
@@ -176,7 +182,7 @@ export default function Chegada({
                     >
                       {parada?.nome ?? "Sem paradas neste sentido"}
                     </Text>
-                    {parada?.codigo && (
+                    {parada?.codigo && !/[:_]/.test(parada.codigo) && !/^(BARCA|METRO|VLT|TREM|BRT)-/i.test(parada.codigo) && (
                       <View
                         style={{
                           paddingHorizontal: 7,
@@ -259,14 +265,14 @@ export default function Chegada({
 
       {ehBarca(chegada) && (
         <Text style={{ paddingHorizontal: 16, paddingBottom: 12, fontSize: 12, color: cores.textoSecundario }}>
-          Horário programado pela grade da operadora, sem posição em tempo real. Confirme na operadora em caso de mau tempo ou grade especial.
+          Horário da grade da operadora, sem posição em tempo real. Pode mudar em mau tempo ou grade especial.
         </Text>
       )}
 
       {/* próxima viagem */}
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>
         <View className="p-4 flex-row items-center">
-          <BusFront color={cores.iconeSecundario} size={20} />
+          {ehBarca(chegada) || ehBarca(proxima) ? <IconeBarca color={cores.iconeSecundario} size={20} /> : <BusFront color={cores.iconeSecundario} size={20} />}
           <Text className="font-semibold ml-3" style={{ color: cores.textoPrimario }}>
             Próxima Viagem
           </Text>
@@ -315,7 +321,7 @@ export default function Chegada({
           Intervalo
         </Text>
         <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-          {intervalo ?? "Sem informação"}
+          {intervalo ?? (ehBarca(chegada) ? "Pela grade" : "Sem informação")}
         </Text>
       </View>
 

@@ -310,7 +310,9 @@ function LinhaCard({
   const iconeBg = misturar(linha.cor, cores.fundoSecundario, 0.25);
 
   const identidade = apresentarIdentidadeLinha({ codigo: linha.linhaCodigo,
-    nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal });
+    nome: linha.modal === "onibus" || linha.modal === "brt"
+      ? linha.subtitulo || linha.nomeExibicao : linha.nomeExibicao,
+    modal: linha.modal });
   const codigo = identidade.titulo;
   const descricao = identidade.subtitulo;
 
