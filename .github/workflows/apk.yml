@@ -172,7 +172,20 @@ jobs:
           echo "arquivo=$destino" >> "$GITHUB_OUTPUT"
 
       - name: Gera notas da release
-        run: bash scripts/ci/notas-release.sh "$CANAL" "${{ steps.versao.outputs.versao }}" notas.md "${{ steps.versao.outputs.anterior }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Descricao da release = texto da PR de promocao (develop ->
+          # main) associada a este push; sem PR, o script cai para a
+          # lista de commits.
+          corpo=""
+          if [ "$CANAL" = "production" ]; then
+            gh api "repos/${{ github.repository }}/commits/$GITHUB_SHA/pulls" \
+              --jq '[.[] | select(.merged_at != null)] | first | .body // empty' \
+              > corpo-pr.md 2>/dev/null || true
+            if [ -s corpo-pr.md ]; then corpo="corpo-pr.md"; fi
+          fi
+          bash scripts/ci/notas-release.sh "$CANAL" "${{ steps.versao.outputs.versao }}" notas.md "${{ steps.versao.outputs.anterior }}" "$corpo"
 
       - name: Publica release
         env:
