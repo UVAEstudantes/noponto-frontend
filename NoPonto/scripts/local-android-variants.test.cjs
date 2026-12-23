@@ -58,3 +58,13 @@ test('local release requires its own Firebase client and external production sig
   assert.match(common, /Test-Path 'android\/app\/\.cxx'.*[\s\S]*?previous\.TrimEnd/);
   assert.match(common, /Remove-Item 'android\/app\/\.cxx'/);
 });
+
+test('Gradle JVM args give KSP enough Metaspace without raising the heap', () => {
+  const properties = [{ type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx2048m -XX:MaxMetaspaceSize=512m' }];
+  plugin.setGradleJvmArgs(properties);
+  assert.equal(properties.length, 1);
+  assert.equal(properties[0].value, '-Xmx2048m -XX:MaxMetaspaceSize=1024m');
+  const empty = [];
+  plugin.setGradleJvmArgs(empty);
+  assert.deepEqual(empty, [{ type: 'property', key: 'org.gradle.jvmargs', value: '-Xmx2048m -XX:MaxMetaspaceSize=1024m' }]);
+});
