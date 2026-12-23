@@ -3,7 +3,7 @@ import type { TipoDiaFrequencia } from "./frequencia";
 // Lotacao tipica inferida dos pagamentos do Jae, sobreposta ao grafico
 // de frequencia da linha. O Jae mede embarque (validacao paga), nao
 // ocupacao do veiculo: a lotacao aqui e tendencia inferida de
-// embarques por viagem nesta estacao, nunca percentual de ocupacao e
+// embarques por viagem na linha ou na estacao, nunca percentual e
 // nunca tempo real (a base validada do Jae e D-1). Por isso a tela
 // rotula "inferida dos embarques Jae" e mostra a data da base.
 //
@@ -20,7 +20,7 @@ import type { TipoDiaFrequencia } from "./frequencia";
 //         hora: number,                 // 0 a 23, hora local
 //         embarquesPorHora: number | null,
 //         embarquesPorViagem: number | null, // embarques / viagens observadas
-//         nivelLotacao: "tranquilo" | "movimentado" | "cheio" | null,
+//         nivelLotacao: "tranquilo" | "moderado" | "movimentado" | "cheio" | null,
 //         amostraDias: number | null,
 //         medindo: boolean              // sem amostra minima: numeros nulos
 //       }]
@@ -35,7 +35,11 @@ import type { TipoDiaFrequencia } from "./frequencia";
 export const LOTACAO_JAE_ENABLED =
   process.env.EXPO_PUBLIC_LOTACAO_JAE_ENABLED !== "false";
 
-export type NivelLotacao = "tranquilo" | "movimentado" | "cheio";
+export type NivelLotacao =
+  | "tranquilo"
+  | "moderado"
+  | "movimentado"
+  | "cheio";
 
 export interface HoraLotacaoJae {
   hora: number;
@@ -49,22 +53,29 @@ export interface HoraLotacaoJae {
 export interface PerfilLotacaoJae {
   padraoVersaoId: string;
   paradaId: string;
+  // "estacao": catraca da estacao BRT selecionada; "linha": perfil
+  // da linha aberta. O texto da tela segue o escopo, nunca chama
+  // perfil de linha de leitura da parada.
+  escopo: "linha" | "estacao";
   tipoDia: TipoDiaFrequencia;
   atualizadoEm: string | null;
   baseAte: string | null;
   horas: HoraLotacaoJae[];
 }
 
-// So busca no BRT, com estacao escolhida: e onde o pagamento do Jae
-// localiza o embarque por estacao. Onibus comum nao tem essa leitura
-// por parada, e os outros modais nao sao cobertos pelo Jae municipal.
+// Busca onde o Jae tem perfil casavel com a tela: onibus e BRT pela
+// linha do padrao e, no BRT com estacao escolhida, pela catraca da
+// estacao (o backend resolve pelo nome da parada). Sem estacao no
+// BRT, cai no perfil da linha. Trem, metro, VLT e barca nao entram:
+// o codigo do servico no Jae nao casa com o da linha no app.
 export function deveBuscarLotacaoJae(
   habilitado: boolean,
   modal: string | null | undefined,
   padraoVersaoId: string | null | undefined,
   paradaId: string | null | undefined,
 ): boolean {
-  return habilitado && modal === "brt" && !!padraoVersaoId && !!paradaId;
+  void paradaId;
+  return habilitado && (modal === "onibus" || modal === "brt") && !!padraoVersaoId;
 }
 
 // Numero do servidor pode vir como texto; vazio, negativo ou nao
@@ -93,7 +104,10 @@ function horaValida(valor: unknown): number | null {
 }
 
 function nivelValido(valor: unknown): NivelLotacao | null {
-  return valor === "tranquilo" || valor === "movimentado" || valor === "cheio"
+  return valor === "tranquilo" ||
+    valor === "moderado" ||
+    valor === "movimentado" ||
+    valor === "cheio"
     ? valor
     : null;
 }
@@ -154,6 +168,7 @@ export function normalizarPerfilLotacaoJae(
     padraoVersaoId:
       typeof dados.padraoVersaoId === "string" ? dados.padraoVersaoId : "",
     paradaId: typeof dados.paradaId === "string" ? dados.paradaId : "",
+    escopo: dados.escopo === "estacao" ? "estacao" : "linha",
     tipoDia: tipoDiaEsperado,
     atualizadoEm:
       typeof dados.atualizadoEmUtc === "string" && dados.atualizadoEmUtc
@@ -184,6 +199,7 @@ export function horaLotacao(
 export function rotuloNivel(nivel: NivelLotacao): string {
   if (nivel === "cheio") return "Costuma encher";
   if (nivel === "movimentado") return "Movimentado";
+  if (nivel === "moderado") return "Moderado";
   return "Tranquilo";
 }
 
@@ -199,13 +215,14 @@ function formatarNumero(valor: number): string {
 // embarques sao afirmados, sem faixa inventada no front.
 export function textoLotacaoHora(
   item: HoraLotacaoJae | null,
+  escopo: "linha" | "estacao" = "linha",
 ): { titulo: string; detalhe: string } | null {
   if (!item || medidaDaHora(item) === null) return null;
 
   const partes: string[] = [];
   if (item.embarquesPorViagem !== null) {
     partes.push(
-      `~${formatarNumero(item.embarquesPorViagem)} embarques por viagem nesta estação`,
+      `~${formatarNumero(item.embarquesPorViagem)} embarques por viagem${escopo === "estacao" ? " nesta estação" : " nesta linha"}`,
     );
   }
   if (item.embarquesPorHora !== null) {

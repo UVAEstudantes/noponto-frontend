@@ -43,6 +43,7 @@ function resposta(horasUtil, extra = {}) {
     paradaId: 'estacao-1',
     atualizadoEmUtc: '2026-12-23T06:00:00Z',
     baseAte: '2026-12-22',
+    escopo: 'estacao',
     tiposDia: [
       { tipoDia: 'util', horas: horasUtil },
       {
@@ -55,14 +56,14 @@ function resposta(horasUtil, extra = {}) {
   };
 }
 
-test('flag ligada por padrao e so busca no BRT com estacao', () => {
+test('flag ligada por padrao e busca em onibus e BRT', () => {
   assert.equal(LOTACAO_JAE_ENABLED, true);
   assert.equal(deveBuscarLotacaoJae(true, 'brt', 'versao-1', 'estacao-1'), true);
   assert.equal(deveBuscarLotacaoJae(false, 'brt', 'versao-1', 'estacao-1'), false);
-  assert.equal(deveBuscarLotacaoJae(true, 'onibus', 'versao-1', 'estacao-1'), false);
+  assert.equal(deveBuscarLotacaoJae(true, 'onibus', 'versao-1', null), true);
   assert.equal(deveBuscarLotacaoJae(true, 'metro', 'versao-1', 'estacao-1'), false);
   assert.equal(deveBuscarLotacaoJae(true, 'brt', '', 'estacao-1'), false);
-  assert.equal(deveBuscarLotacaoJae(true, 'brt', 'versao-1', null), false);
+  assert.equal(deveBuscarLotacaoJae(true, 'brt', 'versao-1', null), true);
   assert.equal(deveBuscarLotacaoJae(true, null, 'versao-1', 'estacao-1'), false);
 });
 
@@ -73,6 +74,7 @@ test('normalizar seleciona o tipo de dia e mantem a base do Jae', () => {
   assert.equal(util.tipoDia, 'util');
   assert.equal(util.atualizadoEm, '2026-12-23T06:00:00Z');
   assert.equal(util.baseAte, '2026-12-22');
+  assert.equal(util.escopo, 'estacao');
   assert.equal(util.horas[0].embarquesPorHora, 420);
   assert.equal(util.horas[0].embarquesPorViagem, 38);
   assert.equal(util.horas[0].nivel, 'cheio');
@@ -86,7 +88,7 @@ test('normalizar seleciona o tipo de dia e mantem a base do Jae', () => {
 test('normalizar ordena, descarta hora invalida ou repetida e aceita numero em texto', () => {
   const perfil = normalizarPerfilLotacaoJae(
     resposta([
-      horaResposta({ hora: 18, embarquesPorViagem: '20', nivelLotacao: 'movimentado' }),
+      horaResposta({ hora: 18, embarquesPorViagem: '20', nivelLotacao: 'moderado' }),
       horaResposta(),
       horaResposta({ hora: 7, embarquesPorViagem: 99 }),
       horaResposta({ hora: 24 }),
@@ -141,7 +143,7 @@ test('formato inesperado ou perfil sem medida vira null', () => {
 
 test('texto da hora diz costuma e nomeia a base, sem ocupacao inventada', () => {
   const perfil = normalizarPerfilLotacaoJae(resposta([horaResposta()]), 'util');
-  const texto = textoLotacaoHora(horaLotacao(perfil, 7));
+  const texto = textoLotacaoHora(horaLotacao(perfil, 7), perfil.escopo);
   assert.equal(texto.titulo, 'Costuma encher neste horário');
   assert.match(texto.detalhe, /~38 embarques por viagem nesta estação/);
   assert.match(texto.detalhe, /~420 embarques por hora/);
@@ -179,6 +181,6 @@ test('grafico da lotacao usa escala propria e pula hora sem medida', () => {
 test('lotacaoJaeApi chama o endpoint do perfil com a estacao', () => {
   const fonte = fs.readFileSync(path.join(__dirname, 'lotacaoJaeApi.ts'), 'utf8');
   assert.match(fonte, /\/jae\/perfil-lotacao\/por-padrao-versao\//);
-  assert.match(fonte, /params: \{ paradaId/);
+  assert.match(fonte, /params: paradaId \? \{ paradaId \}/);
   assert.match(fonte, /deveBuscarLotacaoJae/);
 });
