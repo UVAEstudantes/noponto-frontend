@@ -988,7 +988,10 @@ const ParadaSheet = ({
                             {Math.round(c.distanciaMetros)} m
                           </Text>
                         )}
-                        {!c.referenciaDisponivel && (
+                        {/* Programado ja diz que o horario vem da grade;
+                            repetir a estimativa pela grade no card e o
+                            mesmo significado duas vezes. */}
+                        {!c.referenciaDisponivel && c.qualidade !== "Programado" && (
                           <Text
                             style={{
                               fontSize: 12,
@@ -996,7 +999,7 @@ const ParadaSheet = ({
                               marginTop: 2,
                             }}
                           >
-                            {c.qualidade === "Programado" ? "Estimativa pela grade" : "Sem posição no mapa"}
+                            Sem posição no mapa
                           </Text>
                         )}
                         {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
