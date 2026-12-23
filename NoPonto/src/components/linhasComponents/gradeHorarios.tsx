@@ -81,7 +81,9 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
   const inicio = completa || proxima < 0 ? 0 : Math.max(0, proxima - 4);
   const fim = completa ? total : Math.min(total, inicio + 16);
   const visiveis = grade.saidasUtc.slice(inicio, fim);
-  const temMais = fim - inicio < total;
+  // Com a grade completa aberta a janela vira o total; o botao de
+  // minimizar precisa continuar existindo nesse estado.
+  const temMais = total > 16;
 
   return (
     <SecaoRecolhivel
@@ -150,7 +152,7 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
               }}
             >
               <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
-                Recolher grade completa
+                Minimizar grade
               </Text>
               <ChevronUp size={16} color={cores.textoSecundario} />
             </PressablePadrao>
@@ -215,7 +217,7 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
               }}
             >
               <Text style={{ fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
-                {completa ? "Recolher grade completa" : `Ver grade completa (${total} saídas)`}
+                {completa ? "Minimizar grade" : `Ver grade completa (${total} saídas)`}
               </Text>
               {completa
                 ? <ChevronUp size={16} color={cores.textoSecundario} />
