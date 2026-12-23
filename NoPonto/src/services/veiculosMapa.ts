@@ -99,9 +99,10 @@ export function adaptarPosicaoRodoviariaV2(
     comprimentoRotaMetros: raw.comprimentoRotaMetros ?? null,
     atualizadoEm: raw.timestampGps,
     timestamp: new Date(raw.timestampGps).getTime(),
-    fontePosicao: "RealtimeGps",
-    qualidadePosicao: null,
-    statusFonte: null,
+    // Barca nao tem GPS publico: a posicao e interpolada pela grade.
+    fontePosicao: tipoRota === "barca" ? "ScheduledEstimated" : "RealtimeGps",
+    qualidadePosicao: tipoRota === "barca" ? "ScheduleOnly" : null,
+    statusFonte: tipoRota === "barca" ? "Programado" : null,
     proximaParada: raw.proximaParadaNome ?? null,
     proximaParadaNome: raw.proximaParadaNome ?? null,
     distanciaProximaParadaMetros: raw.distanciaProximaParadaMetros ?? null,

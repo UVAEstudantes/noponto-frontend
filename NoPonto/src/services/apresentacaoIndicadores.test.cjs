@@ -41,7 +41,7 @@ test("all style and modal combinations use actual SVGs, preserve structure and r
       assert.ok(!v.svg.includes("#604100"));
       assert.strictEqual(v, renderizarIndicador(estilo, modal, "#1976d2"));
     }
-  assert.equal(modaisIndicadores.length, 5);
+  assert.equal(modaisIndicadores.length, 6);
 });
 
 test("classic is a single drop without an inner icon, shared by every modal", () => {
@@ -70,7 +70,7 @@ test("global mode does not destroy individual choices and corrupt styles fall ba
   const prefs = {
     global: false,
     estiloGlobal: "classico",
-    individuais: { onibus: "padrao", brt: "realista", trem: "classico", metro: "padrao", vlt: "realista" },
+    individuais: { onibus: "padrao", brt: "realista", trem: "classico", metro: "padrao", vlt: "realista", barca: "padrao" },
   };
   assert.deepEqual(estilosEfetivos(prefs), prefs.individuais);
   assert.deepEqual(estilosEfetivos({ ...prefs, global: true }), {
@@ -79,6 +79,7 @@ test("global mode does not destroy individual choices and corrupt styles fall ba
     trem: "classico",
     metro: "classico",
     vlt: "classico",
+    barca: "classico",
   });
   assert.deepEqual(
     estilosEfetivos({ ...prefs, global: false }),

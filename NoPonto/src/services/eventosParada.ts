@@ -9,7 +9,7 @@ export type TipoEventoParada = "ARRIVAL" | "DEPARTURE";
 
 export interface EventoParadaDto {
   eventId: string; eventType: TipoEventoParada; linhaId: string; codigoLinha: string;
-  modal: "onibus" | "brt" | "vlt" | "trem"; tipoRota: "onibus" | "brt" | "vlt" | "trem"; sentidoId: string;
+  modal: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca"; tipoRota: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca"; sentidoId: string;
   padraoOperacionalId?: string | null; padraoVersaoId: string; paradaId: string;
   ocorrenciaParadaPadraoId: string; vehicleId?: string | null; railVehicleId?: string | null;
   expectedRunId?: string | null; codigoVeiculo?: string | null; trainCode?: string | null;
@@ -75,6 +75,8 @@ export function ordenarEventosParada(eventos: EventoParadaDto[], recebidoEm = Da
 }
 
 export function rotuloQualidadeEvento(event: EventoParadaDto) {
+  // Barca nao tem posicao em tempo real: e sempre grade programada.
+  if (event.modal === "barca" || event.tipoRota === "barca") return "Programado";
   const label = rotuloConfianca(event.source, event.quality, event.operationalStatus);
   return event.modal === "trem" && event.operationalStatus == null && label === "Ao vivo" ? "Estimado" : label;
 }
