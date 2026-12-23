@@ -201,15 +201,27 @@ export function rotuloHora(hora: number): string {
   return `${hora}h`;
 }
 
-// Frase principal do card. "Agora" so quando e o tipo de dia de hoje
-// e a hora atual; tocando outra hora ou outro dia, a frase nomeia a
-// hora para nao parecer previsao do momento. O titulo nomeia o
-// escopo da medida: hoje o backend mede o sentido inteiro, entao o
-// padrao e "neste sentido" mesmo com uma parada selecionada na tela;
-// "nesta parada" so entra quando existir medida da parada. O topo do
-// card mostra so titulo e faixa, que se leem de relance; viagens e
-// passagens sao detalhe e ficam na ajuda do card. Numero de relance
-// e inteiro: decimal de media nao ajuda a decidir nada na parada.
+// Faixa usual em forma curta: "geralmente 2-8 min" le de relance e
+// nao repete a unidade dos dois lados quando os dois cabem em
+// minutos. Intervalo longo mantem a forma de cada lado.
+function formatarFaixa(minSegundos: number, maxSegundos: number): string {
+  const min = Math.round(minSegundos / 60);
+  const max = Math.round(maxSegundos / 60);
+  if (min >= 1 && max < 60) return `geralmente ${min}–${max} min`;
+  return `geralmente ${formatarIntervalo(minSegundos)}–${formatarIntervalo(maxSegundos)}`;
+}
+
+// Resumo principal do card, em tres partes para a coluna de relance:
+// rotulo (quando e onde), valor (o intervalo) e complemento (a
+// faixa usual). "Agora" so quando e o tipo de dia de hoje e a hora
+// atual; tocando outra hora ou outro dia, o rotulo nomeia a hora
+// para nao parecer previsao do momento. O escopo e o da medida:
+// hoje o backend mede o sentido inteiro, entao o padrao e "neste
+// sentido" mesmo com uma parada selecionada na tela; "nesta parada"
+// so entra quando existir medida da parada. O titulo junta as partes
+// numa frase, para acessibilidade; viagens e passagens sao detalhe
+// e ficam na ajuda do card. Numero de relance e inteiro: decimal de
+// media nao ajuda a decidir nada na parada.
 export function textoDestaqueFrequencia(opcoes: {
   tipoDia: TipoDiaFrequencia;
   tipoDiaHoje: TipoDiaFrequencia;
@@ -217,7 +229,14 @@ export function textoDestaqueFrequencia(opcoes: {
   horaAtual: number;
   item: HoraFrequencia | null;
   escopo?: "sentido" | "parada";
-}): { titulo: string; faixa: string | null; detalhe: string } {
+}): {
+  titulo: string;
+  faixa: string | null;
+  detalhe: string;
+  rotulo: string;
+  valor: string;
+  complemento: string;
+} {
   const { tipoDia, tipoDiaHoje, horaSelecionada, horaAtual, item } = opcoes;
   const onde = opcoes.escopo === "parada" ? "nesta parada" : "neste sentido";
   const intervalo = item ? intervaloDaHora(item) : null;
@@ -230,21 +249,25 @@ export function textoDestaqueFrequencia(opcoes: {
         ? `Às ${rotuloHora(horaSelecionada)} no sábado`
         : `Às ${rotuloHora(horaSelecionada)} no domingo`;
 
+  const rotulo = `${quando} · ${onde}`;
   if (!item || intervalo === null) {
     return {
       titulo: `${quando}, ainda medindo ${onde}`,
       faixa: null,
       detalhe:
         "Ainda não há viagens observadas o bastante neste horário para afirmar o intervalo.",
+      rotulo,
+      valor: "Ainda medindo",
+      complemento: "sem viagens o bastante nesta hora",
     };
   }
 
   const faixa =
     item.faixaMinSegundos !== null && item.faixaMaxSegundos !== null
-      ? `Faixa usual: ${formatarIntervalo(item.faixaMinSegundos)} a ${formatarIntervalo(item.faixaMaxSegundos)}`
+      ? formatarFaixa(item.faixaMinSegundos, item.faixaMaxSegundos)
       : null;
   const partes: string[] = [];
-  if (faixa) partes.push(faixa);
+  if (faixa) partes.push(faixa.charAt(0).toUpperCase() + faixa.slice(1));
   const viagens = movimentoDaHora(item);
   if (viagens !== null) {
     const arredondado = Math.round(viagens);
@@ -265,6 +288,9 @@ export function textoDestaqueFrequencia(opcoes: {
     titulo: `${quando}, a cada ~${formatarIntervalo(intervalo)} ${onde}`,
     faixa,
     detalhe: partes.join(" · "),
+    rotulo,
+    valor: `a cada ~${formatarIntervalo(intervalo)}`,
+    complemento: faixa ?? "intervalo típico desta hora",
   };
 }
 

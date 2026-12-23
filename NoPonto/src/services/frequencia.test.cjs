@@ -245,9 +245,13 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     item,
   });
   assert.equal(agora.titulo, 'Agora, a cada ~8 min neste sentido');
-  // Topo le de relance: faixa separada, numero inteiro no detalhe.
-  assert.equal(agora.faixa, 'Faixa usual: 6 min a 11 min');
-  assert.match(agora.detalhe, /Faixa usual: 6 min a 11 min/);
+  // Coluna de relance: rotulo com quando e escopo (sentido, nao
+  // parada), valor e faixa curta; numero inteiro fica no detalhe.
+  assert.equal(agora.rotulo, 'Agora · neste sentido');
+  assert.equal(agora.valor, 'a cada ~8 min');
+  assert.equal(agora.faixa, 'geralmente 6–11 min');
+  assert.equal(agora.complemento, 'geralmente 6–11 min');
+  assert.match(agora.detalhe, /Geralmente 6–11 min/);
   assert.match(agora.detalhe, /~8 viagens por hora/);
   assert.doesNotMatch(agora.detalhe, /\d,\d/);
   assert.match(agora.detalhe, /120 passagens observadas/);
@@ -269,6 +273,7 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     item: hora({ hora: 18 }),
   });
   assert.equal(outraHora.titulo, 'Às 18h em dia útil, a cada ~8 min neste sentido');
+  assert.equal(outraHora.rotulo, 'Às 18h em dia útil · neste sentido');
 
   // Escopo de parada so quando a medida for da parada.
   const naParada = textoDestaqueFrequencia({
@@ -291,6 +296,7 @@ test('hora sem medida no destaque vira ainda medindo sem numero inventado', () =
     item: null,
   });
   assert.equal(destaque.titulo, 'Às 3h no domingo, ainda medindo neste sentido');
+  assert.equal(destaque.valor, 'Ainda medindo');
   assert.doesNotMatch(destaque.titulo, /\d+ min/);
 });
 
