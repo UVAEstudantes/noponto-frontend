@@ -4,13 +4,12 @@ import TutorialTarget from "./tutorial/TutorialTarget";
 import { useTema } from "@/src/hooks/useTema";
 import { router, usePathname } from "expo-router";
 import {
-  Bus,
-  MapPinned,
-  Settings,
-  Repeat2,
-  UserRound,
-  type LucideIcon,
-} from "lucide-react-native";
+  IconeLinhas,
+  IconeMais,
+  IconePerfil,
+  IconeRotinas,
+} from "./iconesModais";
+import { MapPinned, type LucideIcon } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import NavBarIcon from "./NavBarIcon";
@@ -27,13 +26,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 type TabRoute = "/perfil" | "/favoritos" | "/" | "/linhas" | "/configuracao";
-type TabItem = { href: TabRoute; label: string; Icon: LucideIcon };
+type TabItem = {
+  href: TabRoute;
+  label: string;
+  Icon: LucideIcon | typeof IconeLinhas;
+};
 const tabs: TabItem[] = [
-  { href: "/perfil", label: "Perfil", Icon: UserRound },
-  { href: "/favoritos", label: "Rotinas", Icon: Repeat2 },
+  { href: "/perfil", label: "Perfil", Icon: IconePerfil },
+  { href: "/favoritos", label: "Rotinas", Icon: IconeRotinas },
   { href: "/", label: "Mapa", Icon: MapPinned },
-  { href: "/linhas", label: "Linhas", Icon: Bus },
-  { href: "/configuracao", label: "Mais", Icon: Settings },
+  { href: "/linhas", label: "Linhas", Icon: IconeLinhas },
+  { href: "/configuracao", label: "Mais", Icon: IconeMais },
 ];
 function routeMatches(href: TabRoute, pathname: string) {
   return href === "/"

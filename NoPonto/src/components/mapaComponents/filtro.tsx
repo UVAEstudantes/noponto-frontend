@@ -1,11 +1,12 @@
+import { Car, TriangleAlert } from "lucide-react-native";
 import {
-  Bus,
-  BusFront,
-  Car,
-  Train,
-  TrainFrontTunnel,
-  TriangleAlert,
-} from "lucide-react-native";
+  IconeBarca,
+  IconeBrt,
+  IconeMetro,
+  IconeOnibus,
+  IconeTrem,
+  IconeVlt,
+} from "@/src/components/iconesModais";
 import { useTema } from "@/src/hooks/useTema";
 import { PreferenciaLateralidade } from "@/src/services/storage";
 import React from "react";
@@ -27,6 +28,10 @@ const colorsLight = {
   tremBG: "#EAD3D3",
   metro: "#EA790F",
   metroBG: "#F2E2D4",
+  vlt: "#BE185D",
+  vltBG: "#FCE7F3",
+  barca: "#0369A1",
+  barcaBG: "#E0F2FE",
   transito: "#1E1E1E",
   transitoBG: "#DEDEDE",
   risco: "#EEB600",
@@ -42,6 +47,10 @@ const colorsDark = {
   tremBG: "#4A1F25",
   metro: "#FFC270",
   metroBG: "#4D3515",
+  vlt: "#F9A8D4",
+  vltBG: "#500724",
+  barca: "#7DD3FC",
+  barcaBG: "#082F49",
   transito: "#D5E2F5",
   transitoBG: "#2A3441",
   risco: "#FFD166",
@@ -129,30 +138,44 @@ export default function Filtro({
               {
                 id: "onibus",
                 label: "Ônibus",
-                Icon: BusFront,
+                Icon: IconeOnibus,
                 cor: colors.bus,
                 bg: colors.busBG,
               },
               {
                 id: "brt",
                 label: "BRT",
-                Icon: Bus,
+                Icon: IconeBrt,
                 cor: colors.brt,
                 bg: colors.brtBG,
               },
               {
                 id: "trem",
                 label: "Trem",
-                Icon: Train,
+                Icon: IconeTrem,
                 cor: colors.trem,
                 bg: colors.tremBG,
               },
               {
+                id: "vlt",
+                label: "VLT",
+                Icon: IconeVlt,
+                cor: colors.vlt,
+                bg: colors.vltBG,
+              },
+              {
                 id: "metro",
                 label: "Metrô",
-                Icon: TrainFrontTunnel,
+                Icon: IconeMetro,
                 cor: colors.metro,
                 bg: colors.metroBG,
+              },
+              {
+                id: "barca",
+                label: "Barcas",
+                Icon: IconeBarca,
+                cor: colors.barca,
+                bg: colors.barcaBG,
               },
             ].map(({ id, label, Icon, cor, bg }) => (
               <TouchableOpacity

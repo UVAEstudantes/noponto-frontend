@@ -7,11 +7,13 @@ const modais = [
   { id: "id-onibus", nome: "Ônibus" },
   { id: "id-brt", nome: "BRT" },
   { id: "id-trem", nome: "Trem" },
+  { id: "id-metro", nome: "Metrô" },
+  { id: "id-vlt", nome: "VLT" },
 ];
 
 test("resolve os IDs persistidos sem combinar modal Ônibus e tipo BRT", async () => {
   const resolver = criarFiltroModalBusca(async () => modais);
-  for (const categoria of ["onibus", "brt", "trem"] as const) {
+  for (const categoria of ["onibus", "brt", "trem", "metro", "vlt"] as const) {
     assert.deepEqual(await resolver(categoria), { modalId: `id-${categoria}` });
   }
 });
@@ -38,7 +40,6 @@ test("modal ausente não libera filtro de todos e permite recarregar catálogo",
   const resolver = criarFiltroModalBusca(async () => ++chamadas === 1 ? modais.slice(0, 1) : modais);
   await assert.rejects(resolver("brt"), /indisponível/);
   assert.deepEqual(await resolver("brt"), { modalId: "id-brt" });
-  await assert.rejects(resolver("metro"), /indisponível/);
 });
 
 test("identidade persistida prevalece sobre tipo de serviço", () => {
@@ -48,4 +49,5 @@ test("identidade persistida prevalece sobre tipo de serviço", () => {
     assert.equal(categoriaLinhaV2({ modal: "Ônibus", tipoRota }), "onibus");
   }
   assert.equal(categoriaLinhaV2({ modal: "Metrô", tipoRota: "regular" }), "metro");
+  assert.equal(categoriaLinhaV2({ modal: "VLT", tipoRota: "regular" }), "vlt");
 });

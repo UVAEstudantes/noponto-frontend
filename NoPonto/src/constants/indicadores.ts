@@ -4,6 +4,9 @@ export const modaisIndicadores = [
   { id: "onibus", nome: "Ônibus" },
   { id: "brt", nome: "BRT" },
   { id: "trem", nome: "Trem" },
+  { id: "metro", nome: "Metrô" },
+  { id: "vlt", nome: "VLT" },
+  { id: "barca", nome: "Barcas" },
 ] as const;
 export type ModalIndicador = (typeof modaisIndicadores)[number]["id"];
 
@@ -14,29 +17,42 @@ type AssetIndicador = {
   /** Ponto GPS em pixels de apresentacao. */
   ancoraY: number;
   orientacao: number;
-  pictograma: boolean;
 };
-function asset(caminho: string, classico = false): AssetIndicador {
+function asset(
+  caminho: string,
+  dimensoes: { largura: number; altura: number } = { largura: 14, altura: 42 },
+): AssetIndicador {
   const svg = fontesIndicadores[caminho];
   if (!svg) throw new Error(`Indicador ausente: ${caminho}`);
   return {
     svg,
-    largura: classico ? 32 : 14,
-    altura: classico ? 36 : 42,
-    ancoraY: classico ? 15 : 21,
-    orientacao: classico ? 180 : 0,
-    pictograma: classico,
+    largura: dimensoes.largura,
+    altura: dimensoes.altura,
+    ancoraY: dimensoes.altura / 2,
+    orientacao: 0,
   };
 }
-const pin = asset("classico/pin.svg", true);
+// Barca curta e larga no mapa: largura perto da altura, senao ela le
+// fina como um trem na agua. VLT e metro so um pouco mais largos que o
+// padrao, sem exagerar.
+const dimensoesBarca = { largura: 42, altura: 44 };
+const dimensoesLargo = { largura: 16, altura: 42 };
+const pin: AssetIndicador = {
+  ...asset("classico/pin.svg", { largura: 20, altura: 23 }),
+  ancoraY: 10,
+  orientacao: 180,
+};
 export const familiasIndicadores = {
-  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin } },
+  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, metro: pin, vlt: pin, barca: pin } },
   padrao: {
     nome: "Padrão",
     assets: {
       onibus: asset("padrao/onibus.svg"),
       brt: asset("padrao/brt.svg"),
       trem: asset("padrao/trem.svg"),
+      metro: asset("padrao/metro.svg", dimensoesLargo),
+      vlt: asset("padrao/vlt.svg", dimensoesLargo),
+      barca: asset("padrao/barca.svg", dimensoesBarca),
     },
   },
   realista: {
@@ -45,6 +61,9 @@ export const familiasIndicadores = {
       onibus: asset("realista/onibus.svg"),
       brt: asset("realista/brt.svg"),
       trem: asset("realista/trem.svg"),
+      metro: asset("realista/metro.svg", dimensoesLargo),
+      vlt: asset("realista/vlt.svg", dimensoesLargo),
+      barca: asset("realista/barca.svg", dimensoesBarca),
     },
   },
 };
@@ -65,7 +84,7 @@ export const indicadoresPadrao: PreferenciasIndicadores = {
   mostrarDirecao: true,
   global: true,
   estiloGlobal: "padrao",
-  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao" },
+  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao", metro: "padrao", vlt: "padrao", barca: "padrao" },
 };
 export function validarPreferenciasIndicadores(
   valor: unknown,

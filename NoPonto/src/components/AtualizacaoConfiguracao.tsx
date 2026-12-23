@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RefreshCw } from 'lucide-react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ArrowRight, CheckCircle2, Download, RefreshCw } from 'lucide-react-native';
 import { useTema } from '../hooks/useTema';
 import { compararVersoes, type VersaoAppInfo } from '../services/avisos';
 import { buscarVersaoApp, versaoAtualApp } from '../services/avisosApi';
@@ -17,6 +17,7 @@ export function AtualizacaoConfiguracao() {
   const [verificando, setVerificando] = useState(false);
   const [anunciada, setAnunciada] = useState<VersaoAppInfo | null>(null);
   const [verificado, setVerificado] = useState(false);
+  const [ultimaVerificacao, setUltimaVerificacao] = useState<Date | null>(null);
   const versaoAtual = versaoAtualApp();
   const producao = atualizacaoInternaDisponivel();
   const atualizacao = anunciada ? extrairAtualizacaoApk(anunciada) : null;
@@ -37,6 +38,14 @@ export function AtualizacaoConfiguracao() {
     }
     setAnunciada(info);
     setVerificado(true);
+    setUltimaVerificacao(new Date());
+    if (info.versaoRecente && compararVersoes(versaoAtual, info.versaoRecente) < 0) {
+      mostrarToast({
+        titulo: 'Atualização disponível',
+        descricao: `NoPonto ${info.versaoRecente} já pode ser instalado.`,
+        duracaoMs: 8000,
+      });
+    }
     if (!info.versaoRecente || compararVersoes(versaoAtual, info.versaoRecente) >= 0) {
       mostrarToast({
         tipo: 'sucesso',
@@ -58,7 +67,15 @@ export function AtualizacaoConfiguracao() {
           <RefreshCw size={23} color={temaAtual === 'escuro' ? '#FFC107' : '#916500'} />
         </View>
         <View style={styles.textos}>
-          <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Atualização do app</Text>
+          <View style={styles.tituloLinha}>
+            <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Atualização do app</Text>
+            <View style={[styles.pill, { backgroundColor: temNova ? '#FFC107' : cores.fundoSecundario }]}>
+              {temNova ? <Download size={11} color="#1A1A1A" /> : <CheckCircle2 size={11} color={cores.textoSecundario} />}
+              <Text style={[styles.pillTexto, { color: temNova ? '#1A1A1A' : cores.textoSecundario }]}>
+                {temNova ? 'Nova versão' : producao ? 'Atualizado' : 'Dev'}
+              </Text>
+            </View>
+          </View>
           <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
             {producao
               ? `Versão instalada: ${versaoAtual}.`
@@ -69,9 +86,11 @@ export function AtualizacaoConfiguracao() {
 
       {producao && temNova && atualizacao && (
         <>
-          <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-            A versão {anunciada?.versaoRecente} já está disponível.
-          </Text>
+          <View style={[styles.versoes, { backgroundColor: cores.fundoSecundario }]}>
+            <Text style={[styles.versaoTexto, { color: cores.textoSecundario }]}>{versaoAtual}</Text>
+            <ArrowRight size={14} color={cores.textoDestaque} />
+            <Text style={[styles.versaoNova, { color: cores.textoPrimario }]}>{anunciada?.versaoRecente}</Text>
+          </View>
           <FluxoAtualizacao atualizacao={atualizacao} variante="configuracao" />
         </>
       )}
@@ -107,6 +126,7 @@ export function AtualizacaoConfiguracao() {
           {verificado && (
             <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
               Você já está na versão mais recente.
+              {ultimaVerificacao ? ` Verificado às ${ultimaVerificacao.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.` : ''}
             </Text>
           )}
           <Pressable
@@ -120,6 +140,7 @@ export function AtualizacaoConfiguracao() {
               { opacity: verificando ? 0.6 : pressed ? 0.7 : 1 },
             ]}
           >
+            {verificando && <ActivityIndicator size="small" color="#1A1A1A" />}
             <Text style={styles.textoBotao}>
               {verificando ? 'Verificando...' : 'Verificar atualização'}
             </Text>
@@ -143,8 +164,18 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   titulo: { fontSize: 17, fontWeight: '700' },
   descricao: { fontSize: 14, lineHeight: 20 },
+  tituloLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999 },
+  pillTexto: { fontSize: 11, fontWeight: '800' },
+  versoes: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-start', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  versaoTexto: { fontSize: 13, fontWeight: '600' },
+  versaoNova: { fontSize: 13, fontWeight: '800' },
   botao: {
-    alignSelf: 'flex-start',
+    alignSelf: 'stretch',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: '#FFC107',
     borderRadius: 14,
     paddingHorizontal: 24,

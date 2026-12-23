@@ -13,6 +13,8 @@ export interface LinhaParaMostrar {
   structureKey?: string;
   nome: string;
     descricao?: string;
+  /** Barca da Costa Verde: selo "Turistica" no popup do objeto. */
+  turistica?: boolean;
   cor?: string;
   modal?: string;
   segmentos?: [number, number][][];
@@ -112,6 +114,7 @@ export interface MapaOSMProps {
   onStopPress?: (parada: Parada) => void;
   onStopCardPress?: (parada: Parada) => void;
   onStopCardClose?: (paradaId: string) => void;
+  onPoiPress?: (poiId: string) => void;
   railVehicles?: RailVehicleForMap[];
   physicalVehicles?: PhysicalVehicle[];
   // Onde o credito OSM/CARTO fica na parte inferior do mapa: na tela
@@ -140,7 +143,14 @@ export interface MapaOSMRef {
     distancia?: number | null;
     icone?: string;
     cor?: string;
+    fundo?: string;
   }) => void;
   limparPoi: () => void;
+  mostrarPois: (payload: {
+    itens: { poiId: string; lat: number; lng: number; nome?: string; icone?: string; cor?: string; fundo?: string }[];
+  }) => void;
+  limparPois: () => void;
   fecharCardParada: () => void;
+  // Painel sobre o mapa (Linhas): camera centra na faixa visivel.
+  definirPaddingInferior: (px: number) => void;
 }

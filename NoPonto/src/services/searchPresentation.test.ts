@@ -63,15 +63,76 @@ test("placeholder remains stable while typing", () => {
 });
 test("identidade final nunca expoe id tecnico de trem, BRT ou metro", () => {
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "TREM-SANTA-CRUZ", nome: "Ramal Santa Cruz", modal: "trem" }),
-    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz" });
+    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz", turistica: false });
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "TREM-SANTA-CRUZ", nome: "TREM-SANTA-CRUZ", modal: "trem" }),
-    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz" });
+    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz", turistica: false });
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "BRT-TRANSCARIOCA", nome: "Transcarioca", modal: "brt" }),
-    { titulo: "Transcarioca", subtitulo: "" });
+    { titulo: "Transcarioca", subtitulo: "", turistica: false });
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "METRO-LINHA-1-AZUL", nome: "METRO-LINHA-1-AZUL", modal: "metro" }),
-    { titulo: "Linha 1 Azul", subtitulo: "" });
+    { titulo: "Linha 1 Azul", subtitulo: "Metrô", turistica: false });
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "838", nome: "Terminal Campo Grande - Terminal Magarça", modal: "onibus" }),
-    { titulo: "838", subtitulo: "Terminal Campo Grande - Terminal Magarça" });
+    { titulo: "838", subtitulo: "Terminal Campo Grande - Terminal Magarça", turistica: false });
   assert.deepEqual(apresentarIdentidadeLinha({ codigo: "10", nome: "Santa Cruz - Terminal Alvorada", modal: "brt" }),
-    { titulo: "10", subtitulo: "Santa Cruz - Terminal Alvorada" });
+    { titulo: "10", subtitulo: "Santa Cruz - Terminal Alvorada", turistica: false });
+});
+
+test("teclado do metro acha a linha pelo nome final com cor", () => {
+  const metro = [
+    { codigo: "METRO-1", nome: "Linha 1", tipoRota: "metro", modal: "Metrô" },
+    { codigo: "METRO-2", nome: "Linha 2", tipoRota: "metro", modal: "Metrô" },
+    { codigo: "METRO-4", nome: "Linha 4", tipoRota: "metro", modal: "Metrô" },
+  ];
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 1 Azul", "metro").map(x => x.codigo), ["METRO-1"]);
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 2 Verde", "metro").map(x => x.codigo), ["METRO-2"]);
+  assert.deepEqual(filtrarCatalogoBusca(metro, "Linha 4 Amarela", "metro").map(x => x.codigo), ["METRO-4"]);
+  assert.equal(apresentarLinhaBusca(metro[1], "metro").displayName, "Linha 2 Verde");
+});
+test("identidade final de metro e VLT sem id tecnico", () => {
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "METRO-2", nome: "Linha 2", modal: "metro" }),
+    { titulo: "Linha 2 Verde", subtitulo: "Metrô", turistica: false });
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "VLT-1", nome: "Linha 1 Azul", modal: "vlt" }),
+    { titulo: "Linha 1 Azul", subtitulo: "VLT", turistica: false });
+  assert.equal(apresentarLinhaBusca({ codigo: "VLT-3", nome: "Linha 3 Amarela", tipoRota: "vlt", modal: "VLT" }, "vlt").displayName,
+    "Linha 3 Amarela");
+});
+test("barcas: linha pelo destino, sem id tecnico", () => {
+  const barcas = [
+    { codigo: "BARCA-ARARIBOIA", nome: "Arariboia", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-CHARITAS", nome: "Charitas", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-PAQUETA", nome: "Paquetá", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-COCOTA", nome: "Cocotá", tipoRota: "barca", modal: "Barcas" },
+  ];
+  assert.equal(apresentarLinhaBusca(barcas[0], "barca").displayName, "Arariboia");
+  assert.equal(apresentarLinhaBusca(barcas[0], "barca").displaySubtitle, "Barcas");
+  assert.deepEqual(filtrarCatalogoBusca(barcas, "Paquetá", "barca").map(x => x.codigo), ["BARCA-PAQUETA"]);
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "BARCA-COCOTA", nome: "Cocotá", modal: "barca" }),
+    { titulo: "Cocotá", subtitulo: "Barcas", turistica: false });
+});
+test("barcas Costa Verde: nome limpo, selo turistica e busca", () => {
+  const costaVerde = [
+    { codigo: "BARCA-MANGARATIBA-ILHA-GRANDE", nome: "Mangaratiba – Ilha Grande (Turística)", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-ANGRA-ILHA-GRANDE", nome: "Angra dos Reis – Ilha Grande (Turística)", tipoRota: "barca", modal: "Barcas" },
+  ];
+  const mangaratiba = apresentarLinhaBusca(costaVerde[0], "barca");
+  assert.equal(mangaratiba.displayName, "Mangaratiba – Ilha Grande");
+  assert.equal(mangaratiba.displaySubtitle, "Barcas · Turística");
+  assert.equal(mangaratiba.turistica, true);
+  assert.equal(apresentarLinhaBusca(costaVerde[1], "barca").displayName,
+    "Angra dos Reis – Ilha Grande");
+  assert.deepEqual(filtrarCatalogoBusca(costaVerde, "Mangaratiba", "barca").map(x => x.codigo),
+    ["BARCA-MANGARATIBA-ILHA-GRANDE"]);
+  assert.deepEqual(filtrarCatalogoBusca(costaVerde, "Angra dos Reis", "barca").map(x => x.codigo),
+    ["BARCA-ANGRA-ILHA-GRANDE"]);
+  assert.equal(filtrarCatalogoBusca(costaVerde, "turistica", "barca").length, 2);
+  assert.equal(filtrarCatalogoBusca(costaVerde, "costa verde", "barca").length, 2);
+  assert.deepEqual(apresentarIdentidadeLinha({ ...costaVerde[1], modal: "barca" }),
+    { titulo: "Angra dos Reis – Ilha Grande", subtitulo: "Barcas · Turística", turistica: true });
+  // Linha selecionada salva guarda o subtitulo no lugar do nome: o
+  // titulo e o selo saem do codigo, sem virar so "Barcas".
+  assert.deepEqual(apresentarIdentidadeLinha({
+    codigo: "BARCA-MANGARATIBA-ILHA-GRANDE", nome: "Barcas · Turística", modal: "barca",
+  }), { titulo: "Mangaratiba – Ilha Grande", subtitulo: "Barcas · Turística", turistica: true });
+  assert.deepEqual(apresentarIdentidadeLinha({
+    codigo: "BARCA-ARARIBOIA", nome: "Barcas", modal: "barca",
+  }), { titulo: "Arariboia", subtitulo: "Barcas", turistica: false });
 });

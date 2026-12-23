@@ -46,6 +46,7 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
       onStopPress,
       onStopCardPress,
       onStopCardClose,
+      onPoiPress,
       railVehicles = EMPTY_RAIL,
       physicalVehicles = EMPTY_PHYSICAL,
       posicaoCreditoMapa = "separacao-infos",
@@ -160,10 +161,28 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           `if(window.limparConexaoPoi) window.limparConexaoPoi();`,
         );
       },
+      mostrarPois: (payload) => {
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.mostrarPoisMapa) window.mostrarPoisMapa(${JSON.stringify(payload)});`,
+        );
+      },
+      limparPois: () => {
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.limparPoisMapa) window.limparPoisMapa();`,
+        );
+      },
       fecharCardParada: () => {
         injectWebViewCommand(
           webViewRef,
           `if(window.fecharCardParada) window.fecharCardParada();`,
+        );
+      },
+      definirPaddingInferior: (px) => {
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.setPaddingInferiorMapa) window.setPaddingInferiorMapa(${Math.max(0, Math.round(px))});`,
         );
       },
     }));
@@ -462,6 +481,9 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
             }
             if (payload?.type === "stop_card_close" && payload.paradaId) {
               onStopCardClose?.(String(payload.paradaId));
+            }
+            if (payload?.type === "poi_click" && payload.poiId) {
+              onPoiPress?.(String(payload.poiId));
             }
             if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3 || payload.nivel === 4)) {
               DeviceEventEmitter.emit("noponto:nivel-zoom", payload.nivel);

@@ -7,15 +7,17 @@
 # onde as releases de producao moram; ela nao existe no historico deste
 # repo, entao o ponto de corte e o commit que fez o bump para aquela
 # versao em app.json. Sem tag anterior ou sem bump localizado, lista os
-# ultimos 30 commits. As notas sao um rascunho gerado de commit cru: a
-# release pode ser editada depois, no padrao "O que mudou" com
-# subsecoes por area.
+# ultimos 30 commits. Se o workflow entregar o corpo da PR de promocao
+# (develop -> main) no quinto argumento, ele vira a descricao da
+# release do jeito que foi escrito na PR; commits sao so o reserva
+# quando nao ha PR associada ao push.
 set -euo pipefail
 
 canal="${1:?uso: notas-release.sh <production|development> <versao> <saida> [tag-anterior]}"
 versao="${2:?versao obrigatoria}"
 saida="${3:?arquivo de saida obrigatorio}"
 anterior="${4:-}"
+corpo_pr="${5:-}"
 
 corte=""
 if [ "$canal" = "production" ]; then
@@ -30,6 +32,15 @@ else
     anterior="$(git tag --list 'dev-v*' --sort=-creatordate | head -n 1 || true)"
   fi
   corte="$anterior"
+fi
+
+if [ "$canal" = "production" ] && [ -n "$corpo_pr" ] && [ -s "$corpo_pr" ]; then
+  {
+    cat "$corpo_pr"
+    echo
+    echo "Commit: $(git rev-parse --short=12 HEAD)"
+  } > "$saida"
+  exit 0
 fi
 
 {

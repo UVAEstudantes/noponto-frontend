@@ -21,6 +21,7 @@ import type { EventoParadaDto } from "@/src/services/eventosParada";
 import { rotuloQualidadeEvento } from "@/src/services/eventosParada";
 import { estadoInicialPainelRadar, reduzirEstadoPainelRadar } from "@/src/services/estadoPainelRadar";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import { rotuloTipoBusca } from "@/src/services/searchContext";
 import type { CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import { chegadasDoRadar, diferenciarCandidatasSeletor, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
@@ -294,8 +295,8 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
         const expandido = expandidoId === evento.eventId;
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
           onPress:()=>setExpandidoId(atual=>atual===evento.eventId?null:evento.eventId),expanded:expandido,
-          accessibilityLabel:`${evento.codigoLinha}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
-          badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{linha?.linhaCodigo??evento.codigoLinha}</Text>,
+          accessibilityLabel:`${apresentarIdentidadeLinha({codigo:evento.codigoLinha,modal:evento.modal}).titulo}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
+          badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{apresentarIdentidadeLinha({codigo:linha?.linhaCodigo??evento.codigoLinha,nome:linha?.nomeExibicao,modal:evento.modal}).titulo}</Text>,
           title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
           metadata:identidadeCurta?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidadeCurta}</Text>:undefined,
           trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
@@ -306,7 +307,7 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           children:expandido?<View style={{marginTop:8,paddingTop:8,borderTopWidth:1,borderColor:cores.bordaSuave}}>
             {!!identidade&&<Text style={{fontSize:12,color:cores.textoSecundario}}>{identidade}</Text>}
             {localizavel(evento)&&<Pressable accessibilityRole="button"
-              accessibilityLabel={`Mostrar ${evento.codigoLinha} no mapa`}
+              accessibilityLabel={`Mostrar ${apresentarIdentidadeLinha({codigo:evento.codigoLinha,modal:evento.modal}).titulo} no mapa`}
               onPress={event=>{event?.stopPropagation?.();onEvento(evento);}}
               style={{minHeight:44,borderRadius:10,borderWidth:1,borderColor:cores.bordaSuave,
                 flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6,marginTop:8,

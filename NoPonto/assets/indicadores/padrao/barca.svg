@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
+  <!-- Frente (proa) no topo. Catamara vista de cima: conves branco, laterais
+       na cor da linha, para-brisa escuro, janelas laterais e dois cascos na
+       popa. Recolorir somente o fill de carroceria. -->
+  <defs>
+    <linearGradient id="padrao-barca-volume" x1="14" y1="0" x2="66" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#000" stop-opacity=".2"/><stop offset=".16" stop-color="#fff" stop-opacity=".35"/>
+      <stop offset=".4" stop-color="#fff" stop-opacity=".05"/><stop offset=".75" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".2"/>
+    </linearGradient>
+    <linearGradient id="padrao-barca-conves" x1="22" y1="0" x2="58" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#dbe3e8"/><stop offset=".25" stop-color="#fbfcfd"/>
+      <stop offset=".78" stop-color="#eef2f4"/><stop offset="1" stop-color="#c9d4db"/>
+    </linearGradient>
+    <linearGradient id="padrao-barca-vidro" x1="26" y1="30" x2="54" y2="66" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2b4a63"/><stop offset="1" stop-color="#0d2233"/>
+    </linearGradient>
+  </defs>
+  <!-- Cascos gemeos aparecendo na popa -->
+  <path d="M18 214h14v14q0 7-7 7t-7-7Z" fill="#0d2f4a"/>
+  <path d="M48 214h14v14q0 7-7 7t-7-7Z" fill="#0d2f4a"/>
+  <g id="carroceria" fill="#FFC400">
+    <path id="padrao-barca-body" d="M40 4C52 4 61 16 63 34V208Q63 222 49 222H31Q17 222 17 208V34C19 16 28 4 40 4Z"/>
+  </g>
+  <path d="M40 12C49.5 12 56 22 57.5 36V206Q57.5 216 48 216H32Q22.5 216 22.5 206V36C24 22 30.5 12 40 12Z" fill="url(#padrao-barca-conves)"/>
+  <use href="#padrao-barca-body" fill="url(#padrao-barca-volume)" stroke="#0b1c2a" stroke-opacity=".45" stroke-width="1"/>
+  <!-- Mastro na proa -->
+  <path d="M40 6v16M33 12h14" stroke="#e8eef2" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="35" y="24" width="10" height="7" rx="2" fill="#9fb0ba"/>
+  <!-- Para-brisa -->
+  <path d="M25 44Q40 36 55 44L52.5 64Q40 58 27.5 64Z" fill="url(#padrao-barca-vidro)"/>
+  <!-- Janelas laterais -->
+  <g fill="#16324a">
+    <rect x="23" y="76" width="5" height="34" rx="2.5"/><rect x="52" y="76" width="5" height="34" rx="2.5"/>
+    <rect x="23" y="120" width="5" height="34" rx="2.5"/><rect x="52" y="120" width="5" height="34" rx="2.5"/>
+    <rect x="23" y="164" width="5" height="24" rx="2.5"/><rect x="52" y="164" width="5" height="24" rx="2.5"/>
+  </g>
+  <!-- Equipamentos do teto -->
+  <rect x="33" y="92" width="14" height="20" rx="3" fill="#aebcc4"/>
+  <rect x="33" y="128" width="14" height="30" rx="3" fill="#c3ced5"/>
+  <!-- Convés de popa -->
+  <rect x="27" y="196" width="26" height="16" rx="3" fill="#16324a"/>
+  <circle cx="20.5" cy="40" r="1.9" fill="#fff"/><circle cx="59.5" cy="40" r="1.9" fill="#fff"/>
+</svg>

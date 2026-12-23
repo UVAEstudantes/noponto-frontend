@@ -9,6 +9,7 @@ import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import EstadoErro from "@/src/components/ui/EstadoErro";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { categoriaModalV2, type CategoriaTransporteV2 } from "@/src/types/estruturaV2";
 import { api } from "@/src/services/api";
 import { useTema } from "@/src/hooks/useTema";
@@ -127,13 +128,21 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
                     backgroundColor: cores.fundoCard }}>
                   <View style={{ width: 4, alignSelf: "stretch", borderRadius: 2,
                     backgroundColor: identidade.cor }} />
-                  <View style={{ minWidth: 52, backgroundColor: cores.fundoSecundario,
-                    paddingHorizontal: 8, paddingVertical: 7, borderRadius: 11 }}>
-                    <Text style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{nomeFinal.titulo}</Text>
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
-                    <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text>
-                    {!!l.sentidos.length && <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
+                  <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <View style={{ minWidth: 52, maxWidth: "58%", flexShrink: 1,
+                        backgroundColor: cores.fundoSecundario,
+                        paddingHorizontal: 8, paddingVertical: 7, borderRadius: 11 }}>
+                        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}
+                          style={{ color: cores.textoPrimario, fontWeight: "800", textAlign: "center" }}>{nomeFinal.titulo}</Text>
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0, flexDirection: "row",
+                        flexWrap: "wrap", alignItems: "center", gap: 7 }}>
+                        <Text numberOfLines={2} style={{ flexShrink: 1, color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text>
+                        {nomeFinal.turistica && <SeloTuristica />}
+                      </View>
+                    </View>
+                    {!!l.sentidos.length && <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>{l.sentidos.length > 1 ? "Sentidos: " : "Sentido: "}{l.sentidos.join(" · ")}</Text>}
                     {variosModais && !!l.modalId && !!modais[l.modalId] && <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>{modais[l.modalId]}</Text>}
                   </View>
                   {!!onFocarLinha && <View style={{ width: 32, height: 32, borderRadius: 16,

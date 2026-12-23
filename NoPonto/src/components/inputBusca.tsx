@@ -1,11 +1,11 @@
 import { useTema } from "@/src/hooks/useTema";
-import { LucideIcon, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import React from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useAnimatedPlaceholder } from "@/src/hooks/useAnimatedPlaceholder";
 
 interface Props {
-  icon?: LucideIcon;
+  icon?: React.ComponentType<{ size?: number; color?: string }>;
   placeholder?: string;
   className?: string;
   value?: string;
@@ -71,10 +71,10 @@ export default function InputBusca(props: Props) {
       />
 
       {props.icon && (
-        <props.icon
-          color={cores.iconeSecundario}
-          style={{ position: "absolute", left: 10, top: 10 }}
-        />
+        <View pointerEvents="none" style={{ position: "absolute", left: 14, top: 0,
+          width: 20, height: 48, alignItems: "center", justifyContent: "center" }}>
+          <props.icon size={20} color={cores.iconeSecundario} />
+        </View>
       )}
 
       {props.onClear && Boolean(props.value) && (

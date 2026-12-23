@@ -7,7 +7,7 @@ import { apresentarIdentidadeLinha } from "./searchPresentation";
 export const LIMITE_FAVORITAS_VISIVEIS = 10;
 export type ViewModeMapa = "normal" | "favoritos";
 export type SearchCategoryMapa = CategoriaTransporteV2 | "todos";
-const cores = { onibus: "#F59E0B", brt: "#0EA5E9", trem: "#A855F7", metro: "#14B8A6" };
+const cores = { onibus: "#F59E0B", brt: "#0EA5E9", trem: "#A855F7", metro: "#14B8A6", vlt: "#EC4899", barca: "#0284C7" };
 
 export function configuracaoFavorita(favorita: LinhaFavorita): LinhaSelecionadaInfo {
   const nome = `${favorita.codigo} ${favorita.nome}`.toLowerCase().normalize("NFD")

@@ -1,4 +1,4 @@
-export type ModalApiTransporte = "onibus" | "brt" | "trem" | "metro";
+export type ModalApiTransporte = "onibus" | "brt" | "trem" | "metro" | "vlt" | "barca";
 
 export type CoordenadaMapa = [number, number];
 
@@ -169,6 +169,8 @@ export interface OpcaoBusca {
   displayName: string;
   displaySubtitle: string;
   searchTokens: string[];
+  /** Barca da Costa Verde: selo "Turistica" junto ao nome. */
+  turistica?: boolean;
 }
 
 export interface IntervaloLinhaDto {
@@ -234,28 +236,3 @@ export interface VeiculosLinhaDto {
   posicoes: PosicaoVeiculo[];
 }
 
-// ===== POI Types =====
-
-export interface PoiDto {
-  poiId: string;
-  paradaId: string;
-  ordemParada: number;
-  nomeParada: string;
-  nome: string;
-  categoria: string;
-  prioridade: number;
-  latitude: number;
-  longitude: number;
-  distanciaMetros: number;
-}
-
-export interface PoiParadaDto {
-  poiId: string;
-  paradaId: string;
-  nome: string;
-  categoria: string;
-  prioridade: number;
-  latitude: number;
-  longitude: number;
-  distanciaMetros: number;
-}

@@ -55,6 +55,36 @@ export function paradasElegiveisRadar(linhas: readonly LinhaSelecionadaInfo[], m
     || a.parada.paradaId.localeCompare(b.parada.paradaId));
 }
 
+// Parada observada na tela da linha: escolha manual (setas ou toque no
+// mapa) vence; sem ela, a mais perto dentro do raio; longe de todas,
+// comeca pela parada inicial do sentido, o terminal, para as setas
+// poderem percorrer o itinerario mesmo sem estar perto.
+export function escolherParadaObservadaLinha(
+  paradas: readonly Parada[],
+  manualId: string | null,
+  local: CoordenadasRadar | null,
+  raio = RAIO_RADAR_METROS,
+): Parada | null {
+  if (paradas.length === 0) return null;
+  const manual = manualId
+    ? paradas.find((parada) => String(parada.paradaId) === String(manualId))
+    : undefined;
+  if (manual) return manual;
+  if (local) {
+    let melhor: Parada | null = null;
+    let menorDistancia = Infinity;
+    for (const parada of paradas) {
+      const distancia = distanciaGeografica(local, parada);
+      if (distancia <= raio && distancia < menorDistancia) {
+        melhor = parada;
+        menorDistancia = distancia;
+      }
+    }
+    if (melhor) return melhor;
+  }
+  return [...paradas].sort((a, b) => a.ordem - b.ordem)[0];
+}
+
 export function escolherParadaAutomatica(candidatos: readonly ParadaRadar[], atualId?: string | null) {
   const proxima = candidatos[0];
   const atual = candidatos.find((item) => item.parada.paradaId === atualId);

@@ -30,6 +30,12 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-card[data-road] .popup-stat:nth-child(odd){padding-left:0}
     .popup-card[data-road] .popup-stat:nth-child(even){border-right:0}
     .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding:7px 0 0}
+    /* Card da barca: nome em ate duas linhas legiveis, meta numa linha
+       so e detalhes abertos sem scroll interno. */
+    .popup-card-barca{max-height:none;overflow:visible}
+    .popup-card-barca .popup-title{font-size:16px;line-height:1.2}
+    .popup-meta-barca{flex-wrap:nowrap;white-space:nowrap}
+    .popup-card[data-road] .popup-details-barca.open{max-height:none;overflow:visible}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
     .popup-status[data-stale="true"]:before{background:#b7791f}
     .gps-warning{font-size:10px;color:#92400e}.gps-warning:empty{display:none}
@@ -70,14 +76,27 @@ export const MAP_WEBVIEW_STYLES = `
     .maplibregl-popup-content{--popup-surface:#fff;--popup-fg:#0f172a;--popup-muted:#64748b;--popup-border:#e5e7eb;font-size:12px;line-height:1.4;min-width:250px;max-width:min(330px,calc(100vw - 32px));margin:0;padding:15px;border-radius:20px;box-shadow:0 12px 32px rgba(15,23,42,.22);background:var(--popup-surface);color:var(--popup-fg)}
     .maplibregl-popup-close-button{display:none}
 
-    .user-container{position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
-    .user-dot{width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
+    /* Raiz de marcador do MapLibre: quem posiciona e ele, com
+       position:absolute e transform reescrito a cada frame do mapa.
+       Declarar position/transform/transition aqui sobrescreve esse
+       posicionamento (nosso <style> vem depois do CSS do MapLibre):
+       position:relative joga o marcador no fluxo do container, com
+       deslocamento acumulado pela altura dos marcadores anteriores, e
+       transition no transform faz o marcador atrasar ao mover/girar o
+       mapa. Efeito visual vai no elemento interno, como em .bus-inner
+       e .stop-pin. */
+    .user-container{width:28px;height:28px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+    .user-dot{position:relative;width:12px;height:12px;background:#38bdf8;border:2.5px solid rgba(255,255,255,.95);border-radius:50%;box-shadow:0 0 0 6px rgba(56,189,248,.14),0 2px 8px rgba(0,0,0,.35);z-index:2}
+    .user-dot::after{content:"";position:absolute;inset:-7px;border-radius:50%;background:rgba(56,189,248,.22);animation:user-halo 2.4s ease-out infinite;z-index:-1}
+    @keyframes user-halo{0%{transform:scale(.55);opacity:.9}70%{transform:scale(1.25);opacity:0}100%{transform:scale(1.25);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.user-dot::after{animation:none;opacity:0}}
     .user-arrow{display:none;
       position:absolute;left:50%;top:50%;width:0;height:0;
       border-left:7px solid transparent;border-right:7px solid transparent;
       border-bottom:11px solid #38bdf8;
       transform:translate(-50%,-50%) rotate(var(--h,0deg)) translateY(-16px);
-      transform-origin:50% 50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))
+      transform-origin:50% 50%;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));
+      will-change:transform
     }
 
     .bus-marker{background:transparent;border:none}
@@ -91,8 +110,11 @@ export const MAP_WEBVIEW_STYLES = `
 
     /* Area de toque maior que o desenho: o marcador continua pequeno no
        mapa, mas o dedo acerta uma caixa invisivel de 48px ao redor dele. */
-    .stop-marker{width:var(--stop-hit,48px);height:var(--stop-hit,48px);display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:1}
-    .bus-marker{z-index:2}
+    .stop-marker{width:var(--stop-hit,48px);height:var(--stop-hit,48px);display:flex;align-items:center;justify-content:center;background:transparent;border:none;opacity:var(--stop-opacity,.75);touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:10}
+    .bus-marker{z-index:30}
+    .train-marker{z-index:30}
+    .maplibregl-popup{z-index:80!important}
+    .vehicle-popup{z-index:90!important}
     .stop-train .stop-pin{width:14px;height:14px;border:2px solid #fff;box-shadow:0 0 0 3px var(--stop-color)}
     .train-marker.rail-status-estimated .vehicle-art{filter:drop-shadow(0 1px 3px rgba(0,0,0,.35))}
     .train-marker.rail-selected .bus-inner{outline:2px solid rgba(255,255,255,.9);outline-offset:2px;border-radius:12px}
@@ -147,11 +169,21 @@ export const MAP_WEBVIEW_STYLES = `
     .stop-sub{font-size:11px;color:var(--popup-muted);margin-top:2px}
     .stop-chevron{font-size:26px;color:var(--popup-fg);line-height:1}
 
-    .poi-marker{width:28px;height:28px;border-radius:12px;background:#fff;border:1.5px solid var(--c,#f59e0b);display:flex;align-items:center;justify-content:center;box-shadow:0 3px 10px rgba(0,0,0,.25);position:relative;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-    /* Toque de 48px sem aumentar o icone visivel do ponto de interesse. */
-    .poi-marker:before{content:'';position:absolute;inset:-10px;border-radius:16px}
-    .poi-marker:after{content:'';position:absolute;left:50%;top:50%;width:26px;height:26px;border-radius:12px;border:2px solid var(--c,#f59e0b);transform:translate(-50%,-50%);opacity:.35}
-    .poi-marker svg{width:16px;height:16px;stroke:var(--c,#f59e0b);stroke-width:2;fill:none}
+    /* Sem position/transform/transition na raiz: ver .user-container.
+       Era isso que deslocava os POIs no escopo Linha toda (cada pin
+       somava 42px de fluxo dos anteriores) e fazia os pins atrasarem
+       ao mover/girar o mapa; com poucos pins da parada o erro mal
+       aparecia. A escala de toque/selecao vai no pin interno. */
+    .poi-marker{width:34px;height:42px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;z-index:20;filter:drop-shadow(0 4px 7px rgba(0,0,0,.35))}
+    .poi-marker:active .poi-marker-inner{transform:rotate(-45deg) scale(.94)}
+    .poi-marker-inner{position:absolute;left:3px;top:1px;width:28px;height:28px;border-radius:50% 50% 50% 6px;transform:rotate(-45deg);transition:transform .16s ease;background:var(--poi-fundo,#fff7ed);border:2px solid #fff;box-shadow:inset 0 0 0 1.5px var(--c,#f59e0b);display:flex;align-items:center;justify-content:center}
+    .poi-marker-inner svg{width:15px;height:15px;transform:rotate(45deg);stroke:var(--c,#f59e0b);stroke-width:2.2;fill:none}
+    .poi-marker:after{content:'';position:absolute;left:50%;bottom:0;width:7px;height:7px;border-radius:50%;background:var(--c,#f59e0b);border:1.5px solid #fff;transform:translateX(-50%)}
+    .poi-marker-selecionado{z-index:45}
+    .poi-marker-selecionado .poi-marker-inner{transform:rotate(-45deg) scale(1.14);box-shadow:0 0 0 4px color-mix(in srgb,var(--c,#f59e0b) 28%,transparent),inset 0 0 0 1.5px var(--c,#f59e0b)}
+    .poi-cluster{width:40px;height:40px;z-index:20;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+    .poi-cluster-inner{position:absolute;left:4px;top:4px;width:32px;height:32px;border-radius:50%;background:#facc15;border:2px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.35),inset 0 0 0 1.5px #b45309;color:#422006;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center}
+    .poi-cluster:active .poi-cluster-inner{transform:scale(.94)}
     .poi-distance{padding:4px 10px;border-radius:999px;background:#111;color:#fff;font-size:11px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);white-space:nowrap;display:inline-block;min-width:46px;text-align:center}
 
     #map.dark-mode .maplibregl-popup-content{--popup-surface:#1b1f24;--popup-fg:#f1f5f9;--popup-muted:#cbd5e1;--popup-border:#3b4047;background:var(--popup-surface);color:var(--popup-fg)}

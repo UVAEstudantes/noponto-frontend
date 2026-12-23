@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Dimensions, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { Portal } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertCircle, Check, Info } from "lucide-react-native";
 import BotaoFechar from "./BotaoFechar";
 import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
+import { deveFecharArrasto, duracaoToastMs } from "./toastLogica";
 
 export interface ToastAcaoDados {
   // Verde so para sucesso, neutro para desativar/remover/descartar e
@@ -40,7 +41,11 @@ export function ToastAcaoHost() {
   const movimentoReduzido = useMovimentoReduzido();
   const [toast, setToast] = useState<(ToastAcaoDados & { id: number }) | null>(null);
   const progresso = useRef(new Animated.Value(0)).current;
+  const barra = useRef(new Animated.Value(1)).current;
+  const arrastoX = useRef(new Animated.Value(0)).current;
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
   useEffect(() => {
     const ouvinte: Ouvinte = (novo) => setToast(novo);
@@ -51,6 +56,9 @@ export function ToastAcaoHost() {
   useEffect(() => {
     if (!toast) return;
     progresso.setValue(0);
+    arrastoX.setValue(0);
+    barra.setValue(1);
+    const duracao = duracaoToastMs(toast);
     const animacao = Animated.timing(progresso, {
       toValue: 1,
       duration: movimentoReduzido ? 0 : 260,
@@ -58,16 +66,56 @@ export function ToastAcaoHost() {
       useNativeDriver: true,
     });
     animacao.start();
+    // Barra descendo: mostra quanto falta para o toast sumir sozinho.
+    const animacaoBarra = Animated.timing(barra, {
+      toValue: 0,
+      duration: duracao,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    animacaoBarra.start();
     temporizador.current = setTimeout(
       () => setToast((atual) => (atual?.id === toast.id ? null : atual)),
-      toast.duracaoMs ?? (toast.onAcao ? 6000
-        : toast.tipo === "sucesso" || toast.tipo === "neutro" ? 3000 : 5000),
+      duracao,
     );
     return () => {
       animacao.stop();
+      animacaoBarra.stop();
       if (temporizador.current) clearTimeout(temporizador.current);
     };
-  }, [toast, progresso, movimentoReduzido]);
+  }, [toast, progresso, barra, arrastoX, movimentoReduzido]);
+
+  // Arrastar para o lado fecha, igual notificacao. So captura gesto
+  // horizontal claro, para nao roubar toque dos botoes.
+  const panResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_e, gesto) =>
+        Math.abs(gesto.dx) > 12 && Math.abs(gesto.dx) > Math.abs(gesto.dy) * 1.4,
+      onPanResponderMove: (_e, gesto) => arrastoX.setValue(gesto.dx),
+      onPanResponderRelease: (_e, gesto) => {
+        if (deveFecharArrasto(gesto.dx, gesto.vx)) {
+          const destino = (gesto.dx >= 0 ? 1 : -1) * Dimensions.get("window").width;
+          Animated.timing(arrastoX, {
+            toValue: destino,
+            duration: movimentoReduzidoRef.current ? 0 : 180,
+            easing: Easing.in(Easing.cubic),
+            useNativeDriver: true,
+          }).start(() => setToast(null));
+        } else {
+          Animated.spring(arrastoX, {
+            toValue: 0,
+            useNativeDriver: true,
+            bounciness: 4,
+          }).start();
+        }
+      },
+      onPanResponderTerminate: () => {
+        Animated.spring(arrastoX, { toValue: 0, useNativeDriver: true }).start();
+      },
+    }),
+  ).current;
+  const movimentoReduzidoRef = useRef(movimentoReduzido);
+  movimentoReduzidoRef.current = movimentoReduzido;
 
   if (!toast) return null;
   const fechar = () => setToast(null);
@@ -77,6 +125,7 @@ export function ToastAcaoHost() {
         <Animated.View
           accessibilityLiveRegion="polite"
           accessibilityRole="alert"
+          {...panResponder.panHandlers}
           style={[styles.cartao, {
             top: insets.top + 12,
             left: Math.max(insets.left, 16),
@@ -84,7 +133,10 @@ export function ToastAcaoHost() {
             backgroundColor: cores.fundoCard,
             borderColor: cores.bordaSuave,
             opacity: progresso,
-            transform: [{ translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) }],
+            transform: [
+              { translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 0] }) },
+              { translateX: arrastoX },
+            ],
           }]}
         >
           {toast.tipo ? (
@@ -126,6 +178,15 @@ export function ToastAcaoHost() {
             </Pressable>
           ) : null}
           <BotaoFechar rotulo="Fechar aviso" onPress={fechar} tamanho={44} />
+          <View style={[styles.trilhaBarra, { backgroundColor: cores.bordaSuave }]}>
+            <Animated.View
+              style={[styles.barra, {
+                backgroundColor: toast.tipo === "erro" ? cores.perigo
+                  : toast.tipo === "sucesso" ? cores.sucesso : cores.fundoPrimario,
+                transform: [{ scaleX: barra }],
+              }]}
+            />
+          </View>
         </Animated.View>
       </View>
     </Portal>
@@ -135,7 +196,7 @@ export function ToastAcaoHost() {
 const styles = StyleSheet.create({
   cartao: {
     position: "absolute", alignSelf: "center", maxWidth: 560, borderRadius: 18, borderWidth: 1,
-    padding: 14, flexDirection: "row", alignItems: "center", gap: 12,
+    padding: 14, paddingBottom: 16, flexDirection: "row", alignItems: "center", gap: 12,
     shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 12, elevation: 7,
   },
   textos: { flex: 1, gap: 4 },
@@ -144,4 +205,9 @@ const styles = StyleSheet.create({
   descricao: { fontSize: 12, lineHeight: 17 },
   acao: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
   acaoTexto: { fontSize: 14, fontWeight: "800" },
+  trilhaBarra: {
+    position: "absolute", left: 14, right: 14, bottom: 6, height: 3,
+    borderRadius: 2, overflow: "hidden",
+  },
+  barra: { height: "100%", borderRadius: 2, transformOrigin: "left" },
 });

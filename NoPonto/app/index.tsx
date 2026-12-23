@@ -82,6 +82,8 @@ import {
 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosFerroviariosVisiveis } from "@/src/services/veiculosMapa";
 import { apresentarIdentidadeLinha, deveFecharBuscaAoOcultarTeclado } from "@/src/services/searchPresentation";
+import { MAX_LINHAS_POR_MODAL, limiteDoModalAtingido } from "@/src/services/limiteLinhas";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { carregarHistoricoBusca, registrarSelecaoBusca,
   type SearchHistoryItem } from "@/src/services/searchHistory";
 import { cacheBuscaCompartilhado, chaveCacheBusca, montarContextoBusca,
@@ -106,7 +108,6 @@ import React, {
 import { ActivityIndicator, AppState, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const MAX_LINHAS = 10;
 const Home = () => {
   const tutorial = useTutorial();
   const reportStartupReady = React.useContext(StartupContext);
@@ -187,9 +188,9 @@ const Home = () => {
     ]);
     carregarModalSelecionado().then((salvo) => {
       if (!ativo) return;
-      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro"))
+      if (!modalAlteradoPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt" || salvo === "barca"))
         setNormalModal(salvo);
-      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro"))
+      if (!categoriaAlteradaPeloUsuario.current && (salvo === "onibus" || salvo === "brt" || salvo === "trem" || salvo === "metro" || salvo === "vlt" || salvo === "barca"))
         setSearchCategory(salvo);
       setModalHidratado(true);
     });
@@ -198,14 +199,17 @@ const Home = () => {
   useEffect(() => {
     let ativo = true;
     buscarModais().then((catalogo) => {
-      if (ativo && catalogo.some((modal) => categoriaLinhaV2({ modal: modal.nome, tipoRota: "" }) === "metro"))
-        setModais((prev) => prev.some((modal) => modal.id === "metro") ? prev : [...prev, { id: "metro", nome: "Metrô" }]);
+      if (!ativo) return;
+      for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }, { id: "barca", nome: "Barcas" }] as const)
+        if (catalogo.some((modal) => categoriaLinhaV2({ modal: modal.nome, tipoRota: "" }) === extra.id))
+          setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
     }).catch((erro) => console.warn("Catálogo de modais temporariamente indisponível", erro));
     return () => { ativo = false; };
   }, []);
   useEffect(() => {
-    if (normalModal === "metro" || favoritasConfiguradas.some((linha) => linha.modal === "metro"))
-      setModais((prev) => prev.some((modal) => modal.id === "metro") ? prev : [...prev, { id: "metro", nome: "Metrô" }]);
+    for (const extra of [{ id: "vlt", nome: "VLT" }, { id: "metro", nome: "Metrô" }, { id: "barca", nome: "Barcas" }] as const)
+      if (normalModal === extra.id || favoritasConfiguradas.some((linha) => linha.modal === extra.id))
+        setModais((prev) => prev.some((modal) => modal.id === extra.id) ? prev : [...prev, extra]);
   }, [normalModal, favoritasConfiguradas]);
 
   useEffect(() => {
@@ -550,16 +554,16 @@ const Home = () => {
     async (opcao: OpcaoBusca) => {
       const { linha, nomeExibicao } = opcao;
       if (!linha?.id) { selecionandoBuscaRef.current = false; return; }
-      if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && linhasSelecionadas.length >= MAX_LINHAS) {
-        selecionandoBuscaRef.current = false;
-        fecharBusca();
-        mostrarToast({ tipo: 'neutro', titulo: 'Limite de linhas', descricao: 'Remova uma linha antes de selecionar outra.' }); return;
-      }
       const linhaCodigo = linha.codigo || linha.nome;
       const modal = categoriaLinhaV2({
         tipoRota: linha.tipoRota ?? "",
         modal: linha.modal ?? "",
       }) as ModalApiTransporte;
+      if (!linhasSelecionadas.some(l => l.linhaId === linha.id) && limiteDoModalAtingido(linhasSelecionadas, modal)) {
+        selecionandoBuscaRef.current = false;
+        fecharBusca();
+        mostrarToast({ tipo: 'neutro', titulo: 'Limite de linhas', descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para selecionar outra.` }); return;
+      }
       focoRequestRef.current += 1;
       setLinhaFoco(null);
       mapRef.current?.fecharCardParada();
@@ -573,7 +577,7 @@ const Home = () => {
       setLinhasSelecionadas((prev) => {
         if (
           prev.some((l) => l.linhaId === linha.id) ||
-          prev.length >= MAX_LINHAS
+          limiteDoModalAtingido(prev, modal)
         ) {
           return prev;
         }
@@ -641,7 +645,7 @@ const Home = () => {
         prev.filter((l) => l.linhaId !== linhaId),
       );
       if (linha) mostrarToast({ tipo: "neutro",
-        titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linha.linhaCodigo, nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo} removida da lista` });
+        titulo: `${apresentarIdentidadeLinha({ codigo: linha.linhaCodigo, nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo} removida da lista` });
     },
     [linhasSelecionadas, removerItinerario, favoritos.linhas],
   );
@@ -676,10 +680,10 @@ const Home = () => {
   const adicionarFavoritaSelecionadas = useCallback((id: string) => {
     const linha = favoritasConfiguradas.find((item) => item.linhaId === id);
     if (!linha || linhasSelecionadas.some((item) => item.linhaId === id)) return;
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: "Remova uma linha da lista normal antes de adicionar outra." }); return;
+    if (limiteDoModalAtingido(linhasSelecionadas, linha.modal)) {
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para adicionar outra.` }); return;
     }
-    setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || prev.length >= MAX_LINHAS
+    setLinhasSelecionadas((prev) => prev.some((item) => item.linhaId === id) || limiteDoModalAtingido(prev, linha.modal)
       ? prev : [...prev, { ...linha }]);
   }, [favoritasConfiguradas, linhasSelecionadas]);
   const toggleContainer = useCallback(() => {
@@ -694,7 +698,7 @@ const Home = () => {
       categoriaAlteradaPeloUsuario.current = true;
       setViewMode("favoritos"); setSearchCategory("todos"); return;
     }
-    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro") {
+    if (id === "onibus" || id === "brt" || id === "trem" || id === "metro" || id === "vlt" || id === "barca") {
       modalAlteradoPeloUsuario.current = true;
       setViewMode("normal"); setNormalModal(id);
       // Sair de Favoritos restaura o mapa sem reescrever a categoria escolhida na busca.
@@ -702,7 +706,7 @@ const Home = () => {
     }
   }, [viewMode]);
   const selecionarCategoriaBusca = useCallback((id: string) => {
-    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro") return;
+    if (id !== "todos" && id !== "onibus" && id !== "brt" && id !== "trem" && id !== "metro" && id !== "vlt" && id !== "barca") return;
     focoRequestRef.current += 1;
     setLinhaFoco(null);
     categoriaAlteradaPeloUsuario.current = true;
@@ -714,15 +718,15 @@ const Home = () => {
   }, [viewMode, tutorial.filterSelected]);
 
   const adicionarLinha = useCallback(() => {
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
-      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS} linhas. Remova uma linha para adicionar outra.` });
+    if (limiteDoModalAtingido(linhasSelecionadas, normalModal)) {
+      mostrarToast({ tipo: "neutro", titulo: "Limite de linhas", descricao: `Você pode selecionar até ${MAX_LINHAS_POR_MODAL} linhas por modal. Remova uma deste modal para adicionar outra.` });
       return;
     }
     // A busca conserva sua categoria independente da visualização.
     adicionarLinhaPendenteRef.current = true;
     setBuscaAberta(false);
     setContainerAberto(false);
-  }, [linhasSelecionadas.length]);
+  }, [linhasSelecionadas, normalModal]);
 
   const aoRecolherLinhas = useCallback(() => {
     if (!adicionarLinhaPendenteRef.current) return;
@@ -1027,6 +1031,8 @@ const Home = () => {
             nome: l.nomeExibicao,
             linhaId: l.linhaId,
             descricao: l.subtitulo,
+            turistica: apresentarIdentidadeLinha({ codigo: l.linhaCodigo,
+              nome: l.subtitulo || l.nomeExibicao, modal: l.modal }).turistica,
             cor: l.cor,
             modal: l.modal,
             segmentos: geometriasVisiveis.map((item) => item.coordenadas),
@@ -1257,18 +1263,18 @@ const Home = () => {
   const adicionarLinhaFoco = useCallback(() => {
     if (!linhaFoco) return;
     if (linhaFocoNaLista) { sairDoFoco(); return; }
-    if (linhasSelecionadas.length >= MAX_LINHAS) {
+    if (limiteDoModalAtingido(linhasSelecionadas, linhaFoco.modal)) {
       mostrarToast({ tipo: "neutro", titulo: "Limite de linhas",
-        descricao: "Remova uma linha da lista normal antes de adicionar outra." });
+        descricao: `Você já tem ${MAX_LINHAS_POR_MODAL} linhas neste modal. Remova uma para adicionar outra.` });
       return;
     }
     setLinhasSelecionadas((prev) => prev.some((linha) => linha.linhaId === linhaFoco.linhaId)
-      || prev.length >= MAX_LINHAS ? prev : [...prev, { ...linhaFoco }]);
+      || limiteDoModalAtingido(prev, linhaFoco.modal) ? prev : [...prev, { ...linhaFoco }]);
     setViewMode("normal");
     setNormalModal(linhaFoco.modal);
     sairDoFoco();
-    mostrarToast({ tipo: "sucesso", titulo: `Linha ${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
-  }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas.length, sairDoFoco]);
+    mostrarToast({ tipo: "sucesso", titulo: `${apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo} adicionada à lista` });
+  }, [linhaFoco, linhaFocoNaLista, linhasSelecionadas, sairDoFoco]);
   const irParaHomonima = useCallback((delta: number) => {
     if (!homonimasEscolha) return;
     const indice = homonimasEscolha.indice + delta;
@@ -1451,7 +1457,7 @@ const Home = () => {
         aoSelecionarModal={selecionarModalPainel}
         aoAdicionarLinha={adicionarLinha}
         aoRecolher={aoRecolherLinhas}
-        limiteLinhasAtingido={linhasSelecionadas.length >= MAX_LINHAS}
+        limiteLinhasAtingido={limiteDoModalAtingido(linhasSelecionadas, normalModal)}
       />
 
       {linhaFoco && (() => {
@@ -1469,9 +1475,12 @@ const Home = () => {
               <IconeFoco size={21} color={temaAtual === "escuro" ? identidade.cor : identidade.texto} />
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
-                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: "800" }}>
+                  {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).titulo}
+                </Text>
+                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).turistica && <SeloTuristica />}
+              </View>
               <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
                 {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).subtitulo}
               </Text>

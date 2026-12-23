@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="240" viewBox="0 0 80 240" fill="none">
+  <!-- Frente (proa) no topo. Catamara vista de cima: conves branco, laterais
+       na cor da linha, para-brisa escuro, janelas laterais, boias salva-vidas
+       e dois cascos na popa. Recolorir somente o fill de carroceria. -->
+  <defs>
+    <linearGradient id="barca-volume" x1="14" y1="0" x2="66" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#000" stop-opacity=".28"/><stop offset=".16" stop-color="#fff" stop-opacity=".4"/>
+      <stop offset=".4" stop-color="#fff" stop-opacity=".06"/><stop offset=".75" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#000" stop-opacity=".28"/>
+    </linearGradient>
+    <linearGradient id="barca-conves" x1="22" y1="0" x2="58" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d3dde3"/><stop offset=".25" stop-color="#fbfcfd"/>
+      <stop offset=".78" stop-color="#e9eff2"/><stop offset="1" stop-color="#bccbd4"/>
+    </linearGradient>
+    <linearGradient id="barca-vidro" x1="26" y1="30" x2="54" y2="66" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#33566f"/><stop offset=".5" stop-color="#16324a"/><stop offset="1" stop-color="#081a29"/>
+    </linearGradient>
+    <linearGradient id="barca-casco" x1="0" y1="206" x2="0" y2="238" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17456b"/><stop offset="1" stop-color="#071c2e"/>
+    </linearGradient>
+  </defs>
+  <!-- Cascos gemeos aparecendo na popa, com esteira entre eles -->
+  <path d="M17 208h16v18q0 9-8 9t-8-9Z" fill="url(#barca-casco)"/>
+  <path d="M47 208h16v18q0 9-8 9t-8-9Z" fill="url(#barca-casco)"/>
+  <path d="M20 214h10M50 214h10" stroke="#7fb2d9" stroke-opacity=".55" stroke-width="2" stroke-linecap="round"/>
+  <g id="carroceria" fill="#FFC400">
+    <path id="barca-body" d="M40 4C52 4 61 16 63 34V208Q63 222 49 222H31Q17 222 17 208V34C19 16 28 4 40 4Z"/>
+  </g>
+  <path d="M40 12C49.5 12 56 22 57.5 36V206Q57.5 216 48 216H32Q22.5 216 22.5 206V36C24 22 30.5 12 40 12Z" fill="url(#barca-conves)"/>
+  <use href="#barca-body" fill="url(#barca-volume)" stroke="#0b1c2a" stroke-opacity=".5" stroke-width="1"/>
+  <path d="M24.5 200V42Q25.5 26 33 18" stroke="#fff" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/>
+  <!-- Faixas azuis fixas junto as bordas do conves -->
+  <path d="M29 70V192M51 70V192" stroke="#14558c" stroke-opacity=".8" stroke-width="2.4" stroke-linecap="round"/>
+  <!-- Mastro na proa -->
+  <path d="M40 5v18M32 12h16" stroke="#f2f6f8" stroke-width="2.8" stroke-linecap="round"/>
+  <rect x="34.5" y="24" width="11" height="8" rx="2" fill="#8fa3ae"/>
+  <path d="M36.5 28h7" stroke="#5d7180" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Para-brisa com reflexo -->
+  <path d="M25 44Q40 36 55 44L52.5 64Q40 58 27.5 64Z" fill="url(#barca-vidro)" stroke="#081a29" stroke-width="1"/>
+  <path d="M29 47Q40 42 51 47" stroke="#bcd7ea" stroke-opacity=".5" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Janelas laterais -->
+  <g fill="#10293e">
+    <rect x="22.6" y="74" width="5.4" height="36" rx="2.7"/><rect x="52" y="74" width="5.4" height="36" rx="2.7"/>
+    <rect x="22.6" y="118" width="5.4" height="36" rx="2.7"/><rect x="52" y="118" width="5.4" height="36" rx="2.7"/>
+    <rect x="22.6" y="162" width="5.4" height="26" rx="2.7"/><rect x="52" y="162" width="5.4" height="26" rx="2.7"/>
+  </g>
+  <path d="M25.3 80v24M54.7 80v24M25.3 124v24M54.7 124v24" stroke="#9fc3dd" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/>
+  <!-- Equipamentos do teto -->
+  <rect x="32.5" y="90" width="15" height="22" rx="3" fill="#a7b7c1"/>
+  <path d="M35.5 96h9M35.5 101h9M35.5 106h9" stroke="#71858f" stroke-width="1.6" stroke-linecap="round"/>
+  <rect x="32.5" y="126" width="15" height="34" rx="3" fill="#bcc9d1"/>
+  <path d="M32.5 143h15" stroke="#93a7b2" stroke-width="1.4"/>
+  <!-- Boias salva-vidas -->
+  <g>
+    <circle cx="27" cy="196" r="4.4" fill="#f4f7f9" stroke="#e4572e" stroke-width="2.6" stroke-dasharray="3.4 3.5"/>
+    <circle cx="53" cy="196" r="4.4" fill="#f4f7f9" stroke="#e4572e" stroke-width="2.6" stroke-dasharray="3.4 3.5"/>
+  </g>
+  <!-- Convés de popa -->
+  <rect x="27" y="204" width="26" height="13" rx="3" fill="#10293e"/>
+  <path d="M30 210.5h20" stroke="#41657f" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="20.5" cy="40" r="1.9" fill="#fff"/><circle cx="59.5" cy="40" r="1.9" fill="#fff"/>
+  <circle cx="20.5" cy="202" r="1.9" fill="#e23a30"/><circle cx="59.5" cy="202" r="1.9" fill="#e23a30"/>
+</svg>

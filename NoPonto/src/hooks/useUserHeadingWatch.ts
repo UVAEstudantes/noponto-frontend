@@ -32,12 +32,13 @@ export function useUserHeadingWatch(
       if (!Number.isFinite(bruto) || bruto < 0) return;
       const rumo = bruto % 360;
       const agora = Date.now();
-      // No maximo ~7 envios por segundo e so com mudanca real: a WebView
-      // interpola entre leituras, entao nao precisa de mais que isso.
-      if (agora - ultimoEnvio < 140) return;
+      // No maximo ~11 envios por segundo e so com mudanca real: a
+      // WebView filtra e interpola entre leituras, entao nao precisa
+      // de mais que isso para a rotacao ficar continua.
+      if (agora - ultimoEnvio < 90) return;
       if (ultimoRumo !== null) {
         const delta = Math.abs(((rumo - ultimoRumo + 540) % 360) - 180);
-        if (delta < 2 && agora - ultimoEnvio < 1000) return;
+        if (delta < 1.5 && agora - ultimoEnvio < 1000) return;
       }
       ultimoEnvio = agora;
       ultimoRumo = rumo;

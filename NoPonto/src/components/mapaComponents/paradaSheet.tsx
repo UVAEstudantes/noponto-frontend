@@ -33,6 +33,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
 import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
 import { identidadeModalMapa } from '@/src/constants/modaisMapa';
@@ -50,8 +51,8 @@ export interface LinhaParadaInfo {
 
 export interface ChegadaParadaInfo {
   id: string;
-  modal?: "onibus" | "trem";
-  tipoRota?: "onibus" | "brt" | "trem";
+  modal?: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca";
+  tipoRota?: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca";
   vehicleId?: string | null;
   railVehicleId?: string | null;
   expectedRunId?: string | null;
@@ -129,6 +130,7 @@ interface Props {
 
 function formatEta(segundos: number | null): string {
   if (segundos == null) return "--";
+  if (segundos >= 3600) return formatarTempoEspera(segundos) ?? "--";
   const total = Math.max(0, Math.round(segundos));
   const min = Math.floor(total / 60);
   const sec = total % 60;
@@ -656,6 +658,7 @@ const ParadaSheet = ({
                   {linhasUnicas.map((l) => {
                     const fundo = misturar(l.cor, cores.fundoCard, 0.12);
                     const borda = misturar(l.cor, cores.fundoCard, 0.35);
+                    const identidadeChip = apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao });
                     return (
                       <View
                         key={l.linhaId}
@@ -675,7 +678,8 @@ const ParadaSheet = ({
                             color: l.cor,
                           }}
                         >
-                          {apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao }).titulo}
+                          {identidadeChip.titulo}
+                          {identidadeChip.turistica ? " · Turística" : ""}
                         </Text>
                       </View>
                     );
@@ -759,8 +763,9 @@ const ParadaSheet = ({
                   flex: 1,
                 }}
               >
-                {ferroviaria ? "Próximos trens" : chegadas.length > 0 && chegadas.every((c) => c.nextVehiclesMode === "Departures")
-                  ? "Próximas saídas" : "Próximos ônibus"}
+                {ferroviaria ? "Próximos trens"
+                  : physicalModal === "barca" || (chegadas.length > 0 && chegadas.every((c) => c.modal === "barca" || c.tipoRota === "barca" || c.nextVehiclesMode === "Departures"))
+                    ? "Próximas saídas" : "Próximos ônibus"}
               </Text>
               {onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === 'trem') && (
                 <Pressable
@@ -861,7 +866,7 @@ const ParadaSheet = ({
                   // o tempo restante, entao ele nao se repete embaixo.
                   const etaLabel = c.etaSeg == null || !c.horarioPrevistoLocal ? ''
                     : c.etaSeg < 60 ? 'agora'
-                    : `em ${Math.ceil(c.etaSeg / 60)} min`;
+                    : `em ${formatarTempoEspera(c.etaSeg)}`;
                   // Destino pode vir como "Terminal :: Plataforma": a parte
                   // depois do separador ja aparece nos metadados e truncava
                   // o nome util na primeira linha.
@@ -901,10 +906,10 @@ const ParadaSheet = ({
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
-                    badge: (c.modal ?? physicalModal) === 'trem' || (c.modal ?? physicalModal) === 'metro'
+                    badge: ['trem','metro','vlt','barca'].includes(c.modal ?? physicalModal ?? '')
                       ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
                       : <BusFront size={19} color={indicadorCor}/>,
-                    title:c.codigo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
+                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
                     metadata:<><Text
                           style={{
                             fontSize: 12,
@@ -984,7 +989,7 @@ const ParadaSheet = ({
                               marginTop: 2,
                             }}
                           >
-                            Sem posição no mapa
+                            {c.qualidade === "Programado" ? "Estimativa pela grade" : "Sem posição no mapa"}
                           </Text>
                         )}
                         {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
@@ -1031,7 +1036,7 @@ const ParadaSheet = ({
               ) : statusConsulta === "carregando" ? (
                 <ChegadasSkeleton cores={cores} />
               ) : null}
-                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais ônibus</Text></Pressable>}
+                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
             </ScrollView>
           </Animated.View>
         )}

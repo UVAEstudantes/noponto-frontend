@@ -1,107 +1,92 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef } from "react";
 import { useTema } from "@/src/hooks/useTema";
-import { View, Text, Animated } from "react-native";
+import { ScrollView, Text } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 
 interface Props {
   modal: string | null;
   setModal: (modal: string) => void;
 }
 
-const TIPO_MODAIS = ["Onibus", "BRT", "Trem", "Metro"];
+const TIPO_MODAIS = ["Onibus", "BRT", "Trem", "Metro", "VLT", "Barcas"];
+const ROTULOS: Record<string, string> = { Onibus: "Ônibus", Metro: "Metrô" };
 const normalizar = (v?: string | null) =>
   (v ?? "")
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+// Faixa linear rolavel: com 6 modais, dividir a largura da tela
+// apertava os nomes. Cada modal tem seu tamanho e a faixa rola,
+// com o selecionado entrando na tela sozinho.
 export default function SelectTransporte(props: Props) {
   const { cores } = useTema();
-  const animLeft = useRef(new Animated.Value(0)).current;
-  const inicializadoRef = useRef(false);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const sliderWidth = 85;
-
-  const getPos = useCallback(
-    (index: number, width: number) => {
-      const btnWidth = width / 4;
-      let toPosition = index * btnWidth + (btnWidth - sliderWidth) / 2;
-
-      if (index === 0) toPosition += 7;
-      else if (index === 1) toPosition += 3;
-      else if (index === 2) toPosition -= 3;
-      else if (index === 3) toPosition -= 7;
-
-      return toPosition;
-    },
-    [sliderWidth],
-  );
+  const reduzido = useMovimentoReduzido();
+  const rolagemRef = useRef<ScrollView>(null);
+  const posicoesRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
-    if (containerWidth > 0 && !inicializadoRef.current) {
-      const initialIndex = TIPO_MODAIS.findIndex(
-        (m) => normalizar(m) === normalizar(props.modal),
-      );
-      const targetIndex = initialIndex !== -1 ? initialIndex : 0;
-      const initialPos = getPos(targetIndex, containerWidth);
-
-      animLeft.setValue(initialPos);
-      inicializadoRef.current = true;
+    const selecionado = TIPO_MODAIS.find(
+      (item) => normalizar(item) === normalizar(props.modal),
+    );
+    if (!selecionado) return;
+    const x = posicoesRef.current[selecionado];
+    if (x != null) {
+      rolagemRef.current?.scrollTo({ x: Math.max(0, x - 16), animated: !reduzido });
     }
-  }, [containerWidth, animLeft, getPos, props.modal]);
-
-  function clickModal(modalSelect: string, index: number) {
-    props.setModal(modalSelect);
-    const toPosition = getPos(index, containerWidth);
-
-    Animated.spring(animLeft, {
-      toValue: toPosition,
-      bounciness: 5,
-      speed: 12,
-      useNativeDriver: true,
-    }).start();
-  }
+  }, [props.modal, reduzido]);
 
   return (
-    <View
-      className="mt-8 flex-row justify-around w-[90%] px-1 bg-customLightGray py-2 rounded-xl self-center"
-      style={{ backgroundColor: cores.fundoSecundario }}
-      onLayout={(event) => {
-        setContainerWidth(event.nativeEvent.layout.width);
+    <ScrollView
+      ref={rolagemRef}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{
+        marginTop: 32,
+        width: "90%",
+        alignSelf: "center",
+        borderRadius: 14,
+        backgroundColor: cores.fundoSecundario,
       }}
+      contentContainerStyle={{ padding: 6, gap: 6, flexDirection: "row" }}
     >
-      <Animated.View
-        style={{
-          position: "absolute",
-          top: 7,
-          left: 0,
-          transform: [{ translateX: animLeft }],
-          width: sliderWidth,
-          height: "100%",
-          backgroundColor: cores.fundoPrimario,
-          borderRadius: 10,
-        }}
-      />
-
-      {TIPO_MODAIS.map((item, index) => (
-        <PressablePadrao semRipple semEscala
-          key={item}
-          onPress={() => clickModal(item, index)}
-          className={"px-6 py-3 rounded-xl"}
-        >
-          <Text
+      {TIPO_MODAIS.map((item) => {
+        const selecionado = normalizar(props.modal) === normalizar(item);
+        return (
+          <PressablePadrao
+            semRipple
+            semEscala
+            key={item}
+            accessibilityRole="button"
+            accessibilityLabel={ROTULOS[item] ?? item}
+            accessibilityState={{ selected: selecionado }}
+            onPress={() => props.setModal(item)}
+            onLayout={(event) => {
+              posicoesRef.current[item] = event.nativeEvent.layout.x;
+            }}
             style={{
-              color:
-                normalizar(props.modal) === normalizar(item)
-                  ? cores.textoInverso
-                  : cores.textoPrimario,
-              fontWeight: "600",
+              minHeight: 48,
+              paddingHorizontal: 18,
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 11,
+              backgroundColor: selecionado ? cores.fundoPrimario : "transparent",
             }}
           >
-            {item === "Onibus" ? "Ônibus" : item === "Metro" ? "Metrô" : item}
-          </Text>
-        </PressablePadrao>
-      ))}
-    </View>
+            <Text
+              numberOfLines={1}
+              style={{
+                color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
+                fontWeight: "600",
+                fontSize: 15,
+              }}
+            >
+              {ROTULOS[item] ?? item}
+            </Text>
+          </PressablePadrao>
+        );
+      })}
+    </ScrollView>
   );
 }

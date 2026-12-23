@@ -4,6 +4,7 @@ import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import EstadoErro from "@/src/components/ui/EstadoErro";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
 import { useTema } from '../../hooks/useTema';
@@ -891,7 +892,7 @@ export default function RadarProgramado({
                 <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Monitorar linha ${nomeFinal.titulo}`} accessibilityState={{checked:selected}} onPress={() => alternarLinha(l)} android_ripple={{color:'rgba(128,128,128,.15)'}} style={{flex:1,minHeight:52,flexDirection:'row',alignItems:'center',gap:10,}}>
                     <CheckSelecao selecionado={selected} tamanho={22} />
-                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800'}}>{nomeFinal.titulo}</Text>{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text></View>
+                    <View style={{gap:3,flex:1}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...txt,fontWeight:'800',flexShrink:1}} numberOfLines={1}>{nomeFinal.titulo}</Text>{nomeFinal.turistica && <SeloTuristica />}{suggested.has(l.linhaId) && <Text style={{fontSize:10,color:destaque}}>Sugerida</Text>}{linhasCarregando[l.linhaId] && <Text style={{fontSize:10,color:cores.textoSecundario}}>carregando sentidos…</Text>}</View><Text numberOfLines={2} style={{...muted,fontSize:12}}>{nomeFinal.subtitulo || nomeFinal.titulo}</Text></View>
                   </Pressable>
                   <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar ${l.nome}`} accessibilityState={{checked:priority,disabled:!selected}} disabled={!selected} onPress={() => priorizar(l.linhaId)} style={{width:48,minHeight:48,alignItems:'center',justifyContent:'center',opacity:selected ? 1 : .35}}><EstrelaFavorito marcada={priority} tamanho={20} /></Pressable>
                   {iconButton(`Sentidos da linha ${nomeFinal.titulo}`,expanded ? ChevronDown : ChevronRight,() => alternarExpansao(l))}
