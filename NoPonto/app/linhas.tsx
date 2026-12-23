@@ -114,7 +114,7 @@ import {
   University,
   X,
 } from "lucide-react-native";
-import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import React, {
   useCallback,
   useEffect,
@@ -174,13 +174,14 @@ const ICONE_CAT: Record<string, any> = {
   marco: Landmark,
 };
 
-// VLT, metro e trem tem icone proprio; onibus e BRT seguem no
+// VLT, metro, trem e barcas tem icone proprio; onibus e BRT seguem no
 // icone generico de cada categoria/grupo.
 function iconeModalPoi(
   modal: ModalApiTransporte | null | undefined,
 ): any {
   if (modal === "vlt") return IconeVlt;
   if (modal === "metro") return IconeMetro;
+  if (modal === "barca") return IconeBarca;
   if (modal === "trem") return IconeTrem;
   return null;
 }
@@ -214,6 +215,7 @@ function normalizarModal(m: string | null): ModalApiTransporte | null {
   if (v === "trem") return "trem";
   if (v === "metro") return "metro";
   if (v === "vlt") return "vlt";
+  if (v === "barca" || v === "barcas") return "barca";
   return null;
 }
 const normalizarModalNome = (nome?: string | null) =>
@@ -897,6 +899,7 @@ const Linhas = () => {
       { id: "trem", nome: "Trem" },
       { id: "metro", nome: "Metro" },
       { id: "vlt", nome: "VLT" },
+      { id: "barca", nome: "Barcas" },
     ];
     carregarModalSelecionado().then((salvo) => {
       if (!ativa || modalAlteradoPeloUsuario.current) return;
@@ -911,6 +914,7 @@ const Linhas = () => {
     if (modal === "Trem") return IconeTrem;
     if (modal === "Metro") return IconeMetro;
     if (modal === "VLT") return IconeVlt;
+    if (modal === "Barcas") return IconeBarca;
     return BusFront;
   }, [modal]);
 

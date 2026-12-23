@@ -77,13 +77,13 @@ export function rotuloCategoria(categoria: string): string {
   return DEFINICAO_POR_CATEGORIA.get(categoria)?.rotulo ?? categoria;
 }
 
-// Trem, metro e VLT param em estacao; onibus e BRT, em parada. So o
+// Trem, metro, VLT e barcas param em estacao; onibus e BRT, em parada. So o
 // rotulo da tela muda: a busca de POIs vale para qualquer modal.
 export function rotuloParadaModal(
   modal: string | null | undefined,
 ): "estação" | "parada" {
   const valor = (modal ?? "").trim().toLowerCase();
-  return valor === "trem" || valor === "metro" || valor === "vlt"
+  return valor === "trem" || valor === "metro" || valor === "vlt" || valor === "barca" || valor === "barcas"
     ? "estação"
     : "parada";
 }

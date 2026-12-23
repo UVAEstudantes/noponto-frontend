@@ -51,12 +51,15 @@ export function apresentarLinhaBusca(
     ? titleCase(semPrefixo || linha.codigo)
     : categoria === "metro" || categoria === "vlt"
       ? nomeFinalMetroVlt(linha.codigo, raw, categoria) || raw
-      : linha.codigo;
+      : categoria === "barca"
+        ? titleCase(raw.replace(/^barcas?[-_\s]+/i, "") || linha.codigo)
+        : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
   const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
     : categoria === "vlt" ? "VLT"
+    : categoria === "barca" ? "Barcas"
     : raw;
   return {
     displayName,
@@ -96,7 +99,7 @@ const idTecnico = (valor: string) =>
   /^[A-Za-zÀ-Ú]{2,}[-_][A-Za-z0-9À-Ú]+(?:[-_][A-Za-z0-9À-Ú]+)*$/.test(valor.trim());
 
 const formatarIdTecnico = (valor: string) => titleCase(
-  valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|VLT|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
+  valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|VLT|BARCA|BARCAS|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
     .replace(/[-_]+/g, " ").trim() || valor.trim());
 
 const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome: string):
@@ -105,6 +108,7 @@ const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome
   if (/\btrem\b|\bramal\b/.test(texto)) return "trem";
   if (/\bmetro\b/.test(texto)) return "metro";
   if (/\bvlt\b/.test(texto)) return "vlt";
+  if (/\bbarcas?\b|\bferry\b/.test(texto)) return "barca";
   if (/\bbrt\b/.test(texto)) return "brt";
   return "onibus";
 };
@@ -124,6 +128,10 @@ export function apresentarIdentidadeLinha(linha: {
       titulo: nomeFinalMetroVlt(codigo, nome, categoria) || formatarIdTecnico(codigo || nome),
       subtitulo: categoria === "metro" ? "Metrô" : "VLT",
     };
+  }
+  if (categoria === "barca") {
+    const apresentacao = apresentarLinhaBusca({ codigo, nome: nome || codigo }, "barca");
+    return { titulo: apresentacao.displayName, subtitulo: "Barcas" };
   }
   const titulo = codigo && !idTecnico(codigo) ? codigo
     : nome && !idTecnico(nome) ? nome

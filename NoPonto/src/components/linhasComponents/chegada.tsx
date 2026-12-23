@@ -43,6 +43,9 @@ function minutos(segundos?: number | null) {
   return Math.max(1, Math.ceil(segundos / 60));
 }
 
+const ehBarca = (chegada?: ChegadaParadaInfo | null) =>
+  chegada?.modal === "barca" || chegada?.tipoRota === "barca";
+
 function chegadaLabel(chegada?: ChegadaParadaInfo | null) {
   const min = minutos(chegada?.etaSeg);
   return min == null ? "Sem previsão" : `Aprox. ${min} min`;
@@ -223,7 +226,7 @@ export default function Chegada({
           className="font-semibold ml-3 flex-1"
           style={{ color: cores.textoPrimario }}
         >
-          Chegada Estimada
+          {ehBarca(chegada) ? "Próxima saída (programado)" : "Chegada Estimada"}
         </Text>
         {chegada ? (
           <PressablePadrao
@@ -253,6 +256,12 @@ export default function Chegada({
           </Text>
         )}
       </View>
+
+      {ehBarca(chegada) && (
+        <Text style={{ paddingHorizontal: 16, paddingBottom: 12, fontSize: 12, color: cores.textoSecundario }}>
+          Horário programado pela grade da operadora, sem posição em tempo real. Confirme na operadora em caso de mau tempo ou grade especial.
+        </Text>
+      )}
 
       {/* próxima viagem */}
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>

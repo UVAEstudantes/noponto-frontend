@@ -8,7 +8,7 @@ interface Props {
   setModal: (modal: string) => void;
 }
 
-const TIPO_MODAIS = ["Onibus", "BRT", "Trem", "Metro", "VLT"];
+const TIPO_MODAIS = ["Onibus", "BRT", "Trem", "Metro", "VLT", "Barcas"];
 const normalizar = (v?: string | null) =>
   (v ?? "")
     .toLowerCase()
@@ -20,7 +20,7 @@ export default function SelectTransporte(props: Props) {
   const animLeft = useRef(new Animated.Value(0)).current;
   const inicializadoRef = useRef(false);
   const [containerWidth, setContainerWidth] = useState(0);
-  const sliderWidth = containerWidth > 0 ? Math.max(54, containerWidth / TIPO_MODAIS.length - 10) : 64;
+  const sliderWidth = containerWidth > 0 ? Math.max(46, containerWidth / TIPO_MODAIS.length - 8) : 64;
 
   const getPos = useCallback(
     (index: number, width: number) => {

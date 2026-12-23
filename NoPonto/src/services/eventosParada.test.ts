@@ -26,6 +26,9 @@ test("renderiza qualidade sem transformar saída em chegada", () => {
     quality: "ScheduleAnchored" }), "Estimado");
   assert.equal(rotuloQualidadeEvento({ ...base, modal: "trem", source: "RealtimeEstimated",
     quality: "RealtimeAnchored" }), "Estimado");
+  // Barca nunca e tempo real, mesmo se a fonte disser o contrario.
+  assert.equal(rotuloQualidadeEvento({ ...base, modal: "barca", tipoRota: "barca",
+    eventType: "DEPARTURE", source: "RealtimeGps", quality: "MultiSatelliteAnchored" }), "Programado");
 });
 
 test("estado ferroviário explícito prevalece sobre source/quality e status desconhecido é conservador", () => {

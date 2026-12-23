@@ -6,6 +6,7 @@ export const modaisIndicadores = [
   { id: "trem", nome: "Trem" },
   { id: "metro", nome: "Metrô" },
   { id: "vlt", nome: "VLT" },
+  { id: "barca", nome: "Barcas" },
 ] as const;
 export type ModalIndicador = (typeof modaisIndicadores)[number]["id"];
 
@@ -30,7 +31,7 @@ function asset(caminho: string, classico = false): AssetIndicador {
 }
 const pin = asset("classico/pin.svg", true);
 export const familiasIndicadores = {
-  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, metro: pin, vlt: pin } },
+  classico: { nome: "Clássico", assets: { onibus: pin, brt: pin, trem: pin, metro: pin, vlt: pin, barca: pin } },
   padrao: {
     nome: "Padrão",
     assets: {
@@ -39,6 +40,7 @@ export const familiasIndicadores = {
       trem: asset("padrao/trem.svg"),
       metro: asset("padrao/metro.svg"),
       vlt: asset("padrao/vlt.svg"),
+      barca: asset("padrao/barca.svg"),
     },
   },
   realista: {
@@ -49,6 +51,7 @@ export const familiasIndicadores = {
       trem: asset("realista/trem.svg"),
       metro: asset("realista/metro.svg"),
       vlt: asset("realista/vlt.svg"),
+      barca: asset("realista/barca.svg"),
     },
   },
 };
@@ -69,7 +72,7 @@ export const indicadoresPadrao: PreferenciasIndicadores = {
   mostrarDirecao: true,
   global: true,
   estiloGlobal: "padrao",
-  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao", metro: "padrao", vlt: "padrao" },
+  individuais: { onibus: "padrao", brt: "padrao", trem: "padrao", metro: "padrao", vlt: "padrao", barca: "padrao" },
 };
 export function validarPreferenciasIndicadores(
   valor: unknown,

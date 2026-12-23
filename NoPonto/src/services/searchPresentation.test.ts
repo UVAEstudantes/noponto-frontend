@@ -95,3 +95,16 @@ test("identidade final de metro e VLT sem id tecnico", () => {
   assert.equal(apresentarLinhaBusca({ codigo: "VLT-3", nome: "Linha 3 Amarela", tipoRota: "vlt", modal: "VLT" }, "vlt").displayName,
     "Linha 3 Amarela");
 });
+test("barcas: linha pelo destino, sem id tecnico", () => {
+  const barcas = [
+    { codigo: "BARCA-ARARIBOIA", nome: "Arariboia", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-CHARITAS", nome: "Charitas", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-PAQUETA", nome: "Paquetá", tipoRota: "barca", modal: "Barcas" },
+    { codigo: "BARCA-COCOTA", nome: "Cocotá", tipoRota: "barca", modal: "Barcas" },
+  ];
+  assert.equal(apresentarLinhaBusca(barcas[0], "barca").displayName, "Arariboia");
+  assert.equal(apresentarLinhaBusca(barcas[0], "barca").displaySubtitle, "Barcas");
+  assert.deepEqual(filtrarCatalogoBusca(barcas, "Paquetá", "barca").map(x => x.codigo), ["BARCA-PAQUETA"]);
+  assert.deepEqual(apresentarIdentidadeLinha({ codigo: "BARCA-COCOTA", nome: "Cocotá", modal: "barca" }),
+    { titulo: "Cocotá", subtitulo: "Barcas" });
+});

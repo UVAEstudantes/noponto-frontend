@@ -1,4 +1,4 @@
-export type ModalApiTransporte = "onibus" | "brt" | "trem" | "metro" | "vlt";
+export type ModalApiTransporte = "onibus" | "brt" | "trem" | "metro" | "vlt" | "barca";
 
 export type CoordenadaMapa = [number, number];
 

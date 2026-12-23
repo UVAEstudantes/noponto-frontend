@@ -1,5 +1,5 @@
 import { CORES_RAMAIS_TREM } from "@/src/constants/coresRamalTrem";
-import { LINHAS_METRO_TECLADO, LINHAS_VLT_TECLADO } from "@/src/constants/linhasMetroVlt";
+import { LINHAS_BARCA_TECLADO, LINHAS_METRO_TECLADO, LINHAS_VLT_TECLADO } from "@/src/constants/linhasMetroVlt";
 import { useTema } from "@/src/hooks/useTema";
 import {
   ArrowBigUp,
@@ -103,7 +103,7 @@ function Tecla({
 
 interface Props {
   visivel: boolean;
-  /** "onibus" | "brt" | "trem" | "metro" | "vlt" */
+  /** "onibus" | "brt" | "trem" | "metro" | "vlt" | "barca" */
   modalId: string;
   value: string;
   onChange: (texto: string) => void;
@@ -235,7 +235,8 @@ export default function TecladoPesquisa({ visivel, modalId, value, onChange, onF
   const linhaInferior = [simbolos ? "ABC" : "?123", ",", "Espaço", ".", "Buscar"];
   const mostrarRamais = modalId === "trem" && !layoutGeral;
   const linhasTeclado = modalId === "metro" ? LINHAS_METRO_TECLADO
-    : modalId === "vlt" ? LINHAS_VLT_TECLADO : null;
+    : modalId === "vlt" ? LINHAS_VLT_TECLADO
+    : modalId === "barca" ? LINHAS_BARCA_TECLADO : null;
   const mostrarLinhas = Boolean(linhasTeclado) && !layoutGeral;
 
   return (

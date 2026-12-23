@@ -50,8 +50,8 @@ export interface LinhaParadaInfo {
 
 export interface ChegadaParadaInfo {
   id: string;
-  modal?: "onibus" | "brt" | "vlt" | "trem";
-  tipoRota?: "onibus" | "brt" | "vlt" | "trem";
+  modal?: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca";
+  tipoRota?: "onibus" | "brt" | "vlt" | "trem" | "metro" | "barca";
   vehicleId?: string | null;
   railVehicleId?: string | null;
   expectedRunId?: string | null;
@@ -901,7 +901,7 @@ const ParadaSheet = ({
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
-                    badge: (c.modal ?? physicalModal) === 'trem' || (c.modal ?? physicalModal) === 'metro'
+                    badge: ['trem','metro','vlt','barca'].includes(c.modal ?? physicalModal ?? '')
                       ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
                       : <BusFront size={19} color={indicadorCor}/>,
                     title:c.codigo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
