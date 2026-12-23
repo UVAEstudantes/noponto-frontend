@@ -992,7 +992,9 @@ const ParadaSheet = ({
               ) : statusConsulta === "carregando" ? (
                 <ChegadasSkeleton cores={cores} />
               ) : null}
-                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
+                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" accessibilityLabel="Mostrar mais veículos" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
+                  {visibleResults>10&&<Pressable accessibilityRole="button" accessibilityLabel="Mostrar menos veículos" onPress={()=>setVisibleResults(10)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar menos</Text></Pressable>}
+                  {expandido&&<Pressable accessibilityRole="button" accessibilityLabel="Recolher detalhes da parada" accessibilityState={{expanded:true}} onPress={onToggleExpandir} style={{minHeight:44,marginTop:4,borderRadius:12,backgroundColor:cores.fundoSecundario,flexDirection:"row",gap:6,alignItems:"center",justifyContent:"center"}}><Text style={{fontSize:12,fontWeight:"700",color:cores.textoPrimario}}>Recolher detalhes</Text><ChevronDown size={16} color={cores.textoPrimario} /></Pressable>}
             </ScrollView>
           </Animated.View>
         )}

@@ -201,14 +201,15 @@ export function rotuloHora(hora: number): string {
   return `${hora}h`;
 }
 
-// Faixa usual em forma curta: "geralmente 2-8 min" le de relance e
-// nao repete a unidade dos dois lados quando os dois cabem em
-// minutos. Intervalo longo mantem a forma de cada lado.
+// Faixa usual em linguagem simples: "costuma variar de 2 a 8 min"
+// diz o que a faixa e sem jargao, e nao repete a unidade dos dois
+// lados quando os dois cabem em minutos. Intervalo longo mantem
+// a forma de cada lado.
 function formatarFaixa(minSegundos: number, maxSegundos: number): string {
   const min = Math.round(minSegundos / 60);
   const max = Math.round(maxSegundos / 60);
-  if (min >= 1 && max < 60) return `geralmente ${min}–${max} min`;
-  return `geralmente ${formatarIntervalo(minSegundos)}–${formatarIntervalo(maxSegundos)}`;
+  if (min >= 1 && max < 60) return `costuma variar de ${min} a ${max} min`;
+  return `costuma variar de ${formatarIntervalo(minSegundos)} a ${formatarIntervalo(maxSegundos)}`;
 }
 
 // Resumo principal do card, em tres partes para a coluna de relance:

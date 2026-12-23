@@ -423,7 +423,7 @@ test('resumo rapido compara com a media das horas com embarques', () => {
   // Media 120; 200 e +67%, arredondado para +65%.
   assert.deepEqual(resumoMovimentoRapido(perfil, 9), {
     titulo: 'Horário de pico',
-    apoio: '+65% vs média do dia nesta linha',
+    apoio: '65% mais embarques que a média do dia',
   });
   assert.equal(resumoMovimentoRapido(perfil, 5).titulo, 'Movimento baixo');
 });

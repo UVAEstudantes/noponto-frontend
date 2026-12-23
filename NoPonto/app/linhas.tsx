@@ -1964,9 +1964,9 @@ const Linhas = () => {
                     }
                     intervaloApoio={
                       modalDeGrade
-                        ? "pela grade"
+                        ? "pelo horário programado"
                         : intervaloMinutos != null
-                          ? "nesta parada"
+                          ? "medido nesta parada"
                           : resumoRapido?.intervaloApoio ?? null
                     }
                     movimento={modalDeGrade ? null : resumoRapido?.movimento ?? null}
