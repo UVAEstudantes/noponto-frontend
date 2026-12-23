@@ -1,11 +1,11 @@
 import { useTema } from "@/src/hooks/useTema";
-import { LucideIcon, X } from "lucide-react-native";
+import { X } from "lucide-react-native";
 import React from "react";
 import { Pressable, TextInput, View } from "react-native";
 import { useAnimatedPlaceholder } from "@/src/hooks/useAnimatedPlaceholder";
 
 interface Props {
-  icon?: LucideIcon;
+  icon?: React.ComponentType<{ size?: number; color?: string }>;
   placeholder?: string;
   className?: string;
   value?: string;
