@@ -16,6 +16,7 @@ import {
 import { rotuloPadraoV2, rotuloSentidoPublico } from "@/src/types/estruturaV2";
 import type { ItinerarioPadraoVersaoV2 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosPorPadroesVisiveis, reconciliarSnapshotsRodoviarios } from "@/src/services/veiculosMapa";
+import { buscarVeiculosBarca, INTERVALO_VEICULOS_BARCA_MS } from "@/src/services/barcasVeiculos";
 import { ROAD_PRESENCE_ENABLED, projectRoadPresence, RETENTION_MS, LEGACY_RETENTION_MS, type RoadEvidence } from '@/src/services/roadPresence';
 import { discoverRoadTerminal, traceRoadFilter, traceRoadPresence, traceRoadReconciliation, tracesRoadVehicle } from '@/src/services/roadPresenceDiagnostics';
 import { AppState } from "react-native";
@@ -188,14 +189,24 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
     };
   }, [enabled, handleRealtime, handleLinhaEsvaziada]);
 
-  const codigosRealtime = useMemo(() => {
+  const codigosPorFonte = useMemo(() => {
     const linhas = linhasRealtime ?? Object.entries(itinerariosPorId).flatMap(([id, itinerario]) => {
       const pedido = pedidosRef.current.get(id);
       return itinerario && pedido ? [{ linhaId: id, linhaCodigo: pedido.codigo, modal: pedido.modal }] : [];
     });
-    return [...new Set(linhas.filter((linha) => linha.modal === "onibus" || linha.modal === "brt" || linha.modal === "vlt" || linha.modal === "barca")
-      .map((linha) => normalizarCodigoLinha(linha.linhaCodigo)).filter((codigo): codigo is string => codigo !== null))].sort().join("\n");
+    const codigos = (modais: readonly string[]) => [...new Set(linhas
+      .filter((linha) => modais.includes(linha.modal))
+      .map((linha) => normalizarCodigoLinha(linha.linhaCodigo))
+      .filter((codigo): codigo is string => codigo !== null))].sort().join("\n");
+    // Barca nao tem GPS e nunca entra no hub: assinar a linha la so
+    // rende linha vazia. O objeto estimado vem do REST, abaixo.
+    return {
+      todos: codigos(["onibus", "brt", "vlt", "barca"]),
+      hub: codigos(["onibus", "brt", "vlt"]),
+      barca: codigos(["barca"]),
+    };
   }, [linhasRealtime, itinerariosPorId]);
+  const codigosRealtime = codigosPorFonte.todos;
   codigosVisiveisRef.current = new Set(enabled && codigosRealtime ? codigosRealtime.split("\n") : []);
   const codigosAnterioresRef = useRef(new Set<string>());
   useEffect(() => {
@@ -203,8 +214,36 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       if (!codigosVisiveisRef.current.has(codigo)) handleLinhaEsvaziada(codigo);
     }
     codigosAnterioresRef.current = codigosVisiveisRef.current;
-    void atualizarInscricoesGps(donoInscricoes.current, [...codigosVisiveisRef.current]);
-  }, [enabled, codigosRealtime, handleLinhaEsvaziada]);
+    void atualizarInscricoesGps(donoInscricoes.current,
+      enabled && codigosPorFonte.hub ? codigosPorFonte.hub.split("\n") : []);
+  }, [enabled, codigosRealtime, codigosPorFonte.hub, handleLinhaEsvaziada]);
+
+  // Objetos estimados das barcas visiveis, no mesmo estado dos veiculos
+  // do hub para o mapa desenhar e mover igual. Falha de rede mantem o
+  // ultimo objeto; resposta vazia limpa a linha que saiu da grade.
+  useEffect(() => {
+    if (!enabled || !codigosPorFonte.barca) return;
+    const codigos = new Set(codigosPorFonte.barca.split("\n"));
+    let ativo = true;
+    const buscar = async () => {
+      if (AppState.currentState === "background" || AppState.currentState === "inactive") return;
+      const veiculosBarca = await buscarVeiculosBarca(codigos).catch(() => null);
+      if (!ativo || veiculosBarca === null) return;
+      const comVeiculo = new Set(veiculosBarca.map((veiculo) => veiculo.linha));
+      for (const codigo of codigos) {
+        if (!comVeiculo.has(codigo)
+          && veiculosRef.current.some((veiculo) => veiculo.linha === codigo))
+          handleLinhaEsvaziada(codigo);
+      }
+      if (veiculosBarca.length > 0) handleRealtime(veiculosBarca);
+    };
+    void buscar();
+    const timer = setInterval(() => { void buscar(); }, INTERVALO_VEICULOS_BARCA_MS);
+    const subscription = AppState.addEventListener("change", (estado) => {
+      if (estado === "active") void buscar();
+    });
+    return () => { ativo = false; clearInterval(timer); subscription.remove(); };
+  }, [enabled, codigosPorFonte.barca, handleLinhaEsvaziada, handleRealtime]);
 
   // Um veículo pode referenciar uma versão ainda não selecionada/carregada na UI.
   // O service deduplica a requisição pela chave oficial PadraoVersaoId.
