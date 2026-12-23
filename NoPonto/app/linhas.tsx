@@ -15,7 +15,7 @@ import TecladoPesquisa from "@/src/components/linhasComponents/TecladoPesquisa";
 import LocalButton from "@/src/components/mapaComponents/localButton";
 import SelectTransporte from "@/src/components/linhasComponents/selectTransporte";
 import Tarifas from "@/src/components/linhasComponents/tarifas";
-import FrequenciaMovimento from "@/src/components/linhasComponents/frequenciaMovimento";
+import FrequenciaMovimento, { type ResumoRapidoLinha } from "@/src/components/linhasComponents/frequenciaMovimento";
 import { FREQUENCIA_LINHA_ENABLED } from "@/src/services/frequencia";
 import type { ChegadaParadaInfo } from "@/src/components/mapaComponents/paradaSheet";
 import MapaOSM from "@/src/components/mapOSM/mapOSM";
@@ -457,6 +457,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
   const [escopo, setEscopo] = useState<EscopoPois>("linha");
   const [mostrarNoMapa, setMostrarNoMapa] = useState(false);
   const [ajudaAberta, setAjudaAberta] = useState(false);
+  const [aberto, setAberto] = useState(false);
   const [ordenacaoAberta, setOrdenacaoAberta] = useState(false);
   const [paginas, setPaginas] = useState(1);
   const pois = resposta.itens;
@@ -498,9 +499,12 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
   return (
     <View style={{ marginBottom: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", marginHorizontal: 20, marginBottom: 4, marginTop: 4 }}>
-        <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
-          Pontos de Interesse
-        </Text>
+        <PressablePadrao onPress={() => setAberto(!aberto)} accessibilityRole="button" accessibilityLabel={aberto ? "Recolher pontos de interesse" : "Expandir pontos de interesse"} accessibilityState={{ expanded: aberto }} semEscala style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, opacity: pressed ? 0.75 : 1 })}>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
+            Pontos de Interesse
+          </Text>
+          {aberto ? <ChevronUp size={18} color={cores.textoSecundario} /> : <ChevronDown size={18} color={cores.textoSecundario} />}
+        </PressablePadrao>
         <PressablePadrao
           onPress={() => setAjudaAberta(!ajudaAberta)}
           accessibilityRole="button"
@@ -512,9 +516,10 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
           <CircleHelp size={17} color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario} />
         </PressablePadrao>
         <View style={{ flex: 1 }} />
-        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{exibidos.length} de {total}</Text>
+        <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{total} {total === 1 ? "lugar" : "lugares"}</Text>
       </View>
 
+      {aberto && (<>
       {ajudaAberta && (
         <Animated.View entering={FadeIn.duration(180)} style={{ marginHorizontal: 20, marginBottom: 10, padding: 12, borderRadius: 14, backgroundColor: cores.fundoSecundario }}>
           <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
@@ -714,6 +719,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
           )}
         </View>
       )}
+      </>)}
     </View>
   );
 }
@@ -1228,6 +1234,13 @@ const Linhas = () => {
   const aoIntervaloGrade = useCallback((intervalo: string | null) => {
     setIntervaloGrade((atual) => (atual === intervalo ? atual : intervalo));
   }, []);
+  const [resumoRapido, setResumoRapido] = useState<ResumoRapidoLinha | null>(null);
+  const aoResumoRapido = useCallback((resumo: ResumoRapidoLinha) => {
+    setResumoRapido((atual) =>
+      JSON.stringify(atual) === JSON.stringify(resumo) ? atual : resumo,
+    );
+  }, []);
+  useEffect(() => { setResumoRapido(null); }, [padraoVersaoSelecionado]);
   // Modal de grade nao tem frequencia medida por GPS: o intervalo vem da
   // propria grade e a secao Frequencia e movimento nao entra.
   const modalDeGrade = modalAtual === "barca" || modalAtual === "trem" || modalAtual === "metro";
@@ -1914,38 +1927,38 @@ const Linhas = () => {
                   entering={FadeInUp.duration(400).springify()}
                   style={{ width: "100%", marginTop: 20 }}
                 >
-                  {/* Título da linha, com selo nas barcas turisticas */}
+                  {/* Título da linha: código em destaque, destino do
+                      sentido logo abaixo, selo nas turísticas. */}
                   <View
                     style={{
                       marginHorizontal: 20,
                       marginBottom: 12,
-                      gap: 2,
+                      padding: 14,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: cores.borda,
+                      backgroundColor: cores.fundoCard,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
                     }}
                   >
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Text
-                        numberOfLines={2}
-                        style={{
-                          flexShrink: 1,
-                          fontWeight: "700",
-                          fontSize: 17,
-                          color: cores.textoPrimario,
-                        }}
-                      >
+                    <View style={{ minWidth: 56, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, backgroundColor: cores.fundoPrimario, alignItems: "center" }}>
+                      <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 18, color: cores.textoSobrePrimario }}>
                         {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).titulo}
                       </Text>
-                      {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica
-                        && <SeloTuristica />}
                     </View>
-                    <Text
-                      style={{
-                        fontWeight: "400",
-                        fontSize: 13,
-                        color: cores.textoSecundario,
-                      }}
-                    >
-                      {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
-                    </Text>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <Text numberOfLines={2} style={{ flexShrink: 1, fontWeight: "700", fontSize: 15, color: cores.textoPrimario }}>
+                          {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
+                        </Text>
+                        {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica && <SeloTuristica />}
+                      </View>
+                      <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
+                        Sentido selecionado · toque nas setas da parada para percorrer
+                      </Text>
+                    </View>
                   </View>
 
                   <Chegada
@@ -1956,9 +1969,17 @@ const Linhas = () => {
                       modalDeGrade
                         ? intervaloGrade
                         : intervaloMinutos != null
-                          ? `~${Math.round(intervaloMinutos)} min`
-                          : null
+                          ? `a cada ~${Math.round(intervaloMinutos)} min`
+                          : resumoRapido?.intervalo ?? null
                     }
+                    intervaloApoio={
+                      modalDeGrade
+                        ? "pela grade"
+                        : intervaloMinutos != null
+                          ? "nesta parada"
+                          : resumoRapido?.intervaloApoio ?? null
+                    }
+                    movimento={modalDeGrade ? null : resumoRapido?.movimento ?? null}
                     carregando={consultaChegada.carregando}
                     podeAnterior={podeParadaAnterior}
                     podeProxima={podeProximaParada}
@@ -1987,6 +2008,7 @@ const Linhas = () => {
                       modal={modalAtual}
                       paradaId={paradaAtual?.paradaId}
                       paradaNome={paradaAtual?.nome}
+                      onResumoRapido={aoResumoRapido}
                     />
                   )}
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Rect } from "react-native-svg";
-import { Activity, CircleHelp } from "lucide-react-native";
+import { Activity, ChevronDown, ChevronUp, CircleHelp } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
@@ -28,6 +28,7 @@ import {
   LOTACAO_JAE_ENABLED,
   textoJanelaBase,
   textoLimiaresMovimento,
+  resumoMovimentoRapido,
   textoMovimentoHora,
   type FaixaMovimento,
   type PerfilLotacaoJae,
@@ -187,16 +188,24 @@ function TopicoAjuda({
   );
 }
 
+export interface ResumoRapidoLinha {
+  intervalo: string | null;
+  intervaloApoio: string | null;
+  movimento: { titulo: string; apoio: string } | null;
+}
+
 export default function FrequenciaMovimento({
   padraoVersaoId,
   modal,
   paradaId,
   paradaNome,
+  onResumoRapido,
 }: {
   padraoVersaoId: string;
   modal?: string | null;
   paradaId?: string | null;
   paradaNome?: string | null;
+  onResumoRapido?: (resumo: ResumoRapidoLinha) => void;
 }) {
   const { cores } = useTema();
   const agora = useMemo(() => new Date(), []);
@@ -206,6 +215,7 @@ export default function FrequenciaMovimento({
   const [horaSelecionada, setHoraSelecionada] = useState(horaAtual);
   const [aba, setAba] = useState<AbaGrafico>("frequencia");
   const [ajudaAberta, setAjudaAberta] = useState(false);
+  const [aberto, setAberto] = useState(false);
   const [larguraGrafico, setLarguraGrafico] = useState(0);
   // undefined: ainda nao buscou este tipo de dia; null: buscou e o
   // backend nao tem medida (404, erro ou sem base), ou seja, ainda
@@ -390,6 +400,28 @@ export default function FrequenciaMovimento({
           : "Ainda medindo o movimento para este modal."
         : null;
 
+  // A lista rapida acima le intervalo e movimento da hora atual
+  // mesmo com esta secao recolhida; explorar outro dia/hora aqui
+  // nao muda o resumo de agora.
+  const frequenciaHoje = porTipoDia[tipoDiaHoje];
+  const movimentoHoje = elegivelMovimento ? movimentoPorTipoDia[tipoDiaHoje] : null;
+  const itemAgora = horaDaFrequencia(frequenciaHoje ?? null, horaAtual);
+  const intervaloAgora = itemAgora ? intervaloDaHora(itemAgora) : null;
+  const resumoRapido: ResumoRapidoLinha = {
+    intervalo: intervaloAgora !== null ? `a cada ~${formatarIntervalo(intervaloAgora)}` : null,
+    intervaloApoio:
+      itemAgora?.faixaMinSegundos != null && itemAgora?.faixaMaxSegundos != null
+        ? `geralmente ${formatarIntervalo(itemAgora.faixaMinSegundos)}–${formatarIntervalo(itemAgora.faixaMaxSegundos)} · neste sentido`
+        : intervaloAgora !== null
+          ? "neste sentido"
+          : null,
+    movimento: movimentoHoje ? resumoMovimentoRapido(movimentoHoje, horaAtual) : null,
+  };
+  const chaveResumo = JSON.stringify(resumoRapido);
+  useEffect(() => {
+    onResumoRapido?.(JSON.parse(chaveResumo) as ResumoRapidoLinha);
+  }, [chaveResumo, onResumoRapido]);
+
   return (
     <View style={{ marginBottom: 16 }}>
       <View
@@ -401,11 +433,19 @@ export default function FrequenciaMovimento({
           marginTop: 4,
         }}
       >
-        <Text
-          style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}
+        <PressablePadrao
+          onPress={() => setAberto(!aberto)}
+          accessibilityRole="button"
+          accessibilityLabel={aberto ? "Recolher frequência e movimento" : "Expandir frequência e movimento"}
+          accessibilityState={{ expanded: aberto }}
+          semEscala
+          style={({ pressed }) => ({ flex: 1, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, opacity: pressed ? 0.75 : 1 })}
         >
-          Frequência e movimento
-        </Text>
+          <Text style={{ fontSize: 16, fontWeight: "700", color: cores.textoPrimario }}>
+            Frequência e movimento
+          </Text>
+          {aberto ? <ChevronUp size={18} color={cores.textoSecundario} /> : <ChevronDown size={18} color={cores.textoSecundario} />}
+        </PressablePadrao>
         <PressablePadrao
           onPress={() => setAjudaAberta(!ajudaAberta)}
           accessibilityRole="button"
@@ -475,8 +515,9 @@ export default function FrequenciaMovimento({
         </Animated.View>
       )}
 
-      {/* Margem lateral da tela (20) no card; os chips vivem dentro do
-          padding dele, sem encostar na ponta da tela. */}
+      {/* Recolhido por padrao: a lista rapida ja traz intervalo e
+          movimento; o grafico e detalhe para quem quiser abrir. */}
+      {aberto && (
       <View
         style={{
           marginHorizontal: 20,
@@ -964,6 +1005,7 @@ export default function FrequenciaMovimento({
           </>
         )}
       </View>
+      )}
     </View>
   );
 }

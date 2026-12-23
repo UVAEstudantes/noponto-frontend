@@ -655,3 +655,52 @@ export function barrasGraficoMovimento(
   }
   return { barras, picoValor: pico.valor };
 }
+
+// Resumo rapido da lista da linha, no padrao "horarios de pico":
+// frase curta primeiro e comparacao com a media do proprio dia
+// depois. A media usa so horas com embarques registrados, para a
+// madrugada sem operacao nao inflar o percentual. E comparacao
+// dentro da linha/estacao, nao ocupacao nem comparacao com outras
+// linhas; a ajuda da tela diz isso. Percentual arredonda de 5 em 5
+// porque a base e media de janela longa, nao medida exata.
+export function resumoMovimentoRapido(
+  perfil: PerfilLotacaoJae,
+  hora: number,
+): { titulo: string; apoio: string } | null {
+  const item = horaLotacao(perfil, hora);
+  const valor = item?.embarquesPorHora ?? null;
+  const valores = perfil.horas
+    .map((h) => h.embarquesPorHora)
+    .filter((v): v is number => v !== null && v > 0);
+  if (valor === null || valores.length < 4) return null;
+  const media = valores.reduce((a, b) => a + b, 0) / valores.length;
+  if (media <= 0) return null;
+  const percentual = Math.round(((valor / media - 1) * 100) / 5) * 5;
+  const pico = perfil.horas.reduce<HoraLotacaoJae | null>(
+    (maior, h) =>
+      h.embarquesPorHora !== null &&
+      (maior === null || h.embarquesPorHora > (maior.embarquesPorHora ?? 0))
+        ? h
+        : maior,
+    null,
+  );
+  const titulo =
+    item?.faixaMovimento && perfil.indice === "embarquesPorViagem"
+      ? rotuloFaixaMovimento(item.faixaMovimento)
+      : percentual >= 40
+        ? "Horário de pico"
+        : percentual >= 15
+          ? "Movimento alto"
+          : percentual > -15
+            ? "Movimento típico"
+            : "Movimento baixo";
+  const comparacao =
+    percentual === 0
+      ? "na média do dia"
+      : `${percentual > 0 ? "+" : ""}${percentual}% vs média do dia`;
+  const apoio =
+    pico && pico.hora !== hora && percentual >= 15
+      ? `${comparacao} · pico às ${pico.hora}h`
+      : `${comparacao} ${onde(perfil.escopo)}`;
+  return { titulo, apoio };
+}

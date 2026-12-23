@@ -6,6 +6,7 @@ import {
   CircleHelp,
   HistoryIcon,
   Hourglass,
+  Users,
   Map,
   MapPin,
 } from "lucide-react-native";
@@ -30,6 +31,8 @@ interface Props {
   chegada?: ChegadaParadaInfo | null;
   proxima?: ChegadaParadaInfo | null;
   intervalo?: string | null;
+  intervaloApoio?: string | null;
+  movimento?: { titulo: string; apoio: string } | null;
   carregando?: boolean;
   erro?: string | null;
   podeAnterior?: boolean;
@@ -69,6 +72,8 @@ export default function Chegada({
   chegada,
   proxima,
   intervalo,
+  intervaloApoio,
+  movimento,
   carregando,
   erro,
   podeAnterior,
@@ -98,6 +103,8 @@ export default function Chegada({
       : null;
 
   const [ajudaProxima, setAjudaProxima] = useState(false);
+  const [ajudaIntervalo, setAjudaIntervalo] = useState(false);
+  const [ajudaMovimento, setAjudaMovimento] = useState(false);
   const [ajudaGrade, setAjudaGrade] = useState(false);
   const arraste = useSharedValue(0);
   const gestureParada = Gesture.Pan()
@@ -360,26 +367,71 @@ export default function Chegada({
         )}
       </View>
 
-      {/* intervalo */}
-      <View className="p-4 flex-row items-center">
-        <Hourglass color={cores.iconeSecundario} size={20} />
-        <Text
-          className="font-semibold ml-3 flex-1"
-          style={{ color: cores.textoPrimario }}
-        >
-          Intervalo
-        </Text>
-        <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-            {intervalo ?? "Sem informação"}
-          </Text>
-          {intervalo && ehBarca(chegada) && (
-            <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
-              pela grade
+      {/* intervalo da hora atual: medida do sentido quando ainda
+          nao ha medida so da parada, e o apoio diz o escopo. */}
+      <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: movimento ? 1 : 0 }}>
+        <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
+          <Hourglass color={cores.iconeSecundario} size={20} />
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+              Intervalo
             </Text>
+            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o intervalo é medido" accessibilityState={{ expanded: ajudaIntervalo }} onPress={() => setAjudaIntervalo(!ajudaIntervalo)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+              <CircleHelp size={16} color={ajudaIntervalo ? cores.textoDestaque : cores.textoSecundario} />
+            </PressablePadrao>
+          </View>
+          <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
+            <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+              {intervalo ?? "Sem informação"}
+            </Text>
+            {(intervaloApoio || (intervalo && ehBarca(chegada))) && (
+              <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                {intervaloApoio ?? "pela grade"}
+              </Text>
+            )}
+          </View>
+        </View>
+        {ajudaIntervalo && (
+          <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+            <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+              De quanto em quanto tempo o veículo costuma passar neste horário, medido das viagens reais neste sentido. Ainda não é medida só desta parada; a faixa usual mostra onde a maioria dos intervalos caiu.
+            </Text>
+          </Animated.View>
+        )}
+      </View>
+
+      {/* movimento tipico da hora: frase de relance e percentual
+          contra a media do dia, detalhe no ?. */}
+      {movimento && (
+        <View>
+          <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
+            <Users color={cores.iconeSecundario} size={20} />
+            <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
+              <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+                Movimento
+              </Text>
+              <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o movimento é medido" accessibilityState={{ expanded: ajudaMovimento }} onPress={() => setAjudaMovimento(!ajudaMovimento)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+                <CircleHelp size={16} color={ajudaMovimento ? cores.textoDestaque : cores.textoSecundario} />
+              </PressablePadrao>
+            </View>
+            <View style={{ alignItems: "flex-end", flexShrink: 0 }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+                {movimento.titulo}
+              </Text>
+              <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                {movimento.apoio}
+              </Text>
+            </View>
+          </View>
+          {ajudaMovimento && (
+            <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+              <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+                Compara os embarques típicos do Jaé neste horário com a média das horas com embarques do mesmo tipo de dia, nesta linha. Serve para saber se é horário de pico; não é ocupação do veículo nem tempo real.
+              </Text>
+            </Animated.View>
           )}
         </View>
-      </View>
+      )}
 
       {erro && (
         <Text
