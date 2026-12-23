@@ -7,13 +7,17 @@ import {
   type PerfilLotacaoJae,
 } from "./lotacaoJae";
 
-// Leitura publica do perfil de lotacao inferida do Jae da linha
-// aberta e, no BRT, da estacao selecionada. A resposta traz os
-// tres tipos de dia em tiposDia; o tipo pedido so seleciona a fatia
-// dela na normalizacao, igual a frequencia. Fora de onibus/BRT ou
-// com a flag desligada nao chama o endpoint; 404 (backend ainda
-// sem a base do Jae), erro de rede ou resposta fora do contrato viram
-// null e a secao some, sem erro e sem quebrar o grafico de frequencia.
+// Leitura publica do perfil de movimento do Jae da linha aberta e,
+// no BRT, da estacao selecionada. A resposta traz os tres tipos de
+// dia em tiposDia; o tipo pedido so seleciona a fatia dela na
+// normalizacao, igual a frequencia. Fora de onibus/BRT ou com a flag
+// desligada nao chama o endpoint; 404 (backend ainda sem a base do
+// Jae, ou backend antigo sem perfil de onibus), erro de rede ou
+// resposta fora do contrato viram null e a aba Movimento diz que
+// ainda esta medindo, sem erro e sem quebrar a frequencia.
+// paradaId so vai no BRT: e a chave da catraca da estacao; no onibus
+// o perfil e o da linha e o backend antigo nao deve receber uma
+// parada que ele leria como estacao.
 async function buscarUmaVez(
   padraoVersaoId: string,
   paradaId: string | null | undefined,
@@ -42,7 +46,12 @@ export async function buscarPerfilLotacaoJae(
   if (!deveBuscarLotacaoJae(LOTACAO_JAE_ENABLED, modal, padraoVersaoId, paradaId)) {
     return null;
   }
-  const perfil = await buscarUmaVez(padraoVersaoId, paradaId, tipoDia, signal);
+  const perfil = await buscarUmaVez(
+    padraoVersaoId,
+    modal === "brt" ? paradaId : null,
+    tipoDia,
+    signal,
+  );
   if (perfil || modal !== "brt" || !paradaId) return perfil;
   // No BRT a parada selecionada pode nao ocorrer no padrao do
   // sentido aberto (a plataforma do outro sentido e outra parada)

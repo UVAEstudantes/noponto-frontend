@@ -17,21 +17,23 @@ function carregarTs(nome) {
 }
 const {
   LOTACAO_JAE_ENABLED,
+  barrasGraficoMovimento,
+  detalheEmbarquesHora,
   deveBuscarLotacaoJae,
+  faixaMovimento,
   horaLotacao,
   normalizarPerfilLotacaoJae,
-  barrasGraficoLotacao,
-  fraseNivelLotacao,
-  textoLotacaoHora,
+  textoJanelaBase,
+  textoMovimentoHora,
 } = carregarTs('lotacaoJae.ts').exports;
 
-// Hora como o backend responde, dentro de tiposDia.
+// Hora como o backend novo responde, dentro de tiposDia.
 function horaResposta(extra = {}) {
   return {
     hora: 7,
     embarquesPorHora: 420,
     embarquesPorViagem: 38,
-    nivelLotacao: 'cheio',
+    nivelLotacao: 'movimentado',
     amostraDias: 28,
     medindo: false,
     ...extra,
@@ -42,9 +44,10 @@ function resposta(horasUtil, extra = {}) {
   return {
     padraoVersaoId: 'versao-1',
     paradaId: 'estacao-1',
-    atualizadoEmUtc: '2026-12-23T06:00:00Z',
-    baseAte: '2026-12-22',
     escopo: 'estacao',
+    atualizadoEmUtc: '2026-12-23T06:00:00Z',
+    janelaInicio: '2026-10-28',
+    baseAte: '2026-12-22',
     tiposDia: [
       { tipoDia: 'util', horas: horasUtil },
       {
@@ -68,22 +71,41 @@ test('flag ligada por padrao e busca em onibus e BRT', () => {
   assert.equal(deveBuscarLotacaoJae(true, null, 'versao-1', 'estacao-1'), false);
 });
 
-test('normalizar seleciona o tipo de dia e mantem a base do Jae', () => {
+test('normalizar seleciona o tipo de dia, escopo, janela e indice', () => {
   const util = normalizarPerfilLotacaoJae(resposta([horaResposta()]), 'util');
   assert.equal(util.padraoVersaoId, 'versao-1');
   assert.equal(util.paradaId, 'estacao-1');
+  assert.equal(util.escopo, 'estacao');
+  assert.equal(util.indice, 'embarquesPorViagem');
   assert.equal(util.tipoDia, 'util');
   assert.equal(util.atualizadoEm, '2026-12-23T06:00:00Z');
+  assert.equal(util.janelaInicio, '2026-10-28');
   assert.equal(util.baseAte, '2026-12-22');
-  assert.equal(util.escopo, 'estacao');
   assert.equal(util.horas[0].embarquesPorHora, 420);
   assert.equal(util.horas[0].embarquesPorViagem, 38);
-  assert.equal(util.horas[0].nivel, 'cheio');
   assert.equal(util.horas[0].amostraDias, 28);
 
   const sabado = normalizarPerfilLotacaoJae(resposta([horaResposta()]), 'sabado');
   assert.equal(sabado.tipoDia, 'sabado');
-  assert.equal(sabado.horas[0].nivel, 'tranquilo');
+});
+
+test('backend antigo sem escopo nem janela: paradaId e estacao, sem inventar janela', () => {
+  const antigo = resposta([horaResposta({ nivelLotacao: 'cheio' })]);
+  delete antigo.escopo;
+  delete antigo.janelaInicio;
+  const perfil = normalizarPerfilLotacaoJae(antigo, 'util');
+  assert.equal(perfil.escopo, 'estacao');
+  assert.equal(perfil.janelaInicio, null);
+  assert.equal(textoJanelaBase(perfil), 'Base de embarques até 22/12 · base de até 28 dias por tipo de dia');
+  // Nivel antigo "cheio" nao vira frase de veiculo cheio.
+  const texto = textoMovimentoHora(perfil, 7);
+  assert.doesNotMatch(texto.titulo + texto.detalhe, /cheio|encher|lotação/i);
+
+  const linha = normalizarPerfilLotacaoJae(
+    resposta([horaResposta()], { escopo: undefined, paradaId: null, janelaInicio: undefined }),
+    'util',
+  );
+  assert.equal(linha.escopo, 'linha');
 });
 
 test('normalizar ordena, descarta hora invalida ou repetida e aceita numero em texto', () => {
@@ -101,28 +123,25 @@ test('normalizar ordena, descarta hora invalida ou repetida e aceita numero em t
   assert.equal(perfil.horas[1].embarquesPorViagem, 20);
 });
 
-test('celula medindo nao afirma lotacao e nivel invalido ou sem numero cai', () => {
+test('celula medindo nao afirma movimento e hora sem indice fica ainda medindo', () => {
   const perfil = normalizarPerfilLotacaoJae(
     resposta([
       horaResposta(),
       horaResposta({ hora: 3, medindo: true }),
-      horaResposta({ hora: 9, nivelLotacao: 'lotado' }),
-      horaResposta({
-        hora: 10,
-        embarquesPorHora: null,
-        embarquesPorViagem: null,
-        nivelLotacao: 'cheio',
-      }),
+      // So embarques por hora num perfil de embarques por viagem:
+      // nao empresta o outro indice para altura nem cor.
+      horaResposta({ hora: 10, embarquesPorViagem: null }),
     ]),
     'util',
   );
   const medindo = horaLotacao(perfil, 3);
   assert.equal(medindo.medindo, true);
   assert.equal(medindo.embarquesPorViagem, null);
-  assert.equal(medindo.nivel, null);
-  assert.equal(horaLotacao(perfil, 9).nivel, null);
-  assert.equal(horaLotacao(perfil, 10).nivel, null);
-  assert.equal(textoLotacaoHora(medindo), null);
+  assert.equal(textoMovimentoHora(perfil, 3).faixa, null);
+  assert.match(textoMovimentoHora(perfil, 3).titulo, /Ainda medindo o movimento às 3h/);
+  assert.match(textoMovimentoHora(perfil, 10).titulo, /Ainda medindo/);
+  const { barras } = barrasGraficoMovimento(perfil, 240, 100);
+  assert.deepEqual(barras.map((barra) => barra.hora), [7]);
 });
 
 test('formato inesperado ou perfil sem medida vira null', () => {
@@ -134,80 +153,110 @@ test('formato inesperado ou perfil sem medida vira null', () => {
     normalizarPerfilLotacaoJae(resposta([horaResposta({ medindo: true })]), 'util'),
     null,
   );
-  // baseAte fora do formato nao vira data inventada.
+  // Datas fora do formato nao viram data inventada.
   const semBase = normalizarPerfilLotacaoJae(
-    resposta([horaResposta()], { baseAte: 'ontem' }),
+    resposta([horaResposta()], { baseAte: 'ontem', janelaInicio: 'antes' }),
     'util',
   );
   assert.equal(semBase.baseAte, null);
+  assert.equal(semBase.janelaInicio, null);
 });
 
-test('texto da hora diz costuma e nomeia a base, sem ocupacao inventada', () => {
-  const perfil = normalizarPerfilLotacaoJae(
-    resposta([horaResposta({ embarquesPorViagem: 13.4, embarquesPorHora: 420.6 })]),
-    'util',
-  );
-  const texto = textoLotacaoHora(horaLotacao(perfil, 7), perfil.escopo);
-  assert.equal(texto.titulo, 'Costuma encher neste horário');
-  // Media de janela longa le inteira: nada de "13,4 embarques".
-  assert.match(texto.detalhe, /~13 embarques por viagem nesta estação/);
-  assert.match(texto.detalhe, /~421 embarques por hora/);
-  assert.doesNotMatch(texto.detalhe, /\d,\d/);
-  assert.match(texto.detalhe, /base de 28 dias/);
-  assert.doesNotMatch(texto.detalhe, /%/);
-
-  // Media abaixo de meio embarque nao vira zero.
-  const madrugada = normalizarPerfilLotacaoJae(
-    resposta([horaResposta({ embarquesPorViagem: 0.4, embarquesPorHora: 0.4 })]),
-    'util',
-  );
-  assert.match(
-    textoLotacaoHora(horaLotacao(madrugada, 7)).detalhe,
-    /menos de 1 embarques por viagem/,
-  );
-
-  // Sem nivel do backend, so os embarques sao afirmados.
-  const semNivel = normalizarPerfilLotacaoJae(
-    resposta([horaResposta({ nivelLotacao: null })]),
-    'util',
-  );
-  assert.equal(
-    textoLotacaoHora(horaLotacao(semNivel, 7)).titulo,
-    'Embarques típicos neste horário',
-  );
-});
-
-test('frase do resumo diz cheia, moderada ou tranquila', () => {
-  assert.equal(fraseNivelLotacao('cheio'), 'costuma estar cheia');
-  assert.equal(fraseNivelLotacao('movimentado'), 'costuma estar movimentada');
-  assert.equal(fraseNivelLotacao('moderado'), 'costuma estar moderada');
-  assert.equal(fraseNivelLotacao('tranquilo'), 'costuma estar tranquila');
-});
-
-test('barras da lotacao sobem pelo nivel e pulam hora sem nivel', () => {
+test('frase de relance diz faixa e pico, sem numero de embarques', () => {
   const perfil = normalizarPerfilLotacaoJae(
     resposta([
-      horaResposta({ hora: 7, embarquesPorViagem: 40 }),
-      horaResposta({ hora: 8, medindo: true }),
-      horaResposta({ hora: 9, nivelLotacao: null }),
-      horaResposta({ hora: 12, embarquesPorViagem: 10, nivelLotacao: 'tranquilo' }),
+      horaResposta({ hora: 7, embarquesPorViagem: 70, embarquesPorHora: 700 }),
+      horaResposta({ hora: 12, embarquesPorViagem: 20, embarquesPorHora: 200 }),
+      horaResposta({ hora: 23, embarquesPorViagem: 5, embarquesPorHora: 30 }),
+    ], { escopo: 'linha', paradaId: null }),
+    'util',
+  );
+  const pico = textoMovimentoHora(perfil, 7);
+  assert.equal(pico.titulo, 'Movimento forte às 7h nesta linha');
+  assert.match(pico.detalhe, /maior movimento em dia útil/);
+  assert.doesNotMatch(pico.titulo + pico.detalhe, /embarques|cheio|%/);
+  assert.equal(textoMovimentoHora(perfil, 12).titulo, 'Movimento moderado às 12h nesta linha');
+  assert.match(textoMovimentoHora(perfil, 12).detalhe, /abaixo do pico das 7h/i);
+  assert.equal(textoMovimentoHora(perfil, 23).faixa, 'tranquilo');
+  assert.match(textoMovimentoHora(perfil, 23).detalhe, /Bem abaixo do pico/);
+});
+
+test('detalhe de embarques e janela/base ficam para ajuda e rodape', () => {
+  const perfil = normalizarPerfilLotacaoJae(resposta([horaResposta()]), 'util');
+  const detalhe = detalheEmbarquesHora(perfil, 7);
+  assert.match(detalhe, /~38 embarques por viagem/);
+  assert.match(detalhe, /~420 embarques por hora/);
+  assert.match(detalhe, /base de 28 dias/);
+  assert.equal(
+    textoJanelaBase(perfil),
+    'Janela de 28/10 a 22/12 · base de até 28 dias por tipo de dia',
+  );
+  assert.match(detalheEmbarquesHora(perfil, 3), /ainda estamos medindo/);
+});
+
+test('altura e cor saem do mesmo indice, com pico no topo do eixo', () => {
+  // Nivel do backend discorda de proposito: a faixa segue o indice
+  // da altura, nao o nivel que veio na resposta.
+  const perfil = normalizarPerfilLotacaoJae(
+    resposta([
+      horaResposta({ hora: 7, embarquesPorViagem: 70, nivelLotacao: 'tranquilo' }),
+      horaResposta({ hora: 12, embarquesPorViagem: 10, nivelLotacao: 'cheio' }),
     ]),
     'util',
   );
-  const barras = barrasGraficoLotacao(perfil.horas, 240, 100);
-  assert.deepEqual(barras.map((barra) => barra.hora), [7, 12]);
-  assert.equal(barras[0].nivel, 'cheio');
-  assert.ok(barras[0].y > 0 && barras[0].y < barras[1].y);
-  assert.deepEqual(barrasGraficoLotacao([], 240, 100), []);
+  const { barras, picoValor } = barrasGraficoMovimento(perfil, 240, 100);
+  assert.equal(picoValor, 70);
+  assert.equal(barras[0].faixa, 'forte');
+  assert.equal(barras[0].altura, 100);
+  assert.equal(barras[0].y, 0);
+  assert.equal(barras[1].faixa, 'tranquilo');
+  assert.ok(barras[1].altura < barras[0].altura);
+  assert.equal(faixaMovimento(14, 70, 'embarquesPorViagem'), 'tranquilo');
+  assert.equal(faixaMovimento(35, 70, 'embarquesPorViagem'), 'alto');
+  assert.equal(faixaMovimento(60, 70, 'embarquesPorViagem'), 'forte');
 });
 
-test('lotacaoJaeApi chama o endpoint do perfil com a estacao', () => {
+test('sem embarques por viagem, o indice e embarques por hora', () => {
+  const perfil = normalizarPerfilLotacaoJae(
+    resposta([
+      horaResposta({ hora: 7, embarquesPorViagem: null, embarquesPorHora: 800 }),
+      horaResposta({ hora: 12, embarquesPorViagem: null, embarquesPorHora: 200 }),
+    ]),
+    'util',
+  );
+  assert.equal(perfil.indice, 'embarquesPorHora');
+  const { barras, picoValor } = barrasGraficoMovimento(perfil, 240, 100);
+  assert.equal(picoValor, 800);
+  assert.equal(barras[0].faixa, 'forte');
+  assert.equal(barras[1].faixa, 'moderado');
+  assert.equal(faixaMovimento(100, 800, 'embarquesPorHora'), 'tranquilo');
+});
+
+test('aba Movimento no componente, sem lotacao nem vermelho de perigo', () => {
+  const fonte = fs.readFileSync(
+    path.join(__dirname, '..', 'components', 'linhasComponents', 'frequenciaMovimento.tsx'),
+    'utf8',
+  );
+  assert.match(fonte, /aba: "movimento", rotulo: "Movimento"/);
+  assert.match(fonte, /aba: "frequencia", rotulo: "Frequência"/);
+  assert.doesNotMatch(fonte, /rotulo: "Lotação"/);
+  assert.doesNotMatch(fonte, /cores\.perigo/);
+  assert.doesNotMatch(fonte, /lotação típica|Costuma encher/);
+  // Detalhe numerico so entra pela ajuda.
+  assert.match(fonte, /detalheEmbarquesHora\(movimento, horaSelecionada\)/);
+  // Resumo de relance e janela/base no rodape da aba.
+  assert.match(fonte, /resumoMovimento/);
+  assert.match(fonte, /janelaBase/);
+  // Eixo rotulado com a unidade do indice.
+  assert.match(fonte, /unidadeMovimento/);
+  assert.match(fonte, /embarques por viagem/);
+});
+
+test('lotacaoJaeApi chama o endpoint e so manda paradaId no BRT', () => {
   const fonte = fs.readFileSync(path.join(__dirname, 'lotacaoJaeApi.ts'), 'utf8');
   assert.match(fonte, /\/jae\/perfil-lotacao\/por-padrao-versao\//);
-  assert.match(fonte, /params: paradaId \? \{ paradaId \}/);
-  assert.match(fonte, /deveBuscarLotacaoJae/);
-  // BRT sem casamento da parada cai no perfil da linha, em vez de
-  // deixar aquele sentido so com a frequencia.
-  assert.match(fonte, /modal !== "brt" \|\| !paradaId/);
+  assert.match(fonte, /modal === "brt" \? paradaId : null/);
+  // Fallback BRT sem casamento cai no perfil da linha.
   assert.match(fonte, /buscarUmaVez\(padraoVersaoId, null, tipoDia, signal\)/);
+  assert.match(fonte, /deveBuscarLotacaoJae/);
 });
