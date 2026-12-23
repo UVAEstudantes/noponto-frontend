@@ -1169,8 +1169,8 @@ const Linhas = () => {
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
 
   // ─── Ao selecionar sentido: carrega POIs ─────────────────────────────────
-  // Atras de EXPO_PUBLIC_POIS_LINHA_ENABLED, desligada por padrao:
-  // desligada, a secao nem aparece e o endpoint nem e chamado.
+  // Ligado por padrao; com EXPO_PUBLIC_POIS_LINHA_ENABLED=false a
+  // secao nem aparece e o endpoint nem e chamado.
 
   useEffect(() => {
     const itId = padraoVersaoSelecionado;

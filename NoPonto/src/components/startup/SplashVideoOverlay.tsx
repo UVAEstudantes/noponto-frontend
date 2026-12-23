@@ -43,6 +43,14 @@ export function SplashVideoPlayer({
       video.loop = false;
       video.muted = true;
       video.audioMixingMode = "mixWithOthers";
+      // Asset local de 5 s: sem limitar, o player tenta bufferizar o
+      // arquivo inteiro de uma vez e a leitura disputa CPU com a
+      // montagem do mapa atras do overlay. Buffer curto comeca antes
+      // e le em fluxo, sem rajada no primeiro frame.
+      video.bufferOptions = {
+        preferredForwardBufferDuration: 2,
+        minBufferForPlayback: 0.5,
+      };
     },
   );
   const finish = useCallback(

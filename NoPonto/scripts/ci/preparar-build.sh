@@ -57,6 +57,8 @@ if [ "$canal" = "production" ]; then
     echo "EXPO_PUBLIC_RADAR_API_BASE_URL=https://noponto-api.shares.zrok.io"
     echo "EXPO_PUBLIC_GPS_HUB_URL=wss://noponto-api.shares.zrok.io/hub/gps"
     echo "EXPO_PUBLIC_GPS_HUB_ROUTE=/hub/gps"
+    echo "EXPO_PUBLIC_POIS_LINHA_ENABLED=true"
+    echo "EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED=true"
     echo "NOPONTO_PRODUCTION_KEYSTORE=$segredos_dir/production.keystore"
     echo "NOPONTO_PRODUCTION_GOOGLE_SERVICES_FILE=$segredos_dir/google-services-production.json"
   } >> "${GITHUB_ENV:-/dev/null}"

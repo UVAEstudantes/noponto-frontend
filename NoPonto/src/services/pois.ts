@@ -1,14 +1,10 @@
-// Pontos de interesse da tela da linha: contrato novo do backend
-// (GET /pois/por-padrao-versao/{id}). Ligado no build de
-// desenvolvimento (APK dev da develop, para teste no aparelho) e
-// desligado em producao ate liberacao separada; a variavel
-// EXPO_PUBLIC_POIS_LINHA_ENABLED forca o estado em qualquer build.
-// Com a flag desligada a tela nem chama o endpoint.
+// Pontos de interesse da tela da linha: contrato do backend
+// (GET /pois/por-padrao-versao/{id}), com a flag publica do servidor
+// ligada. Ligado por padrao em qualquer build, producao inclusive;
+// EXPO_PUBLIC_POIS_LINHA_ENABLED=false desliga. Com a flag desligada
+// a tela nem chama o endpoint.
 export const POIS_LINHA_ENABLED =
-  process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED === "true" ||
-  (process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED !== "false" &&
-    typeof __DEV__ !== "undefined" &&
-    __DEV__ === true);
+  process.env.EXPO_PUBLIC_POIS_LINHA_ENABLED !== "false";
 
 // Categorias fechadas, na mesma ordem e com os mesmos codigos do
 // backend. Fora desta lista nao entra: posto, conveniencia e loja

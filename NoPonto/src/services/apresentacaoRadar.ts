@@ -6,6 +6,22 @@ import { localizarVeiculoDoEvento, rotuloQualidadeEvento, type EventoParadaDto }
 import { instanteEventoRadar, type ParadaRadar, type VinculoParada } from "./radarParada";
 import type { StatusConsultaParada } from "../hooks/useConsultaEventosParada";
 
+// Titulo da lista de chegadas da folha da parada, pelo modal do lugar:
+// VLT nao e onibus, metro nao e trem e barca sai da grade. Modal
+// desconhecido ou misto cai no generico, nunca em onibus.
+export function tituloProximosVeiculos(modal: string | null | undefined): string {
+  switch ((modal ?? "").toLowerCase()) {
+    case "onibus": return "Próximos ônibus";
+    case "brt": return "Próximos ônibus do BRT";
+    case "trem": return "Próximos trens";
+    case "metro": return "Próximos metrôs";
+    case "vlt": return "Próximos VLTs";
+    case "barca":
+    case "barcas": return "Próximas saídas";
+    default: return "Próximos veículos";
+  }
+}
+
 export function resumoConsultaParada(status: StatusConsultaParada, atualizadoEm: number | null) {
   const horario = atualizadoEm == null ? null : new Date(atualizadoEm)
     .toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });

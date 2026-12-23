@@ -1,4 +1,4 @@
-import { ALTURA_NAVBAR } from "@/src/constants/navegacao";
+import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import { GatewayFooter } from '../src/components/GatewayStatus';
 import { useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import { useTema } from "@/src/hooks/useTema";
@@ -93,7 +93,7 @@ const Configuracao = () => {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 12,
-          paddingBottom: ALTURA_NAVBAR + insets.bottom + 12,
+          paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
         }}
         showsVerticalScrollIndicator={false}
       >

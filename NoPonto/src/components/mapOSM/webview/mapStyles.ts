@@ -30,10 +30,12 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-card[data-road] .popup-stat:nth-child(odd){padding-left:0}
     .popup-card[data-road] .popup-stat:nth-child(even){border-right:0}
     .popup-card[data-road] .popup-stat[data-field="next-stop"]{grid-column:1/-1;border-right:0;border-top:1px solid var(--popup-border);margin-top:6px;padding:7px 0 0}
-    /* Card da barca: nome em ate duas linhas legiveis, meta numa linha
-       so e detalhes abertos sem scroll interno. */
+    /* Card da barca: nome em ate duas linhas legiveis e meta numa
+       linha so. O selo Estimado nao encolhe: quem quebra e o titulo,
+       senao o selo corta no meio da palavra em linha de nome longo. */
     .popup-card-barca{max-height:none;overflow:visible}
-    .popup-card-barca .popup-title{font-size:16px;line-height:1.2}
+    .popup-card-barca .popup-title{font-size:16px;line-height:1.2;flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+    .popup-card[data-road].popup-card-barca .popup-vehicle{flex:0 0 auto;min-width:max-content;max-width:none;overflow:visible;text-overflow:clip}
     .popup-meta-barca{flex-wrap:nowrap;white-space:nowrap}
     .popup-card[data-road] .popup-details-barca.open{max-height:none;overflow:visible}
     .popup-status[data-stale="true"]{background:#fef3c7;color:#92400e}
