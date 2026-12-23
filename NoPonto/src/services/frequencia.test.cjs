@@ -23,7 +23,7 @@ const {
   intervaloDaHora,
   movimentoDaHora,
   normalizarFrequencia,
-  pontosGraficoFrequencia,
+  barrasGraficoFrequencia,
   textoDestaqueFrequencia,
   tipoDiaDeHoje,
 } = carregarTs('frequencia.ts').exports;
@@ -244,9 +244,16 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     horaAtual: 7,
     item,
   });
-  assert.equal(agora.titulo, 'Agora, a cada ~8 min');
-  assert.match(agora.detalhe, /Faixa usual: 6 min a 11 min/);
-  assert.match(agora.detalhe, /7,5 viagens por hora/);
+  assert.equal(agora.titulo, 'Agora, a cada ~8 min neste sentido');
+  // Coluna de relance: rotulo com quando e escopo (sentido, nao
+  // parada), valor e faixa curta; numero inteiro fica no detalhe.
+  assert.equal(agora.rotulo, 'Agora · neste sentido');
+  assert.equal(agora.valor, 'a cada ~8 min');
+  assert.equal(agora.faixa, 'costuma variar de 6 a 11 min');
+  assert.equal(agora.complemento, 'costuma variar de 6 a 11 min');
+  assert.match(agora.detalhe, /Costuma variar de 6 a 11 min/);
+  assert.match(agora.detalhe, /~8 viagens por hora/);
+  assert.doesNotMatch(agora.detalhe, /\d,\d/);
   assert.match(agora.detalhe, /120 passagens observadas/);
 
   const sabado = textoDestaqueFrequencia({
@@ -256,7 +263,7 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     horaAtual: 7,
     item,
   });
-  assert.equal(sabado.titulo, 'Às 7h no sábado, a cada ~8 min');
+  assert.equal(sabado.titulo, 'Às 7h no sábado, a cada ~8 min neste sentido');
 
   const outraHora = textoDestaqueFrequencia({
     tipoDia: 'util',
@@ -265,7 +272,19 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     horaAtual: 7,
     item: hora({ hora: 18 }),
   });
-  assert.equal(outraHora.titulo, 'Às 18h em dia útil, a cada ~8 min');
+  assert.equal(outraHora.titulo, 'Às 18h em dia útil, a cada ~8 min neste sentido');
+  assert.equal(outraHora.rotulo, 'Às 18h em dia útil · neste sentido');
+
+  // Escopo de parada so quando a medida for da parada.
+  const naParada = textoDestaqueFrequencia({
+    tipoDia: 'util',
+    tipoDiaHoje: 'util',
+    horaSelecionada: 7,
+    horaAtual: 7,
+    item,
+    escopo: 'parada',
+  });
+  assert.equal(naParada.titulo, 'Agora, a cada ~8 min nesta parada');
 });
 
 test('hora sem medida no destaque vira ainda medindo sem numero inventado', () => {
@@ -276,27 +295,31 @@ test('hora sem medida no destaque vira ainda medindo sem numero inventado', () =
     horaAtual: 7,
     item: null,
   });
-  assert.equal(destaque.titulo, 'Às 3h no domingo, ainda medindo');
+  assert.equal(destaque.titulo, 'Às 3h no domingo, ainda medindo neste sentido');
+  assert.equal(destaque.valor, 'Ainda medindo');
   assert.doesNotMatch(destaque.titulo, /\d+ min/);
 });
 
-test('grafico de area posiciona hora na coluna do dia e pico abaixo do teto', () => {
-  const { pontos, caminhoArea, caminhoLinha } = pontosGraficoFrequencia(
+test('barras de frequencia posicionam a hora na coluna do dia e o pico abaixo do teto', () => {
+  const barras = barrasGraficoFrequencia(
     [hora({ hora: 0, viagensPorHora: 2 }), hora({ hora: 12, viagensPorHora: 10 })],
     240,
     100,
   );
-  assert.equal(pontos.length, 2);
-  assert.equal(pontos[0].x, 5);
-  assert.equal(pontos[1].x, 125);
-  assert.ok(pontos[1].y > 0 && pontos[1].y < pontos[0].y);
-  assert.match(caminhoLinha, /^M5\.0,/);
-  assert.match(caminhoArea, /Z$/);
-  assert.deepEqual(pontosGraficoFrequencia([], 240, 100), {
-    pontos: [],
-    caminhoArea: '',
-    caminhoLinha: '',
-  });
+  assert.equal(barras.length, 2);
+  assert.equal(barras[0].x, 5);
+  assert.equal(barras[1].x, 125);
+  assert.ok(barras[1].y > 0 && barras[1].y < barras[0].y);
+  // Hora sem medida nao vira barra.
+  assert.deepEqual(
+    barrasGraficoFrequencia(
+      [hora({ viagensPorHora: null, intervaloTipicoSegundos: null })],
+      240,
+      100,
+    ),
+    [],
+  );
+  assert.deepEqual(barrasGraficoFrequencia([], 240, 100), []);
 });
 
 test('horaDaFrequencia acha a hora ou devolve null', () => {

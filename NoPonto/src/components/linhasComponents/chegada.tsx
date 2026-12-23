@@ -6,8 +6,8 @@ import {
   CircleHelp,
   HistoryIcon,
   Hourglass,
+  Users,
   Map,
-  MapPin,
 } from "lucide-react-native";
 import { useState } from "react";
 import { Text, View } from "react-native";
@@ -16,6 +16,7 @@ import SetaParada from "@/src/components/ui/SetaParada";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { IconeBarca } from "@/src/components/iconesModais";
+import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
@@ -26,10 +27,13 @@ import Animated, {
 } from "react-native-reanimated";
 
 interface Props {
+  modal?: string | null;
   parada?: Parada | null;
   chegada?: ChegadaParadaInfo | null;
   proxima?: ChegadaParadaInfo | null;
   intervalo?: string | null;
+  intervaloApoio?: string | null;
+  movimento?: { titulo: string; apoio: string } | null;
   carregando?: boolean;
   erro?: string | null;
   podeAnterior?: boolean;
@@ -65,10 +69,13 @@ function valorChegada(chegada?: ChegadaParadaInfo | null) {
 }
 
 export default function Chegada({
+  modal,
   parada,
   chegada,
   proxima,
   intervalo,
+  intervaloApoio,
+  movimento,
   carregando,
   erro,
   podeAnterior,
@@ -98,6 +105,8 @@ export default function Chegada({
       : null;
 
   const [ajudaProxima, setAjudaProxima] = useState(false);
+  const [ajudaIntervalo, setAjudaIntervalo] = useState(false);
+  const [ajudaMovimento, setAjudaMovimento] = useState(false);
   const [ajudaGrade, setAjudaGrade] = useState(false);
   const arraste = useSharedValue(0);
   const gestureParada = Gesture.Pan()
@@ -181,7 +190,7 @@ export default function Chegada({
                       gap: 6,
                     }}
                   >
-                    <MapPin size={16} color={cores.iconeSecundario} />
+                    {(() => { const IconeModal = identidadeModalMapa(modal).Icon; return <IconeModal size={16} color={cores.iconeSecundario} />; })()}
                     <Text
                       numberOfLines={1}
                       style={{
@@ -193,26 +202,6 @@ export default function Chegada({
                     >
                       {parada?.nome ?? "Sem paradas neste sentido"}
                     </Text>
-                    {parada?.codigo && !/[:_]/.test(parada.codigo) && !/^(BARCA|METRO|VLT|TREM|BRT)-/i.test(parada.codigo) && (
-                      <View
-                        style={{
-                          paddingHorizontal: 7,
-                          paddingVertical: 2,
-                          borderRadius: 999,
-                          backgroundColor: cores.fundoCard,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "700",
-                            color: cores.textoSecundario,
-                          }}
-                        >
-                          {parada.codigo}
-                        </Text>
-                      </View>
-                    )}
                   </View>
                   <Text
                     style={{
@@ -239,7 +228,7 @@ export default function Chegada({
         style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1, gap: 12 }}
       >
         <HistoryIcon color={cores.iconeSecundario} size={20} />
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flexBasis: 142, flexShrink: 0 }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <Text
               className="font-semibold"
@@ -276,11 +265,13 @@ export default function Chegada({
                 : undefined
             }
             style={{
+              flex: 1,
+              minWidth: 0,
               flexDirection: "row",
               alignItems: "center",
+              justifyContent: "flex-end",
               gap: 6,
               minHeight: 48,
-              flexShrink: 0,
             }}
           >
             <View style={{ alignItems: "flex-end" }}>
@@ -288,7 +279,7 @@ export default function Chegada({
                 {valorChegada(chegada).principal}
               </Text>
               {valorChegada(chegada).apoio && (
-                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                   {valorChegada(chegada).apoio}
                 </Text>
               )}
@@ -296,7 +287,7 @@ export default function Chegada({
             {podeFocar && <Map size={14} color={headerAccent} />}
           </PressablePadrao>
         ) : (
-          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700", flexShrink: 0 }}>
+          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700", flex: 1, minWidth: 0, textAlign: "right" }}>
             {carregando ? "Consultando…" : "Sem previsão"}
           </Text>
         )}
@@ -314,8 +305,8 @@ export default function Chegada({
       <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: 1 }}>
         <View className="p-4 flex-row items-center" style={{ gap: 12 }}>
           {ehBarca(chegada) || ehBarca(proxima) ? <IconeBarca color={cores.iconeSecundario} size={20} /> : <BusFront color={cores.iconeSecundario} size={20} />}
-          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center" }}>
-            <Text className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 1 }}>
+          <View style={{ flexBasis: 142, flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
               Próxima Viagem
             </Text>
             <PressablePadrao
@@ -336,14 +327,14 @@ export default function Chegada({
             accessibilityLabel={podeFocarProxima ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa` : undefined}
             disabled={!podeFocarProxima}
             onPress={() => proxima && onFocarChegada?.(proxima)}
-            style={{ flexDirection: "row", alignItems: "center", minHeight: 44, flexShrink: 0 }}
+            style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: 44 }}
           >
             <View style={{ alignItems: "flex-end" }}>
               <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>
                 {proxima ? valorChegada(proxima).principal : "Sem informação"}
               </Text>
               {proxima && valorChegada(proxima).apoio && (
-                <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
+                <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
                   {valorChegada(proxima).apoio}
                 </Text>
               )}
@@ -360,26 +351,71 @@ export default function Chegada({
         )}
       </View>
 
-      {/* intervalo */}
-      <View className="p-4 flex-row items-center">
-        <Hourglass color={cores.iconeSecundario} size={20} />
-        <Text
-          className="font-semibold ml-3 flex-1"
-          style={{ color: cores.textoPrimario }}
-        >
-          Intervalo
-        </Text>
-        <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
-            {intervalo ?? "Sem informação"}
-          </Text>
-          {intervalo && ehBarca(chegada) && (
-            <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600" }}>
-              pela grade
+      {/* intervalo da hora atual: medida do sentido quando ainda
+          nao ha medida so da parada, e o apoio diz o escopo. */}
+      <View style={{ borderBottomColor: cores.bordaSuave, borderBottomWidth: movimento ? 1 : 0 }}>
+        <View className="p-4 flex-row items-center" style={{ gap: 8 }}>
+          <Hourglass color={cores.iconeSecundario} size={20} />
+          <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
+              Intervalo
             </Text>
+            <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o intervalo é medido" accessibilityState={{ expanded: ajudaIntervalo }} onPress={() => setAjudaIntervalo(!ajudaIntervalo)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+              <CircleHelp size={16} color={ajudaIntervalo ? cores.textoDestaque : cores.textoSecundario} />
+            </PressablePadrao>
+          </View>
+          <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700", textAlign: "right" }}>
+              {intervalo ?? "Sem informação"}
+            </Text>
+            {(intervaloApoio || (intervalo && ehBarca(chegada))) && (
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
+                {intervaloApoio ?? "pela grade"}
+              </Text>
+            )}
+          </View>
+        </View>
+        {ajudaIntervalo && (
+          <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+            <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+              De quanto em quanto tempo o veículo costuma passar neste horário, medido das viagens reais neste sentido. Ainda não é medida só desta parada; a faixa usual mostra onde a maioria dos intervalos caiu.
+            </Text>
+          </Animated.View>
+        )}
+      </View>
+
+      {/* movimento tipico da hora: frase de relance e percentual
+          contra a media do dia, detalhe no ?. */}
+      {movimento && (
+        <View>
+          <View className="p-4 flex-row items-center" style={{ gap: 8 }}>
+            <Users color={cores.iconeSecundario} size={20} />
+            <View style={{ flexShrink: 0, flexDirection: "row", alignItems: "center" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} className="font-semibold" style={{ color: cores.textoPrimario, flexShrink: 0 }}>
+                Movimento
+              </Text>
+              <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel="Como o movimento é medido" accessibilityState={{ expanded: ajudaMovimento }} onPress={() => setAjudaMovimento(!ajudaMovimento)} hitSlop={10} style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}>
+                <CircleHelp size={16} color={ajudaMovimento ? cores.textoDestaque : cores.textoSecundario} />
+              </PressablePadrao>
+            </View>
+            <View style={{ flex: 1, minWidth: 0, alignItems: "flex-end" }}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700", textAlign: "right" }}>
+                {movimento.titulo}
+              </Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: "600", textAlign: "right" }}>
+                {movimento.apoio}
+              </Text>
+            </View>
+          </View>
+          {ajudaMovimento && (
+            <Animated.View style={{ marginHorizontal: 16, marginBottom: 14, padding: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+              <Text style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}>
+                Compara os embarques típicos do Jaé neste horário com a média das horas com embarques do mesmo tipo de dia, nesta linha. Serve para saber se é horário de pico; não é ocupação do veículo nem tempo real.
+              </Text>
+            </Animated.View>
           )}
         </View>
-      </View>
+      )}
 
       {erro && (
         <Text

@@ -1,7 +1,7 @@
 import { api } from "./api";
 
-// Grade de horarios de modal sem tempo real (barca hoje; trem e metro
-// entram aqui quando tiverem grade completa). O back devolve as saidas
+// Grade de horarios de modal programado (barca e trem; metro entra
+// aqui quando tiver grade completa). O back devolve as saidas
 // do dia de servico em UTC; a tela formata no fuso do aparelho e
 // destaca a proxima pelo relogio atual.
 export interface GradeHorarios {
@@ -12,15 +12,32 @@ export interface GradeHorarios {
   observacao?: string | null;
 }
 
-export async function buscarGradeBarca(
+async function buscarGrade(
+  rota: string,
   codigoLinha: string,
   origemParadaCodigo: string,
+  padraoVersaoId?: string | null,
+  sentidoId?: string | null,
 ): Promise<GradeHorarios | null> {
-  const resposta = await api.get<GradeHorarios>(
-    `/barcas/grade?linha=${encodeURIComponent(codigoLinha)}&origem=${encodeURIComponent(origemParadaCodigo)}`,
-  );
+  const parametros = new URLSearchParams({ linha: codigoLinha, origem: origemParadaCodigo });
+  if (padraoVersaoId) parametros.set("padraoVersaoId", padraoVersaoId);
+  if (sentidoId) parametros.set("sentidoId", sentidoId);
+  const resposta = await api.get<GradeHorarios>(`${rota}?${parametros.toString()}`);
   if (!resposta.ok || !resposta.data?.saidasUtc?.length) return null;
   return resposta.data;
+}
+
+export function buscarGradeBarca(codigoLinha: string, origemParadaCodigo: string) {
+  return buscarGrade("/barcas/grade", codigoLinha, origemParadaCodigo);
+}
+
+export function buscarGradeTrem(
+  codigoLinha: string,
+  origemParadaCodigo: string,
+  padraoVersaoId?: string | null,
+  sentidoId?: string | null,
+) {
+  return buscarGrade("/trem/grade", codigoLinha, origemParadaCodigo, padraoVersaoId, sentidoId);
 }
 
 /** Indice da proxima saida a partir de agora; -1 se todas ja passaram. */

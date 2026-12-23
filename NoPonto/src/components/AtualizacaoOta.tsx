@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { CheckCircle2, RefreshCw } from 'lucide-react-native';
+import { ActivityIndicator, Animated, Modal, StyleSheet, Text, View } from 'react-native';
+import { CheckCircle2, RefreshCw, Zap } from 'lucide-react-native';
+import PressablePadrao from './ui/PressablePadrao';
 import { useTema } from '../hooks/useTema';
 import {
   baixarOta,
@@ -180,16 +181,20 @@ function AtualizacaoOtaConfiguracaoInterno() {
         <BarraProgresso progresso={progresso} reiniciando={fase === 'reiniciando'} />
       )}
       {!!erro && <Text style={[styles.erro, { color: cores.perigo }]}>{erro}</Text>}
-      <Pressable
+      <PressablePadrao
         accessibilityRole="button"
         accessibilityLabel="Verificar atualização rápida"
         accessibilityState={{ disabled: ocupado, busy: ocupado }}
         disabled={ocupado}
         onPress={() => void aoVerificar()}
-        style={({ pressed }) => [styles.botao, { opacity: ocupado ? 0.85 : pressed ? 0.8 : 1 }]}
+        style={[styles.botao, { backgroundColor: cores.fundoPrimario, opacity: ocupado ? 0.85 : 1 }]}
       >
-        {ocupado && <ActivityIndicator size="small" color="#1A1A1A" />}
-        <Text style={styles.textoBotao}>
+        {ocupado ? (
+          <ActivityIndicator size="small" color={cores.textoSobrePrimario} />
+        ) : (
+          <Zap size={18} color={cores.textoSobrePrimario} />
+        )}
+        <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>
           {fase === 'verificando'
             ? 'Verificando...'
             : fase === 'baixando'
@@ -198,7 +203,7 @@ function AtualizacaoOtaConfiguracaoInterno() {
                 ? 'Reiniciando...'
                 : 'Verificar atualização rápida'}
         </Text>
-      </Pressable>
+      </PressablePadrao>
     </View>
   );
 }
@@ -234,7 +239,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     minHeight: 52,
-    backgroundColor: '#FFC107',
     borderRadius: 14,
     paddingHorizontal: 24,
     paddingVertical: 14,
@@ -243,8 +247,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
     fontWeight: '700',
-    color: '#1A1A1A',
     textAlign: 'center',
     flexShrink: 1,
   },
 });
+
