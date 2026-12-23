@@ -10,6 +10,8 @@ import {
   type ParadaProxima,
 } from "@/src/services/searchContext";
 import BotaoFavorito from "@/src/components/botaoFavorito";
+import SeloTuristica from "@/src/components/seloTuristica";
+import { ehLinhaBarcaTuristica } from "@/src/services/searchPresentation";
 import React from "react";
 import { ScrollView, Text, View, ViewStyle } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
@@ -71,6 +73,8 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
         const { Icon: IconeModal, cor, texto } = identidadeModalMapa(categoria);
         const corIcone = temaAtual === "escuro" ? cor : texto;
         const fundoIcone = `${cor}${temaAtual === "escuro" ? (recent ? "20" : "30") : (recent ? "10" : "1F")}`;
+        const turistica = item.turistica
+          ?? ehLinhaBarcaTuristica(item.linha.codigo, item.linha.nome);
         return <View key={item.linha.id} style={{ flexDirection: "row", alignItems: "center",
           borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
           <PressablePadrao semEscala onPressIn={onSelectionStart}
@@ -87,12 +91,14 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
               <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
+              {turistica ? <SeloTuristica /> : (
               <View style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
                 backgroundColor: fundoIcone }}>
                 <Text numberOfLines={1} style={{ color: corIcone, fontSize: 12, fontWeight: "700" }}>
                   {rotuloTipoBusca(categoria)}
                 </Text>
               </View>
+              )}
             </View>
             <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>{item.displaySubtitle}</Text>
           </View>

@@ -30,6 +30,7 @@ import { useTema } from "@/src/hooks/useTema";
 import { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
 import { ModoSentido } from "@/src/types/transporte";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import SeloTuristica from "@/src/components/seloTuristica";
 import React from "react";
 import Animated, {
   useAnimatedStyle,
@@ -348,12 +349,15 @@ function LinhaCard({
 
             {/* Textos — centro */}
             <View style={styles.textos}>
-              <Text
-                style={[styles.codigo, { color: cores.textoPrimario }]}
-                numberOfLines={1}
-              >
-                {codigo}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                <Text
+                  style={[styles.codigo, { color: cores.textoPrimario, flexShrink: 1 }]}
+                  numberOfLines={1}
+                >
+                  {codigo}
+                </Text>
+                {identidade.turistica && <SeloTuristica />}
+              </View>
               {!!descricao && (
                 <Text
                   style={[styles.descricao, { color: cores.textoSecundario }]}
@@ -935,17 +939,24 @@ function LinhasContainer({
                   <IconeModal modal={linhaConfig.modal} cor={linhaConfig.cor} />
                 </View>
                 <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text
-                    style={{
-                      fontSize: 15,
-                      fontWeight: "700",
-                      color: cores.textoPrimario,
-                    }}
-                  >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        flexShrink: 1,
+                        fontSize: 15,
+                        fontWeight: "700",
+                        color: cores.textoPrimario,
+                      }}
+                    >
+                      {apresentarIdentidadeLinha({ codigo: linhaConfig.linhaCodigo,
+                        nome: linhaConfig.subtitulo || linhaConfig.nomeExibicao,
+                        modal: linhaConfig.modal }).titulo}
+                    </Text>
                     {apresentarIdentidadeLinha({ codigo: linhaConfig.linhaCodigo,
                       nome: linhaConfig.subtitulo || linhaConfig.nomeExibicao,
-                      modal: linhaConfig.modal }).titulo}
-                  </Text>
+                      modal: linhaConfig.modal }).turistica && <SeloTuristica />}
+                  </View>
                   <Text
                     style={{
                       fontSize: 12,
