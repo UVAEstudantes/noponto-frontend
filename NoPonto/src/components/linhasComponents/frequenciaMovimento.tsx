@@ -37,8 +37,8 @@ const ALTURA_GRAFICO = 96;
 // card responde: de quanto em quanto tempo esta linha costuma passar
 // neste sentido, agora e ao longo do dia? A resposta vem das viagens
 // reais medidas; sem base, o card diz que ainda esta medindo em vez
-// de inventar um numero. No BRT, a mesma curva ganha a serie de
-// lotacao tipica inferida dos embarques Jae na estacao selecionada:
+// de inventar um numero. A mesma curva ganha a serie de lotacao
+// tipica inferida dos embarques Jae da linha e, no BRT, da estacao:
 // pagamento mede embarque, nao ocupacao, entao a serie e rotulada
 // como inferida, com a data da base, e some sem o perfil do backend.
 export default function FrequenciaMovimento({
@@ -173,15 +173,20 @@ export default function FrequenciaMovimento({
     (ponto) => ponto.hora === horaSelecionada,
   );
   const itemLotacaoSelecionado = horaLotacao(lotacao ?? null, horaSelecionada);
-  const textoLotacao = textoLotacaoHora(itemLotacaoSelecionado);
+  const textoLotacao = textoLotacaoHora(
+    itemLotacaoSelecionado,
+    lotacao?.escopo ?? "linha",
+  );
   const corNivel = (nivel: NivelLotacao | null) =>
     nivel === "cheio"
       ? cores.perigo
       : nivel === "movimentado"
         ? cores.textoDestaque
-        : nivel === "tranquilo"
-          ? cores.sucesso
-          : cores.textoSecundario;
+        : nivel === "moderado"
+          ? cores.iconePrimario
+          : nivel === "tranquilo"
+            ? cores.sucesso
+            : cores.textoSecundario;
   const textoBaseJae = lotacao?.baseAte
     ? ` Base de embarques até ${lotacao.baseAte.slice(8, 10)}/${lotacao.baseAte.slice(5, 7)}.`
     : "";
@@ -253,7 +258,7 @@ export default function FrequenciaMovimento({
             usual é onde a maioria dos intervalos caiu, então um ônibus pode
             demorar mais ou menos que o número principal.
             {lotacao
-              ? " A linha tracejada é a lotação típica inferida dos embarques pagos no Jaé nesta estação (embarques por viagem): é tendência de horário, não a ocupação do veículo agora."
+              ? ` A linha tracejada é a lotação típica inferida dos embarques pagos no Jaé ${lotacao.escopo === "estacao" ? "nesta estação" : "nesta linha"}: é tendência de horário, não a ocupação do veículo agora.`
               : ""}
           </Text>
         </Animated.View>
@@ -427,7 +432,11 @@ export default function FrequenciaMovimento({
                   }}
                 >
                   <Text style={{ fontWeight: "700" }}>{textoLotacao.titulo}</Text>
-                  {paradaNome ? ` em ${paradaNome}` : " nesta estação"}
+                  {lotacao?.escopo === "estacao"
+                    ? paradaNome
+                      ? ` em ${paradaNome}`
+                      : " nesta estação"
+                    : " nesta linha"}
                   {textoLotacao.detalhe ? ` · ${textoLotacao.detalhe}` : ""}
                 </Text>
               </View>
@@ -597,7 +606,7 @@ export default function FrequenciaMovimento({
                 ? `Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
                 : "Frequência deste sentido ainda medindo."}
               {lotacao
-                ? ` Tracejado: lotação típica inferida dos embarques Jaé nesta estação, não é tempo real.${textoBaseJae}`
+                ? ` Tracejado: lotação típica inferida dos embarques Jaé ${lotacao.escopo === "estacao" ? "nesta estação" : "nesta linha"}, não é tempo real.${textoBaseJae}`
                 : ""}
             </Text>
           </>
