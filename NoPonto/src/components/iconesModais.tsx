@@ -41,3 +41,8 @@ export const IconeTrem = criarIconeModal("train");
 export const IconeMetro = criarIconeModal("subway");
 export const IconeVlt = criarIconeModal("tram");
 export const IconeLinhas = criarIconeModal("bus-multiple");
+
+// Abas da barra inferior na mesma biblioteca e no mesmo peso do bus-multiple.
+export const IconePerfil = criarIconeModal("account-circle");
+export const IconeRotinas = criarIconeModal("calendar-clock");
+export const IconeMais = criarIconeModal("cog");
