@@ -203,14 +203,17 @@ export function rotuloHora(hora: number): string {
 
 // Frase principal do card. "Agora" so quando e o tipo de dia de hoje
 // e a hora atual; tocando outra hora ou outro dia, a frase nomeia a
-// hora para nao parecer previsao do momento.
+// hora para nao parecer previsao do momento. O topo do card mostra
+// so titulo e faixa, que se leem de relance; viagens e passagens sao
+// detalhe e ficam na ajuda do card. Numero de relance e inteiro:
+// decimal de media nao ajuda a decidir nada na parada.
 export function textoDestaqueFrequencia(opcoes: {
   tipoDia: TipoDiaFrequencia;
   tipoDiaHoje: TipoDiaFrequencia;
   horaSelecionada: number;
   horaAtual: number;
   item: HoraFrequencia | null;
-}): { titulo: string; detalhe: string } {
+}): { titulo: string; faixa: string | null; detalhe: string } {
   const { tipoDia, tipoDiaHoje, horaSelecionada, horaAtual, item } = opcoes;
   const intervalo = item ? intervaloDaHora(item) : null;
   const ehAgora = tipoDia === tipoDiaHoje && horaSelecionada === horaAtual;
@@ -225,24 +228,26 @@ export function textoDestaqueFrequencia(opcoes: {
   if (!item || intervalo === null) {
     return {
       titulo: `${quando}, ainda medindo`,
+      faixa: null,
       detalhe:
         "Ainda não há viagens observadas o bastante neste horário para afirmar o intervalo.",
     };
   }
 
+  const faixa =
+    item.faixaMinSegundos !== null && item.faixaMaxSegundos !== null
+      ? `Faixa usual: ${formatarIntervalo(item.faixaMinSegundos)} a ${formatarIntervalo(item.faixaMaxSegundos)}`
+      : null;
   const partes: string[] = [];
-  if (item.faixaMinSegundos !== null && item.faixaMaxSegundos !== null) {
-    partes.push(
-      `Faixa usual: ${formatarIntervalo(item.faixaMinSegundos)} a ${formatarIntervalo(item.faixaMaxSegundos)}`,
-    );
-  }
+  if (faixa) partes.push(faixa);
   const viagens = movimentoDaHora(item);
   if (viagens !== null) {
-    const arredondado = Math.round(viagens * 10) / 10;
-    const texto = Number.isInteger(arredondado)
-      ? String(arredondado)
-      : arredondado.toFixed(1).replace(".", ",");
-    partes.push(`${texto} ${arredondado === 1 ? "viagem" : "viagens"} por hora`);
+    const arredondado = Math.round(viagens);
+    partes.push(
+      arredondado < 1
+        ? "menos de 1 viagem por hora"
+        : `~${arredondado} ${arredondado === 1 ? "viagem" : "viagens"} por hora`,
+    );
   }
   if (item.passagens !== null) {
     const passagens = Math.round(item.passagens);
@@ -253,6 +258,7 @@ export function textoDestaqueFrequencia(opcoes: {
 
   return {
     titulo: `${quando}, a cada ~${formatarIntervalo(intervalo)}`,
+    faixa,
     detalhe: partes.join(" · "),
   };
 }

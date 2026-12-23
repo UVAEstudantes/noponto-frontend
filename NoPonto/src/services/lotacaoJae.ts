@@ -68,6 +68,9 @@ export interface PerfilLotacaoJae {
 // estacao (o backend resolve pelo nome da parada). Sem estacao no
 // BRT, cai no perfil da linha. Trem, metro, VLT e barca nao entram:
 // o codigo do servico no Jae nao casa com o da linha no app.
+// O perfil da linha soma os dois sentidos no backend: e a mesma
+// serie nos dois sentidos da tela, nunca leitura so deste sentido,
+// e o texto diz "nesta linha" por isso.
 export function deveBuscarLotacaoJae(
   habilitado: boolean,
   modal: string | null | undefined,
@@ -203,16 +206,19 @@ export function rotuloNivel(nivel: NivelLotacao): string {
   return "Tranquilo";
 }
 
+// Embarque e media de janela longa: inteiro basta para ler de
+// relance, decimal so polui ("13,4 embarques"). Media abaixo de
+// meio embarque nao vira zero, que diria que ninguem embarca.
 function formatarNumero(valor: number): string {
-  const arredondado = Math.round(valor * 10) / 10;
-  return Number.isInteger(arredondado)
-    ? String(arredondado)
-    : arredondado.toFixed(1).replace(".", ",");
+  const arredondado = Math.round(valor);
+  return arredondado < 1 && valor > 0 ? "menos de 1" : `~${arredondado}`;
 }
 
 // Frase da hora selecionada. "Costuma" sempre: e perfil tipico da
 // base do Jae, nao o veiculo de agora. Sem nivel do backend, so os
-// embarques sao afirmados, sem faixa inventada no front.
+// embarques sao afirmados, sem faixa inventada no front. O topo do
+// card mostra so o titulo; o detalhe com embarques e base fica na
+// ajuda do card.
 export function textoLotacaoHora(
   item: HoraLotacaoJae | null,
   escopo: "linha" | "estacao" = "linha",
@@ -222,11 +228,11 @@ export function textoLotacaoHora(
   const partes: string[] = [];
   if (item.embarquesPorViagem !== null) {
     partes.push(
-      `~${formatarNumero(item.embarquesPorViagem)} embarques por viagem${escopo === "estacao" ? " nesta estação" : " nesta linha"}`,
+      `${formatarNumero(item.embarquesPorViagem)} embarques por viagem${escopo === "estacao" ? " nesta estação" : " nesta linha"}`,
     );
   }
   if (item.embarquesPorHora !== null) {
-    partes.push(`~${formatarNumero(item.embarquesPorHora)} embarques por hora`);
+    partes.push(`${formatarNumero(item.embarquesPorHora)} embarques por hora`);
   }
   if (item.amostraDias !== null && item.amostraDias > 0) {
     const dias = Math.round(item.amostraDias);
