@@ -132,7 +132,7 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-header{display:flex;align-items:center;gap:9px}
     .popup-indicator{width:40px;height:40px;position:relative;flex:0 0 40px;border-radius:50%;background:color-mix(in srgb,var(--c,#07883f) 15%,var(--popup-surface));color:color-mix(in srgb,var(--c,#07883f) 82%,var(--popup-fg));display:flex;align-items:center;justify-content:center}
     .popup-indicator:after{content:'';position:absolute;left:50%;top:50%;width:36px;height:36px;border-radius:50%;border:2px solid currentColor;transform:translate(-50%,-50%);opacity:.16}
-    .popup-indicator svg{width:21px;height:21px;stroke:currentColor;stroke-width:2;fill:none}
+    .popup-indicator svg{width:21px;height:21px;fill:currentColor}
     .popup-title-row{display:flex;align-items:center;gap:6px;min-width:0;flex-wrap:wrap}
     .popup-title{font-weight:800;font-size:18px;color:var(--popup-fg);min-width:0}
     .popup-sub{font-size:12px;color:var(--popup-muted)}
@@ -165,7 +165,7 @@ export const MAP_WEBVIEW_STYLES = `
 
     .stop-popup{min-width:240px;min-height:56px;display:flex;align-items:center;gap:12px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
     .stop-popup-icon{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,#10b981 15%,var(--popup-surface));color:color-mix(in srgb,#10b981 80%,var(--popup-fg));font-size:22px;font-weight:800}
-    .stop-popup-icon svg{width:22px;height:22px;stroke:currentColor}
+    .stop-popup-icon svg{width:23px;height:23px;fill:currentColor}
     .stop-popup-copy{flex:1;min-width:0}
     .stop-title{font-weight:800;font-size:15px;color:var(--popup-fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .stop-sub{font-size:11px;color:var(--popup-muted);margin-top:2px}

@@ -202,26 +202,6 @@ export default function Chegada({
                     >
                       {parada?.nome ?? "Sem paradas neste sentido"}
                     </Text>
-                    {parada?.codigo && !/[:_]/.test(parada.codigo) && !/^(BARCA|METRO|VLT|TREM|BRT)-/i.test(parada.codigo) && (
-                      <View
-                        style={{
-                          paddingHorizontal: 7,
-                          paddingVertical: 2,
-                          borderRadius: 999,
-                          backgroundColor: cores.fundoCard,
-                        }}
-                      >
-                        <Text
-                          style={{
-                            fontSize: 12,
-                            fontWeight: "700",
-                            color: cores.textoSecundario,
-                          }}
-                        >
-                          {parada.codigo}
-                        </Text>
-                      </View>
-                    )}
                   </View>
                   <Text
                     style={{
@@ -285,11 +265,13 @@ export default function Chegada({
                 : undefined
             }
             style={{
+              flex: 1,
+              minWidth: 0,
               flexDirection: "row",
               alignItems: "center",
+              justifyContent: "flex-end",
               gap: 6,
               minHeight: 48,
-              flexShrink: 0,
             }}
           >
             <View style={{ alignItems: "flex-end" }}>
@@ -305,7 +287,7 @@ export default function Chegada({
             {podeFocar && <Map size={14} color={headerAccent} />}
           </PressablePadrao>
         ) : (
-          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700", flexShrink: 0 }}>
+          <Text style={{ color: headerAccent, fontSize: 16, fontWeight: "700", flex: 1, minWidth: 0, textAlign: "right" }}>
             {carregando ? "Consultando…" : "Sem previsão"}
           </Text>
         )}
@@ -345,7 +327,7 @@ export default function Chegada({
             accessibilityLabel={podeFocarProxima ? `Próxima viagem ${proximaLabel ?? "sem informação"}. Mostrar veículo no mapa` : undefined}
             disabled={!podeFocarProxima}
             onPress={() => proxima && onFocarChegada?.(proxima)}
-            style={{ flexDirection: "row", alignItems: "center", minHeight: 44, flexShrink: 0 }}
+            style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", minHeight: 44 }}
           >
             <View style={{ alignItems: "flex-end" }}>
               <Text style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "700" }}>
