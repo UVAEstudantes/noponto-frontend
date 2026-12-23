@@ -37,6 +37,8 @@ function criarIconeModal(nome: NomeIcone) {
   };
 }
 
+export const IconeOnibus = criarIconeModal("bus");
+export const IconeBrt = criarIconeModal("bus-side");
 export const IconeTrem = criarIconeModal("train");
 export const IconeMetro = criarIconeModal("subway");
 export const IconeVlt = criarIconeModal("tram");

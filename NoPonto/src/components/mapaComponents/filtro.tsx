@@ -1,10 +1,11 @@
+import { Car, TriangleAlert } from "lucide-react-native";
 import {
-  Bus,
-  BusFront,
-  Car,
-  TriangleAlert,
-} from "lucide-react-native";
-import { IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+  IconeBrt,
+  IconeMetro,
+  IconeOnibus,
+  IconeTrem,
+  IconeVlt,
+} from "@/src/components/iconesModais";
 import { useTema } from "@/src/hooks/useTema";
 import { PreferenciaLateralidade } from "@/src/services/storage";
 import React from "react";
@@ -132,14 +133,14 @@ export default function Filtro({
               {
                 id: "onibus",
                 label: "Ônibus",
-                Icon: BusFront,
+                Icon: IconeOnibus,
                 cor: colors.bus,
                 bg: colors.busBG,
               },
               {
                 id: "brt",
                 label: "BRT",
-                Icon: Bus,
+                Icon: IconeBrt,
                 cor: colors.brt,
                 bg: colors.brtBG,
               },
