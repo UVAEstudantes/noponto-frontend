@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chegadasDoRadar, diferenciarCandidatasSeletor, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta } from "./apresentacaoRadar";
+import { chegadasDoRadar, diferenciarCandidatasSeletor, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta, tituloProximosVeiculos } from "./apresentacaoRadar";
 import type { EventoParadaDto } from "./eventosParada";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
@@ -166,4 +166,15 @@ test("seletor de parada sobe o comum pro cabecalho e deixa so a diferenca no car
   assert.deepEqual(unica.itens[0], { codigos: [], destinos: [], modais: [] });
   assert.deepEqual(diferenciarCandidatasSeletor([]),
     { codigosComuns: [], destinosComuns: [], modaisComuns: [], itens: [] });
+});
+
+test("titulo das proximas chegadas segue o modal, nunca onibus por padrao", () => {
+  assert.equal(tituloProximosVeiculos("onibus"), "Próximos ônibus");
+  assert.equal(tituloProximosVeiculos("brt"), "Próximos ônibus do BRT");
+  assert.equal(tituloProximosVeiculos("trem"), "Próximos trens");
+  assert.equal(tituloProximosVeiculos("metro"), "Próximos metrôs");
+  assert.equal(tituloProximosVeiculos("vlt"), "Próximos VLTs");
+  assert.equal(tituloProximosVeiculos("barca"), "Próximas saídas");
+  assert.equal(tituloProximosVeiculos("todos"), "Próximos veículos");
+  assert.equal(tituloProximosVeiculos(null), "Próximos veículos");
 });

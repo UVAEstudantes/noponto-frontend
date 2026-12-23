@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Ponto",
     "slug": "NoPonto",
-    "version": "1.8.0-beta",
+    "version": "1.8.1-beta",
     "orientation": "portrait",
     "icon": "./assets/noponto_launcher_legacy.png",
     "scheme": "noponto",
@@ -20,7 +20,9 @@
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
       "package": "com.guilhermedesales.nononto",
-      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "web": {
       "output": "static",
@@ -43,7 +45,12 @@
       "expo-font",
       "expo-image",
       "expo-web-browser",
-      ["expo-navigation-bar", { "enforceContrast": false }],
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ],
       "expo-video",
       [
         "expo-notifications",
@@ -73,6 +80,15 @@
       "eas": {
         "projectId": "ab3db7e8-2478-49d6-a339-e639dcce1a34"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/ab3db7e8-2478-49d6-a339-e639dcce1a34",
+      "enabled": true,
+      "checkAutomatically": "NEVER",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

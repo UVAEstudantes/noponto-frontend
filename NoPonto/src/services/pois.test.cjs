@@ -58,8 +58,8 @@ function poi(extra = {}) {
   };
 }
 
-test('flag desligada fora do build dev e so busca com flag e versao', () => {
-  assert.equal(POIS_LINHA_ENABLED, false);
+test('flag ligada por padrao e so busca com flag e versao', () => {
+  assert.equal(POIS_LINHA_ENABLED, true);
   assert.equal(deveBuscarPois(false, 'versao-1'), false);
   assert.equal(deveBuscarPois(true, null), false);
   assert.equal(deveBuscarPois(true, ''), false);

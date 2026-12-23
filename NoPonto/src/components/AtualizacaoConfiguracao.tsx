@@ -7,6 +7,7 @@ import { buscarVersaoApp, versaoAtualApp } from '../services/avisosApi';
 import { extrairAtualizacaoApk } from '../services/atualizacaoApk';
 import { atualizacaoInternaDisponivel } from '../services/atualizacaoApp';
 import { FluxoAtualizacao } from './AtualizacaoApp';
+import { AtualizacaoOtaConfiguracao } from './AtualizacaoOta';
 import { mostrarToast } from './ui/ToastAcao';
 
 // Card "Atualizacao do app" em Configuracoes: mostra a versao instalada e
@@ -84,6 +85,8 @@ export function AtualizacaoConfiguracao() {
         </View>
       </View>
 
+      {producao && <AtualizacaoOtaConfiguracao />}
+
       {producao && temNova && atualizacao && (
         <>
           <View style={[styles.versoes, { backgroundColor: cores.fundoSecundario }]}>
@@ -137,7 +140,7 @@ export function AtualizacaoConfiguracao() {
             onPress={() => void verificar()}
             style={({ pressed }) => [
               styles.botao,
-              { opacity: verificando ? 0.6 : pressed ? 0.7 : 1 },
+              { opacity: verificando ? 0.85 : pressed ? 0.8 : 1 },
             ]}
           >
             {verificando && <ActivityIndicator size="small" color="#1A1A1A" />}
@@ -176,10 +179,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 52,
     backgroundColor: '#FFC107',
     borderRadius: 14,
     paddingHorizontal: 24,
     paddingVertical: 14,
   },
-  textoBotao: { fontSize: 15, fontWeight: '700', color: '#1A1A1A' },
+  textoBotao: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: '#1A1A1A',
+    textAlign: 'center',
+    flexShrink: 1,
+  },
 });

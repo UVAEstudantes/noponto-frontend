@@ -87,7 +87,6 @@ import {
 import {
   Banknote,
   Bus,
-  BusFront,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -116,7 +115,7 @@ import {
   University,
   X,
 } from "lucide-react-native";
-import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeBrt, IconeMetro, IconeOnibus, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import React, {
   useCallback,
   useEffect,
@@ -912,12 +911,12 @@ const Linhas = () => {
   }, []);
 
   const iconeBusca = useMemo<any>(() => {
-    if (modal === "BRT") return Bus;
+    if (modal === "BRT") return IconeBrt;
     if (modal === "Trem") return IconeTrem;
     if (modal === "Metro") return IconeMetro;
     if (modal === "VLT") return IconeVlt;
     if (modal === "Barcas") return IconeBarca;
-    return BusFront;
+    return IconeOnibus;
   }, [modal]);
 
   // ─── Busca ────────────────────────────────────────────────────────────────
@@ -1169,8 +1168,8 @@ const Linhas = () => {
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
 
   // ─── Ao selecionar sentido: carrega POIs ─────────────────────────────────
-  // Atras de EXPO_PUBLIC_POIS_LINHA_ENABLED, desligada por padrao:
-  // desligada, a secao nem aparece e o endpoint nem e chamado.
+  // Ligado por padrao; com EXPO_PUBLIC_POIS_LINHA_ENABLED=false a
+  // secao nem aparece e o endpoint nem e chamado.
 
   useEffect(() => {
     const itId = padraoVersaoSelecionado;

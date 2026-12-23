@@ -9,7 +9,7 @@ import {renderRadarVehicleCard} from './radarVehicleCardView';
 import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/terminalTracking';
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
-import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
+import { Bell, ChevronDown, ChevronRight, ChevronUp, Clock3,
   Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
@@ -32,7 +32,7 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoFrescorConsulta } from "@/src/services/apresentacaoRadar";
+import { textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
@@ -260,6 +260,17 @@ const ParadaSheet = ({
   const physicalNow = agora ?? Date.now();
   const terminalVehicles = contextoIndisponivel||!['onibus','todos'].includes(physicalModal)?[]:terminalRadarVehicles(terminalPresence,parada?.paradaId,vinculos??linhas.filter(l=>l.ativa).map(l=>({linhaId:l.linhaId})),chegadas,physicalNow);
   const ferroviaria = physicalModal === 'trem' || chegadas.some(c => c.modal === 'trem');
+  // Modal do titulo: o unico modal das chegadas manda (o filtro da
+  // tela pode estar em onibus numa estacao de VLT); sem chegada ou com
+  // mistura, vale o modal do lugar. Barca pela grade e saida programada.
+  const modaisChegadas = [...new Set(chegadas.map(c => c.modal ?? c.tipoRota).filter(Boolean))];
+  const modalTitulo = modaisChegadas.length === 1 ? modaisChegadas[0]
+    : physicalModal && physicalModal !== 'todos' ? physicalModal
+    : ferroviaria ? 'trem'
+    : chegadas.length > 0 && chegadas.every(c => c.nextVehiclesMode === "Departures") ? 'barca'
+    : null;
+  const identidadeParada = identidadeModalMapa(modalTitulo);
+  const IconeParada = identidadeParada.Icon;
   const sentidos = [...new globalThis.Map((vinculos ?? []).map(v => [v.sentidoId, v])).values()];
   const opcoesSentido = sentidos.map(v => ({ ...v,
     rotulo: /santa\s*cruz/i.test(v.destino) ? 'Santa Cruz' : /central/i.test(v.destino) ? 'Central' : null,
@@ -551,9 +562,9 @@ const ParadaSheet = ({
               }}
             >
               <View style={{ display: Dimensions.get("window").width < 360 ? "none" : "flex", width: 42, height: 42, borderRadius: 21, alignItems: "center",
-                justifyContent: "center", backgroundColor: misturar("#10B981", cores.fundoCard,
+                justifyContent: "center", backgroundColor: misturar(identidadeParada.cor, cores.fundoCard,
                   temaAtual === "escuro" ? 0.20 : 0.12) }}>
-                <MapPin size={21} color={temaAtual === "escuro" ? "#6EE7B7" : "#07883F"} />
+                <IconeParada size={21} color={temaAtual === "escuro" ? identidadeParada.cor : identidadeParada.texto} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -763,9 +774,7 @@ const ParadaSheet = ({
                   flex: 1,
                 }}
               >
-                {ferroviaria ? "Próximos trens"
-                  : physicalModal === "barca" || (chegadas.length > 0 && chegadas.every((c) => c.modal === "barca" || c.tipoRota === "barca" || c.nextVehiclesMode === "Departures"))
-                    ? "Próximas saídas" : "Próximos ônibus"}
+                {tituloProximosVeiculos(modalTitulo)}
               </Text>
               {onAtualizar && !contextoIndisponivel && (!ferroviaria || physicalModal === 'trem') && (
                 <Pressable
@@ -906,98 +915,44 @@ const ParadaSheet = ({
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
-                    badge: ['trem','metro','vlt','barca'].includes(c.modal ?? physicalModal ?? '')
-                      ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
-                      : <BusFront size={19} color={indicadorCor}/>,
-                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:2,
-                    metadata:<><Text
-                          style={{
-                            fontSize: 12,
-                            color: cores.textoSecundario,
-                            marginTop: 2,
-                          }}
-                        >
-                          {metadados.join(" · ")}
-                        </Text>
-                        <View
-                          style={{ flexDirection: "row", gap: 8, marginTop: 2 }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: "700", paddingHorizontal: 6,
-                            paddingVertical: 2, borderRadius: 999,
+                    badge: React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor }),
+                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:1,
+                    metadata:<View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
+                            paddingVertical: 1, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
                             {c.qualidade}
                           </Text>
                           {statusLabel && (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: cores.perigo,
-                                fontWeight: "700",
-                              }}
-                            >
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: cores.perigo, fontWeight: "700" }}>
                               {statusLabel}
                             </Text>
                           )}
-                          {confiancaLabel && (
-                            <Text
-                              style={{
-                                fontSize: 12,
-                                color: cores.textoSecundario,
-                              }}
-                            >
-                              Confianca {confiancaLabel}
+                        </View>,
+                    trailing:<View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: 8, flexShrink: 0 }}>
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text numberOfLines={1} style={{ fontSize: c.etaSeg == null ? 13 : 16, fontWeight: "800", color: textoPrimario }}>
+                            {c.etaSeg == null ? 'Sem previsão' : etaLabel || horarioLabel}
+                          </Text>
+                          {!!etaLabel && !!c.horarioPrevistoLocal && (
+                            <Text numberOfLines={1} style={{ fontSize: 11, color: cores.textoSecundario, marginTop: 1 }}>
+                              {c.horarioPrevistoLocal}
                             </Text>
                           )}
-                        </View></>,
-                    trailing:<View style={{ alignItems: "flex-end",maxWidth:110,marginLeft:8,flexShrink:0 }}>
-                        <Text
-                          style={{
-                            fontSize: 17,
-                            fontWeight: "800",
-                            color: textoPrimario,
-                          }}
-                        >
-                          {horarioLabel}
-                        </Text>
-                        {etaLabel && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            {etaLabel}
-                          </Text>
-                        )}
-                        {!itemExpandido && c.distanciaMetros != null && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            {Math.round(c.distanciaMetros)} m
-                          </Text>
-                        )}
-                        {!c.referenciaDisponivel && (
-                          <Text
-                            style={{
-                              fontSize: 12,
-                              color: cores.textoSecundario,
-                              marginTop: 2,
-                            }}
-                          >
-                            {c.qualidade === "Programado" ? "Estimativa pela grade" : "Sem posição no mapa"}
-                          </Text>
-                        )}
+                        </View>
                         {itemExpandido ? <ChevronUp size={15} color={cores.textoSecundario} />
                           : <ChevronRight size={15} color={cores.textoSecundario} />}
                       </View>,
                     children:itemExpandido && (
                         <View style={{ width: "100%", marginTop: 10, paddingTop: 10,
                           borderTopWidth: 1, borderTopColor: cores.bordaSuave }}>
+                          {(metadados.length > 0 || confiancaLabel || (!c.referenciaDisponivel && c.qualidade !== "Programado")) && (
+                            <Text style={{ fontSize: 12, color: cores.textoSecundario, marginBottom: 8 }}>
+                              {[metadados.join(" · "), confiancaLabel && `Confiança ${confiancaLabel}`,
+                                !c.referenciaDisponivel && c.qualidade !== "Programado" && "Sem posição no mapa"]
+                                .filter(Boolean).join(" · ")}
+                            </Text>
+                          )}
                           <View style={{ flexDirection: "row", gap: 6 }}>
                             {[
                               ...(c.distanciaMetros != null ? [{ Icon: MapPin,
