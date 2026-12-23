@@ -3,8 +3,8 @@ import { useTutorial } from "./tutorial/TutorialProvider";
 import TutorialTarget from "./tutorial/TutorialTarget";
 import { useTema } from "@/src/hooks/useTema";
 import { router, usePathname } from "expo-router";
+import { IconeLinhas } from "./iconesModais";
 import {
-  Bus,
   MapPinned,
   Settings,
   Repeat2,
@@ -27,12 +27,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 
 type TabRoute = "/perfil" | "/favoritos" | "/" | "/linhas" | "/configuracao";
-type TabItem = { href: TabRoute; label: string; Icon: LucideIcon };
+type TabItem = {
+  href: TabRoute;
+  label: string;
+  Icon: LucideIcon | typeof IconeLinhas;
+};
 const tabs: TabItem[] = [
   { href: "/perfil", label: "Perfil", Icon: UserRound },
   { href: "/favoritos", label: "Rotinas", Icon: Repeat2 },
   { href: "/", label: "Mapa", Icon: MapPinned },
-  { href: "/linhas", label: "Linhas", Icon: Bus },
+  { href: "/linhas", label: "Linhas", Icon: IconeLinhas },
   { href: "/configuracao", label: "Mais", Icon: Settings },
 ];
 function routeMatches(href: TabRoute, pathname: string) {
