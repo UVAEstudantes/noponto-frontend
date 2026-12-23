@@ -16,7 +16,7 @@ module.exports = ({ config }) => {
     ? process.env.NOPONTO_NATIVE_PROBE_GOOGLE_SERVICES_FILE || './android/app/google-services.json'
     : productionRadar
       ? process.env.NOPONTO_PRODUCTION_GOOGLE_SERVICES_FILE || './android/app/src/production/google-services.json'
-      : process.env.NOPONTO_DEV_GOOGLE_SERVICES_FILE;
+      : process.env.NOPONTO_DEV_GOOGLE_SERVICES_FILE || (development ? './android/app/google-services.json' : undefined);
   let radarOrigin;
   const radarApiOrigins = [process.env.EXPO_PUBLIC_RADAR_API_BASE_URL, process.env.EXPO_PUBLIC_API_FALLBACK_URL]
     .filter(Boolean).map(value => {
@@ -31,7 +31,7 @@ module.exports = ({ config }) => {
     : productionRadar ? config.android?.package : DEV_PACKAGE;
   let firebaseConfigured = false;
 
-  if ((nativeprobe || radar || productionRadar) && googleServicesFile) {
+  if ((development || nativeprobe || radar || productionRadar) && googleServicesFile) {
     try {
       const firebase = JSON.parse(fs.readFileSync(googleServicesFile, 'utf8'));
       firebaseConfigured = firebase.project_info?.project_id === 'noponto-2d820'
@@ -43,8 +43,8 @@ module.exports = ({ config }) => {
   }
 
   const remoteRequested = process.env.EXPO_PUBLIC_RADAR_REMOTE_ENABLED === 'true';
-  const remoteRadar = radar || productionRadar || (nativeprobe && remoteRequested);
-  const remoteEnabled = remoteRequested && (!(nativeprobe || radar || productionRadar) || firebaseConfigured);
+  const remoteRadar = radar || productionRadar || ((nativeprobe || development) && remoteRequested);
+  const remoteEnabled = remoteRequested && (!(development || nativeprobe || radar || productionRadar) || firebaseConfigured);
 
   if (remoteRadar) {
     let url;
@@ -95,6 +95,9 @@ module.exports = ({ config }) => {
       ...config.extra,
       radarApiOrigins,
       radarRemoteEnabled: remoteEnabled,
+      ...(development ? {
+        nativeRadarV1Enabled: firebaseConfigured,
+      } : {}),
       ...(radar ? {
         radarStandalone: true,
         radarApiOrigin: radarOrigin,
@@ -115,7 +118,7 @@ module.exports = ({ config }) => {
       ...(config.plugins ?? []),
       ['expo-dev-client', { addGeneratedScheme: development }],
       './plugins/withLocalAndroidVariants',
-      ...((radar || nativeprobe || productionRadar) ? ['./plugins/withRadarNativeMessaging'] : []),
+      ...((development || radar || nativeprobe || productionRadar) ? ['./plugins/withRadarNativeMessaging'] : []),
       ...(development || radar || nativeprobe || productionRadar ? ['expo-secure-store'] : []),
     ],
   };
