@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import Svg, { Circle, Line, Path } from "react-native-svg";
+import Svg, { Circle, Line, Path, Rect } from "react-native-svg";
 import { Activity, CircleHelp } from "lucide-react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
@@ -31,16 +31,22 @@ import {
 } from "@/src/services/lotacaoJae";
 import { buscarPerfilLotacaoJae } from "@/src/services/lotacaoJaeApi";
 
-const ALTURA_GRAFICO = 96;
+const ALTURA_FREQUENCIA = 72;
+const ALTURA_LOTACAO = 44;
 
 // Abaixo da tarifa, perto dos pontos de interesse. A pergunta que o
 // card responde: de quanto em quanto tempo esta linha costuma passar
 // neste sentido, agora e ao longo do dia? A resposta vem das viagens
 // reais medidas; sem base, o card diz que ainda esta medindo em vez
-// de inventar um numero. A mesma curva ganha a serie de lotacao
-// tipica inferida dos embarques Jae da linha e, no BRT, da estacao:
-// pagamento mede embarque, nao ocupacao, entao a serie e rotulada
-// como inferida, com a data da base, e some sem o perfil do backend.
+// de inventar um numero. O topo e resumo de relance (intervalo,
+// faixa e nivel de lotacao da hora); embarques, passagens, base e
+// datas sao detalhe e ficam na ajuda do ?. Frequencia e lotacao tem
+// graficos separados empilhados, cada um com seu rotulo, porque as
+// duas series sobrepostas na mesma curva se confundiam: viagens por
+// hora e embarques por viagem nao dividem unidade nem escala. A
+// lotacao tipica e inferida dos embarques Jae da linha e, no BRT,
+// da estacao: pagamento mede embarque, nao ocupacao, e a serie some
+// sem o perfil do backend.
 export default function FrequenciaMovimento({
   padraoVersaoId,
   modal,
@@ -155,23 +161,22 @@ export default function FrequenciaMovimento({
   const grafico = useMemo(
     () =>
       frequencia
-        ? pontosGraficoFrequencia(frequencia.horas, larguraGrafico, ALTURA_GRAFICO)
+        ? pontosGraficoFrequencia(frequencia.horas, larguraGrafico, ALTURA_FREQUENCIA)
         : { pontos: [], caminhoArea: "", caminhoLinha: "" },
     [frequencia, larguraGrafico],
   );
   const graficoLotacao = useMemo(
     () =>
       lotacao
-        ? pontosGraficoLotacao(lotacao.horas, larguraGrafico, ALTURA_GRAFICO)
+        ? pontosGraficoLotacao(lotacao.horas, larguraGrafico, ALTURA_LOTACAO)
         : { pontos: [], caminhoLinha: "" },
     [lotacao, larguraGrafico],
   );
   const pontoSelecionado = grafico.pontos.find(
     (ponto) => ponto.hora === horaSelecionada,
   );
-  const pontoLotacaoSelecionado = graficoLotacao.pontos.find(
-    (ponto) => ponto.hora === horaSelecionada,
-  );
+  const colunaGrafico = larguraGrafico / 24;
+  const xSelecionado = colunaGrafico * (horaSelecionada + 0.5);
   const itemLotacaoSelecionado = horaLotacao(lotacao ?? null, horaSelecionada);
   const textoLotacao = textoLotacaoHora(
     itemLotacaoSelecionado,
@@ -187,6 +192,20 @@ export default function FrequenciaMovimento({
           : nivel === "tranquilo"
             ? cores.sucesso
             : cores.textoSecundario;
+  // Resumo da lotacao no topo: nivel e onde ele vale, numa frase
+  // curta. Embarques e base sao detalhe da ajuda.
+  const escopoLotacao =
+    lotacao?.escopo === "estacao"
+      ? paradaNome
+        ? `em ${paradaNome}`
+        : "nesta estação"
+      : "nesta linha";
+  const resumoLotacao =
+    textoLotacao && itemLotacaoSelecionado
+      ? itemLotacaoSelecionado.nivel
+        ? `${rotuloNivel(itemLotacaoSelecionado.nivel)} ${escopoLotacao}`
+        : `Embarques típicos ${escopoLotacao}`
+      : null;
   const textoBaseJae = lotacao?.baseAte
     ? ` Base de embarques até ${lotacao.baseAte.slice(8, 10)}/${lotacao.baseAte.slice(5, 7)}.`
     : "";
@@ -253,14 +272,30 @@ export default function FrequenciaMovimento({
             style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}
           >
             É o ritmo real desta linha neste sentido, medido das viagens que
-            passaram. O gráfico mostra quantas viagens costumam passar em cada
-            hora; toque numa hora para ver o intervalo típico dela. A faixa
-            usual é onde a maioria dos intervalos caiu, então um ônibus pode
-            demorar mais ou menos que o número principal.
+            passaram. Toque numa hora dos gráficos para ver o resumo dela no
+            topo. A faixa usual é onde a maioria dos intervalos caiu, então um
+            ônibus pode demorar mais ou menos que o número principal.
             {lotacao
-              ? ` A linha tracejada é a lotação típica inferida dos embarques pagos no Jaé ${lotacao.escopo === "estacao" ? "nesta estação" : "nesta linha"}: é tendência de horário, não a ocupação do veículo agora.`
+              ? ` As barras de baixo são a lotação típica inferida dos embarques pagos no Jaé ${escopoLotacao}: é tendência de horário, não a ocupação do veículo agora. O perfil da linha soma os dois sentidos.`
               : ""}
           </Text>
+          {!carregando && (frequencia || lotacao) && (
+            <Text
+              style={{
+                fontSize: 12,
+                lineHeight: 17,
+                marginTop: 8,
+                color: cores.textoSecundario,
+              }}
+            >
+              {frequencia
+                ? `Às ${rotuloHora(horaSelecionada)}: ${destaque.detalhe || "ainda medindo neste horário"}. Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
+                : "Frequência deste sentido ainda medindo."}
+              {textoLotacao
+                ? ` ${textoLotacao.titulo} ${escopoLotacao}${textoLotacao.detalhe ? `: ${textoLotacao.detalhe}` : ""}.${textoBaseJae}`
+                : ""}
+            </Text>
+          )}
         </Animated.View>
       )}
 
@@ -331,7 +366,9 @@ export default function FrequenciaMovimento({
             <Skeleton
               style={{
                 width: "100%",
-                height: ALTURA_GRAFICO,
+                height:
+                  ALTURA_FREQUENCIA +
+                  (elegivelLotacao ? ALTURA_LOTACAO + 34 : 18),
                 borderRadius: 12,
                 marginTop: 14,
               }}
@@ -391,54 +428,73 @@ export default function FrequenciaMovimento({
                 color: cores.textoPrimario,
               }}
             >
-              {frequencia ? destaque.titulo : textoLotacao?.titulo}
+              {frequencia
+                ? destaque.titulo
+                : (resumoLotacao ?? textoLotacao?.titulo)}
             </Text>
-            <Text
-              style={{
-                fontSize: 12,
-                lineHeight: 17,
-                minHeight: 17,
-                marginTop: 3,
-                color: cores.textoSecundario,
-              }}
-            >
-              {frequencia ? destaque.detalhe : textoLotacao?.detalhe}
-            </Text>
-            {frequencia && textoLotacao && (
+            {/* Resumo da hora numa linha so: faixa usual e nivel de
+                lotacao. O resto (viagens, passagens, embarques,
+                base) fica na ajuda do ?. */}
+            {frequencia && (destaque.faixa || resumoLotacao) && (
               <View
                 style={{
                   flexDirection: "row",
-                  alignItems: "flex-start",
-                  gap: 8,
-                  marginTop: 8,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  columnGap: 8,
+                  rowGap: 2,
+                  marginTop: 3,
                 }}
               >
-                <View
-                  style={{
-                    width: 9,
-                    height: 9,
-                    borderRadius: 5,
-                    marginTop: 4,
-                    backgroundColor: corNivel(itemLotacaoSelecionado?.nivel ?? null),
-                  }}
-                />
-                <Text
-                  accessibilityLiveRegion="polite"
-                  style={{
-                    flex: 1,
-                    fontSize: 12,
-                    lineHeight: 17,
-                    color: cores.textoPrimario,
-                  }}
-                >
-                  <Text style={{ fontWeight: "700" }}>{textoLotacao.titulo}</Text>
-                  {lotacao?.escopo === "estacao"
-                    ? paradaNome
-                      ? ` em ${paradaNome}`
-                      : " nesta estação"
-                    : " nesta linha"}
-                  {textoLotacao.detalhe ? ` · ${textoLotacao.detalhe}` : ""}
-                </Text>
+                {frequencia && destaque.faixa && (
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      lineHeight: 17,
+                      color: cores.textoSecundario,
+                    }}
+                  >
+                    {destaque.faixa}
+                  </Text>
+                )}
+                {frequencia && destaque.faixa && resumoLotacao && (
+                  <Text
+                    style={{ fontSize: 12, color: cores.textoSecundario }}
+                  >
+                    ·
+                  </Text>
+                )}
+                {resumoLotacao && (
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: 5,
+                        backgroundColor: corNivel(
+                          itemLotacaoSelecionado?.nivel ?? null,
+                        ),
+                      }}
+                    />
+                    <Text
+                      accessibilityLiveRegion="polite"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 17,
+                        fontWeight: "700",
+                        color: cores.textoPrimario,
+                      }}
+                    >
+                      {resumoLotacao}
+                    </Text>
+                  </View>
+                )}
               </View>
             )}
 
@@ -448,8 +504,20 @@ export default function FrequenciaMovimento({
                 setLarguraGrafico(evento.nativeEvent.layout.width)
               }
             >
-              {larguraGrafico > 0 && (
-                <Svg width={larguraGrafico} height={ALTURA_GRAFICO}>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  marginBottom: 4,
+                  color: cores.textoSecundario,
+                }}
+              >
+                {frequencia
+                  ? "Viagens por hora"
+                  : "Viagens por hora · ainda medindo neste sentido"}
+              </Text>
+              {frequencia && larguraGrafico > 0 && (
+                <Svg width={larguraGrafico} height={ALTURA_FREQUENCIA}>
                   {grafico.caminhoArea !== "" && (
                     <Path
                       d={grafico.caminhoArea}
@@ -467,63 +535,81 @@ export default function FrequenciaMovimento({
                       strokeLinecap="round"
                     />
                   )}
-                  {graficoLotacao.caminhoLinha !== "" && (
-                    <Path
-                      d={graficoLotacao.caminhoLinha}
-                      fill="none"
-                      stroke={cores.textoSecundario}
+                  <Line
+                    x1={xSelecionado}
+                    y1={0}
+                    x2={xSelecionado}
+                    y2={ALTURA_FREQUENCIA}
+                    stroke={cores.textoSecundario}
+                    strokeWidth={1}
+                    strokeDasharray="3 3"
+                    opacity={0.55}
+                  />
+                  {pontoSelecionado && (
+                    <Circle
+                      cx={pontoSelecionado.x}
+                      cy={pontoSelecionado.y}
+                      r={5}
+                      fill={cores.fundoPrimario}
+                      stroke={cores.fundoCard}
                       strokeWidth={2}
-                      strokeDasharray="5 4"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
                     />
                   )}
-                  {graficoLotacao.pontos.map((ponto) => (
-                    <Circle
-                      key={`lotacao-${ponto.hora}`}
-                      cx={ponto.x}
-                      cy={ponto.y}
-                      r={ponto.hora === horaSelecionada ? 5 : 3.5}
-                      fill={corNivel(ponto.nivel)}
-                      stroke={cores.fundoCard}
-                      strokeWidth={1.5}
-                    />
-                  ))}
-                  {(pontoSelecionado ?? pontoLotacaoSelecionado) && (
-                    <>
+                </Svg>
+              )}
+              {lotacao && (
+                <>
+                  <Text
+                    numberOfLines={1}
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      marginTop: 10,
+                      marginBottom: 4,
+                      color: cores.textoSecundario,
+                    }}
+                  >
+                    {lotacao.escopo === "estacao"
+                      ? `Lotação típica ${escopoLotacao} · Jaé`
+                      : "Lotação típica da linha · Jaé"}
+                  </Text>
+                  {larguraGrafico > 0 && (
+                    <Svg width={larguraGrafico} height={ALTURA_LOTACAO}>
+                      {graficoLotacao.pontos.map((ponto) => (
+                        <Rect
+                          key={`lotacao-${ponto.hora}`}
+                          x={ponto.x - colunaGrafico / 2 + 1}
+                          y={ponto.y}
+                          width={Math.max(colunaGrafico - 2, 2)}
+                          height={Math.max(ALTURA_LOTACAO - ponto.y, 2)}
+                          rx={2}
+                          fill={corNivel(ponto.nivel)}
+                          opacity={ponto.hora === horaSelecionada ? 1 : 0.7}
+                        />
+                      ))}
                       <Line
-                        x1={(pontoSelecionado ?? pontoLotacaoSelecionado)!.x}
+                        x1={xSelecionado}
                         y1={0}
-                        x2={(pontoSelecionado ?? pontoLotacaoSelecionado)!.x}
-                        y2={ALTURA_GRAFICO}
+                        x2={xSelecionado}
+                        y2={ALTURA_LOTACAO}
                         stroke={cores.textoSecundario}
                         strokeWidth={1}
                         strokeDasharray="3 3"
                         opacity={0.55}
                       />
-                      {pontoSelecionado && (
-                      <Circle
-                        cx={pontoSelecionado.x}
-                        cy={pontoSelecionado.y}
-                        r={5}
-                        fill={cores.fundoPrimario}
-                        stroke={cores.fundoCard}
-                        strokeWidth={2}
-                      />
-                      )}
-                    </>
+                    </Svg>
                   )}
-                </Svg>
+                </>
               )}
-              {/* Uma coluna tocavel por hora do dia sobre o grafico:
-                  tocar escolhe a hora do destaque. */}
+              {/* Uma coluna tocavel por hora do dia sobre os dois
+                  graficos: tocar escolhe a hora do resumo. */}
               <View
                 style={{
                   position: "absolute",
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: ALTURA_GRAFICO,
+                  bottom: 0,
                   flexDirection: "row",
                 }}
               >
@@ -552,7 +638,7 @@ export default function FrequenciaMovimento({
                       semRipple
                       style={({ pressed }) => ({
                         flex: 1,
-                        height: ALTURA_GRAFICO,
+                        alignSelf: "stretch",
                         borderRadius: 6,
                         backgroundColor: selecionada
                           ? cores.fundoSecundario
@@ -593,22 +679,6 @@ export default function FrequenciaMovimento({
                 );
               })}
             </View>
-
-            <Text
-              style={{
-                fontSize: 11,
-                lineHeight: 15,
-                marginTop: 10,
-                color: cores.textoSecundario,
-              }}
-            >
-              {frequencia
-                ? `Viagens por hora neste sentido, medido das viagens reais${textoAtualizado}.`
-                : "Frequência deste sentido ainda medindo."}
-              {lotacao
-                ? ` Tracejado: lotação típica inferida dos embarques Jaé ${lotacao.escopo === "estacao" ? "nesta estação" : "nesta linha"}, não é tempo real.${textoBaseJae}`
-                : ""}
-            </Text>
           </>
         )}
       </View>

@@ -142,13 +142,28 @@ test('formato inesperado ou perfil sem medida vira null', () => {
 });
 
 test('texto da hora diz costuma e nomeia a base, sem ocupacao inventada', () => {
-  const perfil = normalizarPerfilLotacaoJae(resposta([horaResposta()]), 'util');
+  const perfil = normalizarPerfilLotacaoJae(
+    resposta([horaResposta({ embarquesPorViagem: 13.4, embarquesPorHora: 420.6 })]),
+    'util',
+  );
   const texto = textoLotacaoHora(horaLotacao(perfil, 7), perfil.escopo);
   assert.equal(texto.titulo, 'Costuma encher neste horário');
-  assert.match(texto.detalhe, /~38 embarques por viagem nesta estação/);
-  assert.match(texto.detalhe, /~420 embarques por hora/);
+  // Media de janela longa le inteira: nada de "13,4 embarques".
+  assert.match(texto.detalhe, /~13 embarques por viagem nesta estação/);
+  assert.match(texto.detalhe, /~421 embarques por hora/);
+  assert.doesNotMatch(texto.detalhe, /\d,\d/);
   assert.match(texto.detalhe, /base de 28 dias/);
   assert.doesNotMatch(texto.detalhe, /%/);
+
+  // Media abaixo de meio embarque nao vira zero.
+  const madrugada = normalizarPerfilLotacaoJae(
+    resposta([horaResposta({ embarquesPorViagem: 0.4, embarquesPorHora: 0.4 })]),
+    'util',
+  );
+  assert.match(
+    textoLotacaoHora(horaLotacao(madrugada, 7)).detalhe,
+    /menos de 1 embarques por viagem/,
+  );
 
   // Sem nivel do backend, so os embarques sao afirmados.
   const semNivel = normalizarPerfilLotacaoJae(
@@ -183,4 +198,8 @@ test('lotacaoJaeApi chama o endpoint do perfil com a estacao', () => {
   assert.match(fonte, /\/jae\/perfil-lotacao\/por-padrao-versao\//);
   assert.match(fonte, /params: paradaId \? \{ paradaId \}/);
   assert.match(fonte, /deveBuscarLotacaoJae/);
+  // BRT sem casamento da parada cai no perfil da linha, em vez de
+  // deixar aquele sentido so com a frequencia.
+  assert.match(fonte, /modal !== "brt" \|\| !paradaId/);
+  assert.match(fonte, /buscarUmaVez\(padraoVersaoId, null, tipoDia, signal\)/);
 });

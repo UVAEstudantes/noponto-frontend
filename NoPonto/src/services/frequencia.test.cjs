@@ -245,8 +245,11 @@ test('destaque diz agora so na hora atual do tipo de dia de hoje', () => {
     item,
   });
   assert.equal(agora.titulo, 'Agora, a cada ~8 min');
+  // Topo le de relance: faixa separada, numero inteiro no detalhe.
+  assert.equal(agora.faixa, 'Faixa usual: 6 min a 11 min');
   assert.match(agora.detalhe, /Faixa usual: 6 min a 11 min/);
-  assert.match(agora.detalhe, /7,5 viagens por hora/);
+  assert.match(agora.detalhe, /~8 viagens por hora/);
+  assert.doesNotMatch(agora.detalhe, /\d,\d/);
   assert.match(agora.detalhe, /120 passagens observadas/);
 
   const sabado = textoDestaqueFrequencia({
