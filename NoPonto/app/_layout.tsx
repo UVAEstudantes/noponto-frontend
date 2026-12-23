@@ -1,5 +1,6 @@
 import { GatewayMonitor } from '../src/components/GatewayStatus';
 import { AvisosApp } from '../src/components/AvisosApp';
+import { AtualizacaoOtaHost } from '../src/components/AtualizacaoOta';
 import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
@@ -161,6 +162,7 @@ const ConteudoLayout = () => {
       <TutorialOverlay />
       <GatewayMonitor ready={!opening && !carregandoTema} />
       <AvisosApp ready={!opening && !carregandoTema} />
+      <AtualizacaoOtaHost ready={!opening && !carregandoTema} />
       <AvisoPrevioRadar ready={!opening && !carregandoTema} />
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} mapaPronto={mapReady} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
