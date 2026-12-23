@@ -1,0 +1,55 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const configure = require('../app.config.js');
+const base = require('../app.json').expo;
+const profiles = require('../eas.json').build;
+
+function comEnv(env, fn) {
+  const keys = ['APP_VARIANT', 'NOPONTO_UPDATE_CHANNEL', 'EAS_BUILD'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  for (const key of keys) delete process.env[key];
+  Object.assign(process.env, env);
+  try {
+    return fn();
+  } finally {
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+}
+
+test('OTA aponta para o projeto Expo e trava na versao do app', () => {
+  assert.equal(base.updates.url, `https://u.expo.dev/${base.extra.eas.projectId}`);
+  assert.deepEqual(base.runtimeVersion, { policy: 'appVersion' });
+  assert.equal(base.updates.checkAutomatically, 'NEVER');
+});
+
+test('canal OTA sai do ambiente e cai no padrao da variante', () => {
+  const producao = comEnv({ APP_VARIANT: 'production', EAS_BUILD: 'true' }, () =>
+    configure({ config: structuredClone(base) }));
+  assert.equal(producao.updates.requestHeaders['expo-channel-name'], 'production');
+
+  const preview = comEnv(
+    { APP_VARIANT: 'production', EAS_BUILD: 'true', NOPONTO_UPDATE_CHANNEL: 'preview' },
+    () => configure({ config: structuredClone(base) }));
+  assert.equal(preview.updates.requestHeaders['expo-channel-name'], 'preview');
+
+  const dev = comEnv({ APP_VARIANT: 'development' }, () =>
+    configure({ config: structuredClone(base) }));
+  assert.equal(dev.updates.requestHeaders['expo-channel-name'], 'development');
+
+  assert.throws(
+    () => comEnv({ NOPONTO_UPDATE_CHANNEL: 'teste' }, () =>
+      configure({ config: structuredClone(base) })),
+    /NOPONTO_UPDATE_CHANNEL/);
+});
+
+test('perfis EAS carregam o canal do proprio build', () => {
+  assert.equal(profiles.development.channel, 'development');
+  assert.equal(profiles.preview.channel, 'preview');
+  assert.equal(profiles.production.channel, 'production');
+  for (const nome of ['development', 'preview', 'production']) {
+    assert.equal(profiles[nome].env.NOPONTO_UPDATE_CHANNEL, profiles[nome].channel);
+  }
+});

@@ -7,6 +7,7 @@ import { buscarVersaoApp, versaoAtualApp } from '../services/avisosApi';
 import { extrairAtualizacaoApk } from '../services/atualizacaoApk';
 import { atualizacaoInternaDisponivel } from '../services/atualizacaoApp';
 import { FluxoAtualizacao } from './AtualizacaoApp';
+import { AtualizacaoOtaConfiguracao } from './AtualizacaoOta';
 import { mostrarToast } from './ui/ToastAcao';
 
 // Card "Atualizacao do app" em Configuracoes: mostra a versao instalada e
@@ -83,6 +84,8 @@ export function AtualizacaoConfiguracao() {
           </Text>
         </View>
       </View>
+
+      {producao && <AtualizacaoOtaConfiguracao />}
 
       {producao && temNova && atualizacao && (
         <>

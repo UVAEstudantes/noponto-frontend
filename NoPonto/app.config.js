@@ -76,8 +76,21 @@ module.exports = ({ config }) => {
     throw new Error('Radar local de produção requer um cliente Firebase para com.guilhermedesales.nononto em android/app/src/production/google-services.json.');
   }
 
+  // Canal OTA embutido no APK: o CI local nao passa pelo EAS Build,
+  // entao o header expo-channel-name precisa sair daqui. Sem a
+  // variavel, desenvolvimento recebe development e o resto production.
+  const updateChannel = process.env.NOPONTO_UPDATE_CHANNEL
+    || (development || radar || nativeprobe ? 'development' : 'production');
+  if (!['development', 'preview', 'production'].includes(updateChannel)) {
+    throw new Error('NOPONTO_UPDATE_CHANNEL deve ser development, preview ou production.');
+  }
+
   return {
     ...config,
+    updates: {
+      ...config.updates,
+      requestHeaders: { 'expo-channel-name': updateChannel },
+    },
     ...(development || radar || nativeprobe ? {
       name: development || radar ? 'No Ponto Dev' : 'No Ponto',
       scheme: radar ? ['noponto-radar', 'noponto-dev'] : nativeprobe ? 'noponto-nativeprobe'
