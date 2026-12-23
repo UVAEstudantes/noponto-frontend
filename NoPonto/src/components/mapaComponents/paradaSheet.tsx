@@ -9,7 +9,7 @@ import {renderRadarVehicleCard} from './radarVehicleCardView';
 import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/terminalTracking';
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
-import { Bell, BusFront, ChevronDown, ChevronRight, ChevronUp, Clock3,
+import { Bell, ChevronDown, ChevronRight, ChevronUp, Clock3,
   Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
@@ -269,6 +269,8 @@ const ParadaSheet = ({
     : ferroviaria ? 'trem'
     : chegadas.length > 0 && chegadas.every(c => c.nextVehiclesMode === "Departures") ? 'barca'
     : null;
+  const identidadeParada = identidadeModalMapa(modalTitulo);
+  const IconeParada = identidadeParada.Icon;
   const sentidos = [...new globalThis.Map((vinculos ?? []).map(v => [v.sentidoId, v])).values()];
   const opcoesSentido = sentidos.map(v => ({ ...v,
     rotulo: /santa\s*cruz/i.test(v.destino) ? 'Santa Cruz' : /central/i.test(v.destino) ? 'Central' : null,
@@ -560,9 +562,9 @@ const ParadaSheet = ({
               }}
             >
               <View style={{ display: Dimensions.get("window").width < 360 ? "none" : "flex", width: 42, height: 42, borderRadius: 21, alignItems: "center",
-                justifyContent: "center", backgroundColor: misturar("#10B981", cores.fundoCard,
+                justifyContent: "center", backgroundColor: misturar(identidadeParada.cor, cores.fundoCard,
                   temaAtual === "escuro" ? 0.20 : 0.12) }}>
-                <MapPin size={21} color={temaAtual === "escuro" ? "#6EE7B7" : "#07883F"} />
+                <IconeParada size={21} color={temaAtual === "escuro" ? identidadeParada.cor : identidadeParada.texto} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text
@@ -913,9 +915,7 @@ const ParadaSheet = ({
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
-                    badge: ['trem','metro','vlt','barca'].includes(c.modal ?? physicalModal ?? '')
-                      ? React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor })
-                      : <BusFront size={19} color={indicadorCor}/>,
+                    badge: React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor }),
                     title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:1,
                     metadata:<View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
                           <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,

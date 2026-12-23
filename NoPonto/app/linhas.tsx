@@ -87,7 +87,6 @@ import {
 import {
   Banknote,
   Bus,
-  BusFront,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -116,7 +115,7 @@ import {
   University,
   X,
 } from "lucide-react-native";
-import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
+import { IconeBarca, IconeBrt, IconeMetro, IconeOnibus, IconeTrem, IconeVlt } from "@/src/components/iconesModais";
 import React, {
   useCallback,
   useEffect,
@@ -912,12 +911,12 @@ const Linhas = () => {
   }, []);
 
   const iconeBusca = useMemo<any>(() => {
-    if (modal === "BRT") return Bus;
+    if (modal === "BRT") return IconeBrt;
     if (modal === "Trem") return IconeTrem;
     if (modal === "Metro") return IconeMetro;
     if (modal === "VLT") return IconeVlt;
     if (modal === "Barcas") return IconeBarca;
-    return BusFront;
+    return IconeOnibus;
   }, [modal]);
 
   // ─── Busca ────────────────────────────────────────────────────────────────
