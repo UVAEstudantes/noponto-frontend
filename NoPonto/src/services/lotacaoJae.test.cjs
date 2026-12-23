@@ -20,7 +20,8 @@ const {
   deveBuscarLotacaoJae,
   horaLotacao,
   normalizarPerfilLotacaoJae,
-  pontosGraficoLotacao,
+  barrasGraficoLotacao,
+  fraseNivelLotacao,
   textoLotacaoHora,
 } = carregarTs('lotacaoJae.ts').exports;
 
@@ -176,21 +177,28 @@ test('texto da hora diz costuma e nomeia a base, sem ocupacao inventada', () => 
   );
 });
 
-test('grafico da lotacao usa escala propria e pula hora sem medida', () => {
+test('frase do resumo diz cheia, moderada ou tranquila', () => {
+  assert.equal(fraseNivelLotacao('cheio'), 'costuma estar cheia');
+  assert.equal(fraseNivelLotacao('movimentado'), 'costuma estar movimentada');
+  assert.equal(fraseNivelLotacao('moderado'), 'costuma estar moderada');
+  assert.equal(fraseNivelLotacao('tranquilo'), 'costuma estar tranquila');
+});
+
+test('barras da lotacao sobem pelo nivel e pulam hora sem nivel', () => {
   const perfil = normalizarPerfilLotacaoJae(
     resposta([
       horaResposta({ hora: 7, embarquesPorViagem: 40 }),
       horaResposta({ hora: 8, medindo: true }),
+      horaResposta({ hora: 9, nivelLotacao: null }),
       horaResposta({ hora: 12, embarquesPorViagem: 10, nivelLotacao: 'tranquilo' }),
     ]),
     'util',
   );
-  const { pontos, caminhoLinha } = pontosGraficoLotacao(perfil.horas, 240, 100);
-  assert.deepEqual(pontos.map((ponto) => ponto.hora), [7, 12]);
-  assert.equal(pontos[0].nivel, 'cheio');
-  assert.ok(pontos[0].y < pontos[1].y);
-  assert.match(caminhoLinha, /^M/);
-  assert.deepEqual(pontosGraficoLotacao([], 240, 100), { pontos: [], caminhoLinha: '' });
+  const barras = barrasGraficoLotacao(perfil.horas, 240, 100);
+  assert.deepEqual(barras.map((barra) => barra.hora), [7, 12]);
+  assert.equal(barras[0].nivel, 'cheio');
+  assert.ok(barras[0].y > 0 && barras[0].y < barras[1].y);
+  assert.deepEqual(barrasGraficoLotacao([], 240, 100), []);
 });
 
 test('lotacaoJaeApi chama o endpoint do perfil com a estacao', () => {

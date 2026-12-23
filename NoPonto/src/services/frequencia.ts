@@ -203,18 +203,23 @@ export function rotuloHora(hora: number): string {
 
 // Frase principal do card. "Agora" so quando e o tipo de dia de hoje
 // e a hora atual; tocando outra hora ou outro dia, a frase nomeia a
-// hora para nao parecer previsao do momento. O topo do card mostra
-// so titulo e faixa, que se leem de relance; viagens e passagens sao
-// detalhe e ficam na ajuda do card. Numero de relance e inteiro:
-// decimal de media nao ajuda a decidir nada na parada.
+// hora para nao parecer previsao do momento. O titulo nomeia o
+// escopo da medida: hoje o backend mede o sentido inteiro, entao o
+// padrao e "neste sentido" mesmo com uma parada selecionada na tela;
+// "nesta parada" so entra quando existir medida da parada. O topo do
+// card mostra so titulo e faixa, que se leem de relance; viagens e
+// passagens sao detalhe e ficam na ajuda do card. Numero de relance
+// e inteiro: decimal de media nao ajuda a decidir nada na parada.
 export function textoDestaqueFrequencia(opcoes: {
   tipoDia: TipoDiaFrequencia;
   tipoDiaHoje: TipoDiaFrequencia;
   horaSelecionada: number;
   horaAtual: number;
   item: HoraFrequencia | null;
+  escopo?: "sentido" | "parada";
 }): { titulo: string; faixa: string | null; detalhe: string } {
   const { tipoDia, tipoDiaHoje, horaSelecionada, horaAtual, item } = opcoes;
+  const onde = opcoes.escopo === "parada" ? "nesta parada" : "neste sentido";
   const intervalo = item ? intervaloDaHora(item) : null;
   const ehAgora = tipoDia === tipoDiaHoje && horaSelecionada === horaAtual;
   const quando = ehAgora
@@ -227,7 +232,7 @@ export function textoDestaqueFrequencia(opcoes: {
 
   if (!item || intervalo === null) {
     return {
-      titulo: `${quando}, ainda medindo`,
+      titulo: `${quando}, ainda medindo ${onde}`,
       faixa: null,
       detalhe:
         "Ainda não há viagens observadas o bastante neste horário para afirmar o intervalo.",
@@ -257,28 +262,29 @@ export function textoDestaqueFrequencia(opcoes: {
   }
 
   return {
-    titulo: `${quando}, a cada ~${formatarIntervalo(intervalo)}`,
+    titulo: `${quando}, a cada ~${formatarIntervalo(intervalo)} ${onde}`,
     faixa,
     detalhe: partes.join(" · "),
   };
 }
 
-export interface PontoGraficoFrequencia {
+export interface BarraGraficoFrequencia {
   hora: number;
   x: number;
   y: number;
   movimento: number;
 }
 
-// Geometria do grafico de area em coordenadas do desenho: uma coluna
-// por hora do dia (0 a 23), altura proporcional ao movimento e teto
-// com folga para o pico nao encostar na borda. Hora sem medida nao
-// vira ponto; a area liga as horas medidas vizinhas.
-export function pontosGraficoFrequencia(
+// Geometria das barras em coordenadas do desenho: uma coluna por
+// hora do dia (0 a 23), altura proporcional as viagens por hora e
+// teto com folga para o pico nao encostar na borda. Barra simples,
+// um dado so: a aba de frequencia nao carrega a lotacao junto. Hora
+// sem medida nao vira barra, fica o vao honesto.
+export function barrasGraficoFrequencia(
   horas: readonly HoraFrequencia[],
   largura: number,
   altura: number,
-): { pontos: PontoGraficoFrequencia[]; caminhoArea: string; caminhoLinha: string } {
+): BarraGraficoFrequencia[] {
   const medidas = horas
     .map((item) => ({ hora: item.hora, movimento: movimentoDaHora(item) }))
     .filter(
@@ -286,28 +292,14 @@ export function pontosGraficoFrequencia(
         item.movimento !== null,
     )
     .sort((a, b) => a.hora - b.hora);
-  if (medidas.length === 0 || largura <= 0 || altura <= 0) {
-    return { pontos: [], caminhoArea: "", caminhoLinha: "" };
-  }
+  if (medidas.length === 0 || largura <= 0 || altura <= 0) return [];
 
   const coluna = largura / 24;
   const teto = Math.max(...medidas.map((item) => item.movimento)) * 1.15;
-  const pontos = medidas.map((item) => ({
+  return medidas.map((item) => ({
     hora: item.hora,
     x: coluna * (item.hora + 0.5),
     y: altura - (item.movimento / teto) * altura,
     movimento: item.movimento,
   }));
-
-  const linha = pontos
-    .map((ponto, indice) => `${indice === 0 ? "M" : "L"}${ponto.x.toFixed(1)},${ponto.y.toFixed(1)}`)
-    .join(" ");
-  const primeiro = pontos[0];
-  const ultimo = pontos[pontos.length - 1];
-  const area =
-    pontos.length === 1
-      ? ""
-      : `${linha} L${ultimo.x.toFixed(1)},${altura} L${primeiro.x.toFixed(1)},${altura} Z`;
-
-  return { pontos, caminhoArea: area, caminhoLinha: linha };
 }
