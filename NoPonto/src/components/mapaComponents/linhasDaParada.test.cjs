@@ -9,7 +9,7 @@ const settle=()=>new Promise(r=>setImmediate(r));
 test('painel carrega uma vez; erro permite retry; trocar parada aborta e ignora resposta antiga',async()=>{
  const requests=[];const h=harness('src/components/mapaComponents/linhasDaParada.tsx',{
  'react-native-reanimated':{useReducedMotion:()=>false},'@/src/hooks/useTema':{useTema:()=>({cores:{},temaAtual:'claro'})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView',useSafeAreaInsets:()=>({top:20,bottom:20})},
- '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},'@/src/components/ui/EstadoErro':{__esModule:true,default:'EstadoErro'},'@/src/services/searchPresentation':{apresentarIdentidadeLinha:(l)=>({titulo:l.codigo,subtitulo:l.nome})},'@/src/constants/modaisMapa':{identidadeModalMapa:()=>({cor:'#f2b705'})},'@/src/types/estruturaV2':{categoriaModalV2:()=>'onibus'},'@/src/services/mobilidadeRio':{buscarModais:async()=>[]},'@/src/services/api':{api:{get:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))}}
+ '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},'@/src/components/ui/EstadoErro':{__esModule:true,default:'EstadoErro'},'@/src/services/searchPresentation':{apresentarIdentidadeLinha:(l)=>({titulo:l.codigo,subtitulo:l.nome})},'@/src/constants/modaisMapa':{identidadeModalMapa:()=>({cor:'#f2b705'})},'@/src/components/seloTuristica':{__esModule:true,default:'SeloTuristica'},'@/src/types/estruturaV2':{categoriaModalV2:()=>'onibus'},'@/src/services/mobilidadeRio':{buscarModais:async()=>[]},'@/src/services/api':{api:{get:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject}))}}
  });
  const props={paradaId:'a',nome:'Parada A'};h.render(props);h.flushEffects();button(h.render(props),'Ver linhas que passam nesta parada').props.onPress();h.render(props);h.flushEffects();assert.equal(requests.length,1);assert.ok(JSON.stringify(h.render(props)).includes('Carregando linhas da parada'));
  requests[0].reject(Error('offline'));await settle();h.render(props);h.flushEffects();const erroNode=nodes(h.render(props)).find(n=>n.type==='EstadoErro');assert.match(erroNode.props.titulo,/Não foi possível/);erroNode.props.aoTentarNovamente();h.render(props);h.flushEffects();assert.equal(requests.length,2);
@@ -27,4 +27,14 @@ test('linha da parada entra em foco pelo toque',()=>{
  assert.match(tela,/linhaFoco \? \[linhaFoco\] : linhasBaseEfetivas/);
  assert.match(tela,/Adicionar à lista/);
  assert.match(tela,/Sair do foco/);
+});
+
+test('card da linha nao quebra modal nem trunca sentidos',()=>{
+ const fonte=fs.readFileSync(filename,'utf8');
+ // Pill do nome tem teto e encolhe a fonte; subtitulo fica com o resto.
+ assert.match(fonte,/maxWidth: "58%", flexShrink: 1/);
+ assert.match(fonte,/adjustsFontSizeToFit minimumFontScale=\{0\.72\}/);
+ // Sentidos em largura total do card, sem limite de linhas.
+ assert.doesNotMatch(fonte,/numberOfLines=\{2\} style=\{\{ color: cores\.textoSecundario, fontSize: 13/);
+ assert.match(fonte,/Sentidos: /);
 });
