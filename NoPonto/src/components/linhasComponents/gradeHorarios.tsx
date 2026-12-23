@@ -19,6 +19,8 @@ interface Props {
   codigoLinha?: string | null;
   origemParadaCodigo?: string | null;
   origemNome?: string | null;
+  padraoVersaoId?: string | null;
+  sentidoId?: string | null;
   /** Intervalo calculado da grade, para a linha de Intervalo do card. */
   onIntervaloGrade?: (intervalo: string | null) => void;
 }
@@ -33,7 +35,7 @@ const ROTULO_DIA: Record<string, string> = {
 // ganha destaque no topo com a espera, e os horarios vem em malha
 // legivel: passados apagados, futuros normais. Com grade longa, a
 // janela inicial mostra o entorno da proxima e o resto abre no botao.
-export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome, onIntervaloGrade }: Props) {
+export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, origemNome, padraoVersaoId, sentidoId, onIntervaloGrade }: Props) {
   const { cores } = useTema();
   const [grade, setGrade] = useState<Grade | null>(null);
   const [aberta, setAberta] = useState(false);
@@ -46,11 +48,13 @@ export default function GradeHorarios({ modal, codigoLinha, origemParadaCodigo, 
     setCompleta(false);
     if ((modal !== "barca" && modal !== "trem") || !codigoLinha || !origemParadaCodigo) return;
     let ativo = true;
-    (modal === "trem" ? buscarGradeTrem : buscarGradeBarca)(codigoLinha, origemParadaCodigo)
+    (modal === "trem"
+      ? buscarGradeTrem(codigoLinha, origemParadaCodigo, padraoVersaoId, sentidoId)
+      : buscarGradeBarca(codigoLinha, origemParadaCodigo))
       .then((resultado) => { if (ativo) setGrade(resultado); })
       .catch(() => { if (ativo) setGrade(null); });
     return () => { ativo = false; };
-  }, [modal, codigoLinha, origemParadaCodigo]);
+  }, [modal, codigoLinha, origemParadaCodigo, padraoVersaoId, sentidoId]);
 
   useEffect(() => {
     onIntervaloGrade?.(grade ? intervaloDaGrade(grade.saidasUtc) : null);
