@@ -151,6 +151,49 @@ test('cards e chips usam PressablePadrao, clique na linha abre opcoes rapidas', 
   assert.match(form, /<PressablePadrao/);
   const lista = fs.readFileSync(
     path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
-  assert.match(lista, /<PressablePadrao semEscala key=\{opcao\.chave\}/);
+  assert.match(lista, /<PressablePadrao semEscala/);
   assert.match(lista, /tutorialControles \? aoAbrirConfig : aoAbrirOpcoes/);
+});
+
+test('reporte agrupado, texto desliza e nota reage sem borda na estrela', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Opcoes dentro de secao, nada solto na tela.
+  assert.match(form, /styles\.secao/);
+  // Texto cortado desliza (marquee) e respeita movimento reduzido.
+  assert.match(form, /function TextoDeslizante/);
+  assert.match(form, /Animated\.loop\(Animated\.sequence/);
+  assert.match(form, /movimentoReduzido \|\| excesso <= 4/);
+  // Reacao por nota: 1 desapontado, 5 radiante.
+  assert.match(form, /REACOES_NOTA/);
+  assert.match(form, /Frown, frase: 'Poxa, foi mal'/);
+  assert.match(form, /Laugh, frase: 'Amamos ouvir isso!'/);
+  // Estrela cheia sem contorno de outra cor: cor igual ao preenchimento.
+  assert.match(form, /color=\{cheia \? cores\.fundoPrimario : cores\.iconeSecundario\}/);
+  assert.doesNotMatch(form, /color=\{cores\.textoDestaque\}\s*\n\s*fill=/);
+});
+
+test('opcoes rapidas agrupadas: tiles, cartao e remover separado', () => {
+  const lista = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
+  assert.match(lista, /const primarias = opcoes\.filter/);
+  assert.match(lista, /const secundarias = opcoes\.filter/);
+  assert.match(lista, /Visível no mapa/);
+  assert.match(lista, /FadeInDown\.delay/);
+  // Estrela de favoritar cheia tambem sem contorno escuro.
+  assert.match(lista, /opcao\.chave === "favoritar" && favorita\s*\n\s*\? cores\.fundoPrimario/);
+});
+
+test('enviar sempre reage: falta descricao treme, valido carrega, erro aparece', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Botao nao fica desabilitado por falta de descricao: toque avisa.
+  assert.doesNotMatch(form, /disabled=\{!podeEnviar\}/);
+  assert.match(form, /disabled=\{enviando\}/);
+  assert.match(form, /Falta a descrição: conte pra gente/);
+  assert.match(form, /campoTextoRef\.current\?\.focus\(\)/);
+  // Carregando imediato e visivel, sucesso e erro com caixa propria.
+  assert.match(form, /setEnviando\(true\)/);
+  assert.match(form, /<ActivityIndicator/);
+  assert.match(form, /Enviando\.\.\./);
+  assert.match(form, /styles\.caixaErro/);
+  assert.match(form, /setEstado\('sucesso'\)/);
 });

@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bug, Check, ChevronDown, CircleHelp, Flag, HelpCircle, Lightbulb, MapPin, MessageCircle, Send, ShieldCheck, Star } from 'lucide-react-native';
+import { Annoyed, Bug, Check, ChevronDown, CircleHelp, Flag, Frown, HelpCircle, Laugh, Lightbulb, MapPin, Meh, MessageCircle, Send, ShieldCheck, Smile, Star } from 'lucide-react-native';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import { useTema } from '../hooks/useTema';
-import { hapticConfirmacao, hapticTick } from '../utils/haptics';
+import { hapticConfirmacao, hapticEncaixe, hapticTick } from '../utils/haptics';
 import {
   LIMITE_TEXTO_REPORTE, OPCOES_FREQUENCIA, OPCOES_IMPACTO,
   OPCOES_QUANDO, categoriasDoTipo, gerarTituloReporte, pedeDetalhesOcorrencia,
@@ -93,6 +94,152 @@ function Chips<T extends string>({
   );
 }
 
+// Texto de uma linha que nao cabe desliza devagar ate mostrar o resto,
+// espera, volta e repete (marquee). Quem prefere menos movimento ve o
+// texto parado, cortado com reticencias.
+function TextoDeslizante({ texto, style }: {
+  texto: string;
+  style: React.ComponentProps<typeof Text>['style'];
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [larguraCaixa, setLarguraCaixa] = useState(0);
+  const [larguraTexto, setLarguraTexto] = useState(0);
+  const deslocamento = useRef(new Animated.Value(0)).current;
+  const excesso = larguraTexto - larguraCaixa;
+  useEffect(() => {
+    deslocamento.setValue(0);
+    if (movimentoReduzido || excesso <= 4) return;
+    const ida = Animated.timing(deslocamento, {
+      toValue: -excesso, duration: Math.max(900, excesso * 30),
+      delay: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true,
+    });
+    const volta = Animated.timing(deslocamento, {
+      toValue: 0, duration: Math.max(700, excesso * 22),
+      delay: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true,
+    });
+    const ciclo = Animated.loop(Animated.sequence([ida, volta]));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [texto, excesso, movimentoReduzido, deslocamento]);
+  return (
+    <View
+      style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
+      onLayout={e => setLarguraCaixa(e.nativeEvent.layout.width)}
+    >
+      <Animated.View style={{
+        alignSelf: 'flex-start', flexShrink: 0,
+        transform: [{ translateX: deslocamento }],
+      }}>
+        <Text
+          numberOfLines={1}
+          onLayout={e => setLarguraTexto(e.nativeEvent.layout.width)}
+          style={style}
+        >
+          {texto}
+        </Text>
+      </Animated.View>
+    </View>
+  );
+}
+
+const REACOES_NOTA: { Icone: typeof Frown; frase: string }[] = [
+  { Icone: Frown, frase: 'Poxa, foi mal' },
+  { Icone: Annoyed, frase: 'Podia ser melhor' },
+  { Icone: Meh, frase: 'Tá no caminho' },
+  { Icone: Smile, frase: 'Que bom!' },
+  { Icone: Laugh, frase: 'Amamos ouvir isso!' },
+];
+
+// Estrela da nota: cheia e amarelo puro, sem contorno de outra cor;
+// vazia e so o contorno cinza. Ao escolher, as cheias pulam em cascata.
+function EstrelaNota({ cheia, ordem, cores }: {
+  cheia: boolean;
+  ordem: number;
+  cores: ReturnType<typeof useTema>['cores'];
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const escala = useRef(new Animated.Value(1)).current;
+  const anterior = useRef(cheia);
+  useEffect(() => {
+    if (anterior.current === cheia) return;
+    anterior.current = cheia;
+    if (movimentoReduzido || !cheia) return;
+    escala.setValue(0.6);
+    Animated.spring(escala, {
+      toValue: 1, damping: 9, stiffness: 260, delay: ordem * 55,
+      useNativeDriver: true,
+    }).start();
+  }, [cheia, ordem, movimentoReduzido, escala]);
+  return (
+    <Animated.View style={{ transform: [{ scale: escala }] }}>
+      <Star
+        size={30}
+        color={cheia ? cores.fundoPrimario : cores.iconeSecundario}
+        fill={cheia ? cores.fundoPrimario : 'transparent'}
+        strokeWidth={2}
+      />
+    </Animated.View>
+  );
+}
+
+// Nota com reacao: o rosto acompanha a nota, do desapontado ao radiante,
+// entrando com um pulo e leve giro a cada troca.
+function NotaApp({ nota, aoEscolher, cores }: {
+  nota?: number;
+  aoEscolher: (nota?: number) => void;
+  cores: ReturnType<typeof useTema>['cores'];
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const pulo = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (nota === undefined || movimentoReduzido) return;
+    pulo.setValue(0.4);
+    Animated.spring(pulo, {
+      toValue: 1, damping: 8, stiffness: 240, useNativeDriver: true,
+    }).start();
+  }, [nota, movimentoReduzido, pulo]);
+  const reacao = nota ? REACOES_NOTA[nota - 1] : null;
+  const IconeReacao = reacao?.Icone ?? Meh;
+  return (
+    <View style={styles.notaLinha}>
+      <View style={styles.notas}>
+        {[1, 2, 3, 4, 5].map(valor => (
+          <PressablePadrao
+            key={valor}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: nota === valor }}
+            accessibilityLabel={`Nota ${valor} de 5`}
+            onPress={() => { hapticTick(); aoEscolher(nota === valor ? undefined : valor); }}
+            style={({ pressed }) => [styles.notaBotao, { transform: [{ scale: pressed ? 1.15 : 1 }] }]}
+          >
+            <EstrelaNota cheia={nota !== undefined && valor <= nota} ordem={valor - 1} cores={cores} />
+          </PressablePadrao>
+        ))}
+      </View>
+      <View
+        accessibilityLiveRegion="polite"
+        style={[styles.reacaoNota, { backgroundColor: cores.fundoSecundario }]}
+      >
+        <Animated.View style={{
+          transform: [
+            { scale: pulo },
+            { rotate: pulo.interpolate({ inputRange: [0.4, 1], outputRange: ['-18deg', '0deg'] }) },
+          ],
+        }}>
+          <IconeReacao
+            size={22}
+            color={reacao ? cores.textoDestaque : cores.iconeSecundario}
+            strokeWidth={2}
+          />
+        </Animated.View>
+        <Text style={{ color: reacao ? cores.textoPrimario : cores.textoSecundario, fontSize: 12, fontWeight: '700' }}>
+          {reacao?.frase ?? 'Toque pra avaliar'}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 // Formulario guiado e curto: tipo, categoria e descricao na frente;
 // detalhes de ocorrencia recolhidos como opcionais. Titulo gerado da
 // categoria e do contexto. Sem dado pessoal e sem log na tela: o
@@ -121,6 +268,7 @@ export function FormularioReporte({
   const tutorial = useTutorial();
   const insets = useSafeAreaInsets();
   const rolagem = useRef<ScrollView>(null);
+  const campoTextoRef = useRef<TextInput>(null);
   const alturaFundo = useRef(0);
   const [recuoTeclado, setRecuoTeclado] = useState(0);
   useEffect(() => {
@@ -146,6 +294,7 @@ export function FormularioReporte({
   const [diagnosticoAjudaAberta, setDiagnosticoAjudaAberta] = useState(false);
   const [estado, setEstado] = useState<Estado>('editando');
   const [jaGuardado, setJaGuardado] = useState(false);
+  const [enviando, setEnviando] = useState(false);
   useEffect(() => {
     if (!visivel) return;
     setTipo(tipoInicial); setTitulo(tituloInicial); setTexto('');
@@ -153,6 +302,7 @@ export function FormularioReporte({
     setQuando(undefined); setFrequencia(undefined); setImpacto(undefined);
     setNota(undefined); setLinhaInformada('');
     setIncluirDiagnostico(true); setDetalhesAberto(false); setDiagnosticoAjudaAberta(false);
+    setEnviando(false); setErro(''); setEstado('editando');
     if (tituloInicial) return;
     let ativo = true;
     void AsyncStorage.getItem(CHAVE_RASCUNHO).then((raw) => {
@@ -263,20 +413,45 @@ export function FormularioReporte({
     }).start();
   }, [estado, escalaSucesso]);
 
+  // Tremida curta no campo/botao: o toque sempre tem resposta, mesmo
+  // quando falta descricao ou o envio falha.
+  const tremida = useRef(new Animated.Value(0)).current;
+  const tremer = () => {
+    hapticEncaixe();
+    tremida.setValue(0);
+    Animated.sequence([1, -1, 0.7, -0.7, 0].map(alvo => Animated.timing(tremida, {
+      toValue: alvo, duration: 55, useNativeDriver: true,
+    }))).start();
+  };
+  const estiloTremida = {
+    transform: [{ translateX: tremida.interpolate({ inputRange: [-1, 1], outputRange: [-7, 7] }) }],
+  };
+
   const enviar = async () => {
     if (guardando.current) return;
     const validacao = validarReporte({
       tipo, titulo, texto, categoria, quando, frequencia, impacto, nota,
     });
     if (!validacao.valido) {
+      // Botao nunca fica morto: avisa o que falta, treme e leva o foco
+      // direto pra descricao.
       setEstado('erro');
-      setErro(validacao.erro);
+      setErro(texto.trim() ? validacao.erro : 'Falta a descrição: conte pra gente o que aconteceu.');
+      tremer();
+      campoTextoRef.current?.focus();
+      rolagem.current?.scrollToEnd({ animated: true });
       return;
     }
     guardando.current = true;
+    setEnviando(true);
+    setEstado('editando');
     setErro('');
+    hapticTick();
     try {
-      const { duplicado } = await guardarReportePendente({
+      // Carregando visivel por um instante minimo: guardar e local e
+      // rapido demais pra pessoa perceber que o toque funcionou.
+      const [{ duplicado }] = await Promise.all([
+        guardarReportePendente({
         tipo,
         titulo: titulo.trim() || tituloGerado,
         texto,
@@ -299,16 +474,20 @@ export function FormularioReporte({
                 ? { linhaCodigo: linhaInformada.trim().slice(0, 30) } : {}),
             }
           : undefined,
-      });
+        }),
+        new Promise(resolve => setTimeout(resolve, 450)),
+      ]);
       setJaGuardado(duplicado);
       setEstado('sucesso');
     } catch (e) {
+      tremer();
       setEstado('erro');
       setErro(e instanceof ErroLimiteReporte
         ? `Você enviou vários reportes em pouco tempo. Aguarde ${textoAguardarReporte(e.aguardarMs)} e tente de novo — seu texto continua aqui.`
         : 'Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
     } finally {
       guardando.current = false;
+      setEnviando(false);
     }
   };
 
@@ -406,12 +585,13 @@ export function FormularioReporte({
                         }]}>
                           {opcao.rotulo}
                         </Text>
-                        <Text numberOfLines={1} style={[styles.subtituloTipo, {
-                          color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
-                          opacity: selecionado ? 0.75 : 1,
-                        }]}>
-                          {opcao.subtitulo}
-                        </Text>
+                        <TextoDeslizante
+                          texto={opcao.subtitulo}
+                          style={[styles.subtituloTipo, {
+                            color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
+                            opacity: selecionado ? 0.75 : 1,
+                          }]}
+                        />
                       </View>
                     </PressablePadrao>
                   );
@@ -438,11 +618,13 @@ export function FormularioReporte({
               {!!contextoRotulo && (
                 <View style={[styles.contextoChip, { backgroundColor: cores.fundoSecundario }]}>
                   <MapPin size={14} color={cores.textoDestaque} />
-                  <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 13, fontWeight: '600' }}>
-                    Sobre: {contextoRotulo}
-                  </Text>
+                  <TextoDeslizante
+                    texto={`Sobre: ${contextoRotulo}`}
+                    style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: '600' }}
+                  />
                 </View>
               )}
+              <View style={[styles.secao, { backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave }]}>
               {rotulo(tipo === 'linha_faltando' ? 'O que está faltando?' : 'Sobre o quê?')}
               <Chips
                 opcoes={categorias}
@@ -459,7 +641,7 @@ export function FormularioReporte({
                     accessibilityLabel="Linha ou parada que falta"
                     value={linhaInformada}
                     onChangeText={setLinhaInformada}
-                    placeholder="Ex.: 838, sentido Recreio, na Estrada do Rio Grande"
+                    placeholder="Ex.: 838, sentido Recreio"
                     placeholderTextColor={cores.textoSecundario}
                     maxLength={80}
                     style={[styles.campoTitulo, {
@@ -469,6 +651,7 @@ export function FormularioReporte({
                   />
                 </>
               )}
+              </View>
 
               {pedeDetalhesOcorrencia(tipo) && (
                 <View>
@@ -502,28 +685,10 @@ export function FormularioReporte({
               )}
 
               {pedeNota(tipo) && (
-                <>
+                <View style={[styles.secao, { backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave }]}>
                   {rotulo('Nota para o app (opcional)')}
-                  <View style={styles.notas}>
-                    {[1, 2, 3, 4, 5].map(valor => (
-                      <PressablePadrao
-                        key={valor}
-                        accessibilityRole="radio"
-                        accessibilityState={{ selected: nota === valor }}
-                        accessibilityLabel={`Nota ${valor} de 5`}
-                        onPress={() => { hapticTick(); setNota(nota === valor ? undefined : valor); }}
-                        style={({ pressed }) => [styles.notaBotao, { transform: [{ scale: pressed ? 1.2 : 1 }] }]}
-                      >
-                        <Star
-                          size={28}
-                          color={cores.textoDestaque}
-                          fill={nota !== undefined && valor <= nota ? cores.fundoPrimario : 'transparent'}
-                          strokeWidth={2}
-                        />
-                      </PressablePadrao>
-                    ))}
-                  </View>
-                </>
+                  <NotaApp nota={nota} aoEscolher={setNota} cores={cores} />
+                </View>
               )}
 
               <View style={styles.linhaRotulo}>
@@ -534,10 +699,12 @@ export function FormularioReporte({
                   </Text>
                 )}
               </View>
+              <Animated.View style={estiloTremida}>
               <TextInput
+                ref={campoTextoRef}
                 accessibilityLabel="Descrição do reporte"
                 value={texto}
-                onChangeText={setTexto}
+                onChangeText={valor => { setTexto(valor); if (estado === 'erro') { setEstado('editando'); setErro(''); } }}
                 placeholder={categoriaAtual?.placeholder
                   ?? 'Conte com suas palavras. Quanto mais detalhe, melhor.'}
                 placeholderTextColor={cores.textoSecundario}
@@ -545,10 +712,13 @@ export function FormularioReporte({
                 onFocus={() => setTimeout(() => rolagem.current?.scrollToEnd({ animated: true }), 80)}
                 maxLength={LIMITE_TEXTO_REPORTE}
                 style={[styles.campoTexto, {
-                  color: cores.textoPrimario, borderColor: cores.borda,
+                  color: cores.textoPrimario,
+                  borderColor: estado === 'erro' && !texto.trim() ? cores.perigo : cores.borda,
+                  borderWidth: estado === 'erro' && !texto.trim() ? 1.5 : 1,
                   backgroundColor: cores.fundoPainel,
                 }]}
               />
+              </Animated.View>
 
               <View style={styles.diagnosticoLinha}>
                 <ShieldCheck size={16} color={cores.textoSecundario} />
@@ -590,23 +760,37 @@ export function FormularioReporte({
               )}
 
               {estado === 'erro' && !!erro && (
-                <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>
+                <View accessibilityLiveRegion="assertive" style={styles.caixaErro}>
+                  <Text style={styles.erro}>{erro}</Text>
+                </View>
               )}
+              <Animated.View style={estiloTremida}>
               <PressablePadrao
                 accessibilityRole="button"
-                accessibilityLabel="Enviar reporte"
+                accessibilityLabel={enviando ? 'Enviando reporte' : 'Enviar reporte'}
                 accessibilityHint={textoFaltando || undefined}
-                disabled={!podeEnviar}
-                accessibilityState={{ disabled: !podeEnviar }}
+                disabled={enviando}
+                accessibilityState={{ disabled: enviando, busy: enviando }}
                 onPress={() => void enviar()}
                 style={({ pressed }) => [styles.botaoEnviar, {
-                  backgroundColor: cores.fundoPrimario, opacity: podeEnviar ? 1 : 0.45,
-                  transform: [{ scale: pressed && podeEnviar ? 0.98 : 1 }],
+                  backgroundColor: cores.fundoPrimario,
+                  opacity: enviando ? 0.75 : podeEnviar ? 1 : 0.55,
+                  transform: [{ scale: pressed ? 0.97 : 1 }],
                 }]}
               >
-                <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
-                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
+                {enviando ? (
+                  <>
+                    <ActivityIndicator size="small" color={cores.textoSobrePrimario} />
+                    <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviando...</Text>
+                  </>
+                ) : (
+                  <>
+                    <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
+                    <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
+                  </>
+                )}
               </PressablePadrao>
+              </Animated.View>
               {temTexto && (
                 <PressablePadrao
                   accessibilityRole="button"
@@ -655,7 +839,7 @@ const styles = StyleSheet.create({
     minHeight: 104, borderWidth: 1, borderRadius: 16, padding: 14,
     fontSize: 15, textAlignVertical: 'top',
   },
-  rotulo: { fontSize: 13, fontWeight: '700', marginTop: 6 },
+  rotulo: { fontSize: 13, fontWeight: '700' },
   linhaRotulo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   contador: { fontSize: 12 },
   botaoAjuda: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
@@ -680,19 +864,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row', gap: 6, alignItems: 'center', alignSelf: 'flex-start',
     minHeight: 36, paddingHorizontal: 4,
   },
+  secao: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 10 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
-    minHeight: 40, borderWidth: 1, borderRadius: 999, paddingHorizontal: 13,
+    minHeight: 38, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12,
     alignItems: 'center', justifyContent: 'center',
   },
   textoChip: { fontSize: 13, fontWeight: '600' },
-  notas: { flexDirection: 'row', gap: 4 },
-  notaBotao: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
+  notas: { flexDirection: 'row', gap: 2 },
+  notaBotao: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
+  reacaoNota: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 999,
+    paddingHorizontal: 12, minHeight: 40,
+  },
   campoTitulo: {
     minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, fontSize: 15,
   },
   linhaInterruptor: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  erro: { color: '#BF4545', fontSize: 13, lineHeight: 17 },
+  caixaErro: {
+    borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11,
+    backgroundColor: 'rgba(239,68,68,.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,.35)',
+  },
+  erro: { color: '#BF4545', fontSize: 13, lineHeight: 17, fontWeight: '600' },
   botaoEnviar: {
     minHeight: 54, borderRadius: 16, alignItems: 'center', flexDirection: 'row', gap: 8,
     justifyContent: 'center', paddingHorizontal: 24, marginTop: 4,
