@@ -19,9 +19,14 @@ function comEnv(env, fn) {
   }
 }
 
-test('OTA aponta para o projeto Expo e trava na versao do app', () => {
+test('OTA aponta para o projeto Expo e runtime nao segue a versao', () => {
   assert.equal(base.updates.url, `https://u.expo.dev/${base.extra.eas.projectId}`);
-  assert.deepEqual(base.runtimeVersion, { policy: 'appVersion' });
+  // Runtime fixo, nomeado pelo APK que trouxe a base nativa atual.
+  // Com policy appVersion, cada bump de versao isolava o APK anterior
+  // e nenhum OTA publicado da main alcancava quem ja tinha o app.
+  // So muda junto de mudanca nativa, nunca no bump de release.
+  assert.equal(typeof base.runtimeVersion, 'string');
+  assert.match(base.runtimeVersion, /^\d+\.\d+\.\d+-beta$/);
   assert.equal(base.updates.checkAutomatically, 'NEVER');
 });
 

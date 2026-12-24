@@ -10,9 +10,18 @@ exigindo APK novo pelo fluxo atual.
 - Canal embutido no APK: `development`, `preview` ou `production`
   (header `expo-channel-name` em `app.config.js`, definido por
   `NOPONTO_UPDATE_CHANNEL` no CI e nos perfis do `eas.json`).
-- `runtimeVersion` segue a versão do app (`appVersion`): um pacote
-  OTA só chega em APK da mesma versão. Publicar OTA a partir de uma
-  versão que ainda não virou APK não alcança ninguém.
+- `runtimeVersion` é uma string fixa no `app.json`, nomeada pelo APK
+  que trouxe a base nativa atual (hoje `1.8.2-beta`). Ela não segue
+  a versão do app: com a policy `appVersion`, cada bump de release
+  isolava o APK anterior e nenhum OTA publicado da main alcançava
+  quem já tinha o app instalado, que é justamente quem precisa da
+  atualização. A runtime só muda junto de mudança nativa, no mesmo
+  PR, nunca no bump de versão da promoção. APK antigo, de runtime
+  anterior, não recebe pacote novo e atualiza pelo APK, como antes.
+- Canal que nunca recebeu publicação não existe no Expo: o app
+  recebe 404 ao verificar e mostra que a atualização rápida ainda
+  não foi publicada para o canal. Publicar o primeiro pacote cria o
+  canal.
 - O app verifica ao abrir, depois da tela inicial, e oferece
   atualizar num aviso com progresso e reinício. Em Configurações,
   "Verificar atualização rápida" faz a mesma coisa na mão.
@@ -21,13 +30,21 @@ exigindo APK novo pelo fluxo atual.
 
 ## Publicar uma atualização
 
-Na pasta `NoPonto`, com a versão do código igual à do APK instalado:
+O caminho normal é o workflow `Atualizacao rapida (OTA)` em Actions:
+push na main publica sozinho no canal `production` a partir da main,
+e a execução manual permite escolher canal, mensagem e, quando
+preciso, uma runtime alvo diferente da do `app.json`.
 
-```powershell
-eas update --channel preview --message "descricao da correcao"
-```
+Runtime alvo serve para alcançar APK de runtime anterior quando o
+JavaScript atual é compatível com a base nativa dele (conferir o diff
+de `package.json`, plugins e `app.config.js` entre as duas versões
+antes). Exemplo: o APK 1.8.1-beta tem runtime `1.8.1-beta`, da época
+da policy `appVersion`, e o JavaScript da 1.8.2-beta não mudou nada
+nativo, então publicar manualmente com canal `production` e runtime
+alvo `1.8.1-beta` entrega a 1.8.2 dentro do app para quem está na
+1.8.1.
 
-Testar no aparelho com APK do canal `preview`. Só depois:
+Na mão, na pasta `NoPonto`, o equivalente é:
 
 ```powershell
 eas update --channel production --message "descricao da correcao"
@@ -43,52 +60,12 @@ para quem exceder; não vira plano pago sozinho.
 eas update:rollback --channel production
 ```
 
-## Publicar pelo CI (opcional)
+## Workflow
 
-Criar um token em expo.dev (Account settings, Access tokens) e
-guardar no GitHub como secret `EXPO_TOKEN` do repositório
-`noponto-frontend`. Depois colar este workflow em
-`.github/workflows/ota.yml` (arquivo de workflow não entra por PR
-automatizado):
-
-```yaml
-name: Atualizacao rapida (OTA)
-
-on:
-  workflow_dispatch:
-    inputs:
-      canal:
-        description: Canal do update
-        type: choice
-        options: [preview, production]
-        default: preview
-      mensagem:
-        description: Descricao da correcao
-        required: true
-        type: string
-
-jobs:
-  ota:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: develop
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: NoPonto/pnpm-lock.yaml
-      - name: Instalar dependencias
-        working-directory: NoPonto
-        run: pnpm install --frozen-lockfile
-      - name: Publicar update
-        working-directory: NoPonto
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli update --channel "${{ inputs.canal }}" --message "${{ inputs.mensagem }}" --non-interactive
-```
+O arquivo `.github/workflows/ota.yml` não entra por PR automatizado:
+quando ele mudar, a versão nova é entregue como arquivo para colar no
+repositório. Ele usa o secret `EXPO_TOKEN` do repositório
+`noponto-frontend`.
 
 O primeiro APK com OTA embutido é o que liga o sistema: APK antigo
 não sabe receber pacote nenhum.
