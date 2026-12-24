@@ -1,6 +1,7 @@
 import { compararConteudoNotificacao, selecionarItensNotificacao, type ConteudoNotificacaoRadar, type ItemNotificacaoRadar } from './notificacoesRadar';
 import type { PreviaNotificacaoRadar } from './previaNotificacaoRadar';
 import type { ResultadoLocal } from './notificacaoLocalCanal';
+import { identidadeRadarLinha } from './searchPresentation';
 
 export interface SnapshotRadarEspera { chave: string; ativo: boolean; previa: PreviaNotificacaoRadar }
 export type EstadoRadarEspera = 'ativo' | 'pausado' | 'sem previsões' | 'encerrado';
@@ -18,14 +19,22 @@ export function textoNotificacaoRadar(conteudo: ConteudoNotificacaoRadar) {
   const prioritarias = new Set(conteudo.prioridades.map(p => p.id));
   const { itens, adicionais } = selecionarItensNotificacao(conteudo);
   // Agrupa veículos da mesma linha: o resumo expande, mas não repete "chega" por veículo.
-  const grupos: { linhaId: string; codigo: string; tipo: ItemNotificacaoRadar['tipo']; horarios: string[]; prioritaria: boolean }[] = [];
+  // Nome publico, nao codigo tecnico: VLT vira "Linha 4 Laranja" e
+  // barca anuncia o destino da saida ("Barca para Praça XV"), igual a
+  // voz. Barca e saida pela grade, e o texto diz isso sem prometer GPS.
+  const identidadeDe = (item: ItemNotificacaoRadar) => identidadeRadarLinha({
+    codigo: item.codigo, nome: item.nomeLinha, modal: item.modal,
+    destino: item.destino, paradaNome: conteudo.paradaNome,
+  });
+  const grupos: { linhaId: string; nome: string; categoria: string; tipo: ItemNotificacaoRadar['tipo']; horarios: string[]; prioritaria: boolean }[] = [];
   for (const item of itens) {
-    const grupo = grupos.find(g => g.linhaId === item.linhaId && g.codigo === item.codigo && g.tipo === item.tipo);
+    const identidade = identidadeDe(item);
+    const grupo = grupos.find(g => g.linhaId === item.linhaId && g.nome === identidade.notificacao && g.tipo === item.tipo);
     if (grupo) grupo.horarios.push(hora(item));
-    else grupos.push({ linhaId: item.linhaId, codigo: item.codigo, tipo: item.tipo,
+    else grupos.push({ linhaId: item.linhaId, nome: identidade.notificacao, categoria: identidade.categoria, tipo: item.tipo,
       horarios: [hora(item)], prioritaria: prioritarias.has(item.id) });
   }
-  const linhas = grupos.map(g => `${g.prioritaria ? '★ ' : ''}${g.codigo} ${g.tipo === 'DEPARTURE' ? 'sai' : 'chega'} ${g.horarios.join(', ')}`);
+  const linhas = grupos.map(g => `${g.prioritaria ? '★ ' : ''}${g.nome} ${g.tipo === 'DEPARTURE' ? 'sai' : 'chega'} ${g.horarios.join(', ')}${g.categoria === 'barca' ? ' · grade' : ''}`);
   const parada = conteudo.paradaNome?.trim().slice(0, 60);
   const espera = conteudo.terminal?.length ?? 0;
   const terminal = espera ? `${espera} ${espera === 1 ? 'veículo aguardando' : 'veículos aguardando'} no terminal` : null;

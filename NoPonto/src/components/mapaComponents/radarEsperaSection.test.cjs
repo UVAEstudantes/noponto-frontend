@@ -12,7 +12,9 @@ function montar(estado = 'encerrado') {
  entradaProgramacao:{paradaAberta:null,linhas:[]},aplicarConfiguracao:(...args)=>chamadas.push(['salvar',...args]),ativar:()=>chamadas.push(['ativar']),encerrar:()=>chamadas.push(['encerrar'])};
  const Component=h.carregar('../components/mapaComponents/radarEsperaSection.tsx',{
  'react-native':Object.fromEntries(['ActivityIndicator','Modal','View','Text','Pressable','ScrollView','StatusBar'].map(n=>[n,n])),
- 'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronRight','Headphones','Star','X'].map(n=>[n,n])),
+ 'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronRight','Clock','Headphones','Radar','Star','X'].map(n=>[n,n])),
+ '../iconesModais':Object.fromEntries(['IconeBarca','IconeMetro','IconeTrem','IconeVlt'].map(n=>[n,n])),
+ '../../services/gradeHorarios':{buscarGradeBarca:async()=>null,formatarHoraLocal:()=> '12:10',indiceProximaSaida:()=>0},
  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:24,bottom:32})},
  './radarVehicleCard':{textoSobreCor:()=>'#FFFFFF',fundoIdentificador:c=>c},
  '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
@@ -215,8 +217,10 @@ function montarSolicitacao(solicitacao) {
   const component = h.carregar('../components/mapaComponents/radarEsperaSection.tsx', {
     'react-native': Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'ScrollView', 'StatusBar', 'Text', 'View']
       .map((name) => [name, name])),
-    'lucide-react-native': Object.fromEntries(['ArrowLeft', 'Bell', 'Check', 'Star', 'X']
+    'lucide-react-native': Object.fromEntries(['ArrowLeft', 'Bell', 'Check', 'ChevronRight', 'Clock', 'Radar', 'Star', 'X']
       .map((name) => [name, name])),
+    '../iconesModais': Object.fromEntries(['IconeBarca', 'IconeMetro', 'IconeTrem', 'IconeVlt'].map((n) => [n, n])),
+    '../../services/gradeHorarios': { buscarGradeBarca: async () => null, formatarHoraLocal: () => '12:10', indiceProximaSaida: () => 0 },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@/src/hooks/useTema': { useTema: () => ({ cores, temaAtual: 'claro' }) },
     './radarVehicleCard': { fundoIdentificador: () => '#000', textoSobreCor: () => '#fff' },
@@ -259,4 +263,20 @@ test('pedido vindo da ficha abre o painel no contexto selecionado sem ativar o R
   assert.deepEqual(m.chamadas.concluidas, [1]);
   assert.equal(m.chamadas.ativar, 0);
   m.h.unmount();
+});
+test('VLT legivel pelo numero e cor e barca pelo destino da saida',()=>{
+ const m=montar();m.c.paradaNome='Arariboia';m.c.paradaCodigo='ARARIBOIA';
+ m.c.selecionadas=['V','F'];
+ m.c.disponiveis=[
+  {linhaId:'V',linhaCodigo:'VLT4',nomeExibicao:'VLT4',modal:'vlt',cor:'#F97316'},
+  {linhaId:'F',linhaCodigo:'BARCA-ARARIBOIA',nomeExibicao:'Arariboia',modal:'barca',cor:'#0284C7'}];
+ m.c.destinos={V:'Praia Formosa · Santos Dumont',F:'Arariboia · Praça XV'};
+ m.render();m.abrir();
+ assert.ok(m.botao('Acompanhar linha Linha 4 Laranja'));
+ assert.ok(m.botao('Acompanhar linha Barca para Praça XV'));
+ const textoTela=texto(m.h.output);
+ assert.match(textoTela,/Linha 4 Laranja/);
+ assert.match(textoTela,/Praia Formosa/);
+ assert.match(textoTela,/Barca para Praça XV/);
+ assert.doesNotMatch(textoTela,/VLT4|BARCA-ARARIBOIA/);
 });

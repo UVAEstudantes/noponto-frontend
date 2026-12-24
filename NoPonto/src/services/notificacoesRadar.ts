@@ -29,6 +29,11 @@ export interface ItemNotificacaoRadar {
   id: string;
   linhaId: string;
   codigo: string;
+  // Identidade publica da linha: sem modal/destino a notificacao e a
+  // voz so tem o codigo tecnico (VLT4, BARCA-...) para anunciar.
+  modal?: string | null;
+  nomeLinha?: string | null;
+  destino?: string | null;
   veiculoId: string | null;
   previstoEm: number;
   etaSeg: number;
@@ -140,6 +145,9 @@ export function produzirConteudoNotificacao(contexto: ContextoNotificacaoRadar,
   const item = (c: CandidatoNotificacaoRadar): ItemNotificacaoRadar => {
     const [apresentacao] = chegadasDoRadar([c.evento], null, [], recebidoEm, agora, [], []);
     return { id: c.evento.eventId, linhaId: c.evento.linhaId, codigo: apresentacao.codigo,
+      modal: apresentacao.modal ?? c.evento.modal ?? null,
+      nomeLinha: apresentacao.lineName ?? c.evento.lineName ?? null,
+      destino: apresentacao.destino ?? c.evento.destinationName ?? null,
       veiculoId: c.evento.vehicleId ?? c.evento.railVehicleId ?? c.evento.expectedRunId
         ?? c.evento.codigoVeiculo ?? null,
       previstoEm: c.previstoEm, etaSeg: c.etaSeg, tipo: c.evento.eventType,

@@ -4,11 +4,13 @@ import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StatusBar, Text, View } from 'react-native';
-import { ArrowLeft, Bell, Check } from 'lucide-react-native';
+import { ArrowLeft, Bell, Check, ChevronRight, Clock, Radar } from 'lucide-react-native';
 import EstrelaFavorito from '@/src/components/ui/EstrelaFavorito';
 import CheckSelecao from '@/src/components/ui/CheckSelecao';
 import BotaoFechar from '@/src/components/ui/BotaoFechar';
-import { apresentarIdentidadeLinha } from '@/src/services/searchPresentation';
+import { identidadeRadarLinha } from '@/src/services/searchPresentation';
+import { IconeBarca, IconeMetro, IconeTrem, IconeVlt } from '../iconesModais';
+import { buscarGradeBarca, formatarHoraLocal, indiceProximaSaida } from '../../services/gradeHorarios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTema } from '@/src/hooks/useTema';
 import type { ControleRadarEspera } from '@/src/hooks/useRadarEspera';
@@ -50,6 +52,10 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const [contexto, setContexto] = useState('');
   const [avisoFechado, setAvisoFechado] = useState<string | null>(null);
   const [confirmacaoSalva, setConfirmacaoSalva] = useState(false);
+  // Proxima saida da grade por linha de barca disponivel nesta estacao.
+  // Barca nao tem GPS: a tela mostra a grade, rotulada como grade, e o
+  // destino da saida; a notificacao/voz remotas seguem o mesmo texto.
+  const [gradeBarca, setGradeBarca] = useState<Record<string, string | null>>({});
   // Ativar e encerrar respondem na hora: a tela assume o estado pedido
   // e a rede confirma em segundo plano. Se recusar, o estado volta e o
   // aviso explica, sem spinner nem tela apagada no caminho.
@@ -177,6 +183,26 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
     const timer = setTimeout(() => setAvisoFechado(aviso), 6000);
     return () => clearTimeout(timer);
   }, [aviso]);
+  const barcasParaGrade = aberta && c.paradaCodigo
+    ? c.disponiveis.filter(l => l.modal === 'barca').map(l => `${l.linhaId}:${l.linhaCodigo}`).join('|')
+    : '';
+  const paradaCodigoGrade = c.paradaCodigo;
+  useEffect(() => {
+    if (!barcasParaGrade || !paradaCodigoGrade) return;
+    let vigente = true;
+    for (const par of barcasParaGrade.split('|')) {
+      const [linhaId, codigo] = par.split(':');
+      void buscarGradeBarca(codigo, paradaCodigoGrade)
+        .then(grade => {
+          if (!vigente) return;
+          const indice = grade ? indiceProximaSaida(grade.saidasUtc) : -1;
+          setGradeBarca(atual => ({ ...atual,
+            [linhaId]: grade && indice >= 0 ? formatarHoraLocal(grade.saidasUtc[indice]) : null }));
+        })
+        .catch(() => { if (vigente) setGradeBarca(atual => ({ ...atual, [linhaId]: null })); });
+    }
+    return () => { vigente = false; };
+  }, [barcasParaGrade, paradaCodigoGrade]);
   const abrir = () => {
     setSelecionadas([...c.selecionadas]);
     setPrioritarias(c.preferencias.prioritarias.filter(id => c.selecionadas.includes(id)));
@@ -247,35 +273,47 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
   const toque = { minWidth: 48, minHeight: 48, alignItems: 'center' as const, justifyContent: 'center' as const };
   const botaoMinuto = (desabilitado: boolean) => ({ ...toque, width: 44, height: 44, borderRadius: 22,
     backgroundColor: cores.fundoSecundario, opacity: desabilitado ? 0.45 : 1 });
-  const card = { padding: 16, borderRadius: 16, backgroundColor: cores.fundoCard, gap: 10 };
+  const card = { padding: 18, borderRadius: 20, backgroundColor: cores.fundoCard, gap: 12, borderWidth: 1, borderColor: cores.bordaSuave };
   return <View style={{ borderTopWidth: 1, borderColor: cores.bordaSuave, marginTop: 6 }}>
     <Pressable accessibilityRole="button" accessibilityLabel="Gerenciar Radar de Espera" onPress={abrir}
-      style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <View style={{ width: 6, height: 6, borderRadius: 3,
-        backgroundColor: ativa ? cores.sucesso : expirada ? cores.perigo : cores.textoSecundario }} />
-      <Text numberOfLines={1} style={{ ...texto, flex: 1, fontSize: 11 }}>
-        {configurada ? `Radar ${resumo} · ${c.paradaNome} · ${!remoto && c.estado === 'pausado' && c.motivoPausa ? c.motivoPausa : `${c.selecionadas.length} linhas`}`
-          : 'Radar de Espera · Configurar'}
-      </Text>
+      style={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+      <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: temaAtual === 'escuro' ? cores.fundoSecundario : cores.fundoPrimarioSuave }}>
+        <Radar size={19} color={cores.textoPrimario} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={{ ...texto, fontSize: 13, fontWeight: '700' }}>Radar de Espera</Text>
+        <Text numberOfLines={1} style={secundario}>
+          {configurada ? `Radar ${resumo} · ${c.paradaNome} · ${!remoto && c.estado === 'pausado' && c.motivoPausa ? c.motivoPausa : `${c.selecionadas.length} linhas`}`
+            : 'Avisar quando estiver chegando'}
+        </Text>
+      </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, borderRadius: 16,
         paddingHorizontal: 10, backgroundColor: temaAtual === 'escuro' ? cores.fundoSecundario : cores.fundoPrimarioSuave }}>
         <Bell size={14} color={cores.textoPrimario} />
         <Text style={{ color: cores.textoPrimario, fontSize: 11, fontWeight: '700' }}>Configurar alertas</Text>
       </View>
+      <ChevronRight size={17} color={cores.textoSecundario} />
     </Pressable>
     {aberta && <Modal visible animationType={tutorialRadar ? "none" : "slide"} onShow={() => { if (tutorialRadar) { tutorial.setRadarHost("radar"); tutorial.invalidateTargets(); } }} presentationStyle="fullScreen" onRequestClose={() => setAberta(false)}>
       <StatusBar barStyle={temaAtual === 'escuro' ? 'light-content' : 'dark-content'} />
       <View style={{ flex: 1, backgroundColor: cores.fundoApp, paddingTop: insets.top }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 8, borderBottomWidth: 1, borderColor: cores.borda }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 10, gap: 2 }}>
           <Pressable accessibilityRole="button" accessibilityLabel="Voltar do Radar de Espera" onPress={() => setAberta(false)} style={toque}>
             <ArrowLeft size={22} color={cores.textoPrimario} />
           </Pressable>
-          <View style={{ flex: 1, paddingHorizontal: 8 }}>
-            <Text style={{ ...texto, fontWeight: '700', fontSize: 18 }}>Radar de Espera</Text>
-            <Text numberOfLines={2} style={secundario}>{c.paradaNome}</Text>
+          <View style={{ flex: 1, minWidth: 0, paddingHorizontal: 4 }}>
+            <Text style={{ ...texto, fontWeight: '800', fontSize: 20 }}>Radar de Espera</Text>
+            <Text numberOfLines={1} style={secundario}>{c.paradaNome}</Text>
           </View>
-          <Text accessibilityLiveRegion="polite" style={{ ...secundario,
-            color: ativa ? cores.sucesso : expirada ? cores.perigo : cores.textoSecundario }}>{estado}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999,
+            paddingHorizontal: 10, paddingVertical: 6, backgroundColor: cores.fundoCard,
+            borderWidth: 1, borderColor: cores.bordaSuave }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4,
+              backgroundColor: ativa ? cores.sucesso : expirada ? cores.perigo : cores.textoSecundario }} />
+            <Text accessibilityLiveRegion="polite" style={{ fontSize: 12, fontWeight: '700',
+              color: ativa ? cores.sucesso : expirada ? cores.perigo : cores.textoSecundario }}>{estado}</Text>
+          </View>
         </View>
         {tutorialRadar && <TutorialOverlay host="radar" docked />}
         <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
@@ -283,15 +321,35 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             <Check size={17} strokeWidth={3} color="#FFFFFF" />
             <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Alterações do Radar salvas</Text>
           </View>}
+          <View style={{ ...card, flexDirection: 'row', alignItems: 'center', gap: 14,
+            backgroundColor: temaAtual === 'escuro' ? cores.fundoCard : cores.fundoPrimarioSuave, borderWidth: 0 }}>
+            <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
+              backgroundColor: cores.fundoPrimario }}>
+              <Radar size={26} color={cores.textoSobrePrimario} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={{ ...texto, fontWeight: '800', fontSize: 15 }}>
+                {ativa ? `Acompanhando ${selecionadas.length} ${selecionadas.length === 1 ? 'linha' : 'linhas'}`
+                  : 'Seja avisado antes de chegar'}
+              </Text>
+              <Text style={secundario}>
+                {`Aviso até ${janela} min antes, na notificação e por voz se você ativar.`}
+                {c.disponiveis.some(l => l.modal === 'barca')
+                  ? ' Barca avisa pela grade de saídas, pelo destino.' : ''}
+              </Text>
+            </View>
+          </View>
           {!contextoValido && <Text style={secundario}>O contexto mudou. Volte e reabra a configuração antes de salvar.</Text>}
           {c.outraParada && <Text style={secundario}>Monitorando {c.paradaNome}. Volte à parada acompanhada para editar. Para trocar o alvo, use o seletor de parada do Radar.</Text>}
           <TutorialTarget kind="radar" enabled={["radarLines", "notificationLines"].includes(tutorial.step ?? "")} dimmed={tutorialRadar && !["radarLines", "notificationLines"].includes(tutorial.step ?? "")} reveal clipRef={scrollRef} style={card}>
-            <Text style={{ ...texto, fontWeight: '700' }}>Linhas no Radar</Text>
-            <Text style={secundario}>Selecione as linhas para acompanhar. Marque a estrela para destacar uma linha como prioritária.</Text>
-            {c.modoRemoto && selecionadas.length >= 15 && <Text style={secundario}>{selecionadas.length} de 20 linhas selecionadas. Esse é o limite por acompanhamento.</Text>}
-            <View style={{ padding: 10, borderRadius: 8, backgroundColor: cores.fundoSecundario }}>
-              <Text style={{ ...texto, fontSize: 12 }}>A prioridade destaca a linha, sem esconder uma chegada mais próxima.</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ ...texto, flex: 1, fontWeight: '800', fontSize: 15 }}>Linhas no Radar</Text>
+              <View style={{ borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4, backgroundColor: cores.fundoSecundario }}>
+                <Text style={{ ...texto, fontSize: 11, fontWeight: '700' }}>{selecionadas.length} selecionada{selecionadas.length === 1 ? '' : 's'}</Text>
+              </View>
             </View>
+            <Text style={secundario}>Toque para acompanhar. A estrela destaca a linha como prioritária, sem esconder uma chegada mais próxima.</Text>
+            {c.modoRemoto && selecionadas.length >= 15 && <Text style={secundario}>{selecionadas.length} de 20 linhas selecionadas. Esse é o limite por acompanhamento.</Text>}
             {c.disponiveis.length === 0 && <Text style={secundario}>Nenhuma linha disponível nesta parada.</Text>}
             {algumaSemPrevisaoConfiavel && <Text style={secundario}>
               {`Sem previsão confiável em até ${c.preferencias.janelaMinutos} min nesta consulta.`}
@@ -308,9 +366,22 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
               const prioridade = prioritarias.includes(l.linhaId);
               const candidatos = c.previa?.candidatos.filter(v => v.evento.linhaId === l.linhaId) ?? [];
               const eta = candidatos.length ? Math.ceil(Math.min(...candidatos.map(v => v.etaSeg)) / 60) : null;
-              const nomeFinal = apresentarIdentidadeLinha({ codigo: l.linhaCodigo, nome: l.subtitulo || l.nomeExibicao, modal: l.modal }).titulo;
+              // Identidade publica unica: VLT pelo numero e cor, barca
+              // pelo destino da saida nesta estacao. O selo guarda so
+              // o numero/icone na cor da linha; nome e destino ocupam
+              // a largura inteira da coluna, sem espremer um ao outro.
+              const identidade = identidadeRadarLinha({
+                codigo: l.linhaCodigo, nome: l.subtitulo || l.nomeExibicao, modal: l.modal,
+                destinos: c.destinos[l.linhaId], paradaNome: c.paradaNome,
+              });
+              const nomeFinal = identidade.titulo;
               const noTerminal = c.previa?.conteudo.terminal?.some(t => t.linhaId === l.linhaId) ?? false;
-              const textoPrevisao = eta != null ? `Previsão · ${eta} min`
+              const proximaSaidaGrade = identidade.categoria === 'barca' ? gradeBarca[l.linhaId] : null;
+              const textoPrevisao = identidade.categoria === 'barca' && proximaSaidaGrade
+                ? `Saída pela grade · ${proximaSaidaGrade}${identidade.destino ? ` · para ${identidade.destino}` : ''}`
+                : eta != null ? identidade.categoria === 'barca'
+                    ? `Saída pela grade · em ${eta} min`
+                    : `Previsão · ${eta} min`
                 : !selecionadasAtuais.includes(l.linhaId)
                   ? selecionada ? 'Previsão após salvar a seleção' : 'Selecione para acompanhar a previsão'
                 : c.previa == null ? 'Sem consulta de previsão no momento · aguarde a parada atualizar'
@@ -320,26 +391,46 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                     ? ` · ${textoIdadeGps(c.frescorConsulta.gpsPorLinha[l.linhaId],
                         c.frescorConsulta.agora)}`
                     : '');
-              return <View key={l.linhaId} style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: cores.bordaSuave, borderRadius: 12, padding: 4 }}>
+              const IconeLinha = identidade.categoria === 'barca' ? IconeBarca
+                : identidade.categoria === 'vlt' ? IconeVlt
+                : identidade.categoria === 'metro' ? IconeMetro
+                : identidade.categoria === 'trem' ? IconeTrem : null;
+              const destinoTexto = identidade.categoria === 'barca' || identidade.categoria === 'trem'
+                ? identidade.detalhe
+                : identidade.detalhe && identidade.detalhe !== identidade.titulo
+                    && identidade.detalhe !== 'VLT' && identidade.detalhe !== 'Metrô'
+                  ? `→ ${identidade.detalhe}` : '';
+              return <View key={l.linhaId} style={{ flexDirection: 'row', alignItems: 'center', gap: 2,
+                borderWidth: selecionada ? 2 : 1,
+                borderColor: selecionada ? cores.fundoPrimario : cores.bordaSuave,
+                backgroundColor: cores.fundoCard, borderRadius: 16, padding: 8 }}>
                 <Pressable accessibilityRole="checkbox" accessibilityLabel={`Acompanhar linha ${nomeFinal}`}
                   disabled={!edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20}
                   accessibilityState={{ checked: selecionada, disabled: !edicaoHabilitada || c.modoRemoto === true && !selecionada && selecionadas.length >= 20 }}
                   onPress={() => {
                     setSelecionadas(selecionada ? selecionadas.filter(id => id !== l.linhaId) : [...selecionadas, l.linhaId]);
                     if (selecionada) setPrioritarias(prioritarias.filter(id => id !== l.linhaId));
-                  }} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minHeight: 56, gap: 10, opacity: edicaoHabilitada ? 1 : 0.5 }}>
-                  <View style={toque}>
-                    <CheckSelecao selecionado={selecionada} tamanho={22} />
+                  }} style={{ flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, minHeight: 60, gap: 10, opacity: edicaoHabilitada ? 1 : 0.5 }}>
+                  <CheckSelecao selecionado={selecionada} tamanho={22} />
+                  <View style={{ width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
+                    backgroundColor: fundoIdentificador(l.cor) }}>
+                    {identidade.categoria === 'vlt' || identidade.categoria === 'metro'
+                      ? <Text style={{ color: textoSobreCor(l.cor), fontWeight: '800', fontSize: 20 }}>{identidade.badge}</Text>
+                      : IconeLinha
+                        ? <IconeLinha size={26} color={textoSobreCor(l.cor)} />
+                        : <Text numberOfLines={1} style={{ color: textoSobreCor(l.cor), fontWeight: '800', fontSize: 15 }}>{identidade.badge}</Text>}
                   </View>
-                  <View style={{ backgroundColor: fundoIdentificador(l.cor), borderRadius: 6, minWidth: 34, alignItems: 'center',
-                    paddingVertical: 5, paddingHorizontal: 6 }}>
-                    <Text style={{ color: textoSobreCor(l.cor), fontWeight: '700' }}>{nomeFinal}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={2} style={{ ...texto, fontWeight: '600', fontSize: 13 }}>{c.destinos[l.linhaId] || l.subtitulo || l.nomeExibicao}</Text>
-                    <Text style={{ ...secundario, color: eta != null && eta <= 2 ? cores.sucesso : cores.textoSecundario }}>
-                      {textoPrevisao}
-                    </Text>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <Text numberOfLines={1} style={{ ...texto, fontWeight: '800', fontSize: 15 }}>{nomeFinal}</Text>
+                    {!!destinoTexto && <Text numberOfLines={2} style={secundario}>{destinoTexto}</Text>}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                      <Clock size={12} color={eta != null && eta <= 2 ? cores.sucesso : cores.textoSecundario} />
+                      <Text numberOfLines={2} style={{ ...secundario, flex: 1,
+                        color: eta != null && eta <= 2 ? cores.sucesso : cores.textoSecundario,
+                        fontWeight: eta != null ? '700' : '400' }}>
+                        {textoPrevisao}
+                      </Text>
+                    </View>
                   </View>
                 </Pressable>
                 <Pressable accessibilityRole="checkbox" accessibilityLabel={`Priorizar linha ${nomeFinal}`}
@@ -352,7 +443,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
             })}
           </TutorialTarget>
           {!!c.sentidosDisponiveis?.length && <View style={card}>
-            <Text style={{ ...texto, fontWeight: '700' }}>Sentidos</Text>
+            <Text style={{ ...texto, fontWeight: '800', fontSize: 15 }}>Sentidos</Text>
             <Text style={secundario}>Escolha os destinos que o Radar deve acompanhar nesta estação.</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {c.sentidosDisponiveis.filter(item => selecionadas.includes(item.linhaId)).map(item => {
@@ -361,27 +452,33 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
                   accessibilityLabel={`Acompanhar sentido ${item.nome}`} accessibilityState={{ checked: marcado, disabled: !edicaoHabilitada }}
                   disabled={!edicaoHabilitada} onPress={() => setSentidos(marcado
                     ? sentidos.filter(chave => chave !== item.chave) : [...sentidos, item.chave])}
-                  style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center',
-                    backgroundColor: marcado ? cores.fundoPrimario : cores.fundoSecundario, opacity: edicaoHabilitada ? 1 : 0.5 }}>
-                  <Text style={{ color: marcado ? cores.textoSobrePrimario : cores.textoPrimario, fontWeight: '600' }}>{item.nome}</Text>
+                  style={{ minHeight: 48, borderRadius: 999, paddingHorizontal: 14, justifyContent: 'center',
+                    flexDirection: 'row', alignItems: 'center', gap: 6,
+                    borderWidth: 1, borderColor: marcado ? cores.fundoPrimario : cores.bordaSuave,
+                    backgroundColor: marcado ? cores.fundoPrimario : cores.fundoCard, opacity: edicaoHabilitada ? 1 : 0.5 }}>
+                  {marcado && <Check size={15} strokeWidth={3} color={cores.textoSobrePrimario} />}
+                  <Text style={{ color: marcado ? cores.textoSobrePrimario : cores.textoPrimario, fontWeight: '700' }}>→ {item.nome}</Text>
                 </Pressable>;
               })}
             </View>
           </View>}
           <TutorialTarget kind="radar" enabled={["notificationIntro", "notificationTiming"].includes(tutorial.step ?? "")} dimmed={tutorialRadar && !["notificationIntro", "notificationTiming"].includes(tutorial.step ?? "")} reveal clipRef={scrollRef} style={card}>
-            <Text style={{ ...texto, fontWeight: '700' }}>Avisar com antecedência</Text>
+            <Text style={{ ...texto, fontWeight: '800', fontSize: 15 }}>Avisar com antecedência</Text>
             <Text style={secundario}>Mostrar veículos previstos dentro deste intervalo.</Text>
             <View style={{ flexDirection: 'row', gap: 6 }}>
               {[2, 5, 10, 15].map(n => <Pressable key={n} accessibilityRole="radio" accessibilityLabel={`${n} minutos de antecedência`}
                 accessibilityState={{ selected: janela === n, disabled: !edicaoHabilitada }} disabled={!edicaoHabilitada} onPress={() => setJanela(n)}
-                style={{ ...toque, flex: 1, borderRadius: 10, backgroundColor: janela === n ? cores.fundoPrimario : cores.fundoSecundario }}>
-                <Text style={{ color: janela === n ? cores.textoSobrePrimario : cores.textoPrimario, fontWeight: '600' }}>{n} min</Text>
+                style={{ ...toque, flex: 1, borderRadius: 999, borderWidth: 1,
+                  borderColor: janela === n ? cores.fundoPrimario : cores.bordaSuave,
+                  backgroundColor: janela === n ? cores.fundoPrimario : cores.fundoCard }}>
+                <Text style={{ color: janela === n ? cores.textoSobrePrimario : cores.textoPrimario, fontWeight: '700' }}>{n} min</Text>
               </Pressable>)}
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+              borderRadius: 16, padding: 6, backgroundColor: cores.fundoSecundario }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Diminuir antecedência" disabled={menosDesabilitado}
                 onPress={() => setJanela(janela - 1)} style={botaoMinuto(menosDesabilitado)}><Text style={{ ...texto, fontSize: 20 }}>−</Text></Pressable>
-              <Text style={texto}>{janela} minutos</Text>
+              <Text style={{ ...texto, fontWeight: '800', fontSize: 16 }}>{janela} minutos</Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Aumentar antecedência" disabled={maisDesabilitado}
                 onPress={() => setJanela(janela + 1)} style={botaoMinuto(maisDesabilitado)}><Text style={{ ...texto, fontSize: 20 }}>+</Text></Pressable>
             </View>
@@ -427,9 +524,10 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
           <Pressable accessibilityRole="button" accessibilityLabel={rotuloAcao}
             accessibilityState={{ disabled: !podeSalvar }}
             disabled={!podeSalvar} onPress={salvar}
-            style={{ height: 52, minHeight: 52, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
-              borderRadius: 12, backgroundColor: cores.fundoPrimario, opacity: podeSalvar ? 1 : 0.5 }}>
-            <Text style={{ color: cores.textoSobrePrimario, fontWeight: '700' }}>{rotuloAcao}</Text>
+            style={{ height: 56, minHeight: 56, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+              borderRadius: 16, backgroundColor: cores.fundoPrimario, opacity: podeSalvar ? 1 : 0.5 }}>
+            <Bell size={18} color={cores.textoSobrePrimario} />
+            <Text style={{ color: cores.textoSobrePrimario, fontWeight: '800', fontSize: 15 }}>{rotuloAcao}</Text>
           </Pressable>
           {configurada && <Pressable accessibilityRole="button" accessibilityLabel="Encerrar acompanhamento"
             onPress={() => {

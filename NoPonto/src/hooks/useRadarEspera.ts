@@ -251,6 +251,9 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     conflitoSessaoAtivaEm: estadoRemoto?.conflitoSessaoAtivaEm ?? null,
     operacaoRemota: operacaoPendente ?? estadoRemoto?.operacao ?? null,
     paradaNome: ancoragem.current?.nome ?? entrada.parada?.parada.nome ?? 'Selecione uma parada',
+    // Codigo publico da parada/estacao: a tela busca a grade da barca
+    // por ele, igual a tela da linha, sem inventar outra consulta.
+    paradaCodigo: entrada.parada?.parada.codigo ?? null,
     paradaIdMonitorada: ancoragem.current?.id ?? null,
     outraParada: mudouAutomaticamente,
     chaveConfiguracao: chave,

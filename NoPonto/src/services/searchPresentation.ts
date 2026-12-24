@@ -86,7 +86,9 @@ const CORES_LINHAS: Record<string, Record<string, string>> = {
 // Nome final de Metrô e VLT: o código interno (METRO-2, VLT-1) nunca vai
 // para a tela; a linha se chama pelo número e pela cor.
 export function nomeFinalMetroVlt(codigo: string, nome: string, categoria: string): string {
-  const numero = `${codigo} ${nome}`.match(/\b([1-4])\b/)?.[1];
+  // "VLT4" e "VLT-4" sao o mesmo codigo tecnico: o numero colado na
+  // sigla tambem conta, senao a linha perde numero e cor na tela.
+  const numero = `${codigo} ${nome}`.match(/(?:^|[^0-9])([1-4])(?![0-9])/)?.[1];
   if (!numero) return nome && !/^[A-Z]+-\d+$/i.test(nome.trim()) ? nome.trim() : "";
   const cor = CORES_LINHAS[categoria]?.[numero];
   return cor ? `Linha ${numero} ${cor}` : `Linha ${numero}`;
@@ -203,4 +205,154 @@ export function apresentarIdentidadeLinha(linha: {
     : idTecnico(subtituloBruto) ? formatarIdTecnico(subtituloBruto)
     : subtituloBruto;
   return { titulo, subtitulo: subtitulo === titulo ? "" : subtitulo, turistica: false };
+}
+
+
+// Identidade da linha no Radar de Espera: uma fonte so para a escolha
+// na tela, a notificacao e a voz dizerem a mesma coisa. VLT e metro se
+// chamam pelo numero e pela cor ("Linha 4 Laranja", fala "linha 4
+// Laranja"), nunca pela sigla colada no codigo ("VLT4"). Barca se chama
+// pelo destino da saida: quem esta em B pega a barca para A, entao o
+// nome da linha (que costuma ser B) nao pode ser o anuncio.
+export interface IdentidadeRadarLinha {
+  categoria: CategoriaTransporteV2;
+  /** Texto curto do selo colorido; nao carrega o nome inteiro. */
+  badge: string;
+  titulo: string;
+  detalhe: string;
+  /** Como a voz chama a linha, sem prefixo de modal duplicado. */
+  fala: string;
+  /** Como a notificacao chama a linha. */
+  notificacao: string;
+  destino: string | null;
+}
+
+const limparDestinoRadar = (valor?: string | null): string => `${valor ?? ""}`
+  .split("::")[0].trim().replace(/^para\s+/i, "").replace(/\s+/g, " ").trim();
+
+const mesmoLugarRadar = (a: string, b: string): boolean => {
+  const x = normalizarBusca(a);
+  const y = normalizarBusca(b);
+  return Boolean(x && y && (x === y || x.includes(y) || y.includes(x)));
+};
+
+// Terminais conhecidos das linhas de barca atuais, so como reserva
+// quando o evento/vinculo nao traz o destino da saida. O destino vindo
+// do dado sempre vence esta tabela.
+const OUTRO_TERMINAL_BARCA: Record<string, string> = {
+  "BARCA-ARARIBOIA": "Praça XV",
+  "BARCA-CHARITAS": "Praça XV",
+  "BARCA-PAQUETA": "Praça XV",
+  "BARCA-COCOTA": "Praça XV",
+  "BARCA-MANGARATIBA-ILHA-GRANDE": "Ilha Grande",
+  "BARCA-ANGRA-ILHA-GRANDE": "Ilha Grande",
+};
+
+/**
+ * Destino da saida de barca nesta estacao: entre os destinos dos
+ * vinculos, o que nao e a propria estacao. Em Arariboia, os vinculos
+ * trazem "Arariboia" (chegada) e "Praça XV" (saida); a saida e a
+ * segunda. Sem vinculo util, cai no outro terminal conhecido da linha.
+ */
+export function destinoSaidaBarca(linha: {
+  codigo?: string | null;
+  nome?: string | null;
+  destino?: string | null;
+  destinos?: readonly (string | null | undefined)[] | string | null;
+  paradaNome?: string | null;
+}): string | null {
+  const parada = limparDestinoRadar(linha.paradaNome);
+  const candidatos = [
+    ...(Array.isArray(linha.destinos) ? linha.destinos : [linha.destinos]),
+    linha.destino,
+  ].flatMap((valor) => `${valor ?? ""}`.split("·"))
+    .map(limparDestinoRadar).filter(Boolean);
+  const saida = candidatos.find((destino) => !parada || !mesmoLugarRadar(destino, parada));
+  if (saida) return saida;
+  const codigo = `${linha.codigo ?? ""}`.trim().toUpperCase();
+  if (parada && /abraao|ilha grande/.test(normalizarBusca(parada))) {
+    if (codigo.includes("MANGARATIBA")) return "Mangaratiba";
+    if (codigo.includes("ANGRA")) return "Angra dos Reis";
+  }
+  const outro = OUTRO_TERMINAL_BARCA[codigo];
+  if (outro && (!parada || !mesmoLugarRadar(outro, parada))) return outro;
+  // Estacao e o terminal conhecido (ex.: Praça XV): a saida vai para o
+  // terminal que da nome a linha.
+  if (outro && parada && mesmoLugarRadar(outro, parada)) {
+    // Costa Verde: o nome da linha junta os dois terminais; saindo da
+    // Ilha Grande, o destino e a cidade de origem do codigo.
+    if (codigo.includes("MANGARATIBA")) return "Mangaratiba";
+    if (codigo.includes("ANGRA")) return "Angra dos Reis";
+    return nomeFinalBarca(codigo, `${linha.nome ?? ""}`);
+  }
+  return null;
+}
+
+export function identidadeRadarLinha(linha: {
+  codigo?: string | null;
+  nome?: string | null;
+  modal?: string | null;
+  destino?: string | null;
+  destinos?: readonly (string | null | undefined)[] | string | null;
+  paradaNome?: string | null;
+}): IdentidadeRadarLinha {
+  const codigo = `${linha.codigo ?? ""}`.trim();
+  const nome = `${linha.nome ?? ""}`.trim();
+  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  const destinosTexto = (Array.isArray(linha.destinos) ? linha.destinos : [linha.destinos, linha.destino])
+    .map(limparDestinoRadar).filter(Boolean).join(" · ");
+
+  if (categoria === "vlt" || categoria === "metro") {
+    const titulo = nomeFinalMetroVlt(codigo, nome, categoria)
+      || (categoria === "vlt" ? "VLT" : "Metrô");
+    const numero = titulo.match(/([1-4])/)?.[1];
+    return {
+      categoria,
+      badge: numero ?? titulo,
+      titulo,
+      detalhe: destinosTexto || (categoria === "vlt" ? "VLT" : "Metrô"),
+      // Numero e cor, sem repetir a sigla: "linha 4 Laranja".
+      fala: titulo.toLocaleLowerCase("pt-BR"),
+      notificacao: titulo,
+      destino: destinosTexto || null,
+    };
+  }
+
+  if (categoria === "barca") {
+    const destino = destinoSaidaBarca(linha);
+    const nomeLinha = nomeFinalBarca(codigo, nome);
+    const titulo = destino ? `Barca para ${destino}` : `Barca ${nomeLinha}`;
+    return {
+      categoria,
+      badge: destino && destino.length <= 12 ? `→ ${destino}` : "Barca",
+      titulo,
+      detalhe: `Linha ${nomeLinha} · saída pela grade`,
+      fala: titulo.toLocaleLowerCase("pt-BR"),
+      notificacao: titulo,
+      destino,
+    };
+  }
+
+  const apresentacao = apresentarIdentidadeLinha({ codigo, nome, modal: linha.modal });
+  const destino = limparDestinoRadar(linha.destino) || null;
+  if (categoria === "trem") {
+    return {
+      categoria,
+      badge: apresentacao.titulo,
+      titulo: destino ? `Trem para ${destino}` : apresentacao.titulo,
+      detalhe: apresentacao.subtitulo || destinosTexto,
+      fala: destino ? `trem para ${destino}` : apresentacao.titulo.toLocaleLowerCase("pt-BR"),
+      notificacao: destino ? `Trem para ${destino}` : apresentacao.titulo,
+      destino,
+    };
+  }
+  return {
+    categoria,
+    badge: apresentacao.titulo,
+    titulo: apresentacao.titulo,
+    detalhe: destinosTexto || apresentacao.subtitulo,
+    fala: `linha ${apresentacao.titulo}`,
+    notificacao: apresentacao.titulo,
+    destino,
+  };
 }

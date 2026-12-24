@@ -44,7 +44,7 @@ export default function IndicadoresConfiguracao() {
     : modaisIndicadores.filter((m) => m.id === modal);
   return (
     <View
-      className="mt-4 rounded-2xl p-4"
+      className="mt-[10px] rounded-[20px] p-4"
       style={{
         backgroundColor: cores.fundoCard,
         borderColor: cores.borda,
@@ -58,10 +58,10 @@ export default function IndicadoresConfiguracao() {
         className="flex-row items-center"
       >
         <View
-          className="h-11 w-11 items-center justify-center rounded-full"
-          style={{ backgroundColor: cores.fundoSecundario }}
+          className="h-10 w-10 items-center justify-center rounded-[13px]"
+          style={{ backgroundColor: cores.fundoPrimarioSuave }}
         >
-          <MapPin size={20} color={cores.iconeSecundario} />
+          <MapPin size={20} color={cores.textoDestaque} />
         </View>
         <View className="ml-3 flex-1 pr-2">
           <Text
