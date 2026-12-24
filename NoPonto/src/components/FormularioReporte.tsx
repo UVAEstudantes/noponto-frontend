@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Bug, Check, ChevronDown, CircleHelp, Flag, HelpCircle, Lightbulb, MapPin, MessageCircle, Send, ShieldCheck, Star } from 'lucide-react-native';
 import BotaoFechar from './ui/BotaoFechar';
+import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
 import { useTema } from '../hooks/useTema';
 import { hapticConfirmacao, hapticTick } from '../utils/haptics';
@@ -68,7 +69,7 @@ function Chips<T extends string>({
       {opcoes.map(opcao => {
         const selecionado = valor === opcao.valor;
         return (
-          <Pressable
+          <PressablePadrao
             key={opcao.valor}
             accessibilityRole="radio"
             accessibilityState={{ selected: selecionado }}
@@ -85,7 +86,7 @@ function Chips<T extends string>({
             }]}>
               {opcao.rotulo}
             </Text>
-          </Pressable>
+          </PressablePadrao>
         );
       })}
     </View>
@@ -364,7 +365,7 @@ export function FormularioReporte({
                   ? 'Esse reporte já estava guardado neste aparelho e segue para envio automático, sem duplicar.'
                   : 'Já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.'}
               </Text>
-              <Pressable
+              <PressablePadrao
                 accessibilityRole="button"
                 onPress={fechar}
                 style={({ pressed }) => [styles.botaoEnviar, {
@@ -373,7 +374,7 @@ export function FormularioReporte({
                 }]}
               >
                 <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Fechar</Text>
-              </Pressable>
+              </PressablePadrao>
             </View>
           ) : (
             <>
@@ -382,7 +383,7 @@ export function FormularioReporte({
                   const selecionado = tipo === opcao.valor;
                   const Icone = opcao.Icone;
                   return (
-                    <Pressable
+                    <PressablePadrao
                       key={opcao.valor}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: selecionado }}
@@ -412,11 +413,11 @@ export function FormularioReporte({
                           {opcao.subtitulo}
                         </Text>
                       </View>
-                    </Pressable>
+                    </PressablePadrao>
                   );
                 })}
               </TutorialTarget>
-              <Pressable
+              <PressablePadrao
                 accessibilityRole="radio"
                 accessibilityState={{ selected: tipo === 'outro' }}
                 accessibilityLabel="Outro assunto"
@@ -427,7 +428,7 @@ export function FormularioReporte({
                 <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: tipo === 'outro' ? '800' : '600' }}>
                   Outro assunto
                 </Text>
-              </Pressable>
+              </PressablePadrao>
 
               <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem}>
               <Animated.View style={{
@@ -471,7 +472,7 @@ export function FormularioReporte({
 
               {pedeDetalhesOcorrencia(tipo) && (
                 <View>
-                  <Pressable
+                  <PressablePadrao
                     accessibilityRole="button"
                     accessibilityState={{ expanded: detalhesAberto }}
                     accessibilityLabel="Detalhes opcionais do problema"
@@ -486,7 +487,7 @@ export function FormularioReporte({
                       size={16} color={cores.textoSecundario}
                       style={{ transform: [{ rotate: detalhesAberto ? '180deg' : '0deg' }] }}
                     />
-                  </Pressable>
+                  </PressablePadrao>
                   {detalhesAberto && (
                     <View style={{ gap: 10, paddingTop: 4 }}>
                       {rotulo('Quando aconteceu?')}
@@ -505,7 +506,7 @@ export function FormularioReporte({
                   {rotulo('Nota para o app (opcional)')}
                   <View style={styles.notas}>
                     {[1, 2, 3, 4, 5].map(valor => (
-                      <Pressable
+                      <PressablePadrao
                         key={valor}
                         accessibilityRole="radio"
                         accessibilityState={{ selected: nota === valor }}
@@ -519,7 +520,7 @@ export function FormularioReporte({
                           fill={nota !== undefined && valor <= nota ? cores.fundoPrimario : 'transparent'}
                           strokeWidth={2}
                         />
-                      </Pressable>
+                      </PressablePadrao>
                     ))}
                   </View>
                 </>
@@ -556,16 +557,16 @@ export function FormularioReporte({
                     ? 'Junto vai só o básico do aparelho: versão, bateria e conexão.'
                     : 'Nada do aparelho vai junto deste reporte.'}
                 </Text>
-                <Pressable
+                <PressablePadrao
                   accessibilityRole="button"
-                  accessibilityLabel="O que vai junto do reporte"
+                  accessibilityLabel="Sobre as informações do aparelho"
                   accessibilityState={{ expanded: diagnosticoAjudaAberta }}
                   onPress={() => setDiagnosticoAjudaAberta(!diagnosticoAjudaAberta)}
                   hitSlop={8}
                   style={styles.botaoAjuda}
                 >
                   <CircleHelp size={17} color={diagnosticoAjudaAberta ? cores.textoDestaque : cores.textoSecundario} />
-                </Pressable>
+                </PressablePadrao>
               </View>
               {diagnosticoAjudaAberta && (
                 <View style={[styles.diagnosticoAjuda, { backgroundColor: cores.fundoPainel }]}>
@@ -591,7 +592,7 @@ export function FormularioReporte({
               {estado === 'erro' && !!erro && (
                 <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>
               )}
-              <Pressable
+              <PressablePadrao
                 accessibilityRole="button"
                 accessibilityLabel="Enviar reporte"
                 accessibilityHint={textoFaltando || undefined}
@@ -605,16 +606,16 @@ export function FormularioReporte({
               >
                 <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
                 <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
-              </Pressable>
+              </PressablePadrao>
               {temTexto && (
-                <Pressable
+                <PressablePadrao
                   accessibilityRole="button"
                   accessibilityLabel="Descartar rascunho do reporte"
                   onPress={() => setConfirmandoDescarte(true)}
                   style={styles.botaoDescartar}
                 >
                   <Text style={[styles.textoDescartar, { color: cores.perigo }]}>Descartar rascunho</Text>
-                </Pressable>
+                </PressablePadrao>
               )}
               </Animated.View>
               </TutorialTarget>
