@@ -2,29 +2,47 @@ name: Atualizacao rapida (OTA)
 
 # Publica correcao de JavaScript e assets pelo Expo Updates, sem APK
 # novo. O pacote so chega em APK que ja tenha OTA embutido, do mesmo
-# canal e da mesma versao do app (runtimeVersion = appVersion).
-# Canal production publica a partir da main; development e preview
-# publicam a partir da develop. Mudanca nativa continua exigindo APK
-# novo pelo workflow APK. Requer o secret EXPO_TOKEN no repositorio.
+# canal e da mesma runtimeVersion do app.json. A runtime e fixa e so
+# muda junto de mudanca nativa, nunca no bump de versao da release:
+# com runtime seguindo a versao, cada promocao isolava o APK anterior
+# e nenhum OTA alcancava quem ja tinha o app.
+# Push na main publica sozinho no canal production a partir da main.
+# A execucao manual escolhe canal e mensagem, e aceita uma runtime
+# alvo para alcancar APK de runtime anterior quando o JavaScript
+# atual e compativel com a base nativa dele (exemplo: publicar a
+# 1.8.2 para o APK 1.8.1-beta, runtime alvo 1.8.1-beta).
+# Canal development e preview publicam a partir da develop.
+# Mudanca nativa continua exigindo APK novo pelo workflow APK.
+# Requer o secret EXPO_TOKEN no repositorio.
 # Este arquivo precisa estar na main para aparecer em Actions.
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'NoPonto/**'
+      - '.github/workflows/ota.yml'
   workflow_dispatch:
     inputs:
       canal:
         description: Canal do update (production sai da main; development/preview saem da develop)
         type: choice
         options: [development, preview, production]
-        default: development
+        default: production
       mensagem:
         description: Descricao da correcao
         required: true
         type: string
+      runtime_alvo:
+        description: Runtime alvo opcional (vazio usa a do app.json; ex. 1.8.1-beta)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: ota-${{ inputs.canal }}
+  group: ota-${{ inputs.canal || 'production' }}
   cancel-in-progress: false
 
 jobs:
@@ -34,10 +52,14 @@ jobs:
     defaults:
       run:
         working-directory: ./NoPonto
+    env:
+      CANAL: ${{ inputs.canal || 'production' }}
+      MENSAGEM: ${{ inputs.mensagem || github.event.head_commit.message }}
+      RUNTIME_ALVO: ${{ inputs.runtime_alvo }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.canal == 'production' && 'main' || 'develop' }}
+          ref: ${{ (inputs.canal == '' || inputs.canal == 'production') && 'main' || 'develop' }}
 
       - uses: pnpm/action-setup@v4
         with:
@@ -52,27 +74,35 @@ jobs:
       - name: Instala dependencias
         run: pnpm install --frozen-lockfile
 
-      - name: Confere versao e secret
+      - name: Confere versao, runtime e secret
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          CANAL: ${{ inputs.canal }}
         run: |
           test -n "$EXPO_TOKEN" || { echo "Secret EXPO_TOKEN ausente no repositorio." >&2; exit 1; }
+          if [ -n "$RUNTIME_ALVO" ]; then
+            node -e "
+              const fs = require('node:fs');
+              const alvo = process.env.RUNTIME_ALVO;
+              if (!/^[A-Za-z0-9._-]+$/.test(alvo)) { console.error('Runtime alvo invalida: ' + alvo); process.exit(1); }
+              const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+              app.expo.runtimeVersion = alvo;
+              fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+            "
+          fi
           versao="$(node -p "require('./app.json').expo.version")"
+          runtime="$(node -p "require('./app.json').expo.runtimeVersion")"
           branch="develop"; [ "$CANAL" = "production" ] && branch="main"
-          echo "Publicando canal $CANAL a partir da $branch, versao $versao."
-          echo "So recebe quem tem APK com OTA embutido, canal $CANAL e versao $versao." >> "$GITHUB_STEP_SUMMARY"
-          echo "Canal: $CANAL | Branch: $branch | Versao (runtime): $versao" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publicando canal $CANAL a partir da $branch, versao $versao, runtime $runtime."
+          echo "So recebe quem tem APK com OTA embutido, canal $CANAL e runtime $runtime." >> "$GITHUB_STEP_SUMMARY"
+          echo "Canal: $CANAL | Branch: $branch | Versao: $versao | Runtime: $runtime" >> "$GITHUB_STEP_SUMMARY"
 
       # As EXPO_PUBLIC_* entram no bundle na hora de publicar: precisam
       # ser as mesmas do APK, senao o update troca a config do app.
       - name: Publica update
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-          CANAL: ${{ inputs.canal }}
-          MENSAGEM: ${{ inputs.mensagem }}
-          APP_VARIANT: ${{ inputs.canal == 'development' && 'development' || 'production' }}
-          NOPONTO_UPDATE_CHANNEL: ${{ inputs.canal }}
+          APP_VARIANT: ${{ env.CANAL == 'development' && 'development' || 'production' }}
+          NOPONTO_UPDATE_CHANNEL: ${{ env.CANAL }}
           EXPO_PUBLIC_API_BASE_URL: https://noponto-api.shares.zrok.io
           EXPO_PUBLIC_RADAR_API_BASE_URL: https://noponto-api.shares.zrok.io
           EXPO_PUBLIC_GPS_HUB_URL: wss://noponto-api.shares.zrok.io/hub/gps
