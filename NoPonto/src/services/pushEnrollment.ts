@@ -40,8 +40,12 @@ async function executar(opcoes: OpcoesEnrollmentsPush): Promise<boolean> {
     let permissao = await Notifications.getPermissionsAsync();
     if (!permissao.granted && permissao.canAskAgain && opcoes.solicitarPermissao)
       permissao = await Notifications.requestPermissionsAsync();
-    if (!permissao.granted) return false;
+    if (!permissao.granted) {
+      registrarEventoDiagnostico('push: permissao nao concedida', 'push');
+      return false;
+    }
   } catch {
+    registrarEventoDiagnostico('push: falha ao ler permissao', 'push');
     return false;
   }
 
@@ -61,7 +65,7 @@ async function executar(opcoes: OpcoesEnrollmentsPush): Promise<boolean> {
     } catch {
       // Sem rede ou sem confirmacao ainda: a proxima abertura ou ponto de
       // uso tenta de novo. O evento deixa o rastro no diagnostico.
-      registrarEventoDiagnostico('push: enrollment do radar falhou');
+      registrarEventoDiagnostico('push: enrollment do radar falhou', 'push');
     }
   }
   return true;

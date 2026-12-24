@@ -3,8 +3,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api } from './api';
 import { versaoAtualApp } from './avisosApi';
 import { gerarUuid, obterInstalacaoId } from './instalacaoId';
-import { montarPayloadReporte, type TipoReporte } from './reportes';
-import { coletarDiagnosticoReporte } from './diagnosticoApp';
+import { montarPayloadReporte } from './reportes';
+import { coletarDiagnosticoReporte, coletarDiagnosticoV2 } from './diagnosticoApp';
+import { registrarEventoDiagnostico } from './diagnostico';
 import { garantirEnrollmentsPush } from './pushEnrollment';
 import {
   descartarReportePendente,
@@ -56,16 +57,43 @@ const CODIGOS_LIMITE_TAXA = new Set([
 
 export type { EntradaReporteFila, ItemFilaReporte };
 
+// Congela diagnostico, log, identidade da build e aparelho no momento
+// do reporte. Retry usa este pacote, nao o estado de horas depois.
+export async function congelarDiagnostico(
+  tema?: string,
+): Promise<NonNullable<EntradaReporteFila['diagnosticoCongelado']>> {
+  let modeloAparelho: string | undefined;
+  let versaoSistema: string | undefined;
+  try {
+    const dispositivo = await import('expo-device');
+    if (dispositivo.modelName) modeloAparelho = dispositivo.modelName;
+  } catch { /* fallback abaixo */ }
+  try {
+    const constantes = Platform.constants as Record<string, unknown>;
+    if (!modeloAparelho && typeof constantes.Model === 'string')
+      modeloAparelho = constantes.Model;
+    const release = constantes.Release ?? constantes.systemVersion;
+    if (typeof release === 'string' && release)
+      versaoSistema = Platform.OS === 'android' ? `Android ${release}` : `${Platform.OS} ${release}`;
+  } catch { /* segue sem */ }
+  const [diagnostico, diagnosticoV2] = await Promise.all([
+    coletarDiagnosticoReporte(tema).catch(() => ({})),
+    coletarDiagnosticoV2().catch(() => undefined),
+  ]);
+  const { tema: _tema, ...resto } = diagnostico as Record<string, unknown>;
+  return {
+    ...(resto as object),
+    modeloAparelho,
+    versaoSistema,
+    versaoApp: versaoAtualApp(),
+    plataforma: Platform.OS,
+    ...(diagnosticoV2 ? { diagnostico: diagnosticoV2 } : {}),
+  };
+}
+
 // Envia o reporte com contexto automatico de versao e plataforma.
 export async function enviarReporte(
-  entrada: {
-    tipo: TipoReporte;
-    titulo: string;
-    texto: string;
-    contexto?: string;
-    tema?: string;
-    ultimaFuncionalidade?: string;
-  },
+  entrada: EntradaReporteFila,
   chaveIdempotencia?: string,
 ): Promise<ResultadoReporte> {
   try {
@@ -77,44 +105,34 @@ export async function enviarReporte(
     // ID de instalacao permite responder direto a quem reportou; se
     // falhar, o reporte segue sem ele.
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);
-    // Modelo comercial via expo-device, com fallback para o codigo do
-    // Platform; indisponivel ou falha apenas omite os campos.
-    let modeloAparelho: string | undefined;
-    let versaoSistema: string | undefined;
-    try {
-      const dispositivo = await import('expo-device');
-      if (dispositivo.modelName) modeloAparelho = dispositivo.modelName;
-    } catch {
-      // Segue para o fallback do Platform.
-    }
-    try {
-      const constantes = Platform.constants as Record<string, unknown>;
-      if (!modeloAparelho && typeof constantes.Model === 'string')
-        modeloAparelho = constantes.Model;
-      const release = constantes.Release ?? constantes.systemVersion;
-      if (typeof release === 'string' && release)
-        versaoSistema = Platform.OS === 'android' ? `Android ${release}` : `${Platform.OS} ${release}`;
-    } catch {
-      // Segue sem os campos.
-    }
-    const diagnostico = await coletarDiagnosticoReporte(entrada.tema).catch(() => ({}));
+    // Pacote congelado ao enfileirar manda; item antigo sem pacote
+    // coleta agora, como antes desta versao.
+    const congelado: NonNullable<EntradaReporteFila['diagnosticoCongelado']> =
+      entrada.diagnosticoCongelado
+      ?? await congelarDiagnostico(entrada.tema).catch(() => ({}));
     const payload = montarPayloadReporte({
-      ...diagnostico,
+      ...congelado,
+      tema: entrada.tema,
       ultimaFuncionalidade: entrada.ultimaFuncionalidade,
       tipo: entrada.tipo,
       titulo: entrada.titulo,
       texto: entrada.texto,
-      versaoApp: versaoAtualApp(),
-      plataforma: Platform.OS,
+      categoria: entrada.categoria,
+      quando: entrada.quando,
+      frequencia: entrada.frequencia,
+      impacto: entrada.impacto,
+      nota: entrada.nota,
+      linhaInformada: entrada.linhaInformada,
+      ocorridoEm: entrada.ocorridoEm,
+      incluirDiagnostico: entrada.incluirDiagnostico,
+      contextoEstruturado: entrada.contextoEstruturado,
+      versaoApp: congelado.versaoApp ?? versaoAtualApp(),
+      plataforma: congelado.plataforma ?? Platform.OS,
       contexto: entrada.contexto,
       instalacaoId,
-      // So chave valida vai no payload; invalida viraria 400 definitivo
-      // e sem chave o backend deduplica por conteudo.
       chaveIdempotencia: ehChaveIdempotenciaValida(chaveIdempotencia)
         ? chaveIdempotencia
         : undefined,
-      modeloAparelho,
-      versaoSistema,
     });
     const resposta = await api.post<{ id?: string; duplicado?: boolean }>('/reportes', payload);
     if (!resposta.ok) {
@@ -188,15 +206,24 @@ export function guardarReportePendente(
     const limite = avaliarLimiteReporte(historico, agora);
     if (!limite.permitido) throw new ErroLimiteReporte(limite.aguardarMs);
     const id = `${agora}-${Math.random().toString(36).slice(2, 10)}`;
+    // Congela antes de guardar: ocorridoEm e o instante do toque em
+    // enviar, e o diagnostico/log sao os deste momento.
+    const entradaCongelada: EntradaReporteFila = {
+      ...entrada,
+      ocorridoEm: entrada.ocorridoEm ?? new Date(agora).toISOString(),
+      diagnosticoCongelado: entrada.diagnosticoCongelado
+        ?? await congelarDiagnostico(entrada.tema).catch(() => undefined),
+    };
     // Chave de idempotencia nasce com o reporte e fica persistida no
     // item: todo retry repete a mesma e o backend nao duplica.
-    await enfileirarReporte(AsyncStorage, entrada, agora, id, gerarUuid());
+    await enfileirarReporte(AsyncStorage, entradaCongelada, agora, id, gerarUuid());
     // Historico e protecao, nao o reporte: falhar ao gravar nao perde
     // o que ja entrou na fila.
     await gravarHistoricoReportes(
       AsyncStorage,
       registrarEnvioReporte(historico, agora),
     ).catch(() => {});
+    registrarEventoDiagnostico(`reporte enfileirado tipo=${entrada.tipo}`, 'acao');
     avisarObservadoresFila();
     void processarReportesPendentes();
     return { duplicado: false };
@@ -208,7 +235,14 @@ export function guardarReportePendente(
 
 export function processarReportesPendentes(): Promise<void> {
   if (processandoFila) return processandoFila;
-  processandoFila = processarFilaReportes(AsyncStorage, enviarReporte, Date.now(), gerarUuid)
+  processandoFila = (async () => {
+    const resumo = await processarFilaReportes(
+      AsyncStorage, enviarReporte, Date.now(), gerarUuid,
+    );
+    if (resumo.idsEnviados.length)
+      await guardarIdsMeusReportes(resumo.idsEnviados).catch(() => {});
+    await processarComplementosPendentes().catch(() => {});
+  })()
     .then(() => avisarObservadoresFila())
     .catch(() => { /* fila persistida segue para a proxima abertura */ })
     .finally(() => { processandoFila = null; });
@@ -224,4 +258,161 @@ export async function tentarReportePendenteDeNovo(id: string): Promise<void> {
 export async function descartarReporteGuardado(id: string): Promise<void> {
   await descartarReportePendente(AsyncStorage, id);
   avisarObservadoresFila();
+}
+
+
+// --- Meus reportes -------------------------------------------------
+// Ids confirmados ficam no aparelho; a lista e o estado vem do
+// servidor pela instalacao. Push continua, mas a resposta nao se
+// perde se a notificacao for dispensada.
+
+const CHAVE_MEUS_REPORTES = '@noponto/meus-reportes-v1';
+const CHAVE_COMPLEMENTOS = '@noponto/reportes-complementos-v1';
+
+export interface MensagemReporte {
+  id?: string;
+  autor?: string;
+  texto: string;
+  criadoEm?: string;
+}
+
+export interface MeuReporte {
+  id: string;
+  tipo?: string;
+  categoria?: string;
+  titulo?: string;
+  texto?: string;
+  estado?: string;
+  resposta?: string | null;
+  respondidoEm?: string | null;
+  criadoEm?: string;
+  mensagens?: MensagemReporte[];
+  tambemAconteceu?: number;
+}
+
+export async function lerIdsMeusReportes(): Promise<string[]> {
+  try {
+    const bruto = await AsyncStorage.getItem(CHAVE_MEUS_REPORTES);
+    const lista = bruto ? JSON.parse(bruto) : [];
+    return Array.isArray(lista)
+      ? lista.filter((id): id is string => typeof id === 'string')
+      : [];
+  } catch { return []; }
+}
+
+export async function guardarIdsMeusReportes(ids: string[]): Promise<void> {
+  const atuais = await lerIdsMeusReportes();
+  const unidos = [...new Set([...ids, ...atuais])].slice(0, 50);
+  await AsyncStorage.setItem(CHAVE_MEUS_REPORTES, JSON.stringify(unidos));
+}
+
+export async function buscarMeusReportes(): Promise<
+  | { ok: true; reportes: MeuReporte[] }
+  | { ok: false; erro: string }
+> {
+  try {
+    const instalacaoId = await obterInstalacaoId().catch(() => undefined);
+    if (!instalacaoId)
+      return { ok: false, erro: 'Não foi possível identificar este aparelho.' };
+    const resposta = await api.get<MeuReporte[] | { reportes?: MeuReporte[] }>(
+      `/reportes/instalacao/${encodeURIComponent(instalacaoId)}`,
+    );
+    if (!resposta.ok)
+      return { ok: false, erro: 'Não foi possível carregar seus reportes agora.' };
+    const lista = Array.isArray(resposta.data)
+      ? resposta.data
+      : resposta.data?.reportes ?? [];
+    const validos = lista.filter(r => r && typeof r.id === 'string');
+    if (validos.length)
+      await guardarIdsMeusReportes(validos.map(r => r.id)).catch(() => {});
+    return { ok: true, reportes: validos };
+  } catch {
+    return { ok: false, erro: 'Sem conexão. Confira a internet e tente de novo.' };
+  }
+}
+
+interface ComplementoPendente {
+  reporteId: string;
+  texto: string;
+  chaveIdempotencia: string;
+  criadoEm: number;
+}
+
+async function lerComplementos(): Promise<ComplementoPendente[]> {
+  try {
+    const bruto = await AsyncStorage.getItem(CHAVE_COMPLEMENTOS);
+    const lista = bruto ? JSON.parse(bruto) : [];
+    return Array.isArray(lista)
+      ? lista.filter((c): c is ComplementoPendente =>
+        !!c && typeof c.reporteId === 'string' && typeof c.texto === 'string'
+        && typeof c.chaveIdempotencia === 'string')
+      : [];
+  } catch { return []; }
+}
+
+async function enviarComplemento(item: ComplementoPendente): Promise<boolean> {
+  const instalacaoId = await obterInstalacaoId().catch(() => undefined);
+  if (!instalacaoId) return false;
+  const resposta = await api.post(
+    `/reportes/${encodeURIComponent(item.reporteId)}/complemento`,
+    { instalacaoId, texto: item.texto, chaveIdempotencia: item.chaveIdempotencia },
+  ).catch(() => null);
+  return !!resposta?.ok;
+}
+
+// Complemento entra em fila persistida e tenta enviar na hora: sem
+// conexao ele fica guardado e sai no proximo processamento da fila.
+export async function complementarReporte(
+  reporteId: string,
+  texto: string,
+): Promise<{ ok: true; enviado: boolean } | { ok: false; erro: string }> {
+  const limpo = texto.trim().slice(0, 1000);
+  if (!limpo) return { ok: false, erro: 'Escreva o complemento antes de enviar.' };
+  const item: ComplementoPendente = {
+    reporteId, texto: limpo, chaveIdempotencia: gerarUuid(), criadoEm: Date.now(),
+  };
+  try {
+    const fila = await lerComplementos();
+    await AsyncStorage.setItem(CHAVE_COMPLEMENTOS, JSON.stringify([...fila, item]));
+  } catch {
+    return { ok: false, erro: 'Não foi possível guardar o complemento neste aparelho.' };
+  }
+  const enviado = await enviarComplemento(item).catch(() => false);
+  if (enviado) {
+    const fila = await lerComplementos();
+    await AsyncStorage.setItem(
+      CHAVE_COMPLEMENTOS,
+      JSON.stringify(fila.filter(c => c.chaveIdempotencia !== item.chaveIdempotencia)),
+    ).catch(() => {});
+  }
+  return { ok: true, enviado };
+}
+
+export async function processarComplementosPendentes(): Promise<void> {
+  const fila = await lerComplementos();
+  if (!fila.length) return;
+  const restantes: ComplementoPendente[] = [];
+  for (const item of fila) {
+    const enviado = await enviarComplemento(item).catch(() => false);
+    if (!enviado) restantes.push(item);
+  }
+  await AsyncStorage.setItem(CHAVE_COMPLEMENTOS, JSON.stringify(restantes));
+}
+
+export async function tambemAconteceuComigo(
+  reporteId: string,
+): Promise<{ ok: boolean; erro?: string }> {
+  try {
+    const instalacaoId = await obterInstalacaoId().catch(() => undefined);
+    if (!instalacaoId) return { ok: false, erro: 'Não foi possível identificar este aparelho.' };
+    const resposta = await api.post(
+      `/reportes/${encodeURIComponent(reporteId)}/tambem-aconteceu`,
+      { instalacaoId },
+    );
+    return resposta.ok
+      ? { ok: true }
+      : { ok: false, erro: 'Não foi possível registrar agora. Tente de novo.' };
+  } catch {
+    return { ok: false, erro: 'Sem conexão. Confira a internet e tente de novo.' };
+  }
 }

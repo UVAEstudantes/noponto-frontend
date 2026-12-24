@@ -2,6 +2,7 @@ import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import {
 import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { FormularioReporte } from "@/src/components/FormularioReporte";
 import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
@@ -863,6 +864,7 @@ const Linhas = () => {
   // [TECLADO]
   const [modoTeclado, setModoTeclado] = useState<ModoTecladoPesquisa>("noponto");
   const [tecladoAberto, setTecladoAberto] = useState(false);
+  const [reporteLinhaAberto, setReporteLinhaAberto] = useState(false);
   useEffect(() => {
     let ativo = true;
     carregarModoTecladoPesquisa().then((modo) => { if (ativo) setModoTeclado(modo); });
@@ -2004,6 +2006,14 @@ const Linhas = () => {
                     />
                   )}
 
+                  <Pressable accessibilityRole="button" accessibilityLabel="Algo errado nesta linha? Avisar o NoPonto"
+                    onPress={() => setReporteLinhaAberto(true)}
+                    style={{ minHeight: 44, justifyContent: "center", alignItems: "center", marginTop: 8 }}>
+                    <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: "600" }}>
+                      Algo errado nesta linha? Avisar
+                    </Text>
+                  </Pressable>
+
                   {POIS_LINHA_ENABLED &&
                     (carregandoPois ? (
                       <PoisSkeleton />
@@ -2034,6 +2044,21 @@ const Linhas = () => {
       >
         <LocalButton temLocalizacao={Boolean(location?.coords)} mapRef={mapRef} />
       </Animated.View>
+
+      <FormularioReporte
+        visivel={reporteLinhaAberto}
+        aoFechar={() => setReporteLinhaAberto(false)}
+        contexto="linha"
+        contextoEstruturado={{
+          origem: "linha",
+          modal: modalAtual ?? undefined,
+          linhaCodigo: linhaSelecionada?.linha.codigo || undefined,
+          linhaNome: linhaSelecionada?.linha.nome || undefined,
+          paradaId: paradaAtual?.paradaId,
+          paradaNome: paradaAtual?.nome,
+          sentido: opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label,
+        }}
+      />
 
       {/* [TECLADO] teclado virtual; o tipo muda conforme o modal selecionado */}
       <TecladoPesquisa

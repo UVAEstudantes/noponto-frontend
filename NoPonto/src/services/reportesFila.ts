@@ -4,7 +4,14 @@
 // quando o usuario descarta uma falha definitiva. Logica pura com
 // armazenamento injetavel, no padrao de perfilLocal.
 
-import type { TipoReporte } from './reportes';
+import type {
+  ContextoEstruturadoReporte,
+  DiagnosticoV2Reporte,
+  FrequenciaReporte,
+  ImpactoReporte,
+  QuandoReporte,
+  TipoReporte,
+} from './reportes';
 
 export const CHAVE_FILA_REPORTES = '@noponto/reportes-pendentes-v1';
 
@@ -18,6 +25,34 @@ export interface EntradaReporteFila {
   contexto?: string;
   tema?: string;
   ultimaFuncionalidade?: string;
+  categoria?: string;
+  quando?: QuandoReporte;
+  frequencia?: FrequenciaReporte;
+  impacto?: ImpactoReporte;
+  nota?: number;
+  linhaInformada?: string;
+  incluirDiagnostico?: boolean;
+  // Pacote congelado ao enfileirar: diagnostico, log, hora da
+  // ocorrencia e contexto sao os do momento do reporte, nao os do
+  // retry horas depois. Item antigo nao tem pacote e coleta na hora
+  // do envio, como antes.
+  ocorridoEm?: string;
+  contextoEstruturado?: ContextoEstruturadoReporte;
+  diagnosticoCongelado?: {
+    tipoRede?: string;
+    fluxoLogs?: string;
+    permissaoNotificacao?: string;
+    escalaFonte?: number;
+    tamanhoTela?: string;
+    bateriaPercentual?: number;
+    bateriaCarregando?: boolean;
+    modoEconomiaBateria?: boolean;
+    modeloAparelho?: string;
+    versaoSistema?: string;
+    versaoApp?: string;
+    plataforma?: string;
+    diagnostico?: DiagnosticoV2Reporte;
+  };
 }
 
 export interface ItemFilaReporte {
@@ -41,7 +76,7 @@ export interface ItemFilaReporte {
 }
 
 export type ResultadoEnvioFila =
-  | { ok: true }
+  | { ok: true; id?: string }
   | {
       ok: false;
       erro?: string;
@@ -153,6 +188,8 @@ export async function reativarReportePendente(storage: Storage, id: string, agor
 
 export interface ResumoProcessamentoFila {
   enviados: number;
+  // Ids confirmados pelo servidor, para "meus reportes" guardar.
+  idsEnviados: string[];
   restantes: ItemFilaReporte[];
 }
 
@@ -193,6 +230,7 @@ export async function processarFilaReportes(
     }
   }
   const restantes: ItemFilaReporte[] = [];
+  const idsEnviados: string[] = [];
   let enviados = 0;
   // Um 429 pausa a fila inteira ate o prazo do servidor: disparar os
   // proximos so piora o limite e pode duplicar envio quando ele abrir.
@@ -219,6 +257,7 @@ export async function processarFilaReportes(
     }
     if (resultado.ok) {
       enviados += 1;
+      if (resultado.id) idsEnviados.push(resultado.id);
       continue;
     }
     const tentativas = item.tentativas + 1;
@@ -245,5 +284,5 @@ export async function processarFilaReportes(
     });
   }
   await gravarFilaReportes(storage, restantes);
-  return { enviados, restantes };
+  return { enviados, idsEnviados, restantes };
 }

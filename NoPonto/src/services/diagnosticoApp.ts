@@ -1,11 +1,39 @@
-import { Dimensions, PixelRatio } from 'react-native';
+import { Dimensions, PixelRatio, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
 import {
+  definirPersistenciaDiagnostico,
   mapearBateria,
   mapearPermissaoNotificacao,
   mapearTipoRede,
+  obterEventosDiagnostico,
   obterFluxoLogsDiagnostico,
+  registrarErroDiagnostico,
   registrarEventoDiagnostico,
+  restaurarEventosDiagnostico,
+  type EventoDiagnostico,
 } from './diagnostico';
+import type { DiagnosticoV2Reporte } from './reportes';
+import { carregarUpdates } from './atualizacaoOta';
+import { gateway } from './gateway';
+
+const CHAVE_LOG_DIAGNOSTICO = '@noponto/log-diagnostico-v1';
+
+// Gravacao agrupada: evento em rajada (API, SignalR) nao vira uma
+// escrita no AsyncStorage por evento.
+let timerGravacao: ReturnType<typeof setTimeout> | null = null;
+let pendenteGravacao: EventoDiagnostico[] | null = null;
+function agendarGravacaoLog(eventos: EventoDiagnostico[]): void {
+  pendenteGravacao = eventos;
+  if (timerGravacao) return;
+  timerGravacao = setTimeout(() => {
+    timerGravacao = null;
+    const lista = pendenteGravacao;
+    pendenteGravacao = null;
+    if (lista)
+      void AsyncStorage.setItem(CHAVE_LOG_DIAGNOSTICO, JSON.stringify(lista)).catch(() => {});
+  }, 1500);
+}
 
 export interface DiagnosticoReporte {
   tipoRede?: string;
@@ -26,6 +54,12 @@ let capturaInstalada = false;
 export function instalarCapturaErrosDiagnostico(): void {
   if (capturaInstalada) return;
   capturaInstalada = true;
+  definirPersistenciaDiagnostico(agendarGravacaoLog);
+  // Restaura o anel da sessao anterior: erro fatal e o caminho ate ele
+  // sobrevivem a fechar o app e vao no proximo reporte.
+  void AsyncStorage.getItem(CHAVE_LOG_DIAGNOSTICO)
+    .then(bruto => { if (bruto) restaurarEventosDiagnostico(JSON.parse(bruto)); })
+    .catch(() => {});
   try {
     const globais = globalThis as typeof globalThis & {
       ErrorUtils?: {
@@ -35,8 +69,7 @@ export function instalarCapturaErrosDiagnostico(): void {
     };
     const anterior = globais.ErrorUtils?.getGlobalHandler?.();
     globais.ErrorUtils?.setGlobalHandler?.((erro, fatal) => {
-      const mensagem = erro instanceof Error ? erro.message : 'erro desconhecido';
-      registrarEventoDiagnostico(`erro${fatal ? ' fatal' : ''}: ${mensagem}`);
+      registrarErroDiagnostico(erro, fatal ? 'erro fatal' : 'erro');
       anterior?.(erro, fatal);
     });
   } catch {
@@ -89,5 +122,50 @@ export async function coletarDiagnosticoReporte(
   }
 
   diagnostico.fluxoLogs = obterFluxoLogsDiagnostico();
+  return diagnostico;
+}
+
+
+// Identidade da build e saude das fontes no momento do reporte.
+// Cada campo falha isolado e apenas e omitido.
+export async function coletarDiagnosticoV2(): Promise<DiagnosticoV2Reporte> {
+  const diagnostico: DiagnosticoV2Reporte = { versao: 2 };
+  try {
+    const runtime = Constants.expoConfig?.runtimeVersion;
+    if (typeof runtime === 'string' && runtime) diagnostico.runtimeVersion = runtime;
+    const build = Constants.nativeBuildVersion;
+    if (build) diagnostico.buildNativo = String(build);
+  } catch { /* segue sem */ }
+  try {
+    // Carregamento seguro: binario antigo sem expo-updates so omite.
+    const updates = carregarUpdates();
+    if (updates) {
+      if (updates.channel) diagnostico.canalOta = updates.channel;
+      if (updates.updateId) diagnostico.updateIdOta = updates.updateId;
+      if (!diagnostico.runtimeVersion && updates.runtimeVersion)
+        diagnostico.runtimeVersion = updates.runtimeVersion;
+    }
+  } catch { /* segue sem */ }
+  try {
+    const dispositivo = await import('expo-device');
+    if (dispositivo.manufacturer) diagnostico.fabricante = dispositivo.manufacturer;
+    if (Platform.OS === 'android' && typeof dispositivo.platformApiLevel === 'number')
+      diagnostico.apiAndroid = dispositivo.platformApiLevel;
+  } catch { /* segue sem */ }
+  try {
+    // So o estado da permissao, nunca a posicao.
+    const localizacao = await import('expo-location');
+    const permissao = await localizacao.getForegroundPermissionsAsync();
+    diagnostico.permissaoLocalizacao = permissao.granted
+      ? 'concedida'
+      : permissao.status === 'undetermined' ? 'nao_solicitada' : 'negada';
+  } catch { /* segue sem */ }
+  try {
+    const fontes = gateway.snapshot().sources;
+    diagnostico.fontes = { sppo: fontes.sppo, brt: fontes.brt };
+  } catch { /* segue sem */ }
+  diagnostico.log = obterEventosDiagnostico().map(e => ({
+    em: e.em, categoria: e.categoria, mensagem: e.mensagem,
+  }));
   return diagnostico;
 }

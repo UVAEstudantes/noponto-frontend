@@ -1,0 +1,123 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const ts = require('typescript');
+const Module = require('node:module');
+const path = require('node:path');
+
+function carregar(nome) {
+  const filename = path.join(__dirname, nome);
+  const mod = new Module(filename, module);
+  mod._compile(
+    ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+    }).outputText,
+    filename,
+  );
+  return mod.exports;
+}
+
+const reportes = carregar('reportes.ts');
+const diagnostico = carregar('diagnostico.ts');
+const fila = carregar('reportesFila.ts');
+
+test('titulo opcional gera de categoria e contexto', () => {
+  assert.equal(
+    reportes.gerarTituloReporte({
+      tipo: 'problema', categoria: 'horario_eta',
+      contextoEstruturado: { linhaCodigo: '838', paradaNome: 'Estrada do Rio Grande' },
+    }),
+    'Horário / previsão · linha 838 · Estrada do Rio Grande',
+  );
+  assert.equal(
+    reportes.gerarTituloReporte({ tipo: 'linha_faltando', categoria: 'linha', linhaInformada: 'SV866' }),
+    'Falta uma linha · linha SV866',
+  );
+});
+
+test('validacao aceita pergunta sem titulo e recusa nota fora de 1-5', () => {
+  assert.equal(reportes.validarReporte({ tipo: 'pergunta', texto: 'Como salvo uma linha?' }).valido, true);
+  assert.equal(reportes.validarReporte({ tipo: 'sugestao', texto: 'x', nota: 6 }).valido, false);
+  assert.equal(reportes.validarReporte({ tipo: 'linha_faltando', texto: 'Falta a 838 aqui' }).valido, true);
+  assert.equal(reportes.validarReporte({ tipo: 'problema', texto: '' }).valido, false);
+});
+
+test('payload leva campos novos e corta o que nao faz sentido no tipo', () => {
+  const payload = reportes.montarPayloadReporte({
+    tipo: 'pergunta', texto: 'Duvida', versaoApp: '1.8.2-beta', plataforma: 'android',
+    categoria: 'como_usar', nota: 4, quando: 'agora', impacto: 'impede',
+    ocorridoEm: '2026-12-24T18:00:00.000Z', incluirDiagnostico: true,
+    contextoEstruturado: { origem: 'configuracoes' },
+    diagnostico: { versao: 2, runtimeVersion: '1.8.2-beta', log: [] },
+  });
+  assert.equal(payload.titulo, 'Como usar');
+  assert.equal(payload.nota, 4);
+  assert.equal(payload.quando, undefined);
+  assert.equal(payload.impacto, undefined);
+  assert.equal(payload.diagnostico.versao, 2);
+});
+
+test('desligar diagnostico corta contexto, log e diagnostico v2', () => {
+  const payload = reportes.montarPayloadReporte({
+    tipo: 'problema', texto: 'Travou', versaoApp: '1', plataforma: 'android',
+    categoria: 'travou_fechou', quando: 'agora', frequencia: 'sempre', impacto: 'impede',
+    incluirDiagnostico: false, fluxoLogs: 'log',
+    contextoEstruturado: { linhaCodigo: '838' },
+    diagnostico: { versao: 2 },
+  });
+  assert.equal(payload.contextoEstruturado, undefined);
+  assert.equal(payload.diagnostico, undefined);
+  assert.equal(payload.fluxoLogs, undefined);
+  assert.equal(payload.quando, 'agora');
+});
+
+test('log sanitiza query, token, coordenada e numero longo', () => {
+  const limpa = diagnostico.sanitizarMensagemDiagnostico(
+    'GET https://api.exemplo/reportes?token=abc123 -22.906800,-43.172900 tel 21999998888 Bearer xyz',
+  );
+  assert.ok(!limpa.includes('abc123'));
+  assert.ok(!limpa.includes('-22.9068'));
+  assert.ok(!limpa.includes('21999998888'));
+  assert.ok(!limpa.includes('xyz'));
+});
+
+test('anel guarda no maximo 150 e restaura sanitizado', () => {
+  for (let i = 0; i < 200; i++)
+    diagnostico.registrarEventoDiagnostico(`evento ${i}`, 'api');
+  const eventos = diagnostico.obterEventosDiagnostico();
+  assert.equal(eventos.length, 150);
+  assert.equal(eventos[eventos.length - 1].mensagem, 'evento 199');
+  diagnostico.restaurarEventosDiagnostico([
+    { em: '2026-12-24T10:00:00.000Z', categoria: 'erro', mensagem: 'falha token=segredo' },
+    { em: 1, categoria: 'x', mensagem: 'invalido' },
+  ]);
+  const restaurados = diagnostico.obterEventosDiagnostico();
+  assert.equal(restaurados.length, 1);
+  assert.ok(!restaurados[0].mensagem.includes('segredo'));
+});
+
+test('fila antiga sem pacote continua valida e retry usa o congelado', async () => {
+  const memoria = new Map();
+  const storage = {
+    getItem: async k => memoria.get(k) ?? null,
+    setItem: async (k, v) => { memoria.set(k, v); },
+  };
+  memoria.set(fila.CHAVE_FILA_REPORTES, JSON.stringify([{
+    id: 'antigo', tentativas: 0, criadoEm: 1, proximaTentativaEm: 0,
+    entrada: { tipo: 'problema', titulo: 'Antigo', texto: 'sem pacote' },
+  }]));
+  const congelado = { versaoApp: '1.8.2-beta', diagnostico: { versao: 2, runtimeVersion: '1.8.2-beta' } };
+  await fila.enfileirarReporte(storage, {
+    tipo: 'linha_faltando', titulo: 'Falta uma linha', texto: '838',
+    ocorridoEm: '2026-12-24T18:00:00.000Z', diagnosticoCongelado: congelado,
+  }, 10, 'novo', '123e4567-e89b-12d3-a456-426614174000');
+  const vistos = [];
+  const resumo = await fila.processarFilaReportes(storage, async (entrada) => {
+    vistos.push(entrada);
+    return { ok: true, id: `id-${vistos.length}` };
+  }, 20, () => '123e4567-e89b-12d3-a456-426614174001');
+  assert.equal(resumo.enviados, 2);
+  assert.deepEqual(resumo.idsEnviados, ['id-1', 'id-2']);
+  assert.deepEqual(vistos[1].diagnosticoCongelado, congelado);
+  assert.equal(vistos[1].ocorridoEm, '2026-12-24T18:00:00.000Z');
+});
