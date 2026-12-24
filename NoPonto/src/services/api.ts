@@ -95,8 +95,8 @@ export const api = {
     endpoint: string,
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
+    const inicio = Date.now();
     try {
-      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "GET",
@@ -126,8 +126,8 @@ export const api = {
     data?: any,
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
+    const inicio = Date.now();
     try {
-      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "POST",
@@ -158,8 +158,8 @@ export const api = {
     data?: any,
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
+    const inicio = Date.now();
     try {
-      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "PUT",
@@ -189,8 +189,8 @@ export const api = {
     endpoint: string,
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
+    const inicio = Date.now();
     try {
-      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "DELETE",

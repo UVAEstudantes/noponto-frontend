@@ -107,7 +107,8 @@ export async function enviarReporte(
     const instalacaoId = await obterInstalacaoId().catch(() => undefined);
     // Pacote congelado ao enfileirar manda; item antigo sem pacote
     // coleta agora, como antes desta versao.
-    const congelado = entrada.diagnosticoCongelado
+    const congelado: NonNullable<EntradaReporteFila['diagnosticoCongelado']> =
+      entrada.diagnosticoCongelado
       ?? await congelarDiagnostico(entrada.tema).catch(() => ({}));
     const payload = montarPayloadReporte({
       ...congelado,
