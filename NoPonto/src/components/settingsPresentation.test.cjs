@@ -31,7 +31,7 @@ function nodes(tree,type) {
   if(!tree || typeof tree!=='object')return [];
   return [...(tree.type===type?[tree]:[]), ...React.Children.toArray(tree.props?.children).flatMap(child=>nodes(child,type))];
 }
-const palette={textoSecundario:'#888',textoPrimario:'#123',fundoCard:'#fff',iconeSecundario:'#777',fundoApp:'#eee',fundoPainel:'#fff',fundoSecundario:'#ddd',fundoPrimario:'#FFC107',fundoPrimarioSuave:'#ffe',textoSobrePrimario:'#111',borda:'#ccc',bordaSuave:'#ddd'};
+const palette={textoSecundario:'#888',textoPrimario:'#123',textoDestaque:'#916500',fundoCard:'#fff',iconeSecundario:'#777',fundoApp:'#eee',fundoPainel:'#fff',fundoSecundario:'#ddd',fundoPrimario:'#FFC107',fundoPrimarioSuave:'#ffe',textoSobrePrimario:'#111',borda:'#ccc',bordaSuave:'#ddd'};
 
 test('GitHub footer opens supplied external URL and preserves compact themed connection labels', async () => {
   for(const color of ['#888','#bbb']) for(const state of [{status:'online',active:0},{status:'online',active:1},{status:'offline',active:0}]) {
@@ -57,7 +57,7 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
 
 test('tutorial starts collapsed and replay actions preserve progress through repeated expansion', () => {
   const h=hooks(), calls=[], opened=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
-  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
+  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Keyboard','Map','Monitor','Moon','Palette','Radar','Sparkles','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
   const {default:Settings}=load('../../app/configuracao.tsx',{
     react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Linking:{openURL:async url=>opened.push(url)}},'@/src/components/ui/Interruptor':{__esModule:true,default:'Interruptor'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
@@ -83,6 +83,11 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   buttons.find(n=>n.props.accessibilityLabel==='Tutorial: Voz').props.onPress();
   assert.deepEqual(calls,[[],[1],[5,'5C']]);
   const texts=nodes(tree,'Text').map(n=>String(n.props.children)).join(' ');
+  // Secoes na ordem da tela, com o tema no topo da Aparencia.
+  const corpo=texts.slice(texts.indexOf('Aparência'));
+  const ordem=['Aparência','Tema','Lateralidade','Teclado de pesquisa','Animação de abertura','Mapa','Estilo do mapa','Ajuda','Primeiros passos','Reportar problema','Atualização e sobre'].map(t=>corpo.indexOf(t));
+  assert.ok(ordem.every(i=>i>=0),texts);
+  assert.deepEqual(ordem,[...ordem].sort((a,b)=>a-b));
   assert.doesNotMatch(texts,/Concluído|concluídos|✓/);
   assert.match(texts,/Créditos do mapa/);
   assert.match(texts,/© OpenStreetMap contributors/);

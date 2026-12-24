@@ -168,15 +168,15 @@ export function AtualizacaoConfiguracao() {
 }
 
 const styles = StyleSheet.create({
+  // Sem margem propria: quem posiciona o card e a secao em Configuracoes.
   card: {
-    marginTop: 16,
     padding: 16,
     gap: 12,
-    borderRadius: 16,
+    borderRadius: 20,
     borderWidth: 1,
   },
   cabecalho: { flexDirection: 'row', gap: 12, alignItems: 'center' },
-  icone: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: '#FFC10720' },
+  icone: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: '#FFC10720' },
   textos: { flex: 1, gap: 4 },
   titulo: { fontSize: 17, fontWeight: '700' },
   descricao: { fontSize: 14, lineHeight: 20 },
