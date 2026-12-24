@@ -223,14 +223,32 @@ test('categorias em grade com icone e detalhes em segmentado deslizante', () => 
   assert.doesNotMatch(form, /styles\.chip/);
 });
 
-test('clima da nota: chuva na ruim, sol e confete na maxima', () => {
+test('clima da nota so dentro do card: noite com trovao ate festa com palmas', () => {
   const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
   assert.match(form, /function ClimaNota/);
+  // Cena por nota: 1 noite/trovao, 2 chuva, 3 neblina, 4 sol, 5 festa.
+  assert.match(form, /CENAS_NOTA/);
+  assert.match(form, /CloudLightning/);
+  assert.match(form, /RelampagoNota/);
   assert.match(form, /CloudRain/);
+  assert.match(form, /CloudFog/);
+  assert.match(form, /FaixaNeblina/);
   assert.match(form, /CORES_CONFETE/);
-  assert.match(form, /<ClimaNota nota=\{nota\} \/>/);
+  assert.match(form, /PalmasNota/);
+  // Clima confinado ao card da nota, nunca na folha inteira.
+  assert.match(form, /styles\.secaoNota/);
+  assert.match(form, /<ClimaNota key=\{nota\} nota=\{nota\} \/>/);
+  assert.doesNotMatch(form, /estado !== 'sucesso' && pedeNota\(tipo\) && <ClimaNota/);
   // Cenario nao bloqueia toque.
   assert.match(form, /pointerEvents="none"/);
+});
+
+test('categorias nao piscam ao trocar de tipo: sem animacao de entrada', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Entrada escalonada por tile e fade da secao reiniciavam e piscavam.
+  assert.doesNotMatch(form, /entradaTipo/);
+  assert.doesNotMatch(form, /delay: ordem \* 40/);
+  assert.match(form, /function TileCategoria/);
 });
 
 test('foco rapido entra no modo foco com banner de sair e trocar', () => {
