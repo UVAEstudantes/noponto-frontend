@@ -77,3 +77,31 @@ test('contexto remoto deduplica vinculos e recusa mais de quarenta contextos com
     assert.equal(configurarRadarRemoto(f, ['line-0'], [], 10)?.contextos.length ?? null, count === 40 ? 40 : null);
   }
 });
+
+test('contexto extra de linha fora do mapa entra unido ao derivado e mantem validacoes', () => {
+  const f = input(1);
+  const extra = { linhaId: 'fora-do-mapa', sentidoId: 'ida', padraoOperacionalId: 'op-x', padraoVersaoId: 'v-x' };
+  const c = configurarRadarRemoto(f, ['line-0', 'fora-do-mapa'], ['fora-do-mapa', 'inexistente'], 10, undefined, [extra])!;
+  assert.deepEqual(c.contextos.map((x: any) => x.linhaId).sort(), ['fora-do-mapa', 'line-0']);
+  assert.deepEqual(c.linhasSelecionadas, ['line-0', 'fora-do-mapa']);
+  assert.deepEqual(c.linhasPrioritarias, ['fora-do-mapa']);
+  // Sem contexto extra a linha fora do mapa nao salva; extra nao selecionado e ignorado.
+  assert.equal(configurarRadarRemoto(f, ['line-0', 'fora-do-mapa'], [], 10), null);
+  assert.deepEqual(configurarRadarRemoto(f, ['line-0'], [], 10, undefined, [extra])?.contextos.length, 1);
+  // Contexto extra incompleto nao cobre a linha.
+  assert.equal(configurarRadarRemoto(f, ['fora-do-mapa'], [], 10, undefined,
+    [{ ...extra, padraoVersaoId: '' }]), null);
+});
+
+test('contexto extra nao passa pelo filtro de sentidos do mapa nem estoura o teto de contextos', () => {
+  const f = input(1);
+  const extras = Array.from({ length: 39 }, (_, n) => ({ linhaId: 'fora-do-mapa', sentidoId: `s-${n}`,
+    padraoOperacionalId: `op-${n}`, padraoVersaoId: `v-${n}` }));
+  // Filtro de sentidos vazio esvazia o derivado, mas o extra mantem os sentidos validos dele.
+  const soExtra = configurarRadarRemoto(f, ['fora-do-mapa'], [], 10, [], extras);
+  assert.equal(soExtra?.contextos.length, 39);
+  // Derivado (1) + extras (39) = 40 passa; 41 no total recusa sem truncar.
+  assert.equal(configurarRadarRemoto(f, ['line-0', 'fora-do-mapa'], [], 10, undefined, extras)?.contextos.length, 40);
+  assert.equal(configurarRadarRemoto(f, ['line-0', 'fora-do-mapa'], [], 10, undefined,
+    [...extras, { linhaId: 'fora-do-mapa', sentidoId: 's-39', padraoOperacionalId: 'op-39', padraoVersaoId: 'v-39' }]), null);
+});

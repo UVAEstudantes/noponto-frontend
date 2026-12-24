@@ -1,16 +1,32 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { criarHarness } = require('../../hooks/radarTestHarness.cjs');
+const { criarHarness, adiada } = require('../../hooks/radarTestHarness.cjs');
 const { temas } = require('../../constants/tema.ts');
 const nodes = v => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === 'object' ? [v, ...nodes(v.props?.children)] : [];
 const texto = v => Array.isArray(v) ? v.map(texto).join(' ') : v && typeof v === 'object' ? texto(v.props?.children) : v == null || typeof v === 'boolean' ? '' : String(v);
-function montar(estado = 'encerrado') {
- const h=criarHarness(), chamadas=[]; let tema='claro';
+function montar(estado = 'encerrado', opcoes = {}) {
+ const h=criarHarness(), chamadas=[], toasts=[]; let tema='claro';
+ const estrutura=h.carregar('../types/estruturaV2.ts');
+ const apresentacao=h.carregar('../services/searchPresentation.ts',{'@/src/types/estruturaV2':estrutura});
  const c={estado,paradaNome:'Bom Repouso',carregado:true,podeConfigurar:true,podeSolicitarAtivacao:true,selecionadas:['A'],outraParada:false,
+ paradaId:opcoes.paradaId??null,modal:opcoes.modal??'onibus',modoRemoto:opcoes.modoRemoto,contextosExtras:opcoes.contextosExtras??[],
  preferencias:{prioritarias:[],janelaMinutos:10},destinos:{A:'Terminal Magarça',B:'Campo Grande'},
  disponiveis:[{linhaId:'A',linhaCodigo:'838',cor:'#007AFF'},{linhaId:'B',linhaCodigo:'884',cor:'#FF6600'}],
  entradaProgramacao:{paradaAberta:null,linhas:[]},aplicarConfiguracao:(...args)=>chamadas.push(['salvar',...args]),ativar:()=>chamadas.push(['ativar']),encerrar:()=>chamadas.push(['encerrar'])};
  const Component=h.carregar('../components/mapaComponents/radarEsperaSection.tsx',{
+ '@/src/components/ui/EstrelaFavorito':{__esModule:true,default:'EstrelaFavorito'},
+ '@/src/components/ui/CheckSelecao':{__esModule:true,default:'CheckSelecao'},
+ '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},
+ '@/src/services/searchPresentation':apresentacao,
+ '@/src/components/ui/ToastAcao':{mostrarToast:d=>toasts.push(d)},
+ '../../services/radarProgramacoesSelecao':{
+  linhasParadaProgramacao:async id=>typeof opcoes.linhasParada==='function'?opcoes.linhasParada(id):opcoes.linhasParada??[],
+  contextosLinhaProgramacao:async (paradaId,linha)=>opcoes.contextos?opcoes.contextos(paradaId,linha):[]},
+ '../../services/mobilidadeRio':{buscarModais:async()=>opcoes.modais??[]},
+ '../../constants/modaisMapa':{identidadeModalMapa:id=>({cor:'#123456',Icon:id})},
+ '../../constants/coresRamalTrem':{CORES_RAMAIS_TREM:{santa_cruz:'#64a70b'}},
+ '../../types/estruturaV2':estrutura,
+ '../ui/EstadoErro':{__esModule:true,default:'EstadoErro'},
  'react-native':Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView','StatusBar'].map(n=>[n,n])),
  'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronDown','ChevronRight','Clock','Headphones','Radar','Search','Star','X'].map(n=>[n,n])),
  '../iconesModais':Object.fromEntries(['IconeBarca','IconeMetro','IconeTrem','IconeVlt'].map(n=>[n,n])),
@@ -33,7 +49,7 @@ function montar(estado = 'encerrado') {
  './ajudaRadar':{BotaoAjudaRadar:'BotaoAjudaRadar',CaixaAjudaRadar:'CaixaAjudaRadar'},
  '@/src/hooks/useTema':{useTema:()=>({cores:temas[tema].cores,temaAtual:tema})}}).default;
  const render=()=>h.render(()=>Component({controle:c})); const botao=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label);
- render();return {h,c,chamadas,render,botao,tema:t=>{tema=t;render();},abrir:()=>{botao('Gerenciar Radar de Espera').props.onPress();render();const outras=botao('Mostrar outras linhas nesta parada');if(outras){outras.props.onPress();render();}}};
+ render();return {h,c,chamadas,toasts,render,botao,tema:t=>{tema=t;render();},abrir:()=>{botao('Gerenciar Radar de Espera').props.onPress();render();const outras=botao('Mostrar outras linhas nesta parada');if(outras){outras.props.onPress();render();}}};
 }
 test('resumo compacto abre configuracao sem checkboxes nem previa DEV no mapa',()=>{
  const m=montar();assert.equal(m.botao('Acompanhar linha 838'),undefined);assert.equal(nodes(m.h.output).filter(n=>n.type==='Pressable').length,1);
@@ -216,9 +232,23 @@ function modal(root) {
 
 function montarSolicitacao(solicitacao) {
   const h = criarHarness();
+  const estrutura = h.carregar('../types/estruturaV2.ts');
+  const apresentacao = h.carregar('../services/searchPresentation.ts', { '@/src/types/estruturaV2': estrutura });
   const chamadas = { ativar: 0, concluidas: [] };
   const cores = new Proxy({}, { get: (_target, key) => String(key) });
   const component = h.carregar('../components/mapaComponents/radarEsperaSection.tsx', {
+    '@/src/components/ui/EstrelaFavorito': { __esModule: true, default: 'EstrelaFavorito' },
+    '@/src/components/ui/CheckSelecao': { __esModule: true, default: 'CheckSelecao' },
+    '@/src/components/ui/BotaoFechar': { __esModule: true, default: 'BotaoFechar' },
+    '@/src/services/searchPresentation': apresentacao,
+    '@/src/components/ui/ToastAcao': { mostrarToast: () => {} },
+    '../../services/radarProgramacoesSelecao': {
+      linhasParadaProgramacao: async () => [], contextosLinhaProgramacao: async () => [] },
+    '../../services/mobilidadeRio': { buscarModais: async () => [] },
+    '../../constants/modaisMapa': { identidadeModalMapa: (id) => ({ cor: '#123456', Icon: id }) },
+    '../../constants/coresRamalTrem': { CORES_RAMAIS_TREM: {} },
+    '../../types/estruturaV2': estrutura,
+    '../ui/EstadoErro': { __esModule: true, default: 'EstadoErro' },
     'react-native': Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'ScrollView', 'StatusBar', 'Text', 'TextInput', 'View']
       .map((name) => [name, name])),
     'lucide-react-native': Object.fromEntries(['ArrowLeft', 'Bell', 'Check', 'ChevronDown', 'ChevronRight', 'Clock', 'Radar', 'Search', 'Star', 'X']
@@ -303,4 +333,91 @@ test('outras linhas recolhidas com busca quando a parada tem muitas linhas',()=>
  assert.equal(m.botao('Acompanhar linha 903').props.accessibilityState.checked,true);
  m.botao('Priorizar linha 903').props.onPress();m.render();
  assert.equal(m.botao('Priorizar linha 903').props.accessibilityState.checked,true);
+});
+
+const LINHAS_ENDPOINT = [
+ {linhaId:'A',codigo:'838',nome:'Terminal Campo Grande - Terminal Magarça',sentidoId:'ida',sentido:'Terminal Magarça'},
+ {linhaId:'X',codigo:'855',nome:'Terminal Magarça - Terminal Pingo D’Água',sentidoId:'ida',sentido:'Campo Grande'},
+ {linhaId:'Y',codigo:'10',nome:'Santa Cruz - Terminal Alvorada',modalId:'m-brt',sentidoId:'ida',sentido:'Terminal Alvorada'}];
+function montarUmaLinhaNoMapa(opcoes = {}) {
+ const m=montar('ativo',{modoRemoto:true,paradaId:'stop',modal:'onibus',
+  linhasParada:LINHAS_ENDPOINT,modais:[{id:'m-brt',nome:'BRT'}],...opcoes});
+ m.c.estadoRemoto='ativo';
+ m.c.disponiveis=[{linhaId:'A',linhaCodigo:'838',modal:'onibus',cor:'#007AFF'}];
+ m.c.selecionadas=['A'];m.c.destinos={A:'Terminal Magarça'};m.render();
+ return m;
+}
+async function abrirEExpandir(m) {
+ m.botao('Gerenciar Radar de Espera').props.onPress();m.render();
+ await m.h.flush();
+ const outras=m.botao('Mostrar outras linhas nesta parada');
+ if(outras){outras.props.onPress();m.render();}
+}
+
+test('outras linhas vem do endpoint mesmo com uma linha no mapa e filtram pelo modal',async()=>{
+ const m=montarUmaLinhaNoMapa();
+ await abrirEExpandir(m);
+ // Total real da parada no modal atual: 838 do mapa + 855 do endpoint; BRT fora.
+ assert.match(texto(m.h.output),/1\s+de\s+2/);
+ assert.match(texto(m.h.output),/Outras linhas nesta parada\s*\(\s*1\s*\)/);
+ assert.ok(m.botao('Acompanhar linha 855'));
+ assert.equal(m.botao('Acompanhar linha 10'),undefined);
+ assert.match(texto(m.h.output),/Não acompanhada/);
+ assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,false);
+});
+
+test('marcar linha nova resolve contexto, bloqueia salvar resolvendo e salva com contextos extras',async()=>{
+ const m=montarUmaLinhaNoMapa({contextos:async()=>[
+  {linhaId:'X',sentidoId:'ida',padraoOperacionalId:'op-x',padraoVersaoId:'v-x',destino:'Campo Grande'}]});
+ await abrirEExpandir(m);
+ m.botao('Acompanhar linha 855').props.onPress();m.render();
+ assert.equal(m.botao('Salvar alterações').props.disabled,true);
+ assert.match(texto(m.h.output),/Carregando sentidos/);
+ await m.h.flush();
+ assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,true);
+ assert.equal(m.botao('Salvar alterações').props.disabled,false);
+ assert.match(texto(m.h.output),/Campo Grande/);
+ m.botao('Priorizar linha 855').props.onPress();m.render();
+ m.botao('Salvar alterações').props.onPress();m.render();
+ assert.deepEqual(m.chamadas,[['salvar',['A','X'],['X'],10,undefined,
+  [{linhaId:'X',sentidoId:'ida',padraoOperacionalId:'op-x',padraoVersaoId:'v-x'}]]]);
+});
+
+test('linha nova sem sentido valido ou com falha desmarca e avisa',async()=>{
+ for(const contextos of [async()=>[],async()=>{throw new Error('rede');}]){
+  const m=montarUmaLinhaNoMapa({contextos});
+  await abrirEExpandir(m);
+  m.botao('Acompanhar linha 855').props.onPress();m.render();
+  await m.h.flush();
+  assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,false);
+  assert.equal(m.toasts.length,1);
+  assert.match(m.toasts[0].titulo,/sentidos/i);
+  assert.equal(m.botao('Salvar alterações').props.disabled,false);
+  m.botao('Salvar alterações').props.onPress();m.render();
+  assert.deepEqual(m.chamadas,[['salvar',['A'],[],10]]);
+ }
+});
+
+test('carregando outras linhas bloqueia salvar e erro oferece tentar novamente',async()=>{
+ const pendente=adiada();let tentativas=0;
+ const m=montarUmaLinhaNoMapa({linhasParada:()=>{
+  tentativas+=1;
+  if(tentativas===1)return pendente.promise;
+  if(tentativas===2)throw new Error('rede');
+  return LINHAS_ENDPOINT;
+ }});
+ m.botao('Gerenciar Radar de Espera').props.onPress();m.render();
+ assert.match(texto(m.h.output),/Carregando linhas desta parada/);
+ assert.match(texto(m.h.output),/1\s+de\s+…/);
+ assert.equal(m.botao('Salvar alterações').props.disabled,true);
+ pendente.reject(new Error('rede'));await m.h.flush();
+ const erro=nodes(m.h.output).find(n=>n.type==='EstadoErro');
+ assert.ok(erro);assert.match(erro.props.titulo,/consultar as linhas/);
+ assert.equal(m.botao('Salvar alterações').props.disabled,false);
+ erro.props.aoTentarNovamente();m.render();await m.h.flush();
+ // Segunda tentativa tambem falha; a terceira traz as linhas.
+ nodes(m.h.output).find(n=>n.type==='EstadoErro').props.aoTentarNovamente();
+ m.render();await m.h.flush();
+ assert.match(texto(m.h.output),/1\s+de\s+2/);
+ assert.ok(m.botao('Mostrar outras linhas nesta parada'));
 });
