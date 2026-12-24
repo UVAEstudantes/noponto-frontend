@@ -2,8 +2,14 @@ import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import { GatewayFooter } from "../src/components/GatewayStatus";
 import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { useTema } from "@/src/hooks/useTema";
-import React, { useEffect, useState, type ReactNode } from "react";
+import React, { useEffect, useRef, useState, type ReactNode } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
+import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
@@ -12,7 +18,6 @@ import {
   ArrowRight,
   Bell,
   BookOpen,
-  Check,
   ChevronDown,
   ChevronUp,
   CircleHelp,
@@ -150,7 +155,8 @@ function BotaoAjuda({
 }
 
 // Caixa da explicacao aberta pelo "?": mesmo fundo e texto dos demais
-// cards de ajuda do app.
+// cards de ajuda do app, alinhada a esquerda do conteudo do cartao e
+// ocupando a largura util, sem indentar apos o icone.
 function CaixaAjuda({
   cores,
   children,
@@ -162,7 +168,6 @@ function CaixaAjuda({
     <View
       style={{
         marginTop: 10,
-        marginLeft: 52,
         padding: 12,
         borderRadius: 12,
         backgroundColor: cores.fundoSecundario,
@@ -268,9 +273,13 @@ function Linha({
   );
 }
 
-// Controle segmentado unico da tela: trilho cinza do tema, opcao ativa
-// no amarelo da marca com check. Serve para tema, lateralidade e
-// teclado sem cada um desenhar o seu; o estilo do mapa usa previa.
+// Controle segmentado unico da tela: trilho cinza do tema e a selecao
+// indicada so pelo fundo amarelo da marca, sem check. Serve para tema,
+// lateralidade e teclado sem cada um desenhar o seu; o estilo do mapa
+// usa previa. O amarelo e um indicador absoluto atras das opcoes que
+// desliza ate a escolhida com spring leve; o trilho recorta o excesso
+// (overflow hidden) e a posicao e limitada as bordas, entao o efeito
+// elastico nunca sai do componente.
 function ControleSegmentado<T extends string>({
   cores,
   opcoes,
@@ -288,18 +297,89 @@ function ControleSegmentado<T extends string>({
   comIcone?: boolean;
   onEscolher: (id: T) => void;
 }) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [larguraTrilho, setLarguraTrilho] = useState(0);
+  const quantidade = opcoes.length;
+  // Padding de 4 e gap de 4 entre opcoes, iguais ao desenho do trilho.
+  const larguraOpcao =
+    larguraTrilho > 0
+      ? (larguraTrilho - 8 - 4 * (quantidade - 1)) / quantidade
+      : 0;
+  const indiceSelecionado = Math.max(
+    0,
+    opcoes.findIndex((opcao) => opcao.id === valor),
+  );
+  const destino = 4 + indiceSelecionado * (larguraOpcao + 4);
+  const posicaoIndicador = useSharedValue(0);
+  const indicadorPosicionado = useRef(false);
+
+  useEffect(() => {
+    if (larguraOpcao <= 0) return;
+    // Primeira medida e movimento reduzido: posiciona direto, sem
+    // deslizar a partir da borda ao abrir a tela.
+    if (!indicadorPosicionado.current || movimentoReduzido) {
+      indicadorPosicionado.current = true;
+      posicaoIndicador.value = destino;
+      return;
+    }
+    posicaoIndicador.value = withSpring(destino, {
+      damping: 14,
+      stiffness: 200,
+      mass: 0.5,
+    });
+  }, [destino, larguraOpcao, movimentoReduzido, posicaoIndicador]);
+
+  const estiloIndicador = useAnimatedStyle(
+    () => ({
+      transform: [
+        {
+          // Overshoot contido: o indicador para na borda interna do
+          // trilho em vez de passar dela.
+          translateX: Math.min(
+            Math.max(posicaoIndicador.value, 4),
+            Math.max(4, larguraTrilho - 4 - larguraOpcao),
+          ),
+        },
+      ],
+    }),
+    [larguraTrilho, larguraOpcao],
+  );
+
   return (
     <View
       accessibilityRole="radiogroup"
+      onLayout={(evento) =>
+        setLarguraTrilho(evento.nativeEvent.layout.width)
+      }
       style={{
         marginTop: 14,
         flexDirection: "row",
         gap: 4,
         padding: 4,
         borderRadius: 16,
+        overflow: "hidden",
         backgroundColor: cores.fundoSecundario,
       }}
     >
+      {larguraOpcao > 0 ? (
+        <Animated.View
+          pointerEvents="none"
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            {
+              position: "absolute",
+              top: 4,
+              bottom: 4,
+              left: 0,
+              width: larguraOpcao,
+              borderRadius: 12,
+              backgroundColor: cores.fundoPrimario,
+            },
+            estiloIndicador,
+          ]}
+        />
+      ) : null}
       {opcoes.map((opcao) => {
         const selecionado = valor === opcao.id;
         const IconeOpcao = opcao.Icone;
@@ -319,19 +399,11 @@ function ControleSegmentado<T extends string>({
               paddingVertical: 8,
               paddingHorizontal: 6,
               borderRadius: 12,
-              backgroundColor: selecionado
-                ? cores.fundoPrimario
-                : "transparent",
+              // Fundo transparente: quem pinta a selecao e o indicador
+              // amarelo atras das opcoes.
+              backgroundColor: "transparent",
             }}
           >
-            {selecionado && (
-              <View
-                pointerEvents="none"
-                style={{ position: "absolute", top: 6, right: 6 }}
-              >
-                <Check size={14} color={cores.textoSobrePrimario} />
-              </View>
-            )}
             {comIcone && IconeOpcao ? (
               <IconeOpcao
                 size={20}

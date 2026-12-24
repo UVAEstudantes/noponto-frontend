@@ -1,5 +1,5 @@
 import type { EntradaPreviaNotificacaoRadar } from './previaNotificacaoRadar';
-import type { ConfiguracaoRemota } from './radarRemotoCore';
+import type { ConfiguracaoRemota, ContextoRemoto } from './radarRemotoCore';
 import { paradaDetalhadaRadar } from './radarParada';
 
 const chaveDirecao = (linhaId: string, sentidoId: string) => JSON.stringify([linhaId, sentidoId]);
@@ -24,9 +24,15 @@ export function direcoesDisponiveisRadar(entrada: EntradaPreviaNotificacaoRadar,
   return [...new Map(options.map(option => [option.chave, option])).values()];
 }
 
-/** Usa o mesmo recorte operacional do Radar local, sem converter presença em previsão. */
+/**
+ * Usa o mesmo recorte operacional do Radar local, sem converter presença em previsão.
+ * contextosExtras são linhas da parada fora da seleção do mapa, já resolvidas
+ * e validadas contra o itinerário (contextosLinhaProgramacao, como no Radar
+ * Programado); entram com todos os sentidos válidos, sem o filtro de sentidos
+ * das linhas do mapa, e passam pelas mesmas validações de limite e cobertura.
+ */
 export function configurarRadarRemoto(entrada: EntradaPreviaNotificacaoRadar, selected: string[], priorities: string[], window: number,
-  selectedDirections?: string[]): ConfiguracaoRemota | null {
+  selectedDirections?: string[], contextosExtras: readonly ContextoRemoto[] = []): ConfiguracaoRemota | null {
   if (!entrada.parada || selected.length < 1 || selected.length > 20 || !Number.isInteger(window) || window < 2 || window > 15) return null;
   const selectedSet = new Set(selected);
   if (selectedSet.size !== selected.length) return null;
@@ -42,8 +48,12 @@ export function configurarRadarRemoto(entrada: EntradaPreviaNotificacaoRadar, se
       return [{ linhaId: v.linhaId, sentidoId: v.sentidoId,
         padraoOperacionalId: route.padraoOperacionalId, padraoVersaoId: v.padraoVersaoId }];
     });
-  const unique = [...new Map(contexts.filter(c => directions == null || directions.has(chaveDirecao(c.linhaId, c.sentidoId)))
-    .map(c => [JSON.stringify(c), c])).values()];
+  const extras = contextosExtras.filter(c => selectedSet.has(c.linhaId)
+    && c.sentidoId && c.padraoOperacionalId && c.padraoVersaoId)
+    .map(c => ({ linhaId: c.linhaId, sentidoId: c.sentidoId,
+      padraoOperacionalId: c.padraoOperacionalId, padraoVersaoId: c.padraoVersaoId }));
+  const unique = [...new Map([...contexts.filter(c => directions == null || directions.has(chaveDirecao(c.linhaId, c.sentidoId))),
+    ...extras].map(c => [JSON.stringify(c), c])).values()];
   if (unique.length > 40 || selected.some(id => !unique.some(c => c.linhaId === id))) return null;
   return { paradaId: entrada.parada.parada.paradaId, contextos: unique, linhasSelecionadas: selected,
     linhasPrioritarias: priorities.filter(id => selectedSet.has(id)), antecedenciaMinutos: window };

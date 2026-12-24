@@ -43,10 +43,16 @@ export default function IndicadoresConfiguracao() {
   const modaisPrevia = preferencias.global
     ? modaisIndicadores
     : modaisIndicadores.filter((m) => m.id === modal);
+  // Raio, margem e padding no style, igual aos cartoes irmaos das
+  // configuracoes: via className com valor arbitrario o card e o selo
+  // do icone saiam quadrados.
   return (
     <View
-      className="mt-[10px] rounded-[20px] p-4"
       style={{
+        marginTop: 10,
+        borderRadius: 20,
+        padding: 16,
+        overflow: "hidden",
         backgroundColor: cores.fundoCard,
         borderColor: cores.bordaSuave,
         borderWidth: 1,
@@ -60,8 +66,15 @@ export default function IndicadoresConfiguracao() {
         className="flex-row items-center"
       >
         <View
-          className="h-10 w-10 items-center justify-center rounded-[13px]"
-          style={{ backgroundColor: cores.fundoPrimarioSuave }}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 13,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: cores.fundoPrimarioSuave,
+            flexShrink: 0,
+          }}
         >
           <MapPin size={20} color={cores.textoDestaque} />
         </View>
