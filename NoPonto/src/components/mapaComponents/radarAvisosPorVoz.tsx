@@ -2,8 +2,8 @@ import TutorialTarget from "../tutorial/TutorialTarget";
 import TutorialOverlay from "../tutorial/TutorialOverlay";
 import { useTutorial } from "../tutorial/TutorialProvider";
 import * as Speech from "expo-speech";
-import { ChevronDown, Clock3, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
-import CheckSelecao from "@/src/components/ui/CheckSelecao";
+import { ChevronDown, Headphones, Minus, Play, Plus, Square, Volume2, VolumeX } from "lucide-react-native";
+import { TituloSecaoRadar } from "./ajudaRadar";
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, ScrollView, StatusBar, Text, View } from "react-native";
 import Interruptor from '../ui/Interruptor';
@@ -91,13 +91,21 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
   const resolucao = resolverVozRadar(vozes, preferencias.voiceId);
   const vozLabel = OPCOES_VOZ.find((option) => option.id === preferencias.voiceId)?.nome ?? "Voz";
   const tipoLabel = OPCOES_ANUNCIO.find((option) => option.id === preferencias.announcementStyle)?.nome ?? "Padrão";
+  // Status curto na tela; a explicacao completa vai para o "?" da secao.
   const textoResolucao = preferencias.voiceId === "device"
-    ? "Voz padrão do aparelho; português brasileiro quando disponível."
+    ? "Voz do aparelho"
     : resolucao.origem === "familia" && resolucao.voice
-      ? `${vozLabel} está disponível e pronta neste aparelho${vozLocal(resolucao.voice) ? " (sem consumo de dados)" : ""}.`
+      ? `Pronta neste aparelho${vozLocal(resolucao.voice) ? " · offline" : ""}`
       : resolucao.origem === "fallback-pt-br" && resolucao.voice
-        ? `${vozLabel} não está disponível; será usada outra voz em português.`
-        : "Não há voz em português brasileiro instalada; será usada a voz padrão.";
+        ? "Outra voz em português"
+        : "Voz padrão do aparelho";
+  const ajudaResolucao = preferencias.voiceId === "device"
+    ? "Usa a voz padrão do aparelho, em português brasileiro quando disponível."
+    : resolucao.origem === "familia" && resolucao.voice
+      ? `${vozLabel} está disponível neste aparelho${vozLocal(resolucao.voice) ? " e funciona sem consumo de dados" : ""}.`
+      : resolucao.origem === "fallback-pt-br" && resolucao.voice
+        ? `${vozLabel} não está disponível neste aparelho; será usada outra voz em português.`
+        : "Não há voz em português brasileiro instalada; será usada a voz padrão do aparelho.";
 
   const nomeRota = rotaSaidaVoz?.deviceName?.trim();
   const rotaBluetooth = rotaSaidaVoz?.routeType.includes("bluetooth") ?? false;
@@ -317,25 +325,33 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
     });
   };
 
-  const chip = (selected: boolean, label: string, onPress: () => void, key: string, checkbox = false) => (
+  const chip = (selected: boolean, label: string, onPress: () => void, key: string) => (
     <Pressable key={key}
-      accessibilityRole={checkbox ? "checkbox" : "radio"}
-      accessibilityState={checkbox
-        ? { checked: selected, disabled: !preferenciasCarregadas }
-        : { selected, disabled: !preferenciasCarregadas }}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, disabled: !preferenciasCarregadas }}
       disabled={!preferenciasCarregadas}
       onPress={onPress}
-      style={{ flex: 1, minHeight: 42, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4,
-        borderWidth: 1, borderColor: selected ? cores.fundoPrimario : cores.borda,
-        borderRadius: 12, paddingHorizontal: 4, backgroundColor: selected ? cores.fundoSecundario : cores.fundoPainel,
+      style={{ flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center",
+        borderWidth: 1, borderColor: selected ? cores.fundoPrimario : cores.bordaSuave,
+        borderRadius: 12, paddingHorizontal: 4,
+        backgroundColor: selected ? cores.fundoPrimario : cores.fundoCard,
         opacity: preferenciasCarregadas ? 1 : 0.5 }}>
-      <CheckSelecao selecionado={selected} tamanho={16} mostrarVazio={false} />
-      <Text style={{ color: cores.textoPrimario, fontSize: 11, fontWeight: "600", textAlign: "center", flexShrink: 1 }}>{label}</Text>
+      <Text numberOfLines={2} style={{ color: selected ? cores.textoSobrePrimario : cores.textoPrimario,
+        fontSize: 12, fontWeight: "700", textAlign: "center" }}>{label}</Text>
     </Pressable>
   );
 
+  const linhaInterruptor = (titulo: string, valor: boolean, onAlternar: (v: boolean) => void,
+    extra?: { semHaptic?: boolean }) => (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48 }}>
+      <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 14, fontWeight: "600" }}>{titulo}</Text>
+      <Interruptor compacto semHaptic={extra?.semHaptic} valor={valor}
+        desabilitado={!preferenciasCarregadas} onAlternar={onAlternar} rotulo={titulo} />
+    </View>
+  );
+
   return (
-    <View style={{ padding: 15, borderRadius: 18, backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda, gap: 12 }}>
+    <View style={{ padding: 16, borderRadius: 20, backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda, gap: 12 }}>
       <TutorialTarget kind="radar" enabled={tutorial.step === "voiceIntro" || tutorial.step === "voiceMute"} dimmed={tutorial.chapter === 5 && !["voiceIntro", "voiceMute", "voiceEnable"].includes(tutorial.step ?? "")} reveal clipRef={tutorialScrollRef} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Pressable
           accessibilityRole="button"
@@ -374,78 +390,51 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
       </TutorialTarget>
 
       {expandida ? (
-        <View style={{ gap: 13 }}>
-          {preferencias.enabled ? <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10,
-            borderRadius: 12, backgroundColor: cores.fundoPainel }}>
-            <Headphones size={15} color={cores.iconePrimario} />
-            <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 11 }}>
-              {preferencias.headphonesOnly
-                ? rotaComFone && !precisaConfirmarBluetoothRadar(rotaSaidaVoz)
-                  ? "Os avisos tocam nos fones sem precisar tirar o celular do bolso."
-                  : "Conecte fones para ouvir os avisos com discrição."
-                : "Os avisos podem tocar no alto-falante do aparelho."}
-            </Text>
-          </View> : null}
-
+        <View style={{ gap: 4 }}>
           {preferencias.enabled && vozSilenciada ? (
             <View style={{ minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8,
-              paddingHorizontal: 11, borderRadius: 12, backgroundColor: cores.fundoPainel }}>
+              paddingHorizontal: 11, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
               <VolumeX size={17} color={cores.iconePrimario} />
-              <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12 }}>Voz silenciada pela notificação.</Text>
-              <Pressable accessibilityRole="button" onPress={() => void reativarVoz()}>
-                <Text style={{ color: cores.iconePrimario, fontSize: 12, fontWeight: "700" }}>Ativar voz</Text>
+              <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 13 }}>Voz silenciada</Text>
+              <Pressable accessibilityRole="button" onPress={() => void reativarVoz()}
+                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6 }}>
+                <Text style={{ color: cores.iconePrimario, fontSize: 13, fontWeight: "700" }}>Ativar voz</Text>
               </Pressable>
             </View>
           ) : null}
 
-          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceChoice"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceChoice"} reveal clipRef={tutorialScrollRef} style={{ gap: 7 }}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "700" }}>Voz do assistente</Text>
-              <Text style={{ color: cores.iconePrimario, fontSize: 11, fontWeight: "600" }}>Português (BR)</Text>
-            </View>
+          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceChoice"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceChoice"} reveal clipRef={tutorialScrollRef} style={{ gap: 8 }}>
+            <TituloSecaoRadar titulo="Voz" valor={vozLabel} ajudaRotulo="Sobre as vozes"
+              ajuda={`${OPCOES_VOZ.map((o) => `${o.nome}: ${o.detalhe.toLowerCase()}.`).join(" ")} ${ajudaResolucao}`} />
             <View style={{ flexDirection: "row", gap: 6 }}>
-              {OPCOES_VOZ.map((voice) => {
-                const selected = preferencias.voiceId === voice.id;
-                return <Pressable key={voice.id} accessibilityRole="radio" accessibilityState={{ selected, disabled: !preferenciasCarregadas }}
-                  disabled={!preferenciasCarregadas} onPress={() => salvar({ voiceId: voice.id })}
-                  style={{ flex: 1, minHeight: 54, justifyContent: "center", alignItems: "center", gap: 3, paddingHorizontal: 3,
-                    borderRadius: 13, backgroundColor: selected ? cores.fundoPrimario : cores.fundoPainel,
-                    borderWidth: 1, borderColor: selected ? cores.fundoPrimario : cores.borda, opacity: preferenciasCarregadas ? 1 : 0.5 }}>
-                  <Text style={{ color: selected ? cores.textoSobrePrimario : cores.textoPrimario, fontSize: 12, fontWeight: "700" }}>{voice.nome}</Text>
-                  <Text style={{ color: selected ? cores.textoSobrePrimario : cores.textoSecundario, fontSize: 9, textAlign: "center" }}>{voice.detalhe}</Text>
-                </Pressable>;
-              })}
+              {OPCOES_VOZ.map((voice) => chip(preferencias.voiceId === voice.id, voice.nome,
+                () => salvar({ voiceId: voice.id }), `voice-${voice.id}`))}
             </View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: resolucao.voice ? cores.sucesso : cores.iconeSecundario }} />
-              <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 11 }}>{textoResolucao}</Text>
+              <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12 }}>{textoResolucao} · Português (BR)</Text>
             </View>
           </TutorialTarget>
 
-          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceOptions"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceOptions"} reveal clipRef={tutorialScrollRef} style={{ gap: 7 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-              <Clock3 size={16} color={cores.iconePrimario} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Quando a voz começa</Text>
-                <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>Escolha com quanto tempo de antecedência o assistente começa a avisar.</Text>
-              </View>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-              minHeight: 58, borderRadius: 14, backgroundColor: cores.fundoPainel }}>
+          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceOptions"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceOptions"} reveal clipRef={tutorialScrollRef} style={{ gap: 8, marginTop: 10 }}>
+            <TituloSecaoRadar titulo="Antecedência" valor={`${preferencias.advanceMinutes} min`}
+              ajudaRotulo="Sobre a antecedência"
+              ajuda="Com quanto tempo de antecedência a voz começa a avisar, dentro da janela do Radar. O aviso extra toca quando faltar menos de 1 minuto para a chegada." />
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+              borderRadius: 14, padding: 6, backgroundColor: cores.fundoSecundario }}>
               <Pressable accessibilityRole="button" accessibilityLabel="Diminuir antecedência" disabled={preferencias.advanceMinutes <= 1}
                 onPress={() => salvar({ advanceMinutes: Math.max(1, preferencias.advanceMinutes - 1) })}
-                style={{ width: 44, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 12,
-                  backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda, opacity: preferencias.advanceMinutes <= 1 ? 0.4 : 1 }}>
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22,
+                  backgroundColor: cores.fundoCard, opacity: preferencias.advanceMinutes <= 1 ? 0.4 : 1 }}>
                 <Minus size={17} color={cores.textoPrimario} />
               </Pressable>
-              <Text accessibilityLiveRegion="polite" style={{ minWidth: 112, textAlign: "center", color: cores.textoPrimario, fontWeight: "700", fontSize: 15 }}>
-                {preferencias.advanceMinutes} {preferencias.advanceMinutes === 1 ? "minuto" : "minutos"}{"\n"}
-                <Text style={{ color: cores.textoSecundario, fontSize: 10, fontWeight: "400" }}>Janela do radar</Text>
+              <Text accessibilityLiveRegion="polite" style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 16 }}>
+                {preferencias.advanceMinutes} {preferencias.advanceMinutes === 1 ? "minuto" : "minutos"}
               </Text>
               <Pressable accessibilityRole="button" accessibilityLabel="Aumentar antecedência" disabled={preferencias.advanceMinutes >= 15}
                 onPress={() => salvar({ advanceMinutes: Math.min(15, preferencias.advanceMinutes + 1) })}
-                style={{ width: 44, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 12,
-                  backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda, opacity: preferencias.advanceMinutes >= 15 ? 0.4 : 1 }}>
+                style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22,
+                  backgroundColor: cores.fundoCard, opacity: preferencias.advanceMinutes >= 15 ? 0.4 : 1 }}>
                 <Plus size={17} color={cores.textoPrimario} />
               </Pressable>
             </View>
@@ -453,147 +442,106 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
               {PRESETS_ANTECEDENCIA.map((minute) => chip(preferencias.advanceMinutes === minute,
                 `${minute} min`, () => salvar({ advanceMinutes: minute }), `advance-${minute}`))}
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 12, backgroundColor: cores.fundoPainel }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "600" }}>Avisar quando estiver chegando</Text>
-                <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>Um aviso extra quando faltar menos de 1 minuto.</Text>
-              </View>
-              <Interruptor compacto valor={preferencias.announceArriving} desabilitado={!preferenciasCarregadas}
-                onAlternar={(announceArriving) => salvar({ announceArriving })}
-                rotulo="Avisar quando estiver chegando" />
-            </View>
+            {linhaInterruptor("Avisar chegando (< 1 min)", preferencias.announceArriving,
+              (announceArriving) => salvar({ announceArriving }))}
           </TutorialTarget>
 
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Quais veículos anunciar</Text>
-            <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>Escolha quais chegadas destacar no canal de voz.</Text>
+          <View style={{ gap: 8, marginTop: 10 }}>
+            <TituloSecaoRadar titulo="Quais veículos" ajudaRotulo="Sobre quais veículos anunciar"
+              ajuda={OPCOES_VEICULOS.map((o) => `${o.nome}: ${o.detalhe.toLowerCase()}.`).join(" ")} />
             <View style={{ flexDirection: "row", gap: 6 }}>
               {OPCOES_VEICULOS.map((option) => chip(preferencias.vehicleSelection === option.id,
                 option.id === "nextAndFavorites" ? "Próximo + fav." : option.nome,
                 () => salvar({ vehicleSelection: option.id }), `vehicles-${option.id}`))}
             </View>
-            <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>
-              {OPCOES_VEICULOS.find((option) => option.id === preferencias.vehicleSelection)?.detalhe}
-            </Text>
           </View>
 
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Frequência dos avisos</Text>
-            <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>Defina com que frequência o assistente atualiza você.</Text>
+          <View style={{ gap: 8, marginTop: 10 }}>
+            <TituloSecaoRadar titulo="Frequência" ajudaRotulo="Sobre a frequência dos avisos"
+              ajuda={OPCOES_FREQUENCIA.map((o) => `${o.nome}: ${o.detalhe.toLowerCase()}.`).join(" ")} />
             <View style={{ flexDirection: "row", gap: 6 }}>
               {OPCOES_FREQUENCIA.map((option) => chip(preferencias.announcementFrequency === option.id,
                 option.nome, () => salvar({ announcementFrequency: option.id }), `frequency-${option.id}`))}
             </View>
-            <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>
-              {OPCOES_FREQUENCIA.find((option) => option.id === preferencias.announcementFrequency)?.detalhe}
-            </Text>
           </View>
 
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Tipo de anúncio</Text>
+          <View style={{ gap: 8, marginTop: 10 }}>
+            <TituloSecaoRadar titulo="Tipo de anúncio" valor={tipoLabel} ajudaRotulo="Sobre o tipo de anúncio"
+              ajuda={`${OPCOES_ANUNCIO.map((o) => `${o.nome}: ${o.detalhe.toLowerCase()}.`).join(" ")} Exemplo com a voz ${vozLabel}: “${formatarCodigoLinhaParaFala(fraseExemplo(preferencias.announcementStyle))}”`} />
             <View style={{ flexDirection: "row", gap: 6 }}>
-              {OPCOES_ANUNCIO.map((option) => {
-                const selected = preferencias.announcementStyle === option.id;
-                return <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ selected, disabled: !preferenciasCarregadas }}
-                  disabled={!preferenciasCarregadas} onPress={() => salvar({ announcementStyle: option.id })}
-                  style={{ flex: 1, minHeight: 54, justifyContent: "center", alignItems: "center", gap: 3, paddingHorizontal: 3,
-                    borderRadius: 13, backgroundColor: selected ? cores.fundoPrimario : cores.fundoPainel,
-                    borderWidth: 1, borderColor: selected ? cores.fundoPrimario : cores.borda, opacity: preferenciasCarregadas ? 1 : 0.5 }}>
-                  <Text style={{ color: selected ? cores.textoSobrePrimario : cores.textoPrimario, fontSize: 11, fontWeight: "700", textAlign: "center" }}>{option.nome}</Text>
-                  <Text style={{ color: selected ? cores.textoSobrePrimario : cores.textoSecundario, fontSize: 8, textAlign: "center" }}>{option.detalhe}</Text>
-                </Pressable>;
-              })}
+              {OPCOES_ANUNCIO.map((option) => chip(preferencias.announcementStyle === option.id,
+                option.nome, () => salvar({ announcementStyle: option.id }), `style-${option.id}`))}
             </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 12, backgroundColor: cores.fundoPainel }}>
-              <Volume2 size={16} color={cores.iconePrimario} />
-              <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 11 }}>
-                Exemplo de locução {vozLabel}: “{formatarCodigoLinhaParaFala(fraseExemplo(preferencias.announcementStyle))}”
-              </Text>
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 5 }}>
-              <Volume2 size={17} color={cores.iconePrimario} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "600" }}>Som antes de falar</Text>
-                <Text style={{ color: cores.textoSecundario, fontSize: 10 }}>Um toque suave antes de cada aviso de voz.</Text>
-              </View>
-              <Interruptor compacto valor={preferencias.soundBeforeSpeech} desabilitado={!preferenciasCarregadas}
-                onAlternar={(soundBeforeSpeech) => salvar({ soundBeforeSpeech })}
-                rotulo="Som antes de falar" />
-            </View>
+            {linhaInterruptor("Som antes de falar", preferencias.soundBeforeSpeech,
+              (soundBeforeSpeech) => salvar({ soundBeforeSpeech }))}
           </View>
 
-          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceHeadphones"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceHeadphones"} reveal clipRef={tutorialScrollRef} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: cores.textoPrimario, fontWeight: "700" }}>Somente com fones</Text>
-              <Text style={{ color: cores.textoSecundario, fontSize: 11, marginTop: 2 }}>A prévia só toca em uma saída reconhecida ou autorizada.</Text>
-            </View>
-            <Interruptor
-              compacto
-              semHaptic={preferencias.headphonesOnly}
-              valor={preferencias.headphonesOnly}
-              desabilitado={!preferenciasCarregadas}
-              onAlternar={(headphonesOnly) => {
-                if (headphonesOnly) {
-                  salvar({ headphonesOnly: true });
-                  return;
-                }
-                setConfirmarAltoFalante(true);
-              }}
-              rotulo="Somente com fones"
-            />
+          <TutorialTarget kind="radar" enabled={tutorial.step === "voiceHeadphones"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voiceHeadphones"} reveal clipRef={tutorialScrollRef} style={{ gap: 8, marginTop: 10 }}>
+            <TituloSecaoRadar titulo="Saída de áudio" ajudaRotulo="Sobre a saída de áudio"
+              ajuda="Com “somente com fones”, os avisos e o exemplo só tocam em uma saída de fones reconhecida ou confirmada por você. Sem isso, podem tocar no alto-falante do aparelho." />
+            {linhaInterruptor("Somente com fones", preferencias.headphonesOnly, (headphonesOnly) => {
+              if (headphonesOnly) {
+                salvar({ headphonesOnly: true });
+                return;
+              }
+              setConfirmarAltoFalante(true);
+            }, { semHaptic: preferencias.headphonesOnly })}
+            {preferencias.headphonesOnly ? (
+              <View style={{ minHeight: 50, flexDirection: "row", alignItems: "center", gap: 9,
+                paddingHorizontal: 12, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+                <Headphones size={18} color={rotaComFone && !precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? cores.iconePrimario : cores.iconeSecundario} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "600" }}>
+                    {rotaComFone ? nomeRota || (rotaBluetooth ? "Saída Bluetooth" : rotaUsb ? "Saída USB" : "Fone com fio") : "Nenhum fone conectado"}
+                  </Text>
+                  <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
+                    {rotaComFone ? `${tipoRota} · ${estadoRota}` : estadoRota}
+                  </Text>
+                </View>
+                {precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel="Confirmar meus fones"
+                    disabled={autorizandoRotaBluetooth}
+                    onPress={() => void autorizarSaidaBluetoothAtual()}
+                    style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 6, opacity: autorizandoRotaBluetooth ? 0.6 : 1 }}>
+                    <Text style={{ color: cores.iconePrimario, fontSize: 12, fontWeight: "700" }}>
+                      {autorizandoRotaBluetooth ? "Confirmando…" : "Confirmar fones"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {preferencias.headphonesOnly && precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? (
+              <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
+                Confirme só se for fone, não caixa de som.
+              </Text>
+            ) : null}
+            {preferencias.headphonesOnly && erroRotaBluetooth ? (
+              <Text style={{ color: cores.perigo, fontSize: 12 }}>{erroRotaBluetooth}</Text>
+            ) : null}
           </TutorialTarget>
 
-          {preferencias.headphonesOnly ? <View style={{ minHeight: 54, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10,
-            borderRadius: 12, backgroundColor: cores.fundoPainel }}>
-            <Headphones size={18} color={rotaComFone && !precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? cores.iconePrimario : cores.iconeSecundario} />
-            <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 12, fontWeight: "600" }}>
-                {rotaComFone ? nomeRota || (rotaBluetooth ? "Saída Bluetooth" : rotaUsb ? "Saída USB" : "Fone com fio") : "Nenhum fone conectado"}
-              </Text>
-              <Text style={{ color: cores.textoSecundario, fontSize: 10 }}>
-                {rotaComFone ? `${tipoRota} conectado · Áudio ${estadoRota.toLowerCase()}` : estadoRota}
-              </Text>
-            </View>
-            {precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Confirmar meus fones"
-                disabled={autorizandoRotaBluetooth}
-                onPress={() => void autorizarSaidaBluetoothAtual()}
-                style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8, opacity: autorizandoRotaBluetooth ? 0.6 : 1 }}>
-                <Text style={{ color: cores.iconePrimario, fontSize: 11, fontWeight: "700" }}>
-                  {autorizandoRotaBluetooth ? "Confirmando…" : "Confirmar meus fones"}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View> : null}
-          {preferencias.headphonesOnly && precisaConfirmarBluetoothRadar(rotaSaidaVoz) ? (
-            <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>
-              O Android não identificou se esta saída é um fone. Confirme apenas se estiver usando fones, não uma caixa de som.
-            </Text>
-          ) : null}
-          {preferencias.headphonesOnly && erroRotaBluetooth ? <Text style={{ color: cores.textoSecundario, fontSize: 11 }}>{erroRotaBluetooth}</Text> : null}
-
-          <TutorialTarget kind="radar" enabled={tutorial.step === "voicePreview"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voicePreview"} reveal clipRef={tutorialScrollRef} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <TutorialTarget kind="radar" enabled={tutorial.step === "voicePreview"} dimmed={tutorial.chapter === 5 && tutorial.step !== "voicePreview"} reveal clipRef={tutorialScrollRef} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 14 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Ouvir exemplo de voz"
               disabled={!preferenciasCarregadas || !vozesCarregadas}
               onPress={() => void ouvir()}
-              style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "center",
-                gap: 7, paddingHorizontal: 14, borderRadius: 12, backgroundColor: cores.fundoPrimario,
+              style={{ flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center",
+                gap: 7, paddingHorizontal: 14, borderRadius: 14, backgroundColor: cores.fundoPrimario,
                 opacity: preferenciasCarregadas && vozesCarregadas ? 1 : 0.5 }}>
               <Play size={16} color={cores.textoSobrePrimario} />
-              <Text style={{ color: cores.textoSobrePrimario, fontWeight: "700" }}>Ouvir exemplo com voz de {vozLabel}</Text>
+              <Text style={{ color: cores.textoSobrePrimario, fontWeight: "700" }}>Ouvir exemplo · {vozLabel}</Text>
             </Pressable>
             {falando ? (
               <Pressable accessibilityRole="button" accessibilityLabel="Parar exemplo" onPress={() => void parar()}
-                style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
+                style={{ minHeight: 48, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12 }}>
                 <Square size={15} color={cores.textoPrimario} />
                 <Text style={{ color: cores.textoPrimario }}>Parar</Text>
               </Pressable>
             ) : null}
           </TutorialTarget>
 
-          {erro ? <Text style={{ color: cores.perigo, fontSize: 11 }}>{erro}</Text> : null}
-          {estadoSalvamento ? (
-            <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 11 }}>
+          {erro ? <Text style={{ color: cores.perigo, fontSize: 12, marginTop: 8 }}>{erro}</Text> : null}
+          {estadoSalvamento && /Não|indisponível|atualize/.test(estadoSalvamento) ? (
+            <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, marginTop: 8 }}>
               {estadoSalvamento}
             </Text>
           ) : null}

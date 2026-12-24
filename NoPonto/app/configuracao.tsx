@@ -4,6 +4,7 @@ import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useState, type ReactNode } from "react";
 import { Linking, ScrollView, Text, View } from "react-native";
+import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
@@ -14,9 +15,13 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CircleHelp,
+  Copyright,
+  ExternalLink,
   Hand,
   Keyboard,
   Map as MapIcon,
+  MapPin,
   MessageSquareWarning,
   Monitor,
   Moon,
@@ -24,6 +29,7 @@ import {
   Radar,
   Sparkles,
   Sun,
+  Type,
   Volume2,
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -103,14 +109,84 @@ function Cartao({ cores, children }: { cores: Cores; children: ReactNode }) {
   );
 }
 
+// Botao "?" de ajuda, mesmo desenho do card de chegada e da
+// frequencia: icone discreto ao lado do titulo que abre a explicacao
+// longa, para a tela ficar so com titulo e apoio curtissimo.
+function BotaoAjuda({
+  cores,
+  rotulo,
+  aberto,
+  onAlternar,
+}: {
+  cores: Cores;
+  rotulo: string;
+  aberto: boolean;
+  onAlternar: () => void;
+}) {
+  return (
+    <PressablePadrao
+      semEscala
+      accessibilityRole="button"
+      accessibilityLabel={rotulo}
+      accessibilityState={{ expanded: aberto }}
+      onPress={onAlternar}
+      hitSlop={10}
+      style={{
+        width: 32,
+        height: 32,
+        marginLeft: -4,
+        marginTop: -5,
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      <CircleHelp
+        size={17}
+        color={aberto ? cores.textoDestaque : cores.textoSecundario}
+      />
+    </PressablePadrao>
+  );
+}
+
+// Caixa da explicacao aberta pelo "?": mesmo fundo e texto dos demais
+// cards de ajuda do app.
+function CaixaAjuda({
+  cores,
+  children,
+}: {
+  cores: Cores;
+  children: ReactNode;
+}) {
+  return (
+    <View
+      style={{
+        marginTop: 10,
+        marginLeft: 52,
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: cores.fundoSecundario,
+      }}
+    >
+      <Text
+        style={{ fontSize: 12, lineHeight: 17, color: cores.textoPrimario }}
+      >
+        {children}
+      </Text>
+    </View>
+  );
+}
+
 // Linha de preferencia: icone em selo, titulo e descricao, com o
 // controle logo abaixo ou a direita (acessorio). O divisor separa da
-// linha anterior sem desenhar borda em volta de cada uma.
+// linha anterior sem desenhar borda em volta de cada uma. Com ajuda, a
+// explicacao longa fica atras do "?" ao lado do titulo.
 function Linha({
   cores,
   Icone: IconeLinha,
   titulo,
   descricao,
+  ajuda,
   acessorio,
   divisor = false,
   children,
@@ -118,11 +194,13 @@ function Linha({
   cores: Cores;
   Icone: Icone;
   titulo: string;
-  descricao: string;
+  descricao?: string;
+  ajuda?: { rotulo: string; texto: string };
   acessorio?: ReactNode;
   divisor?: boolean;
   children?: ReactNode;
 }) {
+  const [ajudaAberta, setAjudaAberta] = useState(false);
   return (
     <View
       style={{
@@ -146,36 +224,53 @@ function Linha({
           <IconeLinha size={20} color={cores.textoDestaque} />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text
-            style={{
-              color: cores.textoPrimario,
-              fontSize: 16,
-              fontWeight: "700",
-            }}
-          >
-            {titulo}
-          </Text>
-          <Text
-            style={{
-              marginTop: 2,
-              color: cores.textoSecundario,
-              fontSize: 13,
-              lineHeight: 18,
-            }}
-          >
-            {descricao}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+            <Text
+              style={{
+                color: cores.textoPrimario,
+                fontSize: 16,
+                lineHeight: 21,
+                fontWeight: "700",
+                flexShrink: 1,
+              }}
+            >
+              {titulo}
+            </Text>
+            {ajuda ? (
+              <BotaoAjuda
+                cores={cores}
+                rotulo={ajuda.rotulo}
+                aberto={ajudaAberta}
+                onAlternar={() => setAjudaAberta(!ajudaAberta)}
+              />
+            ) : null}
+          </View>
+          {descricao ? (
+            <Text
+              style={{
+                marginTop: 2,
+                color: cores.textoSecundario,
+                fontSize: 13,
+                lineHeight: 18,
+              }}
+            >
+              {descricao}
+            </Text>
+          ) : null}
         </View>
         {acessorio}
       </View>
+      {ajuda && ajudaAberta ? (
+        <CaixaAjuda cores={cores}>{ajuda.texto}</CaixaAjuda>
+      ) : null}
       {children}
     </View>
   );
 }
 
 // Controle segmentado unico da tela: trilho cinza do tema, opcao ativa
-// no amarelo da marca com check. Serve para tema, lateralidade,
-// teclado e estilo do mapa sem cada um desenhar o seu.
+// no amarelo da marca com check. Serve para tema, lateralidade e
+// teclado sem cada um desenhar o seu; o estilo do mapa usa previa.
 function ControleSegmentado<T extends string>({
   cores,
   opcoes,
@@ -278,6 +373,166 @@ function Legenda({ cores, children }: { cores: Cores; children: ReactNode }) {
     >
       {children}
     </Text>
+  );
+}
+
+// Miniatura do estilo do mapa desenhada em codigo, sem imagem externa:
+// agua, parque, vias e rotulos simulados nas cores aproximadas dos
+// tiles CARTO (Voyager colorido, Positron limpo). No tema escuro os
+// dois estilos usam o mesmo Dark Matter, entao as previas sao iguais
+// de proposito e a ajuda do "?" explica.
+function PreviaEstiloMapa({
+  cores,
+  estilo,
+  escuro,
+}: {
+  cores: Cores;
+  estilo: PreferenciasMapa["estilo"];
+  escuro: boolean;
+}) {
+  const paleta = escuro
+    ? {
+        fundo: "#26292D",
+        quadra: "#2E3237",
+        agua: "#1B2A35",
+        parque: "#22352A",
+        viaPrincipal: "#5C646E",
+        viaSecundaria: "#3A3F45",
+        rotulo: "#7A828C",
+      }
+    : estilo === "minimalista"
+      ? {
+          fundo: "#FAFAF8",
+          quadra: "#F0F0EE",
+          agua: "#D6E4EC",
+          parque: "#E3EAE2",
+          viaPrincipal: "#C9CDD2",
+          viaSecundaria: "#E4E6E8",
+          rotulo: "#B9BDC2",
+        }
+      : {
+          fundo: "#F6F1E7",
+          quadra: "#EDE3D0",
+          agua: "#A3CDEE",
+          parque: "#B9DFB2",
+          viaPrincipal: "#F6A609",
+          viaSecundaria: "#FFFFFF",
+          rotulo: "#8A8D93",
+        };
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        height: 76,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: cores.bordaSuave,
+        backgroundColor: paleta.fundo,
+        overflow: "hidden",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          left: 6,
+          top: 6,
+          width: 40,
+          height: 26,
+          borderRadius: 6,
+          backgroundColor: paleta.quadra,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: 8,
+          bottom: 8,
+          width: 38,
+          height: 22,
+          borderRadius: 9,
+          backgroundColor: paleta.parque,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          right: -18,
+          top: -24,
+          width: "54%",
+          height: 66,
+          borderRadius: 999,
+          backgroundColor: paleta.agua,
+          transform: [{ rotate: "-20deg" }],
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: "40%",
+          top: -12,
+          width: 9,
+          height: 110,
+          backgroundColor: paleta.viaSecundaria,
+          transform: [{ rotate: "18deg" }],
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: -14,
+          top: 36,
+          width: "128%",
+          height: 11,
+          backgroundColor: paleta.viaPrincipal,
+          transform: [{ rotate: "-14deg" }],
+        }}
+      />
+      {(
+        [
+          { left: 10, top: 14, width: 24 },
+          { left: 14, top: 52, width: 16 },
+          { right: 12, bottom: 12, width: 26 },
+        ] as const
+      ).map((rotulo, indice) => (
+        <View
+          key={indice}
+          style={{
+            position: "absolute",
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: paleta.rotulo,
+            opacity: 0.85,
+            ...rotulo,
+          }}
+        />
+      ))}
+      <View
+        style={{
+          position: "absolute",
+          left: "57%",
+          top: 24,
+          width: 15,
+          height: 15,
+          borderRadius: 8,
+          borderWidth: 2,
+          borderColor: "#FFFFFF",
+          backgroundColor: cores.fundoPrimario,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        <View
+          style={{
+            width: 5,
+            height: 5,
+            borderRadius: 3,
+            backgroundColor: cores.textoSobrePrimario,
+          }}
+        />
+      </View>
+    </View>
   );
 }
 
@@ -495,180 +750,217 @@ const Configuracao = () => {
             cores={cores}
             Icone={MapIcon}
             titulo="Estilo do mapa"
-            descricao="Estilo e camadas do mapa, aplicados na hora."
+            descricao="Aplicado na hora."
+            ajuda={{
+              rotulo: "Sobre o estilo do mapa",
+              texto:
+                "Padrão é o mapa claro colorido e Minimalista é o claro com menos cor. No tema escuro os dois usam o mesmo mapa escuro. A troca vale na hora, sem reiniciar o app.",
+            }}
           >
-            <ControleSegmentado
-              cores={cores}
-              valor={preferenciasMapa.estilo}
-              rotulo={(titulo) => `Estilo do mapa: ${titulo}`}
-              opcoes={[
-                { id: "padrao", titulo: "Padrão" },
-                { id: "minimalista", titulo: "Minimalista" },
-              ]}
-              onEscolher={(estilo) => atualizarMapa({ estilo })}
-            />
-            <Legenda cores={cores}>
-              {preferenciasMapa.estilo === "minimalista"
-                ? "Claro mais limpo, com menos cor. No tema escuro o mapa continua o mesmo."
-                : "Claro colorido, como hoje. No tema escuro o mapa continua o mesmo."}
-            </Legenda>
+            <View
+              accessibilityRole="radiogroup"
+              style={{ marginTop: 14, flexDirection: "row", gap: 10 }}
+            >
+              {(
+                [
+                  { id: "padrao", titulo: "Padrão", apoio: "Colorido" },
+                  {
+                    id: "minimalista",
+                    titulo: "Minimalista",
+                    apoio: "Limpo, pouca cor",
+                  },
+                ] as const
+              ).map((opcao) => {
+                const selecionado = preferenciasMapa.estilo === opcao.id;
+                return (
+                  <PressablePadrao
+                    key={opcao.id}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Estilo do mapa: ${opcao.titulo}`}
+                    accessibilityState={{ selected: selecionado }}
+                    onPress={() => atualizarMapa({ estilo: opcao.id })}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      padding: 10,
+                      borderRadius: 16,
+                      borderWidth: 2,
+                      borderColor: selecionado
+                        ? cores.fundoPrimario
+                        : cores.bordaSuave,
+                      backgroundColor: selecionado
+                        ? cores.fundoSecundario
+                        : cores.fundoPainel,
+                    }}
+                  >
+                    <PreviaEstiloMapa
+                      cores={cores}
+                      estilo={opcao.id}
+                      escuro={temaAtual === "escuro"}
+                    />
+                    <View
+                      style={{
+                        marginTop: 10,
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                      }}
+                    >
+                      <Text
+                        numberOfLines={1}
+                        style={{
+                          flex: 1,
+                          minWidth: 0,
+                          color: cores.textoPrimario,
+                          fontSize: 14,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {opcao.titulo}
+                      </Text>
+                      <CheckSelecao
+                        selecionado={selecionado}
+                        tamanho={20}
+                        mostrarVazio={false}
+                      />
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        marginTop: 1,
+                        color: cores.textoSecundario,
+                        fontSize: 12,
+                      }}
+                    >
+                      {opcao.apoio}
+                    </Text>
+                  </PressablePadrao>
+                );
+              })}
+            </View>
           </Linha>
 
           {(
             [
               {
                 chave: "rotulos",
+                Icone: Type,
                 titulo: "Nomes de ruas e bairros",
-                descricao: "Rótulos do mapa nos dois temas.",
+                descricao: "Ruas e bairros no mapa.",
+                ajuda: {
+                  rotulo: "Sobre os nomes de ruas e bairros",
+                  texto:
+                    "Mostra os nomes das ruas e dos bairros sobre o mapa, nos dois temas. Desligar deixa o mapa mais limpo, sem esconder ruas, paradas e veículos.",
+                },
               },
               {
                 chave: "pontosInteresse",
+                Icone: MapPin,
                 titulo: "Pontos de interesse",
-                descricao: "Lugares como parques, escolas e hospitais.",
+                descricao: "Parques, escolas e hospitais.",
+                ajuda: {
+                  rotulo: "Sobre os pontos de interesse",
+                  texto:
+                    "Mostra lugares do mapa base, como parques, escolas e hospitais. Desligar limpa o mapa sem afetar linhas, paradas e veículos.",
+                },
               },
             ] as const
           ).map((item) => (
-            <PressablePadrao
+            <Linha
               key={item.chave}
-              accessibilityRole="switch"
-              accessibilityLabel={item.titulo}
-              accessibilityState={{ checked: preferenciasMapa[item.chave] }}
-              onPress={() =>
-                atualizarMapa({ [item.chave]: !preferenciasMapa[item.chave] })
+              cores={cores}
+              divisor
+              Icone={item.Icone}
+              titulo={item.titulo}
+              descricao={item.descricao}
+              ajuda={item.ajuda}
+              acessorio={
+                <Interruptor
+                  compacto
+                  valor={preferenciasMapa[item.chave]}
+                  rotulo={item.titulo}
+                  dica={item.descricao}
+                  onAlternar={(valor) =>
+                    atualizarMapa({ [item.chave]: valor })
+                  }
+                />
               }
-              semEscala
-              style={{
-                minHeight: 64,
-                paddingVertical: 14,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 12,
-                borderTopWidth: 1,
-                borderTopColor: cores.bordaSuave,
-              }}
-            >
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text
-                  style={{
-                    color: cores.textoPrimario,
-                    fontSize: 15,
-                    fontWeight: "600",
-                  }}
-                >
-                  {item.titulo}
-                </Text>
-                <Text
-                  style={{
-                    marginTop: 2,
-                    color: cores.textoSecundario,
-                    fontSize: 13,
-                    lineHeight: 18,
-                  }}
-                >
-                  {item.descricao}
-                </Text>
-              </View>
-              <Interruptor
-                somenteVisual
-                compacto
-                valor={preferenciasMapa[item.chave]}
-                rotulo={item.titulo}
-              />
-            </PressablePadrao>
+            />
           ))}
 
-          <View
-            style={{
-              paddingVertical: 16,
-              borderTopWidth: 1,
-              borderTopColor: cores.bordaSuave,
+          <Linha
+            cores={cores}
+            divisor
+            Icone={Copyright}
+            titulo="Créditos do mapa"
+            ajuda={{
+              rotulo: "Sobre os créditos do mapa",
+              texto:
+                "O mapa base é da CARTO sobre dados do OpenStreetMap. Os dados do OpenStreetMap usam a Open Database License (ODbL) e os estilos são Voyager, Positron e Dark Matter. A linha curta de créditos na parte inferior do mapa é exigida pelos termos da CARTO, por isso ela fica sempre visível.",
             }}
           >
-            <Text
+            <View
               style={{
-                color: cores.textoPrimario,
-                fontSize: 15,
-                fontWeight: "700",
+                marginTop: 12,
+                flexDirection: "row",
+                flexWrap: "wrap",
+                gap: 8,
               }}
             >
-              Créditos do mapa
-            </Text>
-            <Text
-              style={{
-                marginTop: 3,
-                color: cores.textoSecundario,
-                fontSize: 13,
-                lineHeight: 18,
-              }}
-            >
-              Mapa base da CARTO sobre dados do OpenStreetMap. A linha curta
-              na parte inferior do mapa é exigida pelos termos da CARTO.
-            </Text>
-            {(
-              [
-                {
-                  titulo: "© OpenStreetMap contributors",
-                  descricao: "Dados sob a Open Database License (ODbL).",
-                  url: "https://www.openstreetmap.org/copyright",
-                  rotulo: "Abrir créditos e licença do OpenStreetMap",
-                },
-                {
-                  titulo: "© CARTO",
-                  descricao: "Estilos Voyager, Positron e Dark Matter.",
-                  url: "https://carto.com/attribution/",
-                  rotulo: "Abrir créditos da CARTO",
-                },
-              ] as const
-            ).map((credito) => (
-              <PressablePadrao
-                key={credito.url}
-                accessibilityRole="link"
-                accessibilityLabel={credito.rotulo}
-                semEscala
-                onPress={() => {
-                  void Linking.openURL(credito.url).catch(() =>
-                    mostrarToast({
-                      tipo: "erro",
-                      titulo: "Não foi possível abrir o link",
-                      descricao: "Tente novamente em instantes.",
-                    }),
-                  );
-                }}
-                style={{
-                  minHeight: 52,
-                  marginTop: 6,
-                  paddingVertical: 8,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: 8,
-                }}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
+              {(
+                [
+                  {
+                    titulo: "© OpenStreetMap contributors",
+                    url: "https://www.openstreetmap.org/copyright",
+                    rotulo: "Abrir créditos e licença do OpenStreetMap",
+                  },
+                  {
+                    titulo: "© CARTO",
+                    url: "https://carto.com/attribution/",
+                    rotulo: "Abrir créditos da CARTO",
+                  },
+                ] as const
+              ).map((credito) => (
+                <PressablePadrao
+                  key={credito.url}
+                  accessibilityRole="link"
+                  accessibilityLabel={credito.rotulo}
+                  semEscala
+                  onPress={() => {
+                    void Linking.openURL(credito.url).catch(() =>
+                      mostrarToast({
+                        tipo: "erro",
+                        titulo: "Não foi possível abrir o link",
+                        descricao: "Tente novamente em instantes.",
+                      }),
+                    );
+                  }}
+                  style={{
+                    minHeight: 44,
+                    paddingHorizontal: 12,
+                    paddingVertical: 8,
+                    borderRadius: 999,
+                    backgroundColor: cores.fundoSecundario,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
                   <Text
+                    numberOfLines={1}
                     style={{
                       color: cores.textoPrimario,
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: "600",
-                      textDecorationLine: "underline",
                     }}
                   >
                     {credito.titulo}
                   </Text>
-                  <Text
-                    style={{
-                      marginTop: 1,
-                      color: cores.textoSecundario,
-                      fontSize: 13,
-                      lineHeight: 18,
-                    }}
-                  >
-                    {credito.descricao}
-                  </Text>
-                </View>
-                <ArrowRight size={16} color={cores.iconeSecundario} />
-              </PressablePadrao>
-            ))}
-          </View>
+                  <ExternalLink size={14} color={cores.iconeSecundario} />
+                </PressablePadrao>
+              ))}
+            </View>
+          </Linha>
         </Cartao>
         <IndicadoresConfiguracao />
 
