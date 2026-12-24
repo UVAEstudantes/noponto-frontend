@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chegadasDoRadar, diferenciarCandidatasSeletor, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta, tituloProximosVeiculos } from "./apresentacaoRadar";
+import { apresentarEventoBarca, chegadasDoRadar, diferenciarCandidatasSeletor, gpsMaisRecentePorLinha, resumoConsultaParada, textoEtaOperacional, textoFrescorConsulta, textoIdadeGps, textoProximaConsulta, tituloProximosVeiculos } from "./apresentacaoRadar";
 import type { EventoParadaDto } from "./eventosParada";
 import type { RailVehicleForMap } from "./railRealtime";
 import type { VeiculoMapaRodoviario } from "./veiculosMapa";
@@ -43,6 +43,26 @@ test("apresentação ferroviária preserva estado, identidade e origem/destino f
   // Sem ETA, o card ja mostra "Sem previsão" uma vez; o texto operacional
   // nao repete a mesma frase embaixo.
   assert.equal(textoEtaOperacional("Live", "ARRIVAL", null), "");
+  // Espera longa nao sai em minutos crus.
+  assert.equal(textoEtaOperacional("Scheduled", "DEPARTURE", 240 * 60), "Partida programada em 4h");
+});
+
+test("barca separa saida para o destino de chegada vinda da outra ponta", () => {
+  assert.deepEqual(
+    apresentarEventoBarca({ eventType: "DEPARTURE", destino: "Praça XV",
+      nomeLinha: "Praça XV – Paquetá", nomeParada: "Paquetá" }),
+    { titulo: "Saída para Praça XV", selo: "Saindo daqui", saida: true },
+  );
+  assert.deepEqual(
+    apresentarEventoBarca({ eventType: "ARRIVAL", destino: "Paquetá",
+      nomeLinha: "Praça XV – Paquetá", nomeParada: "Paquetá" }),
+    { titulo: "Chegada de Praça XV", selo: "Chegando aqui", saida: false },
+  );
+  assert.deepEqual(
+    apresentarEventoBarca({ eventType: "DEPARTURE", destino: "Arariboia",
+      nomeLinha: "Praça XV – Arariboia", nomeParada: "Praça XV" }),
+    { titulo: "Saída para Arariboia", selo: "Saindo daqui", saida: true },
+  );
 });
 test("foco ferroviário depende do ExpectedRun renderizado, sem aproximação por linha", () => {
   const rail = [{ railVehicleId: "rv-1", railRunId: "run-1", platformLabel: "2" }] as RailVehicleForMap[];
