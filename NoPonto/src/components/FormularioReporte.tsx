@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Annoyed, Bug, Check, ChevronDown, CircleHelp, Flag, Frown, HelpCircle, Laugh, Lightbulb, MapPin, Meh, MessageCircle, Send, ShieldCheck, Smile, Star } from 'lucide-react-native';
+import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Cloud, CloudRain, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Sun, Ticket, TrainFront, Wind, Wrench, Zap } from 'lucide-react-native';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
+import TextoDeslizante from './ui/TextoDeslizante';
 import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import { useTema } from '../hooks/useTema';
 import { hapticConfirmacao, hapticEncaixe, hapticTick } from '../utils/haptics';
@@ -56,17 +57,153 @@ const MENSAGEM_SUCESSO: Record<TipoReporte, string> = {
   outro: 'Obrigado pela mensagem!',
 };
 
-function Chips<T extends string>({
-  opcoes, valor, aoEscolher, cores, rotuloGrupo,
-}: {
+// Icone de cada categoria: a grade se le pelo desenho antes do texto.
+const ICONES_CATEGORIA: Record<string, typeof Clock> = {
+  horario_eta: Clock,
+  veiculo_nao_passou: Bus,
+  parada_linha_errada: MapPin,
+  tarifa_pagamento: Ticket,
+  radar_notificacao: Bell,
+  mapa: MapIcon,
+  travou_fechou: Zap,
+  como_usar: BookOpen,
+  linha_horario: Route,
+  pagamento: Ticket,
+  linha: Route,
+  parada: MapPin,
+  modal: TrainFront,
+  melhoria: Wrench,
+  nova_funcao: Sparkles,
+  visual: Palette,
+  outro: CircleHelp,
+};
+
+// Categoria em grade de tiles com icone, no mesmo desenho dos cards de
+// tipo: selecionado acende no amarelo com selo de check, os demais
+// ficam quietos. Nada de balao solto na tela.
+function TileCategoria({ rotulo, valor, selecionado, ordem, aoEscolher, cores }: {
+  rotulo: string;
+  valor: string;
+  selecionado: boolean;
+  ordem: number;
+  aoEscolher: () => void;
+  cores: ReturnType<typeof useTema>['cores'];
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const entrada = useRef(new Animated.Value(movimentoReduzido ? 1 : 0)).current;
+  useEffect(() => {
+    if (movimentoReduzido) { entrada.setValue(1); return; }
+    entrada.setValue(0);
+    Animated.timing(entrada, {
+      toValue: 1, duration: 240, delay: ordem * 40,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true,
+    }).start();
+  }, [valor, ordem, movimentoReduzido, entrada]);
+  const Icone = ICONES_CATEGORIA[valor] ?? CircleHelp;
+  return (
+    <Animated.View style={{
+      flexBasis: '47%', flexGrow: 1, opacity: entrada,
+      transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
+    }}>
+      <PressablePadrao
+        accessibilityRole="radio"
+        accessibilityState={{ selected: selecionado }}
+        accessibilityLabel={rotulo}
+        onPress={() => { hapticTick(); aoEscolher(); }}
+        style={({ pressed }) => [styles.tileCategoria, {
+          backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
+          borderColor: selecionado ? cores.fundoPrimario : cores.borda,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+        }]}
+      >
+        <View style={[styles.iconeCategoria, {
+          backgroundColor: selecionado ? 'rgba(0,0,0,0.10)' : cores.fundoCard,
+        }]}>
+          <Icone size={17} color={selecionado ? cores.textoSobrePrimario : cores.textoDestaque} strokeWidth={2} />
+        </View>
+        <Text
+          numberOfLines={2}
+          style={[styles.textoCategoria, {
+            color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
+          }]}
+        >
+          {rotulo}
+        </Text>
+        {selecionado && (
+          <View style={styles.seloCategoria}>
+            <Check size={11} color={cores.fundoPrimario} strokeWidth={3.5} />
+          </View>
+        )}
+      </PressablePadrao>
+    </Animated.View>
+  );
+}
+
+function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
+  opcoes: { valor: string; rotulo: string }[];
+  valor?: string;
+  aoEscolher: (valor: string) => void;
+  cores: ReturnType<typeof useTema>['cores'];
+  rotuloGrupo: string;
+}) {
+  return (
+    <View style={styles.gradeCategorias} accessibilityLabel={rotuloGrupo}>
+      {opcoes.map((opcao, ordem) => (
+        <TileCategoria
+          key={opcao.valor}
+          rotulo={opcao.rotulo}
+          valor={opcao.valor}
+          ordem={ordem}
+          selecionado={valor === opcao.valor}
+          aoEscolher={() => aoEscolher(opcao.valor)}
+          cores={cores}
+        />
+      ))}
+    </View>
+  );
+}
+
+// Escolha curta (quando, frequencia, impacto) em trilho segmentado: o
+// amarelo desliza ate a opcao com mola contida, igual aos selects das
+// configuracoes, sem check redundante.
+function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
   opcoes: { valor: T; rotulo: string }[];
   valor?: T;
   aoEscolher: (valor: T) => void;
   cores: ReturnType<typeof useTema>['cores'];
   rotuloGrupo: string;
 }) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [largura, setLargura] = useState(0);
+  const indice = opcoes.findIndex(opcao => opcao.valor === valor);
+  const larguraSegmento = largura > 0 ? (largura - 8) / opcoes.length : 0;
+  const posicao = useRef(new Animated.Value(0)).current;
+  const posicionado = useRef(false);
+  useEffect(() => {
+    if (indice < 0 || larguraSegmento === 0) return;
+    const alvo = indice * larguraSegmento;
+    if (!posicionado.current || movimentoReduzido) {
+      posicao.setValue(alvo);
+      posicionado.current = true;
+      return;
+    }
+    Animated.spring(posicao, {
+      toValue: alvo, damping: 20, stiffness: 260, mass: 0.7,
+      useNativeDriver: true,
+    }).start();
+  }, [indice, larguraSegmento, movimentoReduzido, posicao]);
   return (
-    <View style={styles.chips} accessibilityLabel={rotuloGrupo}>
+    <View
+      accessibilityLabel={rotuloGrupo}
+      onLayout={e => setLargura(e.nativeEvent.layout.width)}
+      style={[styles.segmentado, { backgroundColor: cores.fundoSecundario }]}
+    >
+      {indice >= 0 && larguraSegmento > 0 && (
+        <Animated.View style={[styles.segmentadoIndicador, {
+          width: larguraSegmento, backgroundColor: cores.fundoPrimario,
+          transform: [{ translateX: posicao }],
+        }]} />
+      )}
       {opcoes.map(opcao => {
         const selecionado = valor === opcao.valor;
         return (
@@ -76,15 +213,17 @@ function Chips<T extends string>({
             accessibilityState={{ selected: selecionado }}
             accessibilityLabel={opcao.rotulo}
             onPress={() => { hapticTick(); aoEscolher(opcao.valor); }}
-            style={({ pressed }) => [styles.chip, {
-              backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
-              borderColor: selecionado ? cores.fundoPrimario : cores.borda,
+            style={({ pressed }) => [styles.segmentadoOpcao, {
               transform: [{ scale: pressed ? 0.96 : 1 }],
             }]}
           >
-            <Text style={[styles.textoChip, {
-              color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
-            }]}>
+            <Text
+              numberOfLines={1}
+              style={[styles.textoSegmentado, {
+                color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
+                fontWeight: selecionado ? '800' : '600',
+              }]}
+            >
               {opcao.rotulo}
             </Text>
           </PressablePadrao>
@@ -94,51 +233,126 @@ function Chips<T extends string>({
   );
 }
 
-// Texto de uma linha que nao cabe desliza devagar ate mostrar o resto,
-// espera, volta e repete (marquee). Quem prefere menos movimento ve o
-// texto parado, cortado com reticencias.
-function TextoDeslizante({ texto, style }: {
-  texto: string;
-  style: React.ComponentProps<typeof Text>['style'];
-}) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const [larguraCaixa, setLarguraCaixa] = useState(0);
-  const [larguraTexto, setLarguraTexto] = useState(0);
-  const deslocamento = useRef(new Animated.Value(0)).current;
-  const excesso = larguraTexto - larguraCaixa;
+// Clima da nota na folha inteira: nota ruim fecha o tempo (veu cinza e
+// chuva caindo), nota boa abre o sol e, na maxima, cai confete. E so
+// cenario: nao bloqueia toque e some com movimento reduzido, restando
+// o veu de cor.
+const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA'];
+function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
+  const progresso = useRef(new Animated.Value(0)).current;
+  // Posicoes fixas pseudo-aleatorias: cada particula tem seu lugar,
+  // ritmo e atraso, sem sortear de novo a cada render.
+  const semente = (ordem * 37 + nota * 13) % 100;
+  const esquerda = `${(semente * 0.97) % 100}%` as const;
+  const duracao = nota >= 4 ? 2600 + (semente % 5) * 420 : 900 + (semente % 5) * 180;
   useEffect(() => {
-    deslocamento.setValue(0);
-    if (movimentoReduzido || excesso <= 4) return;
-    const ida = Animated.timing(deslocamento, {
-      toValue: -excesso, duration: Math.max(900, excesso * 30),
-      delay: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true,
-    });
-    const volta = Animated.timing(deslocamento, {
-      toValue: 0, duration: Math.max(700, excesso * 22),
-      delay: 1100, easing: Easing.inOut(Easing.quad), useNativeDriver: true,
-    });
-    const ciclo = Animated.loop(Animated.sequence([ida, volta]));
+    progresso.setValue(0);
+    const ciclo = Animated.loop(Animated.timing(progresso, {
+      toValue: 1, duration: duracao, delay: (semente % 10) * 160,
+      easing: Easing.linear, useNativeDriver: true,
+    }));
     ciclo.start();
     return () => ciclo.stop();
-  }, [texto, excesso, movimentoReduzido, deslocamento]);
-  return (
-    <View
-      style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}
-      onLayout={e => setLarguraCaixa(e.nativeEvent.layout.width)}
-    >
+  }, [nota, duracao, semente, progresso]);
+  const queda = progresso.interpolate({ inputRange: [0, 1], outputRange: [-30, 860] });
+  const giro = progresso.interpolate({
+    inputRange: [0, 1], outputRange: ['0deg', nota >= 5 ? '540deg' : '14deg'],
+  });
+  const opacidade = progresso.interpolate({
+    inputRange: [0, 0.12, 0.85, 1], outputRange: [0, 1, 1, 0],
+  });
+  if (nota <= 2) {
+    // Gota de chuva: risco curto inclinado descendo rapido.
+    return (
       <Animated.View style={{
-        alignSelf: 'flex-start', flexShrink: 0,
-        transform: [{ translateX: deslocamento }],
-      }}>
-        <Text
-          numberOfLines={1}
-          onLayout={e => setLarguraTexto(e.nativeEvent.layout.width)}
-          style={style}
-        >
-          {texto}
-        </Text>
-      </Animated.View>
-    </View>
+        position: 'absolute', top: 0, left: esquerda, width: 2, height: 15,
+        borderRadius: 1, backgroundColor: 'rgba(125,211,252,0.55)',
+        opacity: opacidade,
+        transform: [{ translateY: queda }, { rotate: '14deg' }],
+      }} />
+    );
+  }
+  if (nota === 5) {
+    // Confete: pecinha colorida caindo e girando.
+    return (
+      <Animated.View style={{
+        position: 'absolute', top: 0, left: esquerda,
+        width: 7, height: 11, borderRadius: 2,
+        backgroundColor: CORES_CONFETE[ordem % CORES_CONFETE.length],
+        opacity: opacidade,
+        transform: [{ translateY: queda }, { rotate: giro }],
+      }} />
+    );
+  }
+  // Nota 4: brilho dourado subindo devagar.
+  return (
+    <Animated.View style={{
+      position: 'absolute', bottom: 0, left: esquerda,
+      width: 6, height: 6, borderRadius: 3,
+      backgroundColor: 'rgba(245,158,11,0.65)',
+      opacity: opacidade,
+      transform: [{
+        translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [20, -620] }),
+      }],
+    }} />
+  );
+}
+
+function ClimaNota({ nota }: { nota?: number }) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const presenca = useRef(new Animated.Value(0)).current;
+  const giroSol = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(presenca, {
+      toValue: nota ? 1 : 0, duration: 450, useNativeDriver: true,
+    }).start();
+  }, [nota, presenca]);
+  useEffect(() => {
+    if (!nota || nota < 4 || movimentoReduzido) return;
+    giroSol.setValue(0);
+    const ciclo = Animated.loop(Animated.timing(giroSol, {
+      toValue: 1, duration: 14000, easing: Easing.linear, useNativeDriver: true,
+    }));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [nota, movimentoReduzido, giroSol]);
+  if (!nota) return null;
+  const veu = nota === 1 ? 'rgba(51,65,85,0.20)'
+    : nota === 2 ? 'rgba(100,116,139,0.12)'
+    : nota === 3 ? 'rgba(148,163,184,0.07)'
+    : nota === 4 ? 'rgba(245,158,11,0.10)'
+    : 'rgba(245,158,11,0.15)';
+  const totalParticulas = nota === 1 ? 24 : nota === 2 ? 9 : nota === 3 ? 0 : nota === 4 ? 12 : 28;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.climaNota, { backgroundColor: veu, opacity: presenca }]}
+    >
+      {nota <= 2 && (
+        <View style={styles.climaIconeCeu}>
+          {nota === 1
+            ? <CloudRain size={44} color="rgba(100,116,139,0.55)" strokeWidth={1.6} />
+            : <Cloud size={44} color="rgba(100,116,139,0.45)" strokeWidth={1.6} />}
+        </View>
+      )}
+      {nota === 3 && (
+        <View style={styles.climaIconeCeu}>
+          <Wind size={40} color="rgba(148,163,184,0.5)" strokeWidth={1.6} />
+        </View>
+      )}
+      {nota >= 4 && (
+        <Animated.View style={[styles.climaIconeCeu, {
+          transform: [{
+            rotate: giroSol.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+          }],
+        }]}>
+          <Sun size={48} color="rgba(245,158,11,0.75)" strokeWidth={1.6} />
+        </Animated.View>
+      )}
+      {!movimentoReduzido && Array.from({ length: totalParticulas }, (_, ordem) => (
+        <ParticulaClima key={`${nota}-${ordem}`} nota={nota} ordem={ordem} />
+      ))}
+    </Animated.View>
   );
 }
 
@@ -626,7 +840,7 @@ export function FormularioReporte({
               )}
               <View style={[styles.secao, { backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave }]}>
               {rotulo(tipo === 'linha_faltando' ? 'O que está faltando?' : 'Sobre o quê?')}
-              <Chips
+              <GradeCategorias
                 opcoes={categorias}
                 valor={categoria}
                 aoEscolher={setCategoria}
@@ -674,11 +888,11 @@ export function FormularioReporte({
                   {detalhesAberto && (
                     <View style={{ gap: 10, paddingTop: 4 }}>
                       {rotulo('Quando aconteceu?')}
-                      <Chips opcoes={OPCOES_QUANDO} valor={quando} aoEscolher={setQuando} cores={cores} rotuloGrupo="Quando aconteceu" />
+                      <Segmentado opcoes={OPCOES_QUANDO} valor={quando} aoEscolher={setQuando} cores={cores} rotuloGrupo="Quando aconteceu" />
                       {rotulo('Acontece com que frequência?')}
-                      <Chips opcoes={OPCOES_FREQUENCIA} valor={frequencia} aoEscolher={setFrequencia} cores={cores} rotuloGrupo="Frequência" />
+                      <Segmentado opcoes={OPCOES_FREQUENCIA} valor={frequencia} aoEscolher={setFrequencia} cores={cores} rotuloGrupo="Frequência" />
                       {rotulo('Quanto isso atrapalha?')}
-                      <Chips opcoes={OPCOES_IMPACTO} valor={impacto} aoEscolher={setImpacto} cores={cores} rotuloGrupo="Impacto" />
+                      <Segmentado opcoes={OPCOES_IMPACTO} valor={impacto} aoEscolher={setImpacto} cores={cores} rotuloGrupo="Impacto" />
                     </View>
                   )}
                 </View>
@@ -806,6 +1020,7 @@ export function FormularioReporte({
             </>
           )}
           </ScrollView>
+          {estado !== 'sucesso' && pedeNota(tipo) && <ClimaNota nota={nota} />}
         </View>
       </View>
       </KeyboardAvoidingView>
@@ -865,12 +1080,37 @@ const styles = StyleSheet.create({
     minHeight: 36, paddingHorizontal: 4,
   },
   secao: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 10 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: {
-    minHeight: 38, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12,
+  gradeCategorias: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  tileCategoria: {
+    minHeight: 62, borderWidth: 1, borderRadius: 16, paddingHorizontal: 11,
+    paddingVertical: 10, flexDirection: 'row', gap: 9, alignItems: 'center',
+  },
+  iconeCategoria: {
+    width: 34, height: 34, borderRadius: 11, alignItems: 'center',
+    justifyContent: 'center', flexShrink: 0,
+  },
+  textoCategoria: { flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 16, fontWeight: '700' },
+  seloCategoria: {
+    position: 'absolute', top: 7, right: 7, width: 18, height: 18,
+    borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center',
   },
-  textoChip: { fontSize: 13, fontWeight: '600' },
+  segmentado: {
+    flexDirection: 'row', borderRadius: 14, padding: 4, position: 'relative',
+  },
+  segmentadoIndicador: {
+    position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 10,
+  },
+  segmentadoOpcao: {
+    flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  textoSegmentado: { fontSize: 12.5 },
+  climaNota: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+    overflow: 'hidden',
+  },
+  climaIconeCeu: { position: 'absolute', top: 64, right: 18 },
   notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   notas: { flexDirection: 'row', gap: 2 },
   notaBotao: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },

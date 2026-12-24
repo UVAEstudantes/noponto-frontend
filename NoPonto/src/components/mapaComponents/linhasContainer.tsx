@@ -9,6 +9,7 @@ import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import {
@@ -90,6 +91,9 @@ interface Props {
   modalSelecionadoId?: string | null;
   aoSelecionarModal?: (modalId: string) => void;
   aoAdicionarLinha?: () => void;
+  // Foco de verdade: a tela entra no modo foco da linha (banner com
+  // sair/trocar) sem desligar as outras da lista.
+  aoFocarLinha?: (linha: LinhaSelecionadaInfo) => void;
   aoRecolher?: () => void;
   limiteLinhasAtingido?: boolean;
 }
@@ -313,12 +317,10 @@ function LinhaCard({
                 {identidade.turistica && <SeloTuristica />}
               </View>
               {!!descricao && (
-                <Text
+                <TextoDeslizante
+                  texto={descricao}
                   style={[styles.descricao, { color: cores.textoSecundario }]}
-                  numberOfLines={1}
-                >
-                  {descricao}
-                </Text>
+                />
               )}
             </View>
 
@@ -484,6 +486,7 @@ function LinhasContainer({
   modalSelecionadoId,
   aoSelecionarModal,
   aoAdicionarLinha,
+  aoFocarLinha,
   aoRecolher,
   limiteLinhasAtingido = false,
 }: Props) {
@@ -592,8 +595,12 @@ function LinhasContainer({
   React.useEffect(() => {
     if (linhaOpcoesId && !linhaOpcoes) setLinhaOpcoesId(null);
   }, [linhaOpcoesId, linhaOpcoes]);
-  // Focar: so esta linha visivel no mapa; as outras somem sem sair da lista.
+  // Focar: entra no modo foco da tela (so esta linha no mapa, banner
+  // com sair/trocar) sem desligar as outras da lista; sair do foco
+  // devolve o mapa como estava. Sem o callback, cai no comportamento
+  // antigo de desligar as demais.
   const focarLinha = (linha: LinhaSelecionadaInfo) => {
+    if (aoFocarLinha) { aoFocarLinha(linha); return; }
     todasLinhasSelecionadas.forEach((outra) => {
       if (outra.linhaId !== linha.linhaId && outra.ativa) aoToggleAtiva(outra.linhaId);
     });
@@ -930,9 +937,10 @@ function LinhasContainer({
                       {identidade.titulo}
                     </Text>
                     {!!identidade.subtitulo && (
-                      <Text numberOfLines={2} style={{ fontSize: 12, marginTop: 1, lineHeight: 16, color: cores.textoSecundario }}>
-                        {identidade.subtitulo}
-                      </Text>
+                      <TextoDeslizante
+                        texto={identidade.subtitulo}
+                        style={{ fontSize: 12, marginTop: 1, lineHeight: 16, color: cores.textoSecundario }}
+                      />
                     )}
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6,
                       alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3,
