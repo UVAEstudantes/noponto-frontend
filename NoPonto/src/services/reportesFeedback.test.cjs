@@ -121,3 +121,23 @@ test('fila antiga sem pacote continua valida e retry usa o congelado', async () 
   assert.deepEqual(vistos[1].diagnosticoCongelado, congelado);
   assert.equal(vistos[1].ocorridoEm, '2026-12-24T18:00:00.000Z');
 });
+
+test('tela de reporte simples: sem meus reportes, sem log, diagnostico em uma linha', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  assert.doesNotMatch(form, /MeusReportes|Ver meus reportes|registro técnico que vai junto|O que vai junto/);
+  assert.match(form, /Junto vai só o básico do aparelho: versão, bateria e conexão\./);
+  assert.match(form, /Detalhes opcionais/);
+  assert.doesNotMatch(form, /Título \(opcional\)/);
+  const config = fs.readFileSync(path.join(__dirname, '../../app/configuracao.tsx'), 'utf8');
+  assert.doesNotMatch(config, /MeusReportes|accessibilityLabel="Meus reportes"/);
+});
+
+test('lista de linhas tem opcoes rapidas nos tres pontinhos', () => {
+  const lista = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
+  assert.match(lista, /Opções rápidas da linha/);
+  assert.match(lista, /Focar no mapa/);
+  assert.match(lista, /Ocultar do mapa/);
+  assert.match(lista, /Personalizar linha/);
+  assert.match(lista, /Remover da lista/);
+});
