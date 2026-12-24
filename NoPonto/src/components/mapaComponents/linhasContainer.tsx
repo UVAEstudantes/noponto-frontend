@@ -17,14 +17,18 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronUp,
-  ChevronRight,
+  Crosshair,
   Eye,
   EyeOff,
   MapPin,
   MapPinOff,
+  MoreVertical,
   Plus,
+  SlidersHorizontal,
+  Star,
   Trash2,
 } from "lucide-react-native";
+import { hapticTick } from "@/src/utils/haptics";
 import { useTema } from "@/src/hooks/useTema";
 import { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
 import { ModoSentido } from "@/src/types/transporte";
@@ -226,6 +230,7 @@ interface LinhaCardProps {
   aoRemover: () => void;
   aoToggleAtiva: () => void;
   aoAbrirConfig: () => void;
+  aoAbrirOpcoes: () => void;
   isLast: boolean;
   favorita: boolean;
   favoritosProntos: boolean;
@@ -238,6 +243,7 @@ function LinhaCard({
   aoRemover,
   aoToggleAtiva,
   aoAbrirConfig,
+  aoAbrirOpcoes,
   isLast,
   favorita, favoritosProntos, aoToggleFavorita,
 }: LinhaCardProps) {
@@ -267,7 +273,8 @@ function LinhaCard({
     scale.value = withSpring(1, { damping: 15, stiffness: 300 });
   }
 
-  function handleLongPress() { aoRemover(); }
+  // Segurar abre as opcoes rapidas, igual aos tres pontinhos.
+  function handleLongPress() { hapticTick(); aoAbrirOpcoes(); }
 
   return (
     <Animated.View>
@@ -310,7 +317,8 @@ function LinhaCard({
             <TutorialTarget kind="line" enabled={tutorial.step === "lineFavorite" && tutorial.lineId === linha.linhaId}>
             <BotaoFavorito favorita={favorita} disabled={!favoritosProntos} nome={codigo} onPress={aoToggleFavorita} />
             </TutorialTarget>
-            {/* A remoção ocupa o espaço do chevron, sem cobrir os textos. */}
+            {/* Tres pontinhos: opcoes rapidas sem abrir a personalizacao.
+                No modo remocao, a lixeira ocupa o mesmo espaco. */}
             {modoRemocao ? <Pressable
               accessibilityRole="button" accessibilityLabel={`Remover linha ${codigo}`}
               onPress={(event) => { event.stopPropagation(); aoRemover(); }}
@@ -318,11 +326,17 @@ function LinhaCard({
                 alignItems: "center", justifyContent: "center", borderRadius: 10,
                 backgroundColor: pressed ? cores.fundoSecundario : "transparent" })}>
               <Trash2 size={18} color={cores.perigo} />
-            </Pressable> : <ChevronRight
-              color={cores.textoSecundario}
-              size={18}
-              strokeWidth={2}
-            />}
+            </Pressable> : <Pressable
+              accessibilityRole="button" accessibilityLabel={`Opções rápidas da linha ${codigo}`}
+              onPress={(event) => { event.stopPropagation(); hapticTick(); aoAbrirOpcoes(); }}
+              onPressIn={(event) => event.stopPropagation()}
+              onPressOut={(event) => event.stopPropagation()}
+              style={({ pressed }) => ({ width: 40, height: 44, flexShrink: 0,
+                alignItems: "center", justifyContent: "center", borderRadius: 12,
+                backgroundColor: pressed ? cores.fundoSecundario : "transparent",
+                transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+              <MoreVertical color={cores.textoSecundario} size={20} strokeWidth={2} />
+            </Pressable>}
           </Pressable>
       </Animated.View>
 
@@ -487,6 +501,7 @@ function LinhasContainer({
   const highlightAlpha = temaAtual === "escuro" ? 0.28 : 0.22;
 
   const [linhaConfigId, setLinhaConfigId] = React.useState<string | null>(null);
+  const [linhaOpcoesId, setLinhaOpcoesId] = React.useState<string | null>(null);
   const [corAberta, setCorAberta] = React.useState(false);
   const [modoRemocao, setModoRemocao] = React.useState(false);
   React.useEffect(() => {
@@ -558,6 +573,31 @@ function LinhasContainer({
   React.useEffect(() => {
     if (linhaConfigId && !linhaConfig) { setLinhaConfigId(null); tutorial.setLineModalOpen(false); }
   }, [linhaConfigId, linhaConfig]);
+
+  const linhaOpcoes = React.useMemo(
+    () => linhaOpcoesId
+      ? ((visualizacaoFavoritos ? favoritasConfiguradas : linhasSelecionadas)
+        .find((l) => l.linhaId === linhaOpcoesId) ?? null)
+      : null,
+    [linhaOpcoesId, linhasSelecionadas, visualizacaoFavoritos, favoritasConfiguradas],
+  );
+  React.useEffect(() => {
+    if (linhaOpcoesId && !linhaOpcoes) setLinhaOpcoesId(null);
+  }, [linhaOpcoesId, linhaOpcoes]);
+  // Focar: so esta linha visivel no mapa; as outras somem sem sair da lista.
+  const focarLinha = (linha: LinhaSelecionadaInfo) => {
+    todasLinhasSelecionadas.forEach((outra) => {
+      if (outra.linhaId !== linha.linhaId && outra.ativa) aoToggleAtiva(outra.linhaId);
+    });
+    if (!linha.ativa) aoToggleAtiva(linha.linhaId);
+  };
+  const alternarFavorita = (linha: LinhaSelecionadaInfo) => {
+    if (favoritos.linhas.some((item) => item.linhaId === linha.linhaId))
+      favoritos.removerComDesfazer(linha.linhaId);
+    else
+      favoritos.alternar({ linhaId: linha.linhaId, codigo: linha.linhaCodigo,
+        nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal });
+  };
 
   return (
     <>
@@ -775,6 +815,7 @@ function LinhasContainer({
                   aoRemover={() => confirmarRemocao(config)}
                   aoToggleAtiva={() => aoToggleAtiva(favorita.linhaId)}
                   aoAbrirConfig={() => { setLinhaConfigId(favorita.linhaId); if (tutorial.step === "lineControls" && tutorial.lineId === favorita.linhaId) tutorial.advance("next"); }}
+                  aoAbrirOpcoes={() => setLinhaOpcoesId(favorita.linhaId)}
                 />
               </TutorialTarget>;
             })}
@@ -802,14 +843,12 @@ function LinhasContainer({
                 linha={linha}
                 favorita={favoritos.linhas.some((item) => item.linhaId === linha.linhaId)}
                 favoritosProntos={favoritos.status === "pronto"}
-                aoToggleFavorita={() => favoritos.linhas.some((item) => item.linhaId === linha.linhaId)
-                  ? favoritos.removerComDesfazer(linha.linhaId)
-                  : favoritos.alternar({ linhaId: linha.linhaId, codigo: linha.linhaCodigo,
-                    nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal })}
+                aoToggleFavorita={() => alternarFavorita(linha)}
                 isLast={index === linhasSelecionadas.length - 1}
                 aoRemover={() => confirmarRemocao(linha)}
                 aoToggleAtiva={() => aoToggleAtiva(linha.linhaId)}
                 aoAbrirConfig={() => { setLinhaConfigId(linha.linhaId); if (tutorial.step === "lineControls" && tutorial.lineId === linha.linhaId) tutorial.advance("next"); }}
+                aoAbrirOpcoes={() => setLinhaOpcoesId(linha.linhaId)}
               />
               </TutorialTarget>
             ))
@@ -817,6 +856,115 @@ function LinhasContainer({
           </>}
         </ScrollView>
       </Animated.View>}
+
+      {/* ── Opcoes rapidas da linha (tres pontinhos ou segurar) ─────── */}
+      <Modal transparent visible={Boolean(linhaOpcoes)} animationType="slide"
+        onRequestClose={() => setLinhaOpcoesId(null)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" }}>
+          <Pressable style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            accessibilityLabel="Fechar opções rápidas"
+            onPress={() => setLinhaOpcoesId(null)} />
+          {linhaOpcoes && (() => {
+            const identidade = apresentarIdentidadeLinha({ codigo: linhaOpcoes.linhaCodigo,
+              nome: linhaOpcoes.modal === "onibus" || linhaOpcoes.modal === "brt"
+                ? linhaOpcoes.subtitulo || linhaOpcoes.nomeExibicao : linhaOpcoes.nomeExibicao,
+              modal: linhaOpcoes.modal });
+            const favorita = favoritos.linhas.some((item) => item.linhaId === linhaOpcoes.linhaId);
+            const fechar = () => setLinhaOpcoesId(null);
+            const opcoes: { chave: string; rotulo: string; detalhe?: string;
+              Icone: typeof Eye; perigo?: boolean; acao: () => void }[] = [
+              ...(!visualizacaoFavoritos ? [{
+                chave: "focar", rotulo: "Focar no mapa",
+                detalhe: "Só esta linha visível", Icone: Crosshair,
+                acao: () => { focarLinha(linhaOpcoes); fechar(); },
+              }] : []),
+              {
+                chave: "visibilidade",
+                rotulo: linhaOpcoes.ativa ? "Ocultar do mapa" : "Mostrar no mapa",
+                detalhe: linhaOpcoes.ativa ? "Continua na sua lista" : undefined,
+                Icone: linhaOpcoes.ativa ? EyeOff : Eye,
+                acao: () => { aoToggleAtiva(linhaOpcoes.linhaId); fechar(); },
+              },
+              ...(!visualizacaoFavoritos ? [{
+                chave: "favoritar",
+                rotulo: favorita ? "Desfavoritar" : "Favoritar",
+                Icone: Star,
+                acao: () => { alternarFavorita(linhaOpcoes); fechar(); },
+              }] : []),
+              {
+                chave: "personalizar", rotulo: "Personalizar linha",
+                detalhe: "Sentido, paradas e cor", Icone: SlidersHorizontal,
+                acao: () => { fechar(); setLinhaConfigId(linhaOpcoes.linhaId); },
+              },
+              {
+                chave: "remover",
+                rotulo: visualizacaoFavoritos ? "Desfavoritar linha" : "Remover da lista",
+                Icone: Trash2, perigo: true,
+                acao: () => { fechar(); confirmarRemocao(linhaOpcoes); },
+              },
+            ];
+            return (
+              <View accessibilityViewIsModal style={{
+                backgroundColor: cores.fundoPainel, borderTopLeftRadius: 24,
+                borderTopRightRadius: 24, borderWidth: 1, borderColor: cores.borda,
+                borderBottomWidth: 0, paddingHorizontal: 16, paddingTop: 10,
+                paddingBottom: Math.max(20, insets.bottom + 12),
+              }}>
+                <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: cores.borda,
+                  alignSelf: "center", marginBottom: 14 }} />
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 }}>
+                  <View style={[styles.iconeWrapper, { marginRight: 0,
+                    backgroundColor: misturar(linhaOpcoes.cor, cores.fundoSecundario, 0.25) }]}>
+                    <IconeModal modal={linhaOpcoes.modal} cor={linhaOpcoes.cor} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "800", color: cores.textoPrimario }}>
+                      {identidade.titulo}
+                    </Text>
+                    {!!identidade.subtitulo && (
+                      <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                        {identidade.subtitulo}
+                      </Text>
+                    )}
+                  </View>
+                  <BotaoFechar rotulo="Fechar opções rápidas" tamanho={32} onPress={fechar} />
+                </View>
+                {opcoes.map((opcao) => (
+                  <Pressable key={opcao.chave} accessibilityRole="button"
+                    accessibilityLabel={opcao.rotulo}
+                    onPress={() => { hapticTick(); opcao.acao(); }}
+                    style={({ pressed }) => ({
+                      flexDirection: "row", alignItems: "center", gap: 14,
+                      minHeight: 56, paddingHorizontal: 10, borderRadius: 14,
+                      backgroundColor: pressed ? cores.fundoSecundario : "transparent",
+                      transform: [{ scale: pressed ? 0.99 : 1 }],
+                    })}>
+                    <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: opcao.perigo ? "rgba(239,68,68,.10)" : cores.fundoSecundario }}>
+                      <opcao.Icone size={19}
+                        color={opcao.perigo ? cores.perigo
+                          : opcao.chave === "favoritar" && favorita ? cores.textoDestaque : cores.iconePrimario}
+                        fill={opcao.chave === "favoritar" && favorita ? cores.fundoPrimario : "transparent"} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={{ fontSize: 14, fontWeight: "700",
+                        color: opcao.perigo ? cores.perigo : cores.textoPrimario }}>
+                        {opcao.rotulo}
+                      </Text>
+                      {!!opcao.detalhe && (
+                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                          {opcao.detalhe}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                ))}
+              </View>
+            );
+          })()}
+        </View>
+      </Modal>
 
       {/* ── Modal de configuração individual ──────────────────────────── */}
       <Modal
