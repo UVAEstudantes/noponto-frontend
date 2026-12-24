@@ -1,13 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Bug, CheckCircle2, ChevronDown, ChevronUp, CircleHelp, Flag, HelpCircle, Lightbulb, MessageCircle, Star } from 'lucide-react-native';
+import { Bug, Check, ChevronDown, CircleHelp, Flag, HelpCircle, Lightbulb, MapPin, MessageCircle, Send, ShieldCheck, Star } from 'lucide-react-native';
 import BotaoFechar from './ui/BotaoFechar';
 import Interruptor from './ui/Interruptor';
-import { MeusReportes } from './MeusReportes';
 import { useTema } from '../hooks/useTema';
+import { hapticConfirmacao, hapticTick } from '../utils/haptics';
 import {
-  LIMITE_TITULO_REPORTE, LIMITE_TEXTO_REPORTE, OPCOES_FREQUENCIA, OPCOES_IMPACTO,
+  LIMITE_TEXTO_REPORTE, OPCOES_FREQUENCIA, OPCOES_IMPACTO,
   OPCOES_QUANDO, categoriasDoTipo, gerarTituloReporte, pedeDetalhesOcorrencia,
   pedeNota, validarReporte,
   type ContextoEstruturadoReporte, type FrequenciaReporte, type ImpactoReporte,
@@ -15,8 +15,7 @@ import {
 } from '../services/reportes';
 import { ErroLimiteReporte, guardarReportePendente, textoAguardarReporte } from '../services/reportesApi';
 import { usePathname } from 'expo-router';
-import { funcionalidadeDaRota, obterEventosDiagnostico } from '../services/diagnostico';
-import { versaoAtualApp } from '../services/avisosApi';
+import { funcionalidadeDaRota } from '../services/diagnostico';
 import TutorialTarget from './tutorial/TutorialTarget';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Confirmacao from './Confirmacao';
@@ -40,16 +39,16 @@ interface RascunhoReporte {
 
 // Escolha inicial: quatro caminhos claros. "Outro" fica discreto no fim,
 // para nao competir com o que a pessoa veio fazer.
-const TIPOS_INICIAIS: { valor: TipoReporte; rotulo: string; Icone: typeof Bug }[] = [
-  { valor: 'problema', rotulo: 'Problema', Icone: Bug },
-  { valor: 'pergunta', rotulo: 'Pergunta', Icone: HelpCircle },
-  { valor: 'linha_faltando', rotulo: 'Linha ou parada faltando', Icone: Flag },
-  { valor: 'sugestao', rotulo: 'Sugestão', Icone: Lightbulb },
+const TIPOS_INICIAIS: { valor: TipoReporte; rotulo: string; subtitulo: string; Icone: typeof Bug }[] = [
+  { valor: 'problema', rotulo: 'Problema', subtitulo: 'Algo não funcionou', Icone: Bug },
+  { valor: 'pergunta', rotulo: 'Pergunta', subtitulo: 'Tire uma dúvida', Icone: HelpCircle },
+  { valor: 'linha_faltando', rotulo: 'Linha ou parada faltando', subtitulo: 'Não achei no app', Icone: Flag },
+  { valor: 'sugestao', rotulo: 'Sugestão', subtitulo: 'Uma ideia pra melhorar', Icone: Lightbulb },
 ];
 
 const MENSAGEM_SUCESSO: Record<TipoReporte, string> = {
   problema: 'Obrigado pelo relato! Vamos verificar o que aconteceu.',
-  pergunta: 'Pergunta enviada! A resposta aparece em Meus reportes.',
+  pergunta: 'Pergunta enviada! Se tiver resposta, ela chega por notificação.',
   linha_faltando: 'Obrigado por avisar! Vamos conferir essa linha ou parada.',
   sugestao: 'Obrigado pela ideia! Vamos considerar ela com carinho.',
   outro: 'Obrigado pela mensagem!',
@@ -74,10 +73,11 @@ function Chips<T extends string>({
             accessibilityRole="radio"
             accessibilityState={{ selected: selecionado }}
             accessibilityLabel={opcao.rotulo}
-            onPress={() => aoEscolher(opcao.valor)}
-            style={[styles.chip, {
+            onPress={() => { hapticTick(); aoEscolher(opcao.valor); }}
+            style={({ pressed }) => [styles.chip, {
               backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
               borderColor: selecionado ? cores.fundoPrimario : cores.borda,
+              transform: [{ scale: pressed ? 0.96 : 1 }],
             }]}
           >
             <Text style={[styles.textoChip, {
@@ -92,10 +92,10 @@ function Chips<T extends string>({
   );
 }
 
-// Formulario guiado: tipo, categoria em chips e so as perguntas que
-// fazem sentido para aquele tipo. Titulo opcional, gerado da categoria
-// e do contexto. Sem dado pessoal; contexto e diagnostico vao com
-// previa e interruptor.
+// Formulario guiado e curto: tipo, categoria e descricao na frente;
+// detalhes de ocorrencia recolhidos como opcionais. Titulo gerado da
+// categoria e do contexto. Sem dado pessoal e sem log na tela: o
+// diagnostico aparece em uma linha simples, com ajuda e interruptor.
 export function FormularioReporte({
   visivel,
   aoFechar,
@@ -141,10 +141,8 @@ export function FormularioReporte({
   const [titulo, setTitulo] = useState(tituloInicial);
   const [texto, setTexto] = useState('');
   const [incluirDiagnostico, setIncluirDiagnostico] = useState(true);
-  const [previaAberta, setPreviaAberta] = useState(false);
-  const [logAberto, setLogAberto] = useState(false);
-  const [ajudaAberta, setAjudaAberta] = useState(false);
-  const [meusAberto, setMeusAberto] = useState(false);
+  const [detalhesAberto, setDetalhesAberto] = useState(false);
+  const [diagnosticoAjudaAberta, setDiagnosticoAjudaAberta] = useState(false);
   const [estado, setEstado] = useState<Estado>('editando');
   const [jaGuardado, setJaGuardado] = useState(false);
   useEffect(() => {
@@ -153,7 +151,7 @@ export function FormularioReporte({
     setCategoria(categoriaInicial);
     setQuando(undefined); setFrequencia(undefined); setImpacto(undefined);
     setNota(undefined); setLinhaInformada('');
-    setIncluirDiagnostico(true); setPreviaAberta(false); setLogAberto(false);
+    setIncluirDiagnostico(true); setDetalhesAberto(false); setDiagnosticoAjudaAberta(false);
     if (tituloInicial) return;
     let ativo = true;
     void AsyncStorage.getItem(CHAVE_RASCUNHO).then((raw) => {
@@ -238,20 +236,31 @@ export function FormularioReporte({
   const textoFaltando = texto.trim() ? '' : 'Para enviar, falta a descrição.';
   const guardando = useRef(false);
 
-  const eventosLog = useMemo(
-    () => (logAberto ? obterEventosDiagnostico().slice(-40) : []),
-    [logAberto],
-  );
-  const linhasPrevia = [
-    `Versão do app: ${versaoAtualApp()}`,
-    contextoCompleto.linhaCodigo
-      ? `Linha: ${contextoCompleto.linhaCodigo}${contextoCompleto.linhaNome ? ` · ${contextoCompleto.linhaNome}` : ''}`
-      : null,
-    contextoCompleto.paradaNome ? `Parada: ${contextoCompleto.paradaNome}` : null,
-    contextoCompleto.sentido ? `Sentido: ${contextoCompleto.sentido}` : null,
-    contextoCompleto.modal ? `Transporte: ${contextoCompleto.modal}` : null,
-    'Aparelho, rede, bateria e registro técnico recente do app (sem sua localização, sem o que você digitou em buscas).',
-  ].filter(Boolean) as string[];
+  // Contexto que a pessoa reconhece de relance, sem lista tecnica.
+  const contextoRotulo = [
+    contextoCompleto.linhaCodigo ? `Linha ${contextoCompleto.linhaCodigo}` : null,
+    contextoCompleto.paradaNome ?? null,
+    contextoCompleto.sentido ? `sentido ${contextoCompleto.sentido}` : null,
+  ].filter(Boolean).join(' · ');
+
+  // Troca de tipo anima a entrada das perguntas daquele caminho.
+  const entradaTipo = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    entradaTipo.setValue(0);
+    Animated.timing(entradaTipo, {
+      toValue: 1, duration: 220, useNativeDriver: true,
+    }).start();
+  }, [tipo, entradaTipo]);
+  // Sucesso entra com um respiro, nao um corte seco.
+  const escalaSucesso = useRef(new Animated.Value(0.6)).current;
+  useEffect(() => {
+    if (estado !== 'sucesso') return;
+    hapticConfirmacao();
+    escalaSucesso.setValue(0.6);
+    Animated.spring(escalaSucesso, {
+      toValue: 1, damping: 12, stiffness: 220, useNativeDriver: true,
+    }).start();
+  }, [estado, escalaSucesso]);
 
   const enviar = async () => {
     if (guardando.current) return;
@@ -328,41 +337,46 @@ export function FormularioReporte({
             contentContainerStyle={[styles.conteudo, { paddingBottom: recuoTeclado > 0 ? 16 : Math.max(28, insets.bottom + 16) }]}
           >
           <View style={styles.cabecalho}>
-            <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.titulo, { color: cores.textoPrimario }]}>Falar com o NoPonto</Text>
+              {estado !== 'sucesso' && (
+                <Text style={[styles.subtituloCabecalho, { color: cores.textoSecundario }]}>
+                  Conte pra gente, leva menos de um minuto.
+                </Text>
+              )}
+            </View>
             <BotaoFechar rotulo="Fechar formulário" onPress={fechar} />
           </View>
 
           {estado === 'sucesso' ? (
             <View style={styles.sucesso}>
-              <CheckCircle2 size={40} color="#2E7D32" strokeWidth={2} />
+              <Animated.View style={[styles.seloSucesso, {
+                backgroundColor: cores.fundoPrimario,
+                transform: [{ scale: escalaSucesso }],
+              }]}>
+                <Check size={30} color={cores.textoSobrePrimario} strokeWidth={3} />
+              </Animated.View>
               <Text style={[styles.mensagemSucesso, { color: cores.textoPrimario }]}>
                 {MENSAGEM_SUCESSO[tipo]}
               </Text>
               <Text style={[styles.descricao, { color: cores.textoSecundario, textAlign: 'center' }]}>
                 {jaGuardado
                   ? 'Esse reporte já estava guardado neste aparelho e segue para envio automático, sem duplicar.'
-                  : 'Seu reporte já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada. O estado e a resposta ficam em Meus reportes.'}
+                  : 'Já está guardado e é enviado automaticamente. Se a conexão falhar, tentamos de novo sem você precisar fazer nada.'}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setMeusAberto(true)}
-                style={[styles.botaoEnviar, { backgroundColor: cores.fundoPrimario, alignSelf: 'stretch' }]}
-              >
-                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Ver meus reportes</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
                 onPress={fechar}
-                style={styles.botaoDescartar}
+                style={({ pressed }) => [styles.botaoEnviar, {
+                  backgroundColor: cores.fundoPrimario, alignSelf: 'stretch',
+                  transform: [{ scale: pressed ? 0.98 : 1 }],
+                }]}
               >
-                <Text style={[styles.textoDescartar, { color: cores.textoPrimario }]}>Fechar</Text>
+                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Fechar</Text>
               </Pressable>
             </View>
           ) : (
             <>
-              <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
-                O que você quer contar pra gente?
-              </Text>
               <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportHow'} style={styles.tipos}>
                 {TIPOS_INICIAIS.map(opcao => {
                   const selecionado = tipo === opcao.valor;
@@ -373,18 +387,31 @@ export function FormularioReporte({
                       accessibilityRole="radio"
                       accessibilityState={{ selected: selecionado }}
                       accessibilityLabel={opcao.rotulo}
-                      onPress={() => { setTipo(opcao.valor); setCategoria(undefined); }}
-                      style={[styles.tipoCard, {
+                      onPress={() => { hapticTick(); setTipo(opcao.valor); setCategoria(undefined); }}
+                      style={({ pressed }) => [styles.tipoCard, {
                         backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
                         borderColor: selecionado ? cores.fundoPrimario : cores.borda,
+                        transform: [{ scale: pressed ? 0.97 : 1 }],
                       }]}
                     >
-                      <Icone size={17} color={selecionado ? cores.textoSobrePrimario : cores.textoSecundario} strokeWidth={2} />
-                      <Text style={[styles.textoTipo, {
-                        color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
+                      <View style={[styles.iconeTipo, {
+                        backgroundColor: selecionado ? 'rgba(0,0,0,0.10)' : cores.fundoCard,
                       }]}>
-                        {opcao.rotulo}
-                      </Text>
+                        <Icone size={18} color={selecionado ? cores.textoSobrePrimario : cores.textoDestaque} strokeWidth={2} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.textoTipo, {
+                          color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
+                        }]}>
+                          {opcao.rotulo}
+                        </Text>
+                        <Text numberOfLines={1} style={[styles.subtituloTipo, {
+                          color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
+                          opacity: selecionado ? 0.75 : 1,
+                        }]}>
+                          {opcao.subtitulo}
+                        </Text>
+                      </View>
                     </Pressable>
                   );
                 })}
@@ -402,7 +429,19 @@ export function FormularioReporte({
                 </Text>
               </Pressable>
 
-              <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem} style={{ gap: 10 }}>
+              <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem}>
+              <Animated.View style={{
+                gap: 10, opacity: entradaTipo,
+                transform: [{ translateY: entradaTipo.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+              }}>
+              {!!contextoRotulo && (
+                <View style={[styles.contextoChip, { backgroundColor: cores.fundoSecundario }]}>
+                  <MapPin size={14} color={cores.textoDestaque} />
+                  <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 13, fontWeight: '600' }}>
+                    Sobre: {contextoRotulo}
+                  </Text>
+                </View>
+              )}
               {rotulo(tipo === 'linha_faltando' ? 'O que está faltando?' : 'Sobre o quê?')}
               <Chips
                 opcoes={categorias}
@@ -431,14 +470,34 @@ export function FormularioReporte({
               )}
 
               {pedeDetalhesOcorrencia(tipo) && (
-                <>
-                  {rotulo('Quando aconteceu?')}
-                  <Chips opcoes={OPCOES_QUANDO} valor={quando} aoEscolher={setQuando} cores={cores} rotuloGrupo="Quando aconteceu" />
-                  {rotulo('Acontece com que frequência?')}
-                  <Chips opcoes={OPCOES_FREQUENCIA} valor={frequencia} aoEscolher={setFrequencia} cores={cores} rotuloGrupo="Frequência" />
-                  {rotulo('Quanto isso atrapalha?')}
-                  <Chips opcoes={OPCOES_IMPACTO} valor={impacto} aoEscolher={setImpacto} cores={cores} rotuloGrupo="Impacto" />
-                </>
+                <View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: detalhesAberto }}
+                    accessibilityLabel="Detalhes opcionais do problema"
+                    onPress={() => { hapticTick(); setDetalhesAberto(!detalhesAberto); }}
+                    style={styles.detalhesCabecalho}
+                  >
+                    <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 13, fontWeight: '700' }}>
+                      Detalhes opcionais
+                      {(quando || frequencia || impacto) ? ' · preenchidos' : ''}
+                    </Text>
+                    <ChevronDown
+                      size={16} color={cores.textoSecundario}
+                      style={{ transform: [{ rotate: detalhesAberto ? '180deg' : '0deg' }] }}
+                    />
+                  </Pressable>
+                  {detalhesAberto && (
+                    <View style={{ gap: 10, paddingTop: 4 }}>
+                      {rotulo('Quando aconteceu?')}
+                      <Chips opcoes={OPCOES_QUANDO} valor={quando} aoEscolher={setQuando} cores={cores} rotuloGrupo="Quando aconteceu" />
+                      {rotulo('Acontece com que frequência?')}
+                      <Chips opcoes={OPCOES_FREQUENCIA} valor={frequencia} aoEscolher={setFrequencia} cores={cores} rotuloGrupo="Frequência" />
+                      {rotulo('Quanto isso atrapalha?')}
+                      <Chips opcoes={OPCOES_IMPACTO} valor={impacto} aoEscolher={setImpacto} cores={cores} rotuloGrupo="Impacto" />
+                    </View>
+                  )}
+                </View>
               )}
 
               {pedeNota(tipo) && (
@@ -451,8 +510,8 @@ export function FormularioReporte({
                         accessibilityRole="radio"
                         accessibilityState={{ selected: nota === valor }}
                         accessibilityLabel={`Nota ${valor} de 5`}
-                        onPress={() => setNota(nota === valor ? undefined : valor)}
-                        style={styles.notaBotao}
+                        onPress={() => { hapticTick(); setNota(nota === valor ? undefined : valor); }}
+                        style={({ pressed }) => [styles.notaBotao, { transform: [{ scale: pressed ? 1.2 : 1 }] }]}
                       >
                         <Star
                           size={28}
@@ -467,10 +526,12 @@ export function FormularioReporte({
               )}
 
               <View style={styles.linhaRotulo}>
-                {rotulo('Descrição')}
-                <Text style={[styles.contador, { color: cores.textoSecundario }]}>
-                  {texto.length}/{LIMITE_TEXTO_REPORTE}
-                </Text>
+                {rotulo('Conte pra gente')}
+                {texto.length > LIMITE_TEXTO_REPORTE - 200 && (
+                  <Text style={[styles.contador, { color: cores.textoSecundario }]}>
+                    {texto.length}/{LIMITE_TEXTO_REPORTE}
+                  </Text>
+                )}
               </View>
               <TextInput
                 accessibilityLabel="Descrição do reporte"
@@ -488,104 +549,47 @@ export function FormularioReporte({
                 }]}
               />
 
-              <View style={styles.linhaRotulo}>
-                {rotulo('Título (opcional)')}
+              <View style={styles.diagnosticoLinha}>
+                <ShieldCheck size={16} color={cores.textoSecundario} />
+                <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12, lineHeight: 16 }}>
+                  {incluirDiagnostico
+                    ? 'Junto vai só o básico do aparelho: versão, bateria e conexão.'
+                    : 'Nada do aparelho vai junto deste reporte.'}
+                </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Ajuda sobre o título"
-                  onPress={() => setAjudaAberta(!ajudaAberta)}
+                  accessibilityLabel="O que vai junto do reporte"
+                  accessibilityState={{ expanded: diagnosticoAjudaAberta }}
+                  onPress={() => setDiagnosticoAjudaAberta(!diagnosticoAjudaAberta)}
                   hitSlop={8}
                   style={styles.botaoAjuda}
                 >
-                  <CircleHelp size={17} color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario} />
+                  <CircleHelp size={17} color={diagnosticoAjudaAberta ? cores.textoDestaque : cores.textoSecundario} />
                 </Pressable>
               </View>
-              {ajudaAberta && (
-                <Text style={[styles.ajuda, { color: cores.textoSecundario }]}>
-                  Sem título, a gente monta um da categoria e do contexto: “{tituloGerado}”.
-                </Text>
-              )}
-              <TextInput
-                accessibilityLabel="Título do reporte (opcional)"
-                value={titulo}
-                onChangeText={setTitulo}
-                placeholder={tituloGerado}
-                placeholderTextColor={cores.textoSecundario}
-                maxLength={LIMITE_TITULO_REPORTE}
-                style={[styles.campoTitulo, {
-                  color: cores.textoPrimario, borderColor: cores.borda,
-                  backgroundColor: cores.fundoPainel,
-                }]}
-              />
-
-              <View style={[styles.previa, { borderColor: cores.bordaSuave, backgroundColor: cores.fundoPainel }]}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: previaAberta }}
-                  onPress={() => setPreviaAberta(!previaAberta)}
-                  style={styles.previaCabecalho}
-                >
-                  <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 14, fontWeight: '700' }}>
-                    O que vai junto
+              {diagnosticoAjudaAberta && (
+                <View style={[styles.diagnosticoAjuda, { backgroundColor: cores.fundoPainel }]}>
+                  <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 17 }}>
+                    Pra entender o problema mais rápido, recebemos junto a versão do app,
+                    o modelo do aparelho, a bateria, a conexão e um registro técnico recente
+                    do app. Sem sua localização e sem o que você digitou em buscas.
                   </Text>
-                  {previaAberta
-                    ? <ChevronUp size={17} color={cores.textoSecundario} />
-                    : <ChevronDown size={17} color={cores.textoSecundario} />}
-                </Pressable>
-                {previaAberta && (
-                  <View style={{ gap: 8, marginTop: 6 }}>
-                    {linhasPrevia.map(linha => (
-                      <Text key={linha} style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>
-                        • {linha}
-                      </Text>
-                    ))}
-                    <View style={styles.linhaInterruptor}>
-                      <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 14, fontWeight: '600' }}>
-                        Incluir contexto e diagnóstico
-                      </Text>
-                      <Interruptor
-                        valor={incluirDiagnostico}
-                        rotulo="Incluir contexto e diagnóstico"
-                        compacto
-                        onAlternar={setIncluirDiagnostico}
-                      />
-                    </View>
-                    {incluirDiagnostico && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: logAberto }}
-                        onPress={() => setLogAberto(!logAberto)}
-                        style={styles.verLog}
-                      >
-                        <Text style={{ color: cores.textoDestaque, fontSize: 13, fontWeight: '700' }}>
-                          {logAberto ? 'Esconder registro técnico' : 'Ver registro técnico que vai junto'}
-                        </Text>
-                      </Pressable>
-                    )}
-                    {incluirDiagnostico && logAberto && (
-                      <View style={[styles.log, { backgroundColor: cores.fundoSecundario }]}>
-                        {eventosLog.length === 0 ? (
-                          <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
-                            Nenhum registro ainda nesta sessão.
-                          </Text>
-                        ) : eventosLog.map((evento, indice) => (
-                          <Text key={`${evento.em}-${indice}`} style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 15 }}>
-                            {evento.em.slice(11, 19)} [{evento.categoria}] {evento.mensagem}
-                          </Text>
-                        ))}
-                      </View>
-                    )}
+                  <View style={styles.linhaInterruptor}>
+                    <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 13, fontWeight: '600' }}>
+                      Incluir essas informações
+                    </Text>
+                    <Interruptor
+                      valor={incluirDiagnostico}
+                      rotulo="Incluir informações do aparelho"
+                      compacto
+                      onAlternar={setIncluirDiagnostico}
+                    />
                   </View>
-                )}
-              </View>
+                </View>
+              )}
 
               {estado === 'erro' && !!erro && (
                 <Text accessibilityLiveRegion="polite" style={styles.erro}>{erro}</Text>
-              )}
-              {!!textoFaltando && (
-                <Text accessibilityLiveRegion="polite" style={[styles.faltando, { color: cores.textoSecundario }]}>
-                  {textoFaltando}
-                </Text>
               )}
               <Pressable
                 accessibilityRole="button"
@@ -594,10 +598,12 @@ export function FormularioReporte({
                 disabled={!podeEnviar}
                 accessibilityState={{ disabled: !podeEnviar }}
                 onPress={() => void enviar()}
-                style={[styles.botaoEnviar, {
+                style={({ pressed }) => [styles.botaoEnviar, {
                   backgroundColor: cores.fundoPrimario, opacity: podeEnviar ? 1 : 0.45,
+                  transform: [{ scale: pressed && podeEnviar ? 0.98 : 1 }],
                 }]}
               >
+                <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
                 <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </Pressable>
               {temTexto && (
@@ -610,6 +616,7 @@ export function FormularioReporte({
                   <Text style={[styles.textoDescartar, { color: cores.perigo }]}>Descartar rascunho</Text>
                 </Pressable>
               )}
+              </Animated.View>
               </TutorialTarget>
             </>
           )}
@@ -627,7 +634,6 @@ export function FormularioReporte({
         onCancelar={() => setConfirmandoDescarte(false)}
         onConfirmar={descartar}
       />
-      <MeusReportes visivel={meusAberto} aoFechar={() => setMeusAberto(false)} />
     </Modal>
   );
 }
@@ -639,25 +645,36 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1,
     borderBottomWidth: 0, maxHeight: '94%', flexShrink: 1, overflow: 'hidden',
   },
-  conteudo: { padding: 22, gap: 10 },
-  cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titulo: { fontSize: 18, fontWeight: '700' },
+  conteudo: { padding: 22, gap: 12 },
+  cabecalho: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  titulo: { fontSize: 20, fontWeight: '800' },
+  subtituloCabecalho: { fontSize: 13, lineHeight: 17, marginTop: 2 },
   descricao: { fontSize: 14, lineHeight: 19 },
   campoTexto: {
-    minHeight: 110, borderWidth: 1, borderRadius: 14, padding: 12,
+    minHeight: 104, borderWidth: 1, borderRadius: 16, padding: 14,
     fontSize: 15, textAlignVertical: 'top',
   },
   rotulo: { fontSize: 13, fontWeight: '700', marginTop: 6 },
   linhaRotulo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   contador: { fontSize: 12 },
   botaoAjuda: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
-  ajuda: { fontSize: 12, lineHeight: 16 },
   tipos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tipoCard: {
-    flexBasis: '47%', flexGrow: 1, minHeight: 52, borderWidth: 1, borderRadius: 14,
-    paddingHorizontal: 12, flexDirection: 'row', gap: 8, alignItems: 'center',
+    flexBasis: '47%', flexGrow: 1, minHeight: 64, borderWidth: 1, borderRadius: 16,
+    paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', gap: 10, alignItems: 'center',
+  },
+  iconeTipo: {
+    width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0,
   },
   textoTipo: { fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  subtituloTipo: { fontSize: 11, lineHeight: 14, marginTop: 1 },
+  contextoChip: {
+    flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 999,
+    paddingHorizontal: 12, minHeight: 36, alignSelf: 'flex-start', maxWidth: '100%',
+  },
+  detalhesCabecalho: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
+  diagnosticoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  diagnosticoAjuda: { borderRadius: 14, padding: 12, gap: 10 },
   outroDiscreto: {
     flexDirection: 'row', gap: 6, alignItems: 'center', alignSelf: 'flex-start',
     minHeight: 36, paddingHorizontal: 4,
@@ -673,20 +690,16 @@ const styles = StyleSheet.create({
   campoTitulo: {
     minHeight: 48, borderWidth: 1, borderRadius: 14, paddingHorizontal: 12, fontSize: 15,
   },
-  previa: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6, marginTop: 6 },
-  previaCabecalho: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   linhaInterruptor: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  verLog: { minHeight: 40, justifyContent: 'center' },
-  log: { borderRadius: 10, padding: 10, gap: 3 },
   erro: { color: '#BF4545', fontSize: 13, lineHeight: 17 },
   botaoEnviar: {
-    minHeight: 50, borderRadius: 14, alignItems: 'center',
-    justifyContent: 'center', paddingHorizontal: 24,
+    minHeight: 54, borderRadius: 16, alignItems: 'center', flexDirection: 'row', gap: 8,
+    justifyContent: 'center', paddingHorizontal: 24, marginTop: 4,
   },
   textoBotao: { fontSize: 15, fontWeight: '700' },
-  faltando: { fontSize: 12, lineHeight: 16 },
   botaoDescartar: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   textoDescartar: { fontSize: 13, fontWeight: '700' },
-  sucesso: { alignItems: 'center', gap: 14, paddingVertical: 12 },
-  mensagemSucesso: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  sucesso: { alignItems: 'center', gap: 14, paddingVertical: 16 },
+  seloSucesso: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  mensagemSucesso: { fontSize: 16, fontWeight: '700', textAlign: 'center', lineHeight: 21 },
 });
