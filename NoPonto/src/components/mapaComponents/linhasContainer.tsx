@@ -276,12 +276,18 @@ function LinhaCard({
   // Segurar abre as opcoes rapidas, igual aos tres pontinhos.
   function handleLongPress() { hapticTick(); aoAbrirOpcoes(); }
 
+  // Toque na linha abre as opcoes rapidas (focar, ocultar, favoritar,
+  // personalizar, remover). No passo do tutorial que ensina os
+  // controles, o toque abre direto a personalizacao daquele passo.
+  const tutorialControles = tutorial.step === "lineControls"
+    && tutorial.lineId === linha.linhaId;
+
   return (
     <Animated.View>
       <Animated.View style={animStyle}>
           {/* ── Card normal ── */}
           <Pressable
-            onPress={modoRemocao ? undefined : aoAbrirConfig}
+            onPress={modoRemocao ? undefined : tutorialControles ? aoAbrirConfig : aoAbrirOpcoes}
             onLongPress={modoRemocao ? undefined : handleLongPress}
             onPressIn={modoRemocao ? undefined : handlePressIn}
             onPressOut={modoRemocao ? undefined : handlePressOut}
@@ -319,14 +325,14 @@ function LinhaCard({
             </TutorialTarget>
             {/* Tres pontinhos: opcoes rapidas sem abrir a personalizacao.
                 No modo remocao, a lixeira ocupa o mesmo espaco. */}
-            {modoRemocao ? <Pressable
+            {modoRemocao ? <PressablePadrao
               accessibilityRole="button" accessibilityLabel={`Remover linha ${codigo}`}
               onPress={(event) => { event.stopPropagation(); aoRemover(); }}
               style={({ pressed }) => ({ width: 40, height: 40, flexShrink: 0,
                 alignItems: "center", justifyContent: "center", borderRadius: 10,
                 backgroundColor: pressed ? cores.fundoSecundario : "transparent" })}>
               <Trash2 size={18} color={cores.perigo} />
-            </Pressable> : <Pressable
+            </PressablePadrao> : <PressablePadrao
               accessibilityRole="button" accessibilityLabel={`Opções rápidas da linha ${codigo}`}
               onPress={(event) => { event.stopPropagation(); hapticTick(); aoAbrirOpcoes(); }}
               onPressIn={(event) => event.stopPropagation()}
@@ -336,7 +342,7 @@ function LinhaCard({
                 backgroundColor: pressed ? cores.fundoSecundario : "transparent",
                 transform: [{ scale: pressed ? 0.92 : 1 }] })}>
               <MoreVertical color={cores.textoSecundario} size={20} strokeWidth={2} />
-            </Pressable>}
+            </PressablePadrao>}
           </Pressable>
       </Animated.View>
 
@@ -930,7 +936,7 @@ function LinhasContainer({
                   <BotaoFechar rotulo="Fechar opções rápidas" tamanho={32} onPress={fechar} />
                 </View>
                 {opcoes.map((opcao) => (
-                  <Pressable key={opcao.chave} accessibilityRole="button"
+                  <PressablePadrao semEscala key={opcao.chave} accessibilityRole="button"
                     accessibilityLabel={opcao.rotulo}
                     onPress={() => { hapticTick(); opcao.acao(); }}
                     style={({ pressed }) => ({
@@ -958,7 +964,7 @@ function LinhasContainer({
                         </Text>
                       )}
                     </View>
-                  </Pressable>
+                  </PressablePadrao>
                 ))}
               </View>
             );

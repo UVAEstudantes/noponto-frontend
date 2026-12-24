@@ -141,3 +141,16 @@ test('lista de linhas tem opcoes rapidas nos tres pontinhos', () => {
   assert.match(lista, /Personalizar linha/);
   assert.match(lista, /Remover da lista/);
 });
+
+test('cards e chips usam PressablePadrao, clique na linha abre opcoes rapidas', () => {
+  // Pressable cru com style em funcao perde fundo/flex com NativeWind:
+  // cards do reporte e itens do menu da linha ficavam sem fundo e sem
+  // rotulo no aparelho. PressablePadrao resolve o style antes.
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  assert.doesNotMatch(form, /<Pressable[\s>]/);
+  assert.match(form, /<PressablePadrao/);
+  const lista = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
+  assert.match(lista, /<PressablePadrao semEscala key=\{opcao\.chave\}/);
+  assert.match(lista, /tutorialControles \? aoAbrirConfig : aoAbrirOpcoes/);
+});
