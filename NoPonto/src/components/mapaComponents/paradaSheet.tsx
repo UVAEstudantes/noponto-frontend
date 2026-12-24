@@ -32,7 +32,7 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
+import { apresentarEventoBarca, textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
@@ -913,12 +913,24 @@ const ParadaSheet = ({
                     ? c.cor
                     : misturar(c.cor, cores.fundoCard, 0.25);
                   const itemExpandido = chegadaExpandidaId === c.id;
+                  const barca = (c.modal ?? physicalModal) === "barca"
+                    ? apresentarEventoBarca({ eventType: c.eventType, destino: destinoLimpo,
+                      nomeLinha: c.lineName, nomeParada: parada?.nome })
+                    : null;
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
                     badge: React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor }),
-                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:1,
+                    title:barca ? barca.titulo : apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:barca ? (c.lineName ?? destinoLimpo) : destinoLimpo,subtitleLines:1,
                     metadata:<View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
+                          {barca && (
+                            <Text style={{ fontSize: 11, fontWeight: "800", paddingHorizontal: 6,
+                              paddingVertical: 1, borderRadius: 999,
+                              color: barca.saida ? corStatus : cores.textoSecundario,
+                              backgroundColor: barca.saida ? fundoStatus : cores.fundoCard }}>
+                              {barca.selo}
+                            </Text>
+                          )}
                           <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
                             paddingVertical: 1, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
