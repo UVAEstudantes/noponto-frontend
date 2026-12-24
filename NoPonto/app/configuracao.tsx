@@ -41,6 +41,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
 import { AtualizacaoConfiguracao } from "@/src/components/AtualizacaoConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
+import { MeusReportes } from "@/src/components/MeusReportes";
 import {
   carregarModoTecladoPesquisa,
   salvarModoTecladoPesquisa,
@@ -620,6 +621,7 @@ const Configuracao = () => {
   const insets = useSafeAreaInsets();
   const [tutorialAberto, setTutorialAberto] = useState(false);
   const [reporteAberto, setReporteAberto] = useState(false);
+  const [meusReportesAberto, setMeusReportesAberto] = useState(false);
   const [modoTeclado, setModoTeclado] =
     useState<ModoTecladoPesquisa>("noponto");
   useEffect(() => {
@@ -1253,7 +1255,7 @@ const Configuracao = () => {
         </PressablePadrao>
         <PressablePadrao
           accessibilityRole="button"
-          accessibilityLabel="Reportar problema"
+          accessibilityLabel="Falar com o NoPonto"
           onPress={() => setReporteAberto(true)}
           semEscala
           style={{
@@ -1289,7 +1291,7 @@ const Configuracao = () => {
                   fontWeight: "700",
                 }}
               >
-                Reportar problema
+                Falar com o NoPonto
               </Text>
               <Text
                 style={{
@@ -1298,7 +1300,43 @@ const Configuracao = () => {
                   lineHeight: 18,
                 }}
               >
-                Algo não funcionou? Conte pra gente direto pelo app.
+                Problema, pergunta, linha faltando ou sugestão: conte direto pelo app.
+              </Text>
+            </View>
+            <ArrowRight size={18} color={cores.iconeSecundario} />
+          </View>
+        </PressablePadrao>
+
+        <PressablePadrao
+          accessibilityRole="button"
+          accessibilityLabel="Meus reportes"
+          onPress={() => setMeusReportesAberto(true)}
+          semEscala
+          style={{
+            marginTop: 10,
+            padding: 16,
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+            backgroundColor: cores.fundoCard,
+          }}
+        >
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+            <View
+              style={{
+                width: 44, height: 44, borderRadius: 14, alignItems: "center",
+                justifyContent: "center", backgroundColor: cores.fundoPrimarioSuave,
+                flexShrink: 0,
+              }}
+            >
+              <MessageSquareWarning size={22} color={cores.textoDestaque} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+                Meus reportes
+              </Text>
+              <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>
+                Estado e resposta do que você já enviou, sem depender da notificação.
               </Text>
             </View>
             <ArrowRight size={18} color={cores.iconeSecundario} />
@@ -1315,6 +1353,12 @@ const Configuracao = () => {
         <FormularioReporte
           visivel={reporteAberto}
           aoFechar={() => setReporteAberto(false)}
+          contexto="configuracoes"
+          contextoEstruturado={{ origem: "configuracoes" }}
+        />
+        <MeusReportes
+          visivel={meusReportesAberto}
+          aoFechar={() => setMeusReportesAberto(false)}
         />
       </ScrollView>
     </SafeAreaView>

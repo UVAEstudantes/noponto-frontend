@@ -22,6 +22,7 @@ import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPrel
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
 import { registrarEventoDiagnostico } from '../../services/diagnostico';
+import { FormularioReporte } from '../FormularioReporte';
 import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
@@ -89,6 +90,7 @@ export default function RadarProgramado({
   // no primeiro render, antes do efeito) o estado e carregando, nunca vazio.
   const [consultaLinhas, definirConsultaLinhas] = useState<{ paradaId: string; tentativa: number; estado: 'carregando' | 'pronta' | 'erro' } | null>(null);
   const [menu, abrirMenu] = useState<string | null>(null);
+  const [reporteAberto, abrirReporte] = useState(false);
   const [seletor, abrirSeletor] = useState<'hora' | 'data' | null>(null);
   const [push, estadoPush] = useState<'inicial' | 'pendente' | 'pronto'>(api.pushConfirmado ? 'pronto' : 'inicial');
   const [carregandoLista, carregarLista] = useState(false);
@@ -942,6 +944,9 @@ export default function RadarProgramado({
             </View>}
           </>}
           {!draft && <RadarAvisosPorVoz tutorialScrollRef={rolagem} />}
+          {!draft && <Pressable accessibilityRole="button" accessibilityLabel="Problema com o Radar? Avisar o NoPonto" onPress={() => abrirReporte(true)} style={{ minHeight: 44, justifyContent: 'center', alignItems: 'center' }}>
+            <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: '600' }}>Problema com o Radar? Avisar</Text>
+          </Pressable>}
           <View style={{paddingHorizontal:4,gap:6}}>
             <View style={{flexDirection:'row',alignItems:'center',gap:6}}><BellRing size={15} color={push === 'pronto' ? destaque : cores.textoSecundario}/><Text accessibilityLiveRegion="polite" style={muted}>{push === 'pronto' ? 'Notificações prontas' : push === 'pendente' ? 'Aguardando confirmação neste aparelho' : 'Prepare as notificações para seu Radar'}</Text></View>
             {push !== 'pronto' && <>{push === 'pendente' && <Text style={{...muted,fontSize:12}}>Mantenha o aplicativo aberto para concluir.</Text>}{action(push === 'pendente' ? 'Verificar confirmação' : 'Ativar notificações',BellRing,() => void executar(prepararPush))}</>}
@@ -955,6 +960,18 @@ export default function RadarProgramado({
         {draft && <SeletorHorario visivel={seletor === 'hora'} horaLocal={draft.horaLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={horaLocal => {editar({...draft,horaLocal});abrirSeletor(null);}} />}
         {draft && <SeletorData visivel={seletor === 'data'} dataLocal={draft.dataLocal} onCancelar={() => abrirSeletor(null)} onConfirmar={dataLocal => {editar({...draft,dataLocal});abrirSeletor(null);}} />}
         {!!toast && <View pointerEvents="none" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{position:'absolute',left:20,right:20,bottom:recuoNavBar + 92,zIndex:999,elevation:24,minHeight:52,paddingHorizontal:16,paddingVertical:14,borderRadius:16,backgroundColor:toast.tipo === 'sucesso' ? cores.sucesso : toast.tipo === 'neutro' ? (temaAtual === 'escuro' ? '#3A4048' : '#3C4043') : cores.perigo,shadowColor:cores.sombra,shadowOpacity:0.25,shadowRadius:10,shadowOffset:{width:0,height:4},flexDirection:'row',alignItems:'center',gap:8}}>{toast.tipo === 'sucesso' ? <Check size={20} color="#FFFFFF"/> : toast.icone === 'trash' ? <Trash2 size={20} color="#FFFFFF"/> : toast.icone === 'power' ? <Power size={20} color="#FFFFFF"/> : null}<Text style={{flex:1,color:'#FFFFFF',fontSize:14,fontWeight:'800',lineHeight:19}}>{toast.mensagem}</Text></View>}
+      <FormularioReporte
+        visivel={reporteAberto}
+        aoFechar={() => abrirReporte(false)}
+        contexto="radar"
+        tipoInicial="problema"
+        categoriaInicial="radar_notificacao"
+        contextoEstruturado={{
+          origem: 'radar',
+          paradaId: entrada.paradaAberta?.paradaId,
+          paradaNome: entrada.paradaAberta?.nome,
+        }}
+      />
       <Confirmacao visivel={confirmarEstrutural} titulo="Aplicar no acompanhamento atual?"
         descricao="Você trocou linha ou parada enquanto esta programação está rodando. Confirmando, a troca vale já para o acompanhamento atual; sem confirmar, nada é salvo."
         variante="aviso" confirmarTexto="Aplicar agora" cancelarTexto="Voltar"
