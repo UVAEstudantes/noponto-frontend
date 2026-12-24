@@ -159,10 +159,9 @@ test('reporte agrupado, texto desliza e nota reage sem borda na estrela', () => 
   const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
   // Opcoes dentro de secao, nada solto na tela.
   assert.match(form, /styles\.secao/);
-  // Texto cortado desliza (marquee) e respeita movimento reduzido.
-  assert.match(form, /function TextoDeslizante/);
-  assert.match(form, /Animated\.loop\(Animated\.sequence/);
-  assert.match(form, /movimentoReduzido \|\| excesso <= 4/);
+  // Texto cortado desliza (marquee) pelo componente compartilhado.
+  assert.match(form, /import TextoDeslizante from '.\/ui\/TextoDeslizante'/);
+  assert.match(form, /<TextoDeslizante/);
   // Reacao por nota: 1 desapontado, 5 radiante.
   assert.match(form, /REACOES_NOTA/);
   assert.match(form, /Frown, frase: 'Poxa, foi mal'/);
@@ -196,4 +195,51 @@ test('enviar sempre reage: falta descricao treme, valido carrega, erro aparece',
   assert.match(form, /Enviando\.\.\./);
   assert.match(form, /styles\.caixaErro/);
   assert.match(form, /setEstado\('sucesso'\)/);
+});
+
+test('marquee compartilhado mede o texto inteiro e desliza no app', () => {
+  const marquee = fs.readFileSync(
+    path.join(__dirname, '../components/ui/TextoDeslizante.tsx'), 'utf8');
+  // Medidor invisivel largo: medir o texto cortado nao desliza nada.
+  assert.match(marquee, /onTextLayout/);
+  assert.match(marquee, /width: 2000/);
+  assert.match(marquee, /Animated\.loop\(Animated\.sequence/);
+  assert.match(marquee, /movimentoReduzido/);
+  // Reusado fora do reporte: lista de linhas e banner de foco.
+  const lista = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
+  assert.match(lista, /<TextoDeslizante/);
+  const tela = fs.readFileSync(path.join(__dirname, '../../app/index.tsx'), 'utf8');
+  assert.match(tela, /<TextoDeslizante/);
+});
+
+test('categorias em grade com icone e detalhes em segmentado deslizante', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  assert.match(form, /function GradeCategorias/);
+  assert.match(form, /ICONES_CATEGORIA/);
+  assert.match(form, /function Segmentado/);
+  assert.match(form, /segmentadoIndicador/);
+  // Balao solto de escolha nao volta.
+  assert.doesNotMatch(form, /styles\.chip/);
+});
+
+test('clima da nota: chuva na ruim, sol e confete na maxima', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  assert.match(form, /function ClimaNota/);
+  assert.match(form, /CloudRain/);
+  assert.match(form, /CORES_CONFETE/);
+  assert.match(form, /<ClimaNota nota=\{nota\} \/>/);
+  // Cenario nao bloqueia toque.
+  assert.match(form, /pointerEvents="none"/);
+});
+
+test('foco rapido entra no modo foco com banner de sair e trocar', () => {
+  const lista = fs.readFileSync(
+    path.join(__dirname, '../components/mapaComponents/linhasContainer.tsx'), 'utf8');
+  assert.match(lista, /aoFocarLinha\(linha\)/);
+  const tela = fs.readFileSync(path.join(__dirname, '../../app/index.tsx'), 'utf8');
+  assert.match(tela, /aoFocarLinha=\{\(linha\) => \{/);
+  assert.match(tela, /Foco nesta linha/);
+  assert.match(tela, /Ver todas as linhas/);
+  assert.match(tela, /Trocar linha/);
 });
