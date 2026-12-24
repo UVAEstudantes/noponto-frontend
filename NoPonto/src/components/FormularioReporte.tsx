@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Cloud, CloudRain, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Sun, Ticket, TrainFront, Wind, Wrench, Zap } from 'lucide-react-native';
+import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, CloudFog, CloudLightning, CloudRain, Flag, Frown, Hand, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Moon, Palette, PartyPopper, Route, Send, ShieldCheck, Smile, Sparkles, Star, Sun, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
@@ -81,30 +81,19 @@ const ICONES_CATEGORIA: Record<string, typeof Clock> = {
 // Categoria em grade de tiles com icone, no mesmo desenho dos cards de
 // tipo: selecionado acende no amarelo com selo de check, os demais
 // ficam quietos. Nada de balao solto na tela.
-function TileCategoria({ rotulo, valor, selecionado, ordem, aoEscolher, cores }: {
+function TileCategoria({ rotulo, valor, selecionado, aoEscolher, cores }: {
   rotulo: string;
   valor: string;
   selecionado: boolean;
-  ordem: number;
   aoEscolher: () => void;
   cores: ReturnType<typeof useTema>['cores'];
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const entrada = useRef(new Animated.Value(movimentoReduzido ? 1 : 0)).current;
-  useEffect(() => {
-    if (movimentoReduzido) { entrada.setValue(1); return; }
-    entrada.setValue(0);
-    Animated.timing(entrada, {
-      toValue: 1, duration: 240, delay: ordem * 40,
-      easing: Easing.out(Easing.cubic), useNativeDriver: true,
-    }).start();
-  }, [valor, ordem, movimentoReduzido, entrada]);
   const Icone = ICONES_CATEGORIA[valor] ?? CircleHelp;
+  // Sem animacao de entrada: tile aparece pronto ao trocar de tipo.
+  // A entrada escalonada piscava porque o movimento reduzido resolve
+  // async em cada tile e reiniciava a animacao em tempos diferentes.
   return (
-    <Animated.View style={{
-      flexBasis: '47%', flexGrow: 1, opacity: entrada,
-      transform: [{ translateY: entrada.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
-    }}>
+    <View style={{ flexBasis: '47%', flexGrow: 1 }}>
       <PressablePadrao
         accessibilityRole="radio"
         accessibilityState={{ selected: selecionado }}
@@ -135,7 +124,7 @@ function TileCategoria({ rotulo, valor, selecionado, ordem, aoEscolher, cores }:
           </View>
         )}
       </PressablePadrao>
-    </Animated.View>
+    </View>
   );
 }
 
@@ -148,12 +137,11 @@ function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
 }) {
   return (
     <View style={styles.gradeCategorias} accessibilityLabel={rotuloGrupo}>
-      {opcoes.map((opcao, ordem) => (
+      {opcoes.map(opcao => (
         <TileCategoria
           key={opcao.valor}
           rotulo={opcao.rotulo}
           valor={opcao.valor}
-          ordem={ordem}
           selecionado={valor === opcao.valor}
           aoEscolher={() => aoEscolher(opcao.valor)}
           cores={cores}
@@ -233,10 +221,38 @@ function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotulo
   );
 }
 
-// Clima da nota na folha inteira: nota ruim fecha o tempo (veu cinza e
-// chuva caindo), nota boa abre o sol e, na maxima, cai confete. E so
-// cenario: nao bloqueia toque e some com movimento reduzido, restando
-// o veu de cor.
+// Clima da nota dentro do card da nota, sem poluir o resto da folha:
+// 1 noite de chuva com trovao, 2 chuva, 3 neblina, 4 sol com confete
+// em quantidade media e 5 dia perfeito com confete e palmas. A cena
+// tem cor propria nos dois temas: nota 1 e noite mesmo no claro, nota
+// 5 e dia mesmo no escuro. E so cenario: nao bloqueia toque e, com
+// movimento reduzido, fica a cena parada sem particula nem relampago.
+const CENAS_NOTA: Record<number, {
+  fundo: string; titulo: string; estrelaVazia: string;
+  pilulaFundo: string; pilulaTexto: string; destaque: string;
+}> = {
+  1: {
+    fundo: '#0B1226', titulo: '#F8FAFC', estrelaVazia: 'rgba(226,232,240,0.55)',
+    pilulaFundo: 'rgba(248,250,252,0.14)', pilulaTexto: '#F8FAFC', destaque: '#FACC15',
+  },
+  2: {
+    fundo: '#3D4E63', titulo: '#F1F5F9', estrelaVazia: 'rgba(226,232,240,0.60)',
+    pilulaFundo: 'rgba(255,255,255,0.14)', pilulaTexto: '#F1F5F9', destaque: '#7DD3FC',
+  },
+  3: {
+    fundo: '#C7D2DE', titulo: '#334155', estrelaVazia: 'rgba(71,85,105,0.55)',
+    pilulaFundo: 'rgba(255,255,255,0.55)', pilulaTexto: '#334155', destaque: '#64748B',
+  },
+  4: {
+    fundo: '#FEF3C7', titulo: '#78350F', estrelaVazia: 'rgba(180,83,9,0.45)',
+    pilulaFundo: 'rgba(255,255,255,0.60)', pilulaTexto: '#78350F', destaque: '#D97706',
+  },
+  5: {
+    fundo: '#DBEAFE', titulo: '#1E3A8A', estrelaVazia: 'rgba(30,64,175,0.40)',
+    pilulaFundo: 'rgba(255,255,255,0.65)', pilulaTexto: '#1E3A8A', destaque: '#2563EB',
+  },
+};
+
 const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA'];
 function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
   const progresso = useRef(new Animated.Value(0)).current;
@@ -244,20 +260,18 @@ function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
   // ritmo e atraso, sem sortear de novo a cada render.
   const semente = (ordem * 37 + nota * 13) % 100;
   const esquerda = `${(semente * 0.97) % 100}%` as const;
-  const duracao = nota >= 4 ? 2600 + (semente % 5) * 420 : 900 + (semente % 5) * 180;
+  const duracao = nota >= 4 ? 2400 + (semente % 5) * 380 : 750 + (semente % 5) * 150;
   useEffect(() => {
     progresso.setValue(0);
     const ciclo = Animated.loop(Animated.timing(progresso, {
-      toValue: 1, duration: duracao, delay: (semente % 10) * 160,
+      toValue: 1, duration: duracao, delay: (semente % 10) * 140,
       easing: Easing.linear, useNativeDriver: true,
     }));
     ciclo.start();
     return () => ciclo.stop();
   }, [nota, duracao, semente, progresso]);
-  const queda = progresso.interpolate({ inputRange: [0, 1], outputRange: [-30, 860] });
-  const giro = progresso.interpolate({
-    inputRange: [0, 1], outputRange: ['0deg', nota >= 5 ? '540deg' : '14deg'],
-  });
+  // Queda curta: a cena vive so dentro do card da nota.
+  const queda = progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, 210] });
   const opacidade = progresso.interpolate({
     inputRange: [0, 0.12, 0.85, 1], outputRange: [0, 1, 1, 0],
   });
@@ -265,80 +279,161 @@ function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
     // Gota de chuva: risco curto inclinado descendo rapido.
     return (
       <Animated.View style={{
-        position: 'absolute', top: 0, left: esquerda, width: 2, height: 15,
-        borderRadius: 1, backgroundColor: 'rgba(125,211,252,0.55)',
+        position: 'absolute', top: 0, left: esquerda, width: 2, height: 14,
+        borderRadius: 1, backgroundColor: 'rgba(186,230,253,0.65)',
         opacity: opacidade,
         transform: [{ translateY: queda }, { rotate: '14deg' }],
       }} />
     );
   }
-  if (nota === 5) {
-    // Confete: pecinha colorida caindo e girando.
-    return (
-      <Animated.View style={{
-        position: 'absolute', top: 0, left: esquerda,
-        width: 7, height: 11, borderRadius: 2,
-        backgroundColor: CORES_CONFETE[ordem % CORES_CONFETE.length],
-        opacity: opacidade,
-        transform: [{ translateY: queda }, { rotate: giro }],
-      }} />
-    );
-  }
-  // Nota 4: brilho dourado subindo devagar.
+  // Confete: pecinha colorida caindo e girando dentro do card.
   return (
     <Animated.View style={{
-      position: 'absolute', bottom: 0, left: esquerda,
-      width: 6, height: 6, borderRadius: 3,
-      backgroundColor: 'rgba(245,158,11,0.65)',
+      position: 'absolute', top: 0, left: esquerda,
+      width: 7, height: 11, borderRadius: 2,
+      backgroundColor: CORES_CONFETE[ordem % CORES_CONFETE.length],
       opacity: opacidade,
-      transform: [{
-        translateY: progresso.interpolate({ inputRange: [0, 1], outputRange: [20, -620] }),
+      transform: [{ translateY: queda }, {
+        rotate: progresso.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] }),
       }],
     }} />
   );
 }
 
-function ClimaNota({ nota }: { nota?: number }) {
+// Neblina da nota 3: faixas claras derivando devagar pelo card.
+function FaixaNeblina({ ordem }: { ordem: number }) {
+  const deriva = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const ciclo = Animated.loop(Animated.sequence([
+      Animated.timing(deriva, {
+        toValue: 1, duration: 5200 + ordem * 900, delay: ordem * 500,
+        easing: Easing.inOut(Easing.sin), useNativeDriver: true,
+      }),
+      Animated.timing(deriva, {
+        toValue: 0, duration: 5200 + ordem * 900,
+        easing: Easing.inOut(Easing.sin), useNativeDriver: true,
+      }),
+    ]));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [ordem, deriva]);
+  return (
+    <Animated.View style={{
+      position: 'absolute', left: -40, right: -40,
+      top: 26 + ordem * 30, height: 20 + (ordem % 2) * 10, borderRadius: 999,
+      backgroundColor: 'rgba(248,250,252,0.45)',
+      transform: [{
+        translateX: deriva.interpolate({
+          inputRange: [0, 1], outputRange: ordem % 2 ? [46, -46] : [-46, 46],
+        }),
+      }],
+    }} />
+  );
+}
+
+// Relampago da nota 1: clarao curto de vez em quando, sem piscar a tela.
+function RelampagoNota() {
+  const clarao = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const ciclo = Animated.loop(Animated.sequence([
+      Animated.delay(2800),
+      Animated.timing(clarao, { toValue: 0.32, duration: 60, useNativeDriver: true }),
+      Animated.timing(clarao, { toValue: 0, duration: 110, useNativeDriver: true }),
+      Animated.delay(140),
+      Animated.timing(clarao, { toValue: 0.20, duration: 50, useNativeDriver: true }),
+      Animated.timing(clarao, { toValue: 0, duration: 160, useNativeDriver: true }),
+    ]));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [clarao]);
+  return (
+    <Animated.View style={{
+      position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+      backgroundColor: '#E0F2FE', opacity: clarao,
+    }} />
+  );
+}
+
+// Palmas da nota 5: duas maos batendo no canto do card.
+function PalmasNota({ cores }: { cores: string }) {
+  const batida = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const ciclo = Animated.loop(Animated.sequence([
+      Animated.timing(batida, {
+        toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true,
+      }),
+      Animated.timing(batida, {
+        toValue: 0, duration: 260, easing: Easing.inOut(Easing.cubic), useNativeDriver: true,
+      }),
+      Animated.delay(700),
+    ]));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [batida]);
+  const giro = batida.interpolate({ inputRange: [0, 1], outputRange: ['-16deg', '10deg'] });
+  const giroEspelhado = batida.interpolate({ inputRange: [0, 1], outputRange: ['16deg', '-10deg'] });
+  return (
+    <View style={styles.palmasNota}>
+      <Animated.View style={{ transform: [{ rotate: giro }] }}>
+        <Hand size={24} color={cores} strokeWidth={2} />
+      </Animated.View>
+      <Animated.View style={{ transform: [{ scaleX: -1 }, { rotate: giroEspelhado }] }}>
+        <Hand size={24} color={cores} strokeWidth={2} />
+      </Animated.View>
+    </View>
+  );
+}
+
+function ClimaNota({ nota }: { nota: number }) {
   const movimentoReduzido = useMovimentoReduzido();
+  const cena = CENAS_NOTA[nota];
   const presenca = useRef(new Animated.Value(0)).current;
   const giroSol = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(presenca, {
-      toValue: nota ? 1 : 0, duration: 450, useNativeDriver: true,
+      toValue: 1, duration: 380, useNativeDriver: true,
     }).start();
-  }, [nota, presenca]);
+  }, [presenca]);
   useEffect(() => {
-    if (!nota || nota < 4 || movimentoReduzido) return;
+    if (nota < 4 || movimentoReduzido) return;
     giroSol.setValue(0);
     const ciclo = Animated.loop(Animated.timing(giroSol, {
-      toValue: 1, duration: 14000, easing: Easing.linear, useNativeDriver: true,
+      toValue: 1, duration: 16000, easing: Easing.linear, useNativeDriver: true,
     }));
     ciclo.start();
     return () => ciclo.stop();
   }, [nota, movimentoReduzido, giroSol]);
-  if (!nota) return null;
-  const veu = nota === 1 ? 'rgba(51,65,85,0.20)'
-    : nota === 2 ? 'rgba(100,116,139,0.12)'
-    : nota === 3 ? 'rgba(148,163,184,0.07)'
-    : nota === 4 ? 'rgba(245,158,11,0.10)'
-    : 'rgba(245,158,11,0.15)';
-  const totalParticulas = nota === 1 ? 24 : nota === 2 ? 9 : nota === 3 ? 0 : nota === 4 ? 12 : 28;
+  const totalParticulas = nota === 1 ? 26 : nota === 2 ? 16 : nota === 4 ? 14 : nota === 5 ? 30 : 0;
   return (
     <Animated.View
       pointerEvents="none"
-      style={[styles.climaNota, { backgroundColor: veu, opacity: presenca }]}
+      style={[styles.climaNota, { backgroundColor: cena.fundo, opacity: presenca }]}
     >
-      {nota <= 2 && (
+      {nota === 1 && (
+        <>
+          <View style={styles.climaIconeCeu}>
+            <Moon size={30} color="rgba(254,249,195,0.9)" strokeWidth={1.8} />
+          </View>
+          <View style={styles.climaNuvemTrovao}>
+            <CloudLightning size={40} color="rgba(148,163,184,0.85)" strokeWidth={1.6} />
+          </View>
+          {!movimentoReduzido && <RelampagoNota />}
+        </>
+      )}
+      {nota === 2 && (
         <View style={styles.climaIconeCeu}>
-          {nota === 1
-            ? <CloudRain size={44} color="rgba(100,116,139,0.55)" strokeWidth={1.6} />
-            : <Cloud size={44} color="rgba(100,116,139,0.45)" strokeWidth={1.6} />}
+          <CloudRain size={40} color="rgba(226,232,240,0.75)" strokeWidth={1.6} />
         </View>
       )}
       {nota === 3 && (
-        <View style={styles.climaIconeCeu}>
-          <Wind size={40} color="rgba(148,163,184,0.5)" strokeWidth={1.6} />
-        </View>
+        <>
+          <View style={styles.climaIconeCeu}>
+            <CloudFog size={40} color="rgba(100,116,139,0.75)" strokeWidth={1.6} />
+          </View>
+          {!movimentoReduzido && [0, 1, 2, 3].map(ordem => (
+            <FaixaNeblina key={ordem} ordem={ordem} />
+          ))}
+        </>
       )}
       {nota >= 4 && (
         <Animated.View style={[styles.climaIconeCeu, {
@@ -346,8 +441,16 @@ function ClimaNota({ nota }: { nota?: number }) {
             rotate: giroSol.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
           }],
         }]}>
-          <Sun size={48} color="rgba(245,158,11,0.75)" strokeWidth={1.6} />
+          <Sun size={42} color="rgba(245,158,11,0.9)" strokeWidth={1.7} />
         </Animated.View>
+      )}
+      {nota === 5 && (
+        <>
+          <View style={styles.climaFesta}>
+            <PartyPopper size={26} color={cena.destaque} strokeWidth={1.9} />
+          </View>
+          {!movimentoReduzido && <PalmasNota cores={cena.destaque} />}
+        </>
       )}
       {!movimentoReduzido && Array.from({ length: totalParticulas }, (_, ordem) => (
         <ParticulaClima key={`${nota}-${ordem}`} nota={nota} ordem={ordem} />
@@ -608,14 +711,6 @@ export function FormularioReporte({
     contextoCompleto.sentido ? `sentido ${contextoCompleto.sentido}` : null,
   ].filter(Boolean).join(' · ');
 
-  // Troca de tipo anima a entrada das perguntas daquele caminho.
-  const entradaTipo = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    entradaTipo.setValue(0);
-    Animated.timing(entradaTipo, {
-      toValue: 1, duration: 220, useNativeDriver: true,
-    }).start();
-  }, [tipo, entradaTipo]);
   // Sucesso entra com um respiro, nao um corte seco.
   const escalaSucesso = useRef(new Animated.Value(0.6)).current;
   useEffect(() => {
@@ -825,10 +920,7 @@ export function FormularioReporte({
               </PressablePadrao>
 
               <TutorialTarget kind="chapter7" enabled={tutorial.step === 'reportFields'} reveal clipRef={rolagem}>
-              <Animated.View style={{
-                gap: 10, opacity: entradaTipo,
-                transform: [{ translateY: entradaTipo.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
-              }}>
+              <View style={{ gap: 10 }}>
               {!!contextoRotulo && (
                 <View style={[styles.contextoChip, { backgroundColor: cores.fundoSecundario }]}>
                   <MapPin size={14} color={cores.textoDestaque} />
@@ -899,9 +991,29 @@ export function FormularioReporte({
               )}
 
               {pedeNota(tipo) && (
-                <View style={[styles.secao, { backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave }]}>
-                  {rotulo('Nota para o app (opcional)')}
-                  <NotaApp nota={nota} aoEscolher={setNota} cores={cores} />
+                <View style={[styles.secao, styles.secaoNota, {
+                  backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave,
+                }]}>
+                  {nota !== undefined && <ClimaNota key={nota} nota={nota} />}
+                  <View style={{ gap: 10, zIndex: 1 }}>
+                    <Text style={[styles.rotulo, {
+                      color: nota !== undefined ? CENAS_NOTA[nota].titulo : cores.textoPrimario,
+                    }]}>
+                      Nota para o app (opcional)
+                    </Text>
+                    <NotaApp
+                      nota={nota}
+                      aoEscolher={setNota}
+                      cores={nota !== undefined ? {
+                        ...cores,
+                        iconeSecundario: CENAS_NOTA[nota].estrelaVazia,
+                        fundoSecundario: CENAS_NOTA[nota].pilulaFundo,
+                        textoPrimario: CENAS_NOTA[nota].pilulaTexto,
+                        textoSecundario: CENAS_NOTA[nota].pilulaTexto,
+                        textoDestaque: CENAS_NOTA[nota].destaque,
+                      } : cores}
+                    />
+                  </View>
                 </View>
               )}
 
@@ -1015,12 +1127,11 @@ export function FormularioReporte({
                   <Text style={[styles.textoDescartar, { color: cores.perigo }]}>Descartar rascunho</Text>
                 </PressablePadrao>
               )}
-              </Animated.View>
+              </View>
               </TutorialTarget>
             </>
           )}
           </ScrollView>
-          {estado !== 'sucesso' && pedeNota(tipo) && <ClimaNota nota={nota} />}
         </View>
       </View>
       </KeyboardAvoidingView>
@@ -1106,11 +1217,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   textoSegmentado: { fontSize: 12.5 },
+  secaoNota: { position: 'relative', overflow: 'hidden' },
   climaNota: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-    overflow: 'hidden',
+    borderRadius: 18, overflow: 'hidden',
   },
-  climaIconeCeu: { position: 'absolute', top: 64, right: 18 },
+  climaIconeCeu: { position: 'absolute', top: 10, right: 14 },
+  climaNuvemTrovao: { position: 'absolute', top: 34, right: 44 },
+  climaFesta: { position: 'absolute', top: 56, right: 16 },
+  palmasNota: {
+    position: 'absolute', right: 12, bottom: 10,
+    flexDirection: 'row', gap: 2,
+  },
   notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   notas: { flexDirection: 'row', gap: 2 },
   notaBotao: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
