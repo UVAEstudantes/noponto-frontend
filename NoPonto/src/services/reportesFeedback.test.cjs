@@ -182,19 +182,20 @@ test('opcoes rapidas agrupadas: tiles, cartao e remover separado', () => {
   assert.match(lista, /opcao\.chave === "favoritar" && favorita\s*\n\s*\? cores\.fundoPrimario/);
 });
 
-test('enviar sempre reage: falta descricao treme, valido carrega, erro aparece', () => {
+test('enviar aprova direto sem load: sucesso imediato, so falha avisa', () => {
   const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
   // Botao nao fica desabilitado por falta de descricao: toque avisa.
   assert.doesNotMatch(form, /disabled=\{!podeEnviar\}/);
-  assert.match(form, /disabled=\{enviando\}/);
   assert.match(form, /Falta a descrição: conte pra gente/);
   assert.match(form, /campoTextoRef\.current\?\.focus\(\)/);
-  // Carregando imediato e visivel, sucesso e erro com caixa propria.
-  assert.match(form, /setEnviando\(true\)/);
-  assert.match(form, /<ActivityIndicator/);
-  assert.match(form, /Enviando\.\.\./);
+  // Sem load de envio: nada de spinner, "Enviando..." nem espera minima.
+  assert.doesNotMatch(form, /ActivityIndicator|Enviando\.\.\.|setEnviando/);
+  assert.doesNotMatch(form, /setTimeout\(resolve, 450\)/);
+  // Sucesso imediato ao aprovar; guardar roda em segundo plano.
+  assert.match(form, /guardandoPendente\.current = true;\s*\n\s*setErro\(''\);\s*\n\s*setJaGuardado\(false\);\s*\n\s*setEstado\('sucesso'\);\s*\n\s*void guardarReportePendente/);
+  // So a falha avisa: volta pro formulario com erro e texto intacto.
+  assert.match(form, /\.catch\(\(e\) => \{[\s\S]*?setEstado\('erro'\);/);
   assert.match(form, /styles\.caixaErro/);
-  assert.match(form, /setEstado\('sucesso'\)/);
 });
 
 test('marquee compartilhado mede o texto inteiro e desliza no app', () => {
@@ -223,24 +224,34 @@ test('categorias em grade com icone e detalhes em segmentado deslizante', () => 
   assert.doesNotMatch(form, /styles\.chip/);
 });
 
-test('clima da nota so dentro do card: noite com trovao ate festa com palmas', () => {
+test('clima da nota desenhado no card: lua cheia, sol, neblina e fogos', () => {
   const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
   assert.match(form, /function ClimaNota/);
-  // Cena por nota: 1 noite/trovao, 2 chuva, 3 neblina, 4 sol, 5 festa.
   assert.match(form, /CENAS_NOTA/);
-  assert.match(form, /CloudLightning/);
+  // Desenho proprio em SVG, nenhum icone de clima de biblioteca.
+  assert.match(form, /function LuaCheia/);
+  assert.match(form, /function SolDesenhado/);
+  assert.match(form, /function NuvemDesenhada/);
+  assert.match(form, /function RaioNota/);
   assert.match(form, /RelampagoNota/);
-  assert.match(form, /CloudRain/);
-  assert.match(form, /CloudFog/);
-  assert.match(form, /FaixaNeblina/);
+  assert.match(form, /function FundoNeblina/);
+  assert.match(form, /function BancoNeblina/);
   assert.match(form, /CORES_CONFETE/);
-  assert.match(form, /PalmasNota/);
+  assert.doesNotMatch(form, /CloudLightning|CloudRain|CloudFog|PartyPopper|PalmasNota/);
+  assert.doesNotMatch(form, /<Moon[\s>]|<Sun[\s>]|<Hand[\s>]/);
+  // Nota 5: fogos automaticos e tocando no ceu do card, onde tocou.
+  assert.match(form, /function FogoArtificio/);
+  assert.match(form, /function SecaoNota/);
+  assert.match(form, /lancarFogo\(evento\.nativeEvent\.locationX, evento\.nativeEvent\.locationY\)/);
+  assert.match(form, /styles\.toqueFogos/);
+  assert.match(form, /Toque no céu pra soltar fogos/);
   // Clima confinado ao card da nota, nunca na folha inteira.
   assert.match(form, /styles\.secaoNota/);
-  assert.match(form, /<ClimaNota key=\{nota\} nota=\{nota\} \/>/);
+  assert.match(form, /<ClimaNota/);
   assert.doesNotMatch(form, /estado !== 'sucesso' && pedeNota\(tipo\) && <ClimaNota/);
-  // Cenario nao bloqueia toque.
+  // Cenario nao bloqueia toque; conteudo deixa o toque passar pro ceu.
   assert.match(form, /pointerEvents="none"/);
+  assert.match(form, /pointerEvents="box-none"/);
 });
 
 test('categorias nao piscam ao trocar de tipo: sem animacao de entrada', () => {
