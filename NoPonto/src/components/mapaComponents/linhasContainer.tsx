@@ -16,6 +16,7 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Crosshair,
   Eye,
@@ -36,6 +37,7 @@ import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
 import React from "react";
 import Animated, {
+  FadeInDown,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -928,44 +930,125 @@ function LinhasContainer({
                       {identidade.titulo}
                     </Text>
                     {!!identidade.subtitulo && (
-                      <Text numberOfLines={1} style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                      <Text numberOfLines={2} style={{ fontSize: 12, marginTop: 1, lineHeight: 16, color: cores.textoSecundario }}>
                         {identidade.subtitulo}
                       </Text>
                     )}
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6,
+                      alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3,
+                      backgroundColor: cores.fundoSecundario }}>
+                      <View style={{ width: 7, height: 7, borderRadius: 4,
+                        backgroundColor: linhaOpcoes.ativa ? linhaOpcoes.cor : cores.iconeSecundario }} />
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: cores.textoSecundario }}>
+                        {linhaOpcoes.ativa ? "Visível no mapa" : "Oculta no mapa"}
+                      </Text>
+                    </View>
                   </View>
                   <BotaoFechar rotulo="Fechar opções rápidas" tamanho={32} onPress={fechar} />
                 </View>
-                {opcoes.map((opcao) => (
-                  <PressablePadrao semEscala key={opcao.chave} accessibilityRole="button"
-                    accessibilityLabel={opcao.rotulo}
-                    onPress={() => { hapticTick(); opcao.acao(); }}
-                    style={({ pressed }) => ({
-                      flexDirection: "row", alignItems: "center", gap: 14,
-                      minHeight: 56, paddingHorizontal: 10, borderRadius: 14,
-                      backgroundColor: pressed ? cores.fundoSecundario : "transparent",
-                      transform: [{ scale: pressed ? 0.99 : 1 }],
-                    })}>
-                    <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: "center",
-                      justifyContent: "center",
-                      backgroundColor: opcao.perigo ? "rgba(239,68,68,.10)" : cores.fundoSecundario }}>
-                      <opcao.Icone size={19}
-                        color={opcao.perigo ? cores.perigo
-                          : opcao.chave === "favoritar" && favorita ? cores.textoDestaque : cores.iconePrimario}
-                        fill={opcao.chave === "favoritar" && favorita ? cores.fundoPrimario : "transparent"} />
-                    </View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "700",
-                        color: opcao.perigo ? cores.perigo : cores.textoPrimario }}>
-                        {opcao.rotulo}
-                      </Text>
-                      {!!opcao.detalhe && (
-                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
-                          {opcao.detalhe}
-                        </Text>
+                {(() => {
+                  // Acoes do mapa em tiles grandes lado a lado; o resto
+                  // agrupado num cartao so, remover separado no fim.
+                  const primarias = opcoes.filter((o) => o.chave === "focar" || o.chave === "visibilidade");
+                  const secundarias = opcoes.filter((o) => o.chave === "favoritar" || o.chave === "personalizar");
+                  const remover = opcoes.find((o) => o.chave === "remover");
+                  const entrar = (ordem: number) => tutorial.reducedMotion
+                    ? undefined : FadeInDown.delay(ordem * 55).duration(240);
+                  return (
+                    <View style={{ gap: 10, marginTop: 6 }}>
+                      <View style={{ flexDirection: "row", gap: 10 }}>
+                        {primarias.map((opcao, indice) => (
+                          <Animated.View key={opcao.chave} entering={entrar(indice)} style={{ flex: 1 }}>
+                            <PressablePadrao semEscala accessibilityRole="button"
+                              accessibilityLabel={opcao.rotulo}
+                              onPress={() => { hapticTick(); opcao.acao(); }}
+                              style={({ pressed }) => ({
+                                minHeight: 92, borderRadius: 18, padding: 14, gap: 8,
+                                justifyContent: "center",
+                                backgroundColor: opcao.chave === "focar"
+                                  ? misturar(linhaOpcoes.cor, cores.fundoPainel, highlightAlpha)
+                                  : cores.fundoSecundario,
+                                borderWidth: 1,
+                                borderColor: opcao.chave === "focar" ? linhaOpcoes.cor : cores.bordaSuave,
+                                transform: [{ scale: pressed ? 0.97 : 1 }],
+                              })}>
+                              <opcao.Icone size={22}
+                                color={opcao.chave === "focar" ? linhaOpcoes.cor : cores.iconePrimario} />
+                              <View>
+                                <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
+                                  {opcao.rotulo}
+                                </Text>
+                                {!!opcao.detalhe && (
+                                  <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
+                                    {opcao.detalhe}
+                                  </Text>
+                                )}
+                              </View>
+                            </PressablePadrao>
+                          </Animated.View>
+                        ))}
+                      </View>
+                      {secundarias.length > 0 && (
+                        <Animated.View entering={entrar(2)} style={{
+                          borderRadius: 18, borderWidth: 1, borderColor: cores.bordaSuave,
+                          backgroundColor: cores.fundoPainel, overflow: "hidden",
+                        }}>
+                          {secundarias.map((opcao, indice) => (
+                            <PressablePadrao semEscala key={opcao.chave} accessibilityRole="button"
+                              accessibilityLabel={opcao.rotulo}
+                              onPress={() => { hapticTick(); opcao.acao(); }}
+                              style={({ pressed }) => ({
+                                flexDirection: "row", alignItems: "center", gap: 12,
+                                minHeight: 58, paddingHorizontal: 14,
+                                borderTopWidth: indice > 0 ? 1 : 0,
+                                borderTopColor: cores.bordaSuave,
+                                backgroundColor: pressed ? cores.fundoSecundario : "transparent",
+                                transform: [{ scale: pressed ? 0.99 : 1 }],
+                              })}>
+                              <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
+                                justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+                                <opcao.Icone size={19}
+                                  color={opcao.chave === "favoritar" && favorita
+                                    ? cores.fundoPrimario : cores.iconePrimario}
+                                  fill={opcao.chave === "favoritar" && favorita
+                                    ? cores.fundoPrimario : "transparent"} />
+                              </View>
+                              <View style={{ flex: 1, minWidth: 0 }}>
+                                <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
+                                  {opcao.rotulo}
+                                </Text>
+                                {!!opcao.detalhe && (
+                                  <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                                    {opcao.detalhe}
+                                  </Text>
+                                )}
+                              </View>
+                              <ChevronRight size={17} color={cores.iconeSecundario} />
+                            </PressablePadrao>
+                          ))}
+                        </Animated.View>
+                      )}
+                      {remover && (
+                        <Animated.View entering={entrar(3)}>
+                          <PressablePadrao semEscala accessibilityRole="button"
+                            accessibilityLabel={remover.rotulo}
+                            onPress={() => { hapticTick(); remover.acao(); }}
+                            style={({ pressed }) => ({
+                              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9,
+                              minHeight: 52, borderRadius: 16,
+                              backgroundColor: pressed ? "rgba(239,68,68,.18)" : "rgba(239,68,68,.10)",
+                              transform: [{ scale: pressed ? 0.98 : 1 }],
+                            })}>
+                            <remover.Icone size={18} color={cores.perigo} />
+                            <Text style={{ fontSize: 14, fontWeight: "800", color: cores.perigo }}>
+                              {remover.rotulo}
+                            </Text>
+                          </PressablePadrao>
+                        </Animated.View>
                       )}
                     </View>
-                  </PressablePadrao>
-                ))}
+                  );
+                })()}
               </View>
             );
           })()}
