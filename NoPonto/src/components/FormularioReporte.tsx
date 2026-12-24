@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, CloudFog, CloudLightning, CloudRain, Flag, Frown, Hand, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Moon, Palette, PartyPopper, Route, Send, ShieldCheck, Smile, Sparkles, Star, Sun, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
+import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
@@ -221,37 +222,199 @@ function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotulo
   );
 }
 
-// Clima da nota dentro do card da nota, sem poluir o resto da folha:
-// 1 noite de chuva com trovao, 2 chuva, 3 neblina, 4 sol com confete
-// em quantidade media e 5 dia perfeito com confete e palmas. A cena
-// tem cor propria nos dois temas: nota 1 e noite mesmo no claro, nota
-// 5 e dia mesmo no escuro. E so cenario: nao bloqueia toque e, com
-// movimento reduzido, fica a cena parada sem particula nem relampago.
+// Clima da nota dentro do card da nota, sem poluir o resto da folha e
+// sem icone de biblioteca: lua, sol, nuvem, raio e neblina sao desenho
+// proprio em SVG. 1 noite de tempestade com lua cheia, 2 chuva com lua,
+// 3 neblina sobre colinas ao amanhecer, 4 sol com confete em quantidade
+// media e 5 dia perfeito com confete e fogos de artificio, inclusive
+// tocando no ceu do card para soltar um onde tocou. A cena tem cor
+// propria nos dois temas: nota 1 e noite mesmo no claro, nota 5 e dia
+// mesmo no escuro. Com movimento reduzido fica a cena parada, sem
+// particula, relampago nem fogo automatico.
 const CENAS_NOTA: Record<number, {
-  fundo: string; titulo: string; estrelaVazia: string;
+  fundo: string; ceu: [string, string]; titulo: string; estrelaVazia: string;
   pilulaFundo: string; pilulaTexto: string; destaque: string;
 }> = {
   1: {
-    fundo: '#0B1226', titulo: '#F8FAFC', estrelaVazia: 'rgba(226,232,240,0.55)',
+    fundo: '#0B1226', ceu: ['#050A1E', '#1B2B52'], titulo: '#F8FAFC',
+    estrelaVazia: 'rgba(226,232,240,0.55)',
     pilulaFundo: 'rgba(248,250,252,0.14)', pilulaTexto: '#F8FAFC', destaque: '#FACC15',
   },
   2: {
-    fundo: '#3D4E63', titulo: '#F1F5F9', estrelaVazia: 'rgba(226,232,240,0.60)',
+    fundo: '#3D4E63', ceu: ['#2B3D55', '#61778F'], titulo: '#F1F5F9',
+    estrelaVazia: 'rgba(226,232,240,0.60)',
     pilulaFundo: 'rgba(255,255,255,0.14)', pilulaTexto: '#F1F5F9', destaque: '#7DD3FC',
   },
   3: {
-    fundo: '#C7D2DE', titulo: '#334155', estrelaVazia: 'rgba(71,85,105,0.55)',
+    fundo: '#C7D2DE', ceu: ['#D9E4EE', '#F3E9D7'], titulo: '#334155',
+    estrelaVazia: 'rgba(71,85,105,0.55)',
     pilulaFundo: 'rgba(255,255,255,0.55)', pilulaTexto: '#334155', destaque: '#64748B',
   },
   4: {
-    fundo: '#FEF3C7', titulo: '#78350F', estrelaVazia: 'rgba(180,83,9,0.45)',
+    fundo: '#FEF3C7', ceu: ['#FFF8E1', '#FDE9B8'], titulo: '#78350F',
+    estrelaVazia: 'rgba(180,83,9,0.45)',
     pilulaFundo: 'rgba(255,255,255,0.60)', pilulaTexto: '#78350F', destaque: '#D97706',
   },
   5: {
-    fundo: '#DBEAFE', titulo: '#1E3A8A', estrelaVazia: 'rgba(30,64,175,0.40)',
+    fundo: '#DBEAFE', ceu: ['#7CC4FA', '#E3F2FE'], titulo: '#1E3A8A',
+    estrelaVazia: 'rgba(30,64,175,0.40)',
     pilulaFundo: 'rgba(255,255,255,0.65)', pilulaTexto: '#1E3A8A', destaque: '#2563EB',
   },
 };
+
+// Ceu em degrade ocupando o card inteiro, atras de todo o desenho.
+function CeuNota({ cores }: { cores: [string, string] }) {
+  return (
+    <Svg
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+      viewBox="0 0 400 170"
+      preserveAspectRatio="none"
+    >
+      <Defs>
+        <LinearGradient id="ceuNota" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={cores[0]} />
+          <Stop offset="1" stopColor={cores[1]} />
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="400" height="170" fill="url(#ceuNota)" />
+    </Svg>
+  );
+}
+
+// Lua cheia trabalhada: halo, disco com degrade, mares e crateras.
+function LuaCheia({ tamanho, id }: { tamanho: number; id: string }) {
+  return (
+    <Svg width={tamanho} height={tamanho} viewBox="0 0 120 120">
+      <Defs>
+        <RadialGradient id={`haloLua${id}`} cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#FEF9C3" stopOpacity="0.45" />
+          <Stop offset="0.55" stopColor="#FEF9C3" stopOpacity="0.16" />
+          <Stop offset="1" stopColor="#FEF9C3" stopOpacity="0" />
+        </RadialGradient>
+        <RadialGradient id={`discoLua${id}`} cx="38%" cy="34%" r="80%">
+          <Stop offset="0" stopColor="#FFFBEB" />
+          <Stop offset="0.55" stopColor="#FDE68A" />
+          <Stop offset="1" stopColor="#E8B84B" />
+        </RadialGradient>
+      </Defs>
+      <Circle cx="60" cy="60" r="58" fill={`url(#haloLua${id})`} />
+      <Circle cx="60" cy="60" r="34" fill={`url(#discoLua${id})`} />
+      <Ellipse cx="48" cy="48" rx="13" ry="10" fill="rgba(180,140,60,0.20)" />
+      <Ellipse cx="72" cy="66" rx="15" ry="11" fill="rgba(180,140,60,0.16)" />
+      <Ellipse cx="55" cy="78" rx="9" ry="7" fill="rgba(180,140,60,0.18)" />
+      <Circle cx="76" cy="44" r="6" fill="rgba(160,120,45,0.22)" />
+      <Circle cx="76" cy="44" r="6" fill="none" stroke="rgba(255,251,235,0.55)" strokeWidth="1.4" />
+      <Circle cx="42" cy="66" r="4.5" fill="rgba(160,120,45,0.20)" />
+      <Circle cx="64" cy="86" r="3.6" fill="rgba(160,120,45,0.20)" />
+      <Circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,240,190,0.65)" strokeWidth="1.6" />
+    </Svg>
+  );
+}
+
+// Sol desenhado: raios em volta do disco com degrade, nada de icone.
+function SolDesenhado({ tamanho }: { tamanho: number }) {
+  return (
+    <Svg width={tamanho} height={tamanho} viewBox="0 0 140 140">
+      <Defs>
+        <RadialGradient id="haloSol" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#FDE68A" stopOpacity="0.55" />
+          <Stop offset="1" stopColor="#FDE68A" stopOpacity="0" />
+        </RadialGradient>
+        <RadialGradient id="discoSol" cx="38%" cy="34%" r="82%">
+          <Stop offset="0" stopColor="#FFF7D6" />
+          <Stop offset="0.5" stopColor="#FCD34D" />
+          <Stop offset="1" stopColor="#F59E0B" />
+        </RadialGradient>
+      </Defs>
+      <Circle cx="70" cy="70" r="68" fill="url(#haloSol)" />
+      {Array.from({ length: 12 }, (_, ordem) => (
+        <Polygon
+          key={ordem}
+          points="70,6 77,34 63,34"
+          fill="#FBBF24"
+          opacity={ordem % 2 ? 0.55 : 0.9}
+          transform={`rotate(${ordem * 30} 70 70)`}
+        />
+      ))}
+      <Circle cx="70" cy="70" r="31" fill="url(#discoSol)" />
+      <Ellipse cx="59" cy="58" rx="15" ry="11" fill="rgba(255,255,255,0.35)" />
+      <Circle cx="70" cy="70" r="31" fill="none" stroke="rgba(217,119,6,0.45)" strokeWidth="1.6" />
+    </Svg>
+  );
+}
+
+// Nuvem desenhada com volume: bojos sobrepostos, realce em cima e
+// sombra embaixo, na cor que a cena pede.
+function NuvemDesenhada({ largura, cor, realce, sombra }: {
+  largura: number; cor: string; realce: string; sombra: string;
+}) {
+  return (
+    <Svg width={largura} height={largura * 0.55} viewBox="0 0 200 110">
+      <G fill={cor}>
+        <Ellipse cx="58" cy="74" rx="46" ry="28" />
+        <Ellipse cx="104" cy="52" rx="52" ry="38" />
+        <Ellipse cx="148" cy="76" rx="40" ry="25" />
+        <Rect x="16" y="66" width="168" height="34" rx="17" />
+      </G>
+      <Ellipse cx="100" cy="40" rx="42" ry="20" fill={realce} />
+      <Ellipse cx="104" cy="94" rx="68" ry="12" fill={sombra} />
+    </Svg>
+  );
+}
+
+// Raio desenhado, com brilho atras, pulsando junto do relampago.
+function RaioNota() {
+  const movimentoReduzido = useMovimentoReduzido();
+  const brilho = useRef(new Animated.Value(0.35)).current;
+  useEffect(() => {
+    if (movimentoReduzido) return;
+    const ciclo = Animated.loop(Animated.sequence([
+      Animated.delay(2800),
+      Animated.timing(brilho, { toValue: 1, duration: 70, useNativeDriver: true }),
+      Animated.timing(brilho, { toValue: 0.3, duration: 140, useNativeDriver: true }),
+      Animated.delay(140),
+      Animated.timing(brilho, { toValue: 0.85, duration: 60, useNativeDriver: true }),
+      Animated.timing(brilho, { toValue: 0.35, duration: 320, useNativeDriver: true }),
+    ]));
+    ciclo.start();
+    return () => ciclo.stop();
+  }, [movimentoReduzido, brilho]);
+  return (
+    <Animated.View style={{ position: 'absolute', top: 74, right: 62, opacity: brilho }}>
+      <Svg width={34} height={52} viewBox="0 0 60 92">
+        <Polygon
+          points="36,2 12,50 27,50 17,90 52,38 35,38 50,2"
+          fill="#FDE047" stroke="#F59E0B" strokeWidth="2.5" strokeLinejoin="round"
+        />
+      </Svg>
+    </Animated.View>
+  );
+}
+
+// Estrelas fixas do ceu da noite, posicoes desenhadas uma a uma.
+const ESTRELAS_CEU: { x: string; y: number; r: number; o: number }[] = [
+  { x: '6%', y: 16, r: 1.8, o: 0.9 }, { x: '16%', y: 44, r: 1.3, o: 0.6 },
+  { x: '27%', y: 12, r: 1.5, o: 0.8 }, { x: '38%', y: 58, r: 1.2, o: 0.5 },
+  { x: '48%', y: 22, r: 1.7, o: 0.85 }, { x: '58%', y: 70, r: 1.2, o: 0.45 },
+  { x: '66%', y: 14, r: 1.4, o: 0.7 }, { x: '12%', y: 86, r: 1.3, o: 0.5 },
+  { x: '88%', y: 96, r: 1.5, o: 0.6 }, { x: '94%', y: 30, r: 1.2, o: 0.55 },
+];
+function EstrelasCeu() {
+  return (
+    <>
+      {ESTRELAS_CEU.map((estrela, ordem) => (
+        <View
+          key={ordem}
+          style={{
+            position: 'absolute', left: estrela.x as never, top: estrela.y,
+            width: estrela.r * 2, height: estrela.r * 2, borderRadius: estrela.r,
+            backgroundColor: '#FEF9C3', opacity: estrela.o,
+          }}
+        />
+      ))}
+    </>
+  );
+}
 
 const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA'];
 function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
@@ -300,34 +463,86 @@ function ParticulaClima({ nota, ordem }: { nota: number; ordem: number }) {
   );
 }
 
-// Neblina da nota 3: faixas claras derivando devagar pelo card.
-function FaixaNeblina({ ordem }: { ordem: number }) {
+// Fundo da nota 3: amanhecer palido, sol apagado atras da neblina e
+// colinas em camadas no pe do card.
+function FundoNeblina() {
+  return (
+    <Svg
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
+      viewBox="0 0 400 170"
+      preserveAspectRatio="none"
+    >
+      <Defs>
+        <LinearGradient id="ceuNeblina" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#D9E4EE" />
+          <Stop offset="0.62" stopColor="#EDE7DA" />
+          <Stop offset="1" stopColor="#F3E3C8" />
+        </LinearGradient>
+        <RadialGradient id="solNeblina" cx="50%" cy="50%" r="50%">
+          <Stop offset="0" stopColor="#F7DFA7" stopOpacity="0.95" />
+          <Stop offset="0.45" stopColor="#F7DFA7" stopOpacity="0.55" />
+          <Stop offset="1" stopColor="#F7DFA7" stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="400" height="170" fill="url(#ceuNeblina)" />
+      <Circle cx="322" cy="52" r="52" fill="url(#solNeblina)" />
+      <Circle cx="322" cy="52" r="21" fill="#F3D492" opacity="0.85" />
+      <Path
+        d="M0,130 C70,106 140,124 210,114 C285,104 345,120 400,110 L400,170 L0,170 Z"
+        fill="#9FB4C4" opacity="0.55"
+      />
+      <Path
+        d="M0,148 C80,128 160,144 240,136 C315,129 360,140 400,134 L400,170 L0,170 Z"
+        fill="#7E97AB" opacity="0.5"
+      />
+    </Svg>
+  );
+}
+
+// Banco de neblina: elipses com borda dissolvida derivando devagar,
+// cada camada num ritmo e numa altura, como neblina de verdade.
+function BancoNeblina({ ordem, topo, largura, opacidade }: {
+  ordem: number; topo: number; largura: number; opacidade: number;
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
   const deriva = useRef(new Animated.Value(0)).current;
   useEffect(() => {
+    if (movimentoReduzido) return;
     const ciclo = Animated.loop(Animated.sequence([
       Animated.timing(deriva, {
-        toValue: 1, duration: 5200 + ordem * 900, delay: ordem * 500,
+        toValue: 1, duration: 6500 + ordem * 1400, delay: ordem * 700,
         easing: Easing.inOut(Easing.sin), useNativeDriver: true,
       }),
       Animated.timing(deriva, {
-        toValue: 0, duration: 5200 + ordem * 900,
+        toValue: 0, duration: 6500 + ordem * 1400,
         easing: Easing.inOut(Easing.sin), useNativeDriver: true,
       }),
     ]));
     ciclo.start();
     return () => ciclo.stop();
-  }, [ordem, deriva]);
+  }, [ordem, movimentoReduzido, deriva]);
   return (
     <Animated.View style={{
-      position: 'absolute', left: -40, right: -40,
-      top: 26 + ordem * 30, height: 20 + (ordem % 2) * 10, borderRadius: 999,
-      backgroundColor: 'rgba(248,250,252,0.45)',
+      position: 'absolute', top: topo, left: -60, opacity: opacidade,
       transform: [{
         translateX: deriva.interpolate({
-          inputRange: [0, 1], outputRange: ordem % 2 ? [46, -46] : [-46, 46],
+          inputRange: [0, 1], outputRange: ordem % 2 ? [90, -30] : [-30, 90],
         }),
       }],
-    }} />
+    }}>
+      <Svg width={largura} height={largura * 0.22} viewBox="0 0 320 70">
+        <Defs>
+          <RadialGradient id={`bancoNeblina${ordem}`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.85" />
+            <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity="0.45" />
+            <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Ellipse cx="90" cy="38" rx="88" ry="26" fill={`url(#bancoNeblina${ordem})`} />
+        <Ellipse cx="190" cy="30" rx="104" ry="30" fill={`url(#bancoNeblina${ordem})`} />
+        <Ellipse cx="268" cy="42" rx="72" ry="22" fill={`url(#bancoNeblina${ordem})`} />
+      </Svg>
+    </Animated.View>
   );
 }
 
@@ -354,37 +569,113 @@ function RelampagoNota() {
   );
 }
 
-// Palmas da nota 5: duas maos batendo no canto do card.
-function PalmasNota({ cores }: { cores: string }) {
-  const batida = useRef(new Animated.Value(0)).current;
+interface LancamentoFogo { id: number; x: number; y: number; cor: string }
+const CORES_FOGOS = ['#F472B6', '#38BDF8', '#FACC15', '#34D399', '#A78BFA', '#FB923C'];
+
+// Fogo de artificio da nota 5: sobe do pe do card ate o ponto e
+// estoura em faiscas que abrem e caem com gravidade, sumindo no fim.
+function FogoArtificio({ fogo, alturaCard, aoTerminar }: {
+  fogo: LancamentoFogo;
+  alturaCard: number;
+  aoTerminar: (id: number) => void;
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [fase, setFase] = useState<'subindo' | 'estourando'>(
+    movimentoReduzido ? 'estourando' : 'subindo',
+  );
+  const progresso = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const ciclo = Animated.loop(Animated.sequence([
-      Animated.timing(batida, {
-        toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-      Animated.timing(batida, {
-        toValue: 0, duration: 260, easing: Easing.inOut(Easing.cubic), useNativeDriver: true,
-      }),
-      Animated.delay(700),
-    ]));
-    ciclo.start();
-    return () => ciclo.stop();
-  }, [batida]);
-  const giro = batida.interpolate({ inputRange: [0, 1], outputRange: ['-16deg', '10deg'] });
-  const giroEspelhado = batida.interpolate({ inputRange: [0, 1], outputRange: ['16deg', '-10deg'] });
+    let cancelado = false;
+    if (fase === 'subindo') {
+      progresso.setValue(0);
+      Animated.timing(progresso, {
+        toValue: 1, duration: 480, easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished && !cancelado) setFase('estourando');
+      });
+    } else {
+      progresso.setValue(0);
+      Animated.timing(progresso, {
+        toValue: 1, duration: movimentoReduzido ? 600 : 1000,
+        easing: Easing.out(Easing.quad), useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished && !cancelado) aoTerminar(fogo.id);
+      });
+    }
+    return () => { cancelado = true; };
+  }, [fase, fogo.id, movimentoReduzido, aoTerminar, progresso]);
+
+  if (fase === 'subindo') {
+    return (
+      <Animated.View style={{
+        position: 'absolute', left: fogo.x - 3, top: 0, alignItems: 'center',
+        transform: [{
+          translateY: progresso.interpolate({
+            inputRange: [0, 1], outputRange: [alturaCard, fogo.y],
+          }),
+        }],
+      }}>
+        <View style={{
+          width: 6, height: 6, borderRadius: 3, backgroundColor: fogo.cor,
+        }} />
+        <View style={{
+          width: 2, height: 24, borderRadius: 1,
+          backgroundColor: fogo.cor, opacity: 0.45, marginTop: 2,
+        }} />
+      </Animated.View>
+    );
+  }
+
+  const alcance = movimentoReduzido ? 0.35 : 1;
   return (
-    <View style={styles.palmasNota}>
-      <Animated.View style={{ transform: [{ rotate: giro }] }}>
-        <Hand size={24} color={cores} strokeWidth={2} />
-      </Animated.View>
-      <Animated.View style={{ transform: [{ scaleX: -1 }, { rotate: giroEspelhado }] }}>
-        <Hand size={24} color={cores} strokeWidth={2} />
-      </Animated.View>
+    <View style={{ position: 'absolute', left: fogo.x, top: fogo.y }}>
+      <Animated.View style={{
+        position: 'absolute', left: -16, top: -16, width: 32, height: 32,
+        borderRadius: 16, backgroundColor: fogo.cor,
+        opacity: progresso.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0.5, 0.18, 0] }),
+        transform: [{
+          scale: progresso.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1.6] }),
+        }],
+      }} />
+      {Array.from({ length: 20 }, (_, ordem) => {
+        const angulo = (ordem / 20) * Math.PI * 2 + (fogo.id % 5) * 0.3;
+        const distancia = (36 + (ordem % 5) * 10) * alcance;
+        const dx = Math.cos(angulo) * distancia;
+        const dy = Math.sin(angulo) * distancia;
+        return (
+          <Animated.View
+            key={ordem}
+            style={{
+              position: 'absolute', left: -2, top: -5, width: 3.5, height: 10,
+              borderRadius: 2, backgroundColor: fogo.cor,
+              opacity: progresso.interpolate({
+                inputRange: [0, 0.7, 1], outputRange: [1, 0.9, 0],
+              }),
+              transform: [
+                { translateX: progresso.interpolate({ inputRange: [0, 1], outputRange: [0, dx] }) },
+                {
+                  translateY: progresso.interpolate({
+                    inputRange: [0, 0.55, 1],
+                    outputRange: [0, dy * 0.8, dy + 34 * alcance],
+                  }),
+                },
+                { rotate: `${(angulo * 180) / Math.PI + 90}deg` },
+              ],
+            }}
+          />
+        );
+      })}
     </View>
   );
 }
 
-function ClimaNota({ nota }: { nota: number }) {
+function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
+  nota: number;
+  fogos: LancamentoFogo[];
+  alturaCard: number;
+  aoTerminarFogo: (id: number) => void;
+}) {
   const movimentoReduzido = useMovimentoReduzido();
   const cena = CENAS_NOTA[nota];
   const presenca = useRef(new Animated.Value(0)).current;
@@ -398,63 +689,89 @@ function ClimaNota({ nota }: { nota: number }) {
     if (nota < 4 || movimentoReduzido) return;
     giroSol.setValue(0);
     const ciclo = Animated.loop(Animated.timing(giroSol, {
-      toValue: 1, duration: 16000, easing: Easing.linear, useNativeDriver: true,
+      toValue: 1, duration: 24000, easing: Easing.linear, useNativeDriver: true,
     }));
     ciclo.start();
     return () => ciclo.stop();
   }, [nota, movimentoReduzido, giroSol]);
-  const totalParticulas = nota === 1 ? 26 : nota === 2 ? 16 : nota === 4 ? 14 : nota === 5 ? 30 : 0;
+  const totalParticulas = nota === 1 ? 26 : nota === 2 ? 16 : nota === 4 ? 14 : nota === 5 ? 22 : 0;
   return (
     <Animated.View
       pointerEvents="none"
       style={[styles.climaNota, { backgroundColor: cena.fundo, opacity: presenca }]}
     >
+      {nota === 3 ? <FundoNeblina /> : <CeuNota cores={cena.ceu} />}
       {nota === 1 && (
         <>
-          <View style={styles.climaIconeCeu}>
-            <Moon size={30} color="rgba(254,249,195,0.9)" strokeWidth={1.8} />
+          <EstrelasCeu />
+          <View style={{ position: 'absolute', top: 2, right: 10 }}>
+            <LuaCheia tamanho={72} id="tempestade" />
           </View>
-          <View style={styles.climaNuvemTrovao}>
-            <CloudLightning size={40} color="rgba(148,163,184,0.85)" strokeWidth={1.6} />
+          <View style={{ position: 'absolute', top: 30, right: -6 }}>
+            <NuvemDesenhada
+              largura={168} cor="#1E2A44"
+              realce="rgba(148,163,184,0.22)" sombra="rgba(0,0,0,0.4)"
+            />
           </View>
+          <RaioNota />
           {!movimentoReduzido && <RelampagoNota />}
         </>
       )}
       {nota === 2 && (
-        <View style={styles.climaIconeCeu}>
-          <CloudRain size={40} color="rgba(226,232,240,0.75)" strokeWidth={1.6} />
-        </View>
+        <>
+          <View style={{ position: 'absolute', top: 4, right: 16 }}>
+            <LuaCheia tamanho={60} id="chuva" />
+          </View>
+          <View style={{ position: 'absolute', top: 34, right: -2 }}>
+            <NuvemDesenhada
+              largura={150} cor="#54687F"
+              realce="rgba(226,232,240,0.28)" sombra="rgba(15,23,42,0.35)"
+            />
+          </View>
+        </>
       )}
       {nota === 3 && (
         <>
-          <View style={styles.climaIconeCeu}>
-            <CloudFog size={40} color="rgba(100,116,139,0.75)" strokeWidth={1.6} />
-          </View>
-          {!movimentoReduzido && [0, 1, 2, 3].map(ordem => (
-            <FaixaNeblina key={ordem} ordem={ordem} />
-          ))}
+          <BancoNeblina ordem={0} topo={30} largura={360} opacidade={0.75} />
+          <BancoNeblina ordem={1} topo={72} largura={420} opacidade={0.9} />
+          <BancoNeblina ordem={2} topo={112} largura={380} opacidade={0.8} />
         </>
       )}
       {nota >= 4 && (
-        <Animated.View style={[styles.climaIconeCeu, {
-          transform: [{
-            rotate: giroSol.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-          }],
-        }]}>
-          <Sun size={42} color="rgba(245,158,11,0.9)" strokeWidth={1.7} />
-        </Animated.View>
-      )}
-      {nota === 5 && (
         <>
-          <View style={styles.climaFesta}>
-            <PartyPopper size={26} color={cena.destaque} strokeWidth={1.9} />
+          <Animated.View style={{
+            position: 'absolute', top: -8, right: 2,
+            transform: [{
+              rotate: giroSol.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
+            }],
+          }}>
+            <SolDesenhado tamanho={nota === 5 ? 96 : 86} />
+          </Animated.View>
+          <View style={{ position: 'absolute', bottom: -14, right: 34, opacity: 0.85 }}>
+            <NuvemDesenhada
+              largura={118} cor="#FFFFFF"
+              realce="rgba(255,255,255,0.9)" sombra="rgba(125,211,252,0.35)"
+            />
           </View>
-          {!movimentoReduzido && <PalmasNota cores={cena.destaque} />}
         </>
       )}
       {!movimentoReduzido && Array.from({ length: totalParticulas }, (_, ordem) => (
         <ParticulaClima key={`${nota}-${ordem}`} nota={nota} ordem={ordem} />
       ))}
+      {nota === 5 && fogos.map(fogo => (
+        <FogoArtificio
+          key={fogo.id} fogo={fogo} alturaCard={alturaCard}
+          aoTerminar={aoTerminarFogo}
+        />
+      ))}
+      {nota === 5 && (
+        <Text style={{
+          position: 'absolute', right: 12, bottom: 8, fontSize: 10.5,
+          fontWeight: '700', color: cena.titulo, opacity: 0.65,
+        }}>
+          Toque no céu pra soltar fogos
+        </Text>
+      )}
     </Animated.View>
   );
 }
@@ -518,8 +835,8 @@ function NotaApp({ nota, aoEscolher, cores }: {
   const reacao = nota ? REACOES_NOTA[nota - 1] : null;
   const IconeReacao = reacao?.Icone ?? Meh;
   return (
-    <View style={styles.notaLinha}>
-      <View style={styles.notas}>
+    <View style={styles.notaLinha} pointerEvents="box-none">
+      <View style={styles.notas} pointerEvents="box-none">
         {[1, 2, 3, 4, 5].map(valor => (
           <PressablePadrao
             key={valor}
@@ -534,6 +851,7 @@ function NotaApp({ nota, aoEscolher, cores }: {
         ))}
       </View>
       <View
+        pointerEvents="none"
         accessibilityLiveRegion="polite"
         style={[styles.reacaoNota, { backgroundColor: cores.fundoSecundario }]}
       >
@@ -561,6 +879,101 @@ function NotaApp({ nota, aoEscolher, cores }: {
 // detalhes de ocorrencia recolhidos como opcionais. Titulo gerado da
 // categoria e do contexto. Sem dado pessoal e sem log na tela: o
 // diagnostico aparece em uma linha simples, com ajuda e interruptor.
+
+// Card da nota: cena do clima atras, conteudo na frente. Na nota 5 o
+// ceu do card e tocavel e solta um fogo onde tocou, alem dos fogos
+// automaticos de tempos em tempos.
+function SecaoNota({ nota, aoEscolher, cores }: {
+  nota?: number;
+  aoEscolher: (nota?: number) => void;
+  cores: ReturnType<typeof useTema>['cores'];
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [tamanho, setTamanho] = useState({ largura: 340, altura: 150 });
+  const [fogos, setFogos] = useState<LancamentoFogo[]>([]);
+  const proximoFogo = useRef(0);
+
+  const lancarFogo = (x: number, y: number) => {
+    const id = proximoFogo.current++;
+    setFogos(atuais => [
+      ...atuais.slice(-6),
+      { id, x, y, cor: CORES_FOGOS[id % CORES_FOGOS.length] },
+    ]);
+  };
+  const terminarFogo = (id: number) =>
+    setFogos(atuais => atuais.filter(fogo => fogo.id !== id));
+
+  useEffect(() => {
+    if (nota !== 5) { setFogos([]); return; }
+    if (movimentoReduzido) return;
+    const automatico = () => lancarFogo(
+      tamanho.largura * (0.18 + Math.random() * 0.64),
+      tamanho.altura * (0.16 + Math.random() * 0.3),
+    );
+    const primeiro = setTimeout(automatico, 450);
+    const ciclo = setInterval(automatico, 1800);
+    return () => { clearTimeout(primeiro); clearInterval(ciclo); };
+    // tamanho entra so como referencia do sorteio, sem reiniciar o ciclo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nota, movimentoReduzido]);
+
+  return (
+    <View
+      style={[styles.secao, styles.secaoNota, {
+        backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave,
+      }]}
+      onLayout={evento => {
+        const { width, height } = evento.nativeEvent.layout;
+        setTamanho(atual =>
+          atual.largura === width && atual.altura === height
+            ? atual
+            : { largura: width, altura: height });
+      }}
+    >
+      {nota !== undefined && (
+        <ClimaNota
+          key={nota} nota={nota} fogos={fogos}
+          alturaCard={tamanho.altura} aoTerminarFogo={terminarFogo}
+        />
+      )}
+      {nota === 5 && (
+        <PressablePadrao
+          accessible={false}
+          semEscala
+          semRipple
+          onPress={evento => {
+            hapticTick();
+            lancarFogo(evento.nativeEvent.locationX, evento.nativeEvent.locationY);
+          }}
+          style={styles.toqueFogos}
+        />
+      )}
+      <View style={{ gap: 10, zIndex: 1 }} pointerEvents="box-none">
+        <Text
+          pointerEvents="none"
+          style={[styles.rotulo, {
+            color: nota !== undefined ? CENAS_NOTA[nota].titulo : cores.textoPrimario,
+          }]}
+        >
+          Nota para o app (opcional)
+        </Text>
+        <NotaApp
+          nota={nota}
+          aoEscolher={aoEscolher}
+          cores={nota !== undefined ? {
+            ...cores,
+            iconeSecundario: CENAS_NOTA[nota].estrelaVazia,
+            fundoSecundario: CENAS_NOTA[nota].pilulaFundo,
+            textoPrimario: CENAS_NOTA[nota].pilulaTexto,
+            textoSecundario: CENAS_NOTA[nota].pilulaTexto,
+            textoDestaque: CENAS_NOTA[nota].destaque,
+          } : cores}
+        />
+      </View>
+    </View>
+  );
+}
+
 export function FormularioReporte({
   visivel,
   aoFechar,
@@ -611,7 +1024,7 @@ export function FormularioReporte({
   const [diagnosticoAjudaAberta, setDiagnosticoAjudaAberta] = useState(false);
   const [estado, setEstado] = useState<Estado>('editando');
   const [jaGuardado, setJaGuardado] = useState(false);
-  const [enviando, setEnviando] = useState(false);
+  const guardandoPendente = useRef(false);
   useEffect(() => {
     if (!visivel) return;
     setTipo(tipoInicial); setTitulo(tituloInicial); setTexto('');
@@ -619,7 +1032,7 @@ export function FormularioReporte({
     setQuando(undefined); setFrequencia(undefined); setImpacto(undefined);
     setNota(undefined); setLinhaInformada('');
     setIncluirDiagnostico(true); setDetalhesAberto(false); setDiagnosticoAjudaAberta(false);
-    setEnviando(false); setErro(''); setEstado('editando');
+    setErro(''); setEstado('editando');
     if (tituloInicial) return;
     let ativo = true;
     void AsyncStorage.getItem(CHAVE_RASCUNHO).then((raw) => {
@@ -666,7 +1079,7 @@ export function FormularioReporte({
   const temTexto = titulo.trim().length > 0 || texto.trim().length > 0
     || linhaInformada.trim().length > 0;
   const fechar = () => {
-    if (estado === 'sucesso' || !temTexto) {
+    if ((estado === 'sucesso' && !guardandoPendente.current) || !temTexto) {
       void AsyncStorage.removeItem(CHAVE_RASCUNHO).catch(() => {});
     } else {
       const rascunho: RascunhoReporte = {
@@ -702,7 +1115,6 @@ export function FormularioReporte({
     tipo, titulo, texto, categoria, quando, frequencia, impacto, nota,
   }).valido;
   const textoFaltando = texto.trim() ? '' : 'Para enviar, falta a descrição.';
-  const guardando = useRef(false);
 
   // Contexto que a pessoa reconhece de relance, sem lista tecnica.
   const contextoRotulo = [
@@ -736,8 +1148,11 @@ export function FormularioReporte({
     transform: [{ translateX: tremida.interpolate({ inputRange: [-1, 1], outputRange: [-7, 7] }) }],
   };
 
-  const enviar = async () => {
-    if (guardando.current) return;
+  // Envio otimista, sem load: valido, aprova na hora e mostra o
+  // sucesso; guardar roda em segundo plano e so a falha avisa,
+  // voltando pro formulario com o texto intacto pra tentar de novo.
+  const enviar = () => {
+    if (guardandoPendente.current) return;
     const validacao = validarReporte({
       tipo, titulo, texto, categoria, quando, frequencia, impacto, nota,
     });
@@ -751,53 +1166,45 @@ export function FormularioReporte({
       rolagem.current?.scrollToEnd({ animated: true });
       return;
     }
-    guardando.current = true;
-    setEnviando(true);
-    setEstado('editando');
+    guardandoPendente.current = true;
     setErro('');
-    hapticTick();
-    try {
-      // Carregando visivel por um instante minimo: guardar e local e
-      // rapido demais pra pessoa perceber que o toque funcionou.
-      const [{ duplicado }] = await Promise.all([
-        guardarReportePendente({
-        tipo,
-        titulo: titulo.trim() || tituloGerado,
-        texto,
-        contexto,
-        tema: temaAtual,
-        ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual),
-        categoria,
-        quando: pedeDetalhesOcorrencia(tipo) ? quando : undefined,
-        frequencia: pedeDetalhesOcorrencia(tipo) ? frequencia : undefined,
-        impacto: pedeDetalhesOcorrencia(tipo) ? impacto : undefined,
-        nota: pedeNota(tipo) ? nota : undefined,
-        linhaInformada: linhaInformada.trim() || undefined,
-        incluirDiagnostico,
-        contextoEstruturado: incluirDiagnostico
-          ? {
-              ...contextoCompleto,
-              // Linha informada a mao vira contexto estruturado, nao
-              // so titulo: e o dado que a triagem filtra.
-              ...(linhaInformada.trim() && !contextoCompleto.linhaCodigo
-                ? { linhaCodigo: linhaInformada.trim().slice(0, 30) } : {}),
-            }
-          : undefined,
-        }),
-        new Promise(resolve => setTimeout(resolve, 450)),
-      ]);
+    setJaGuardado(false);
+    setEstado('sucesso');
+    void guardarReportePendente({
+      tipo,
+      titulo: titulo.trim() || tituloGerado,
+      texto,
+      contexto,
+      tema: temaAtual,
+      ultimaFuncionalidade: funcionalidadeDaRota(rotaAtual),
+      categoria,
+      quando: pedeDetalhesOcorrencia(tipo) ? quando : undefined,
+      frequencia: pedeDetalhesOcorrencia(tipo) ? frequencia : undefined,
+      impacto: pedeDetalhesOcorrencia(tipo) ? impacto : undefined,
+      nota: pedeNota(tipo) ? nota : undefined,
+      linhaInformada: linhaInformada.trim() || undefined,
+      incluirDiagnostico,
+      contextoEstruturado: incluirDiagnostico
+        ? {
+            ...contextoCompleto,
+            // Linha informada a mao vira contexto estruturado, nao
+            // so titulo: e o dado que a triagem filtra.
+            ...(linhaInformada.trim() && !contextoCompleto.linhaCodigo
+              ? { linhaCodigo: linhaInformada.trim().slice(0, 30) } : {}),
+          }
+        : undefined,
+    }).then(({ duplicado }) => {
+      guardandoPendente.current = false;
       setJaGuardado(duplicado);
-      setEstado('sucesso');
-    } catch (e) {
+      void AsyncStorage.removeItem(CHAVE_RASCUNHO).catch(() => {});
+    }).catch((e) => {
+      guardandoPendente.current = false;
       tremer();
       setEstado('erro');
       setErro(e instanceof ErroLimiteReporte
         ? `Você enviou vários reportes em pouco tempo. Aguarde ${textoAguardarReporte(e.aguardarMs)} e tente de novo — seu texto continua aqui.`
         : 'Não foi possível guardar seu reporte neste aparelho. Tente enviar de novo.');
-    } finally {
-      guardando.current = false;
-      setEnviando(false);
-    }
+    });
   };
 
   const rotulo = (textoRotulo: string) => (
@@ -991,30 +1398,7 @@ export function FormularioReporte({
               )}
 
               {pedeNota(tipo) && (
-                <View style={[styles.secao, styles.secaoNota, {
-                  backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave,
-                }]}>
-                  {nota !== undefined && <ClimaNota key={nota} nota={nota} />}
-                  <View style={{ gap: 10, zIndex: 1 }}>
-                    <Text style={[styles.rotulo, {
-                      color: nota !== undefined ? CENAS_NOTA[nota].titulo : cores.textoPrimario,
-                    }]}>
-                      Nota para o app (opcional)
-                    </Text>
-                    <NotaApp
-                      nota={nota}
-                      aoEscolher={setNota}
-                      cores={nota !== undefined ? {
-                        ...cores,
-                        iconeSecundario: CENAS_NOTA[nota].estrelaVazia,
-                        fundoSecundario: CENAS_NOTA[nota].pilulaFundo,
-                        textoPrimario: CENAS_NOTA[nota].pilulaTexto,
-                        textoSecundario: CENAS_NOTA[nota].pilulaTexto,
-                        textoDestaque: CENAS_NOTA[nota].destaque,
-                      } : cores}
-                    />
-                  </View>
-                </View>
+                <SecaoNota nota={nota} aoEscolher={setNota} cores={cores} />
               )}
 
               <View style={styles.linhaRotulo}>
@@ -1093,28 +1477,17 @@ export function FormularioReporte({
               <Animated.View style={estiloTremida}>
               <PressablePadrao
                 accessibilityRole="button"
-                accessibilityLabel={enviando ? 'Enviando reporte' : 'Enviar reporte'}
+                accessibilityLabel="Enviar reporte"
                 accessibilityHint={textoFaltando || undefined}
-                disabled={enviando}
-                accessibilityState={{ disabled: enviando, busy: enviando }}
-                onPress={() => void enviar()}
+                onPress={enviar}
                 style={({ pressed }) => [styles.botaoEnviar, {
                   backgroundColor: cores.fundoPrimario,
-                  opacity: enviando ? 0.75 : podeEnviar ? 1 : 0.55,
+                  opacity: podeEnviar ? 1 : 0.55,
                   transform: [{ scale: pressed ? 0.97 : 1 }],
                 }]}
               >
-                {enviando ? (
-                  <>
-                    <ActivityIndicator size="small" color={cores.textoSobrePrimario} />
-                    <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviando...</Text>
-                  </>
-                ) : (
-                  <>
-                    <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
-                    <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
-                  </>
-                )}
+                <Send size={17} color={cores.textoSobrePrimario} strokeWidth={2.2} />
+                <Text style={[styles.textoBotao, { color: cores.textoSobrePrimario }]}>Enviar</Text>
               </PressablePadrao>
               </Animated.View>
               {temTexto && (
@@ -1222,12 +1595,8 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
     borderRadius: 18, overflow: 'hidden',
   },
-  climaIconeCeu: { position: 'absolute', top: 10, right: 14 },
-  climaNuvemTrovao: { position: 'absolute', top: 34, right: 44 },
-  climaFesta: { position: 'absolute', top: 56, right: 16 },
-  palmasNota: {
-    position: 'absolute', right: 12, bottom: 10,
-    flexDirection: 'row', gap: 2,
+  toqueFogos: {
+    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0,
   },
   notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   notas: { flexDirection: 'row', gap: 2 },
