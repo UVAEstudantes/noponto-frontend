@@ -1904,8 +1904,8 @@ function userFrame(ts){
     if(userHeadingRender===null)userHeadingRender=userHeading;
     var dRumo=deltaAngulo(userHeadingRender,userHeading);
     if(Math.abs(dRumo)>0.2){
-      userHeadingRender=(userHeadingRender+dRumo*(1-Math.exp(-dtFrame/0.18))+360)%360;
-      rumoMovendo=Math.abs(deltaAngulo(userHeadingRender,userHeading))>0.5;
+      userHeadingRender=(userHeadingRender+dRumo*(1-Math.exp(-dtFrame/0.12))+360)%360;
+      rumoMovendo=Math.abs(deltaAngulo(userHeadingRender,userHeading))>0.25;
     }else userHeadingRender=userHeading;
     aplicarRumoUsuario();
   }
@@ -1913,7 +1913,7 @@ function userFrame(ts){
   // Se o alvo acumular distancia real, o proximo fix retoma o deslize. O
   // rumo e a camera em modo direcao continuam vivos mesmo com ponto parado.
   var pontoCongelado=velocidade<0.5&&distGoal<2;
-  var k=pontoCongelado?0:1-Math.exp(-dtFrame/(velocidade>=3?0.22:velocidade>=1?0.3:velocidade>=0.5?0.4:0.8));
+  var k=pontoCongelado?0:1-Math.exp(-dtFrame/(velocidade>=3?0.18:velocidade>=1?0.26:velocidade>=0.5?0.36:0.8));
   var latAnterior=userRender.lat,lngAnterior=userRender.lng;
   userRender.lat+=(goalLat-userRender.lat)*k;
   userRender.lng+=(goalLng-userRender.lng)*k;
@@ -1926,7 +1926,7 @@ function userFrame(ts){
     var centro=map.getCenter();
     var zoom=map.getZoom?map.getZoom():15;
     var metrosPorPixel=156543.03*Math.cos(userRender.lat*Math.PI/180)/Math.pow(2,zoom);
-    var moverCentro=distanceMeters(centro,userRender)>Math.min(1,Math.max(0.2,metrosPorPixel*0.5));
+    var moverCentro=distanceMeters(centro,userRender)>Math.min(0.6,Math.max(0.1,metrosPorPixel*0.35));
     var opcoes={center:[userRender.lng,userRender.lat]};
     if(modoDirecao&&userHeading!==null&&map.getBearing){
       // Camera na direcao do usuario: persegue o rumo ja renderizado
@@ -1935,11 +1935,11 @@ function userFrame(ts){
       if(rumoCamera===null)rumoCamera=map.getBearing();
       var alvoCamera=userHeadingRender===null?userHeading:userHeadingRender;
       var dCamera=deltaAngulo(rumoCamera,alvoCamera);
-      var passo=dCamera*(1-Math.exp(-dtFrame/0.55));
-      var teto=60*dtFrame;
+      var passo=dCamera*(1-Math.exp(-dtFrame/0.35));
+      var teto=90*dtFrame;
       if(passo>teto)passo=teto;else if(passo<-teto)passo=-teto;
-      if(Math.abs(dCamera)>0.3){rumoCamera=(rumoCamera+passo+360)%360;cameraMovendo=Math.abs(deltaAngulo(rumoCamera,alvoCamera))>0.3;}
-      if(Math.abs(deltaAngulo(map.getBearing(),rumoCamera))>0.15)opcoes.bearing=rumoCamera;
+      if(Math.abs(dCamera)>0.12){rumoCamera=(rumoCamera+passo+360)%360;cameraMovendo=Math.abs(deltaAngulo(rumoCamera,alvoCamera))>0.12;}
+      if(Math.abs(deltaAngulo(map.getBearing(),rumoCamera))>0.08)opcoes.bearing=rumoCamera;
     }
     if(moverCentro||opcoes.bearing!==undefined){
       runInternal(function(){map.jumpTo(opcoes)},'user-follow');
@@ -2246,11 +2246,16 @@ var zoomFollow=15,vooUsuario=false,vooUsuarioSeq=0,animacaoExterna=false,animaca
 // Niveis do botao de localizacao: 1 fica 60% mais perto que o principal
 // (40% da distancia), 2 principal, 3 ~50% mais longe.
 var nivelZoomUsuario=2,pessoaZoomPerto=Math.log2(1/0.4),pessoaZoomLonge=Math.log2(1.5);
+// Navegacao e um interruptor proprio: funciona em perto, padrao e
+// longe, sem ser um quarto nivel de zoom.
 var modoDirecao=false,rumoCamera=null;
+function avisarModoPosicao(){
+  postStopCardMessage({type:'user_zoom_level',nivel:nivelZoomUsuario,navegacao:modoDirecao});
+}
 function sairModoDirecao(){
   if(!modoDirecao)return;
   modoDirecao=false;rumoCamera=null;
-  if(nivelZoomUsuario===4)nivelZoomUsuario=2;
+  avisarModoPosicao();
 }
 function zoomDoNivelUsuario(nivel,base){
   if(nivel===1)return Math.min(18.5,base+pessoaZoomPerto);
@@ -2282,7 +2287,7 @@ function agendarParadasUsuario(){
 function registrarZoomFollow(){
   if(!autoFollow||cameraOcupada()||!map||!map.getZoom)return;
   // Niveis 1 e 3 sao alturas temporarias do botao e nao redefinem a principal.
-  if(nivelZoomUsuario!==2&&nivelZoomUsuario!==4)return;
+  if(nivelZoomUsuario!==2)return;
   var z=map.getZoom();
   if(typeof z==='number'&&isFinite(z)&&z>=15)zoomFollow=Math.min(z,17);
 }
@@ -2301,16 +2306,19 @@ window.centerOnUser=function(ciclar){
   var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
   var bearingAlvoAtual=modoDirecao&&userHeading!==null?userHeading:0;
   var enquadrado=distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(deltaAngulo(bearingAtual,bearingAlvoAtual))<0.5;
-  // Clique repetido ja em foco alterna o nivel: 2 -> 1 -> 3 -> 4 -> 2.
-  // O 4 e o modo direcao: mesma altura do padrao, camera orientada para
-  // onde o usuario esta apontando e girando junto com ele.
+  // Clique repetido ja em foco alterna o tipo, como antes:
+  // padrao -> perto -> longe -> navegacao (na altura padrao) -> padrao.
+  // Com a navegacao ligada pelo card em perto/longe, o clique avanca a
+  // altura mantendo a navegacao e so desliga ao voltar ao padrao.
   if(ciclar===true&&autoFollow&&enquadrado){
-    nivel=nivel===2?1:nivel===1?3:nivel===3?4:2;
+    if(nivel===2&&modoDirecao){modoDirecao=false;}
+    else if(nivel===2){nivel=1;}
+    else if(nivel===1){nivel=3;}
+    else{nivel=2;modoDirecao=true;}
     nivelZoomUsuario=nivel;
-    modoDirecao=nivel===4;
     rumoCamera=modoDirecao?bearingAtual:null;
     zoomAlvo=zoomDoNivelUsuario(nivel,base);
-    postStopCardMessage({type:'user_zoom_level',nivel:nivel});
+    avisarModoPosicao();
   }else if(enquadrado){
     autoFollow=true;
     return;
@@ -2326,6 +2334,36 @@ window.centerOnUser=function(ciclar){
   runInternal(function(){
     if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:duracao,essential:true});
     else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:duracao});
+  },'center-user');
+};
+
+
+// Card do botao de posicao (segurar): escolhe perto/padrao/longe e liga
+// ou desliga a navegacao em qualquer altura, sem passar pelo ciclo do
+// clique. Sem fix ainda so guarda o estado; o primeiro centralizar ja
+// nasce nele.
+window.definirModoPosicao=function(nivel,navegacao){
+  if(nivel!==1&&nivel!==2&&nivel!==3)return;
+  nivelZoomUsuario=nivel;
+  modoDirecao=Boolean(navegacao);
+  rumoCamera=modoDirecao&&map&&map.getBearing?map.getBearing():null;
+  avisarModoPosicao();
+  if(!map||!userMarker||vooUsuario)return;
+  if(userMarker.getElement&&userMarker.getElement().style.visibility==='hidden')return;
+  var pos=userMarker.getLngLat();
+  if(!pos||!isFinite(pos.lat)||!isFinite(pos.lng))return;
+  var base=Math.max(15,Math.min(17,zoomFollow||15));
+  var zoomAlvo=zoomDoNivelUsuario(nivel,base);
+  var bearingAtual=map.getBearing?map.getBearing():0;
+  var bearingAlvo=modoDirecao?(userHeading!==null?userHeading:bearingAtual):0;
+  if(modoDirecao)rumoCamera=bearingAlvo;
+  autoFollow=true;
+  vooUsuario=true;
+  var seq=++vooUsuarioSeq;
+  setTimeout(function(){if(seq===vooUsuarioSeq)vooUsuario=false},1100);
+  runInternal(function(){
+    if(map.flyTo)map.flyTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:600,essential:true});
+    else map.easeTo({center:[pos.lng,pos.lat],zoom:zoomAlvo,bearing:bearingAlvo,pitch:0,duration:600});
   },'center-user');
 };
 
