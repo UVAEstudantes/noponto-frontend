@@ -922,7 +922,13 @@ function SecaoNota({ nota, aoEscolher, cores }: {
       style={[styles.secao, styles.secaoNota, {
         backgroundColor: cores.fundoPainel, borderColor: cores.bordaSuave,
       }]}
-      onLayout={evento => setTamanho(evento.nativeEvent.layout)}
+      onLayout={evento => {
+        const { width, height } = evento.nativeEvent.layout;
+        setTamanho(atual =>
+          atual.largura === width && atual.altura === height
+            ? atual
+            : { largura: width, altura: height });
+      }}
     >
       {nota !== undefined && (
         <ClimaNota
