@@ -1,4 +1,15 @@
 import { gateway } from './gateway';
+import { registrarEventoDiagnostico } from './diagnostico';
+
+// Log de API para o diagnostico do reporte: rota sem query, status e
+// duracao. GET de polling que deu certo e foi rapido nao entra, senao
+// o anel vira so polling e perde o evento que importa.
+function registrarApi(metodo: string, endpoint: string, status: number, inicio: number): void {
+  const duracao = Date.now() - inicio;
+  const rota = endpoint.split('?')[0];
+  if (metodo === 'GET' && status >= 200 && status < 300 && duracao < 3000) return;
+  registrarEventoDiagnostico(`${metodo} ${rota} -> ${status} em ${duracao}ms`, 'api');
+}
 
 interface RequestOptions {
   headers?: Record<string, string>;
@@ -85,6 +96,7 @@ export const api = {
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
     try {
+      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "GET",
@@ -94,8 +106,10 @@ export const api = {
         },
         signal: options?.signal,
       });
+      registrarApi("GET", endpoint, response.status, inicio);
       return handleResponse<T>(response);
     } catch (error) {
+      registrarApi("GET", endpoint, 0, inicio);
       return {
         ok: false,
         error:
@@ -113,6 +127,7 @@ export const api = {
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
     try {
+      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "POST",
@@ -123,8 +138,10 @@ export const api = {
         body: data ? JSON.stringify(data) : undefined,
         signal: options?.signal,
       });
+      registrarApi("POST", endpoint, response.status, inicio);
       return handleResponse<T>(response);
     } catch (error) {
+      registrarApi("POST", endpoint, 0, inicio);
       return {
         ok: false,
         error:
@@ -142,6 +159,7 @@ export const api = {
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
     try {
+      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "PUT",
@@ -152,8 +170,10 @@ export const api = {
         body: data ? JSON.stringify(data) : undefined,
         signal: options?.signal,
       });
+      registrarApi("PUT", endpoint, response.status, inicio);
       return handleResponse<T>(response);
     } catch (error) {
+      registrarApi("PUT", endpoint, 0, inicio);
       return {
         ok: false,
         error:
@@ -170,6 +190,7 @@ export const api = {
     options?: RequestOptions,
   ): Promise<ApiResponse<T>> => {
     try {
+      const inicio = Date.now();
       const url = buildUrl(endpoint, options?.params);
       const response = await gateway.request(url, {
         method: "DELETE",
@@ -178,8 +199,10 @@ export const api = {
           ...options?.headers,
         },
       });
+      registrarApi("DELETE", endpoint, response.status, inicio);
       return handleResponse<T>(response);
     } catch (error) {
+      registrarApi("DELETE", endpoint, 0, inicio);
       return {
         ok: false,
         error:

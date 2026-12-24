@@ -21,6 +21,7 @@ import {
 import { atualizarProgramacoesRadar } from '../../services/radarProgramacoesPreload';
 import { radarRemotoAndroid as api } from '../../services/radarRemotoAndroid';
 import { garantirEnrollmentsPush } from '../../services/pushEnrollment';
+import { registrarEventoDiagnostico } from '../../services/diagnostico';
 import { conflitoVisual, edicaoEstruturalProgramacao, interpretarRespostaEdicaoProgramacao, mensagemEdicaoProgramacao, mensagemProgramacao, pedidoProgramacao, type RadarProgramacao } from '../../services/radarProgramacoes';
 import CardProgramacao from './radarProgramado/CardProgramacao';
 import RadarAvisosPorVoz from './radarAvisosPorVoz';
@@ -263,6 +264,8 @@ export default function RadarProgramado({
       if (reconciliar) await api.reconciliar();
       await atualizar(forcar);
     } catch (e) {
+      registrarEventoDiagnostico(
+        `radar sincronizar falhou codigo=${(e as { code?: string }).code ?? 'sem_codigo'}`, 'radar');
       falhar(mensagemProgramacao(e));
     } finally {
       listaEmAndamento.current = false; carregarLista(false);
@@ -272,6 +275,8 @@ export default function RadarProgramado({
     if (lock.current) return;
     lock.current = true; falhar('');
     try { await fn(); } catch (e) {
+      registrarEventoDiagnostico(
+        `radar acao falhou codigo=${(e as { code?: string }).code ?? 'sem_codigo'}`, 'radar');
       falhar(mensagemProgramacao(e));
       if ((e as {code?:string}).code === 'push_pendente') estadoPush('pendente');
       if ((e as {code?:string}).code === 'permissao_negada') estadoPush('inicial');
