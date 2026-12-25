@@ -5,7 +5,7 @@ import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Cloc
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing as EasingReanimated, interpolate, runOnJS,
-  useAnimatedStyle, useSharedValue, withSequence, withTiming,
+  useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import BotaoFechar from './ui/BotaoFechar';
@@ -375,46 +375,51 @@ function NuvemDesenhada({ largura, cor, realce, sombra }: {
 // atravessa sem pausa entre uma volta e outra, cada camada numa
 // altura, tamanho e ritmo, como ceu de verdade. Com movimento
 // reduzido fica parada onde nasceu, ainda visivel.
+//
+// A travessia roda no Reanimated, mesmo motor dos fogos e da janela
+// do ceu expandido. Com o Animated do React Native, dentro da janela
+// expandida a nuvem voltava pra posicao inicial a cada fogo lancado
+// (o pai re-renderiza e reaplica a janela), ficando indo e voltando
+// sem parar; no card, sem janela em volta, nao acontecia.
 function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440, movimentoReduzido }: {
   topo: number; largura: number; duracao: number; fase?: number;
   cor: string; realce: string; sombra: string; opacidade?: number; alcance?: number;
   movimentoReduzido: boolean;
 }) {
-  const travessia = useRef(new Animated.Value(fase)).current;
+  const travessia = useSharedValue(fase);
   useEffect(() => {
-    if (movimentoReduzido) { travessia.setValue(fase); return; }
-    travessia.setValue(fase);
+    cancelAnimation(travessia);
+    travessia.value = fase;
+    if (movimentoReduzido) return;
     // Primeira volta parcial a partir da fase, depois voltas inteiras
-    // em loop sem atraso: nunca fica um tempo sem nuvem na tela.
-    const ciclo = Animated.sequence([
-      Animated.timing(travessia, {
-        toValue: 1, duration: duracao * (1 - fase),
-        easing: Easing.linear, useNativeDriver: true,
+    // em repeticao sem atraso e sem reverso: nunca fica um tempo sem
+    // nuvem na tela e ela nunca anda pra tras.
+    travessia.value = withSequence(
+      withTiming(1, {
+        duration: duracao * (1 - fase), easing: EasingReanimated.linear,
       }),
-      Animated.loop(Animated.sequence([
-        Animated.timing(travessia, {
-          toValue: 0, duration: 0, useNativeDriver: true,
-        }),
-        Animated.timing(travessia, {
-          toValue: 1, duration: duracao,
-          easing: Easing.linear, useNativeDriver: true,
-        }),
-      ])),
-    ]);
-    ciclo.start();
-    return () => ciclo.stop();
+      withRepeat(
+        withSequence(
+          withTiming(0, { duration: 0 }),
+          withTiming(1, { duration: duracao, easing: EasingReanimated.linear }),
+        ),
+        -1,
+        false,
+      ),
+    );
+    return () => cancelAnimation(travessia);
   }, [duracao, fase, movimentoReduzido, travessia]);
+  const estiloTravessia = useAnimatedStyle(() => ({
+    transform: [{
+      translateX: interpolate(travessia.value, [0, 1], [-largura - 24, alcance]),
+    }],
+  }), [largura, alcance]);
   return (
-    <Animated.View pointerEvents="none" style={{
+    <Reanimated.View pointerEvents="none" style={[{
       position: 'absolute', top: topo, left: 0, opacity: opacidade,
-      transform: [{
-        translateX: travessia.interpolate({
-          inputRange: [0, 1], outputRange: [-largura - 24, alcance],
-        }),
-      }],
-    }}>
+    }, estiloTravessia]}>
       <NuvemDesenhada largura={largura} cor={cor} realce={realce} sombra={sombra} />
-    </Animated.View>
+    </Reanimated.View>
   );
 }
 
@@ -1155,6 +1160,10 @@ function CeuExpandido({ larguraFolha, alturaFolha, origem, movimentoReduzido, la
   };
 
   const inicio = origem ?? { x: 0, y: 0, largura: larguraFolha, altura: alturaFolha };
+  // Dependencias fechadas nos valores que a janela usa: lancar fogo
+  // re-renderiza este componente, e sem isso os estilos animados eram
+  // registrados de novo e reaplicados a cada fogo, fazendo a cena
+  // (nuvens) pular de posicao sem parar no ceu expandido.
   const estiloJanela = useAnimatedStyle(() => ({
     left: interpolate(expansao.value, [0, 1], [inicio.x, 0]),
     top: interpolate(expansao.value, [0, 1], [inicio.y, 0]),
@@ -1162,7 +1171,7 @@ function CeuExpandido({ larguraFolha, alturaFolha, origem, movimentoReduzido, la
     height: interpolate(expansao.value, [0, 1], [inicio.altura, alturaFolha]),
     borderRadius: interpolate(expansao.value, [0, 1], [18, 24]),
     opacity: interpolate(expansao.value, [0, 0.12, 1], [0.35, 1, 1]),
-  }));
+  }), [inicio.x, inicio.y, inicio.largura, inicio.altura, larguraFolha, alturaFolha]);
   // A cena fica parada no tamanho final e a janela recorta: conforme
   // ela cresce, o ceu aparece, sem esticar sol, nuvem ou confete.
   const estiloCena = useAnimatedStyle(() => ({
@@ -1170,13 +1179,13 @@ function CeuExpandido({ larguraFolha, alturaFolha, origem, movimentoReduzido, la
       { translateX: -interpolate(expansao.value, [0, 1], [inicio.x, 0]) },
       { translateY: -interpolate(expansao.value, [0, 1], [inicio.y, 0]) },
     ],
-  }));
+  }), [inicio.x, inicio.y]);
   const estiloSelo = useAnimatedStyle(() => ({
     opacity: interpolate(expansao.value, [0.55, 1], [0, 1]),
     transform: [{
       translateY: interpolate(expansao.value, [0.55, 1], [14, 0]),
     }],
-  }));
+  }), []);
 
   return (
     <>

@@ -392,4 +392,12 @@ test('fogos leves e cenario estavel: estouro unico, confete sem padrao', () => {
   // reiniciava a travessia e a nuvem pulava pra fase inicial.
   assert.match(form, /<NuvemPassando movimentoReduzido=\{movimentoReduzido\}/);
   assert.doesNotMatch(form, /function NuvemPassando[\s\S]{0,600}useMovimentoReduzido\(\)/);
+  // Nuvem atravessa no Reanimated, sem reverso: com o Animated do
+  // React Native dentro da janela do ceu expandido ela voltava pra
+  // posicao inicial a cada fogo, indo e voltando sem parar.
+  assert.match(form, /function NuvemPassando[\s\S]{0,1600}withRepeat\(/);
+  assert.doesNotMatch(form, /function NuvemPassando[\s\S]{0,1600}Animated\.loop/);
+  // Estilos da janela expandida com dependencias fechadas: lancar
+  // fogo re-renderiza o ceu e nao pode reaplicar a janela na cena.
+  assert.match(form, /\[inicio\.x, inicio\.y, inicio\.largura, inicio\.altura, larguraFolha, alturaFolha\]/);
 });
