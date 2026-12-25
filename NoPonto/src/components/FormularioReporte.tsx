@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState }
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing as EasingReanimated, interpolate, runOnJS,
   useAnimatedStyle, useSharedValue, withSequence, withTiming,
@@ -375,11 +375,11 @@ function NuvemDesenhada({ largura, cor, realce, sombra }: {
 // atravessa sem pausa entre uma volta e outra, cada camada numa
 // altura, tamanho e ritmo, como ceu de verdade. Com movimento
 // reduzido fica parada onde nasceu, ainda visivel.
-function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440 }: {
+function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440, movimentoReduzido }: {
   topo: number; largura: number; duracao: number; fase?: number;
   cor: string; realce: string; sombra: string; opacidade?: number; alcance?: number;
+  movimentoReduzido: boolean;
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
   const travessia = useRef(new Animated.Value(fase)).current;
   useEffect(() => {
     if (movimentoReduzido) { travessia.setValue(fase); return; }
@@ -443,49 +443,96 @@ function EstrelasCeu() {
   );
 }
 
-const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA'];
-function ParticulaClima({ nota, ordem, quedaMaxima = 210 }: { nota: number; ordem: number; quedaMaxima?: number }) {
+const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA', '#FB7185', '#FACC15'];
+
+// Particula da cena: chuva nas notas 1 e 2, confete nas 4 e 5. Cada
+// uma sorteia o proprio lugar, ritmo, balanco, giro, tamanho e forma
+// ao montar, e ja nasce no meio da queda (fase inicial sorteada), pra
+// cena nunca mostrar todas caindo no mesmo padrao nem em onda
+// sincronizada. O atraso entra so na primeira volta: atraso dentro do
+// loop fazia a particula sumir um tempo a cada ciclo, e era isso que
+// apagava nuvem e confete da tela de tempos em tempos.
+function ParticulaClima({ nota, quedaMaxima = 210 }: { nota: number; ordem?: number; quedaMaxima?: number }) {
   const progresso = useRef(new Animated.Value(0)).current;
-  // Posicoes fixas pseudo-aleatorias: cada particula tem seu lugar,
-  // ritmo e atraso, sem sortear de novo a cada render.
-  const semente = (ordem * 37 + nota * 13) % 100;
-  const esquerda = `${(semente * 0.97) % 100}%` as const;
-  const duracao = nota >= 4 ? 2400 + (semente % 5) * 380 : 750 + (semente % 5) * 150;
+  const desenho = useMemo(() => {
+    const sorteio = (minimo: number, maximo: number) =>
+      minimo + Math.random() * (maximo - minimo);
+    const confete = nota >= 4;
+    return {
+      esquerda: `${sorteio(0, 98)}%` as const,
+      // Ritmo continuo sorteado, nao um de poucos valores fixos: com
+      // poucos ritmos possiveis o padrao repetido fica visivel.
+      duracao: confete ? sorteio(2600, 5200) : sorteio(620, 1150),
+      fase: Math.random(),
+      balanco: confete ? sorteio(10, 34) * (Math.random() < 0.5 ? -1 : 1) : sorteio(2, 7),
+      giro: sorteio(240, 720) * (Math.random() < 0.5 ? -1 : 1),
+      largura: confete ? sorteio(5, 8.5) : 2,
+      altura: confete ? sorteio(8, 14) : sorteio(11, 17),
+      redondo: confete && Math.random() < 0.28,
+      cor: CORES_CONFETE[Math.floor(Math.random() * CORES_CONFETE.length)],
+      opacidadeMaxima: sorteio(0.75, 1),
+    };
+    // Sorteio uma vez por montagem: re-render nao reposiciona ninguem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
-    progresso.setValue(0);
-    const ciclo = Animated.loop(Animated.timing(progresso, {
-      toValue: 1, duration: duracao, delay: (semente % 10) * 140,
-      easing: Easing.linear, useNativeDriver: true,
-    }));
+    // Primeira volta parcial a partir da fase sorteada, depois voltas
+    // inteiras sem atraso nenhum entre elas.
+    progresso.setValue(desenho.fase);
+    const ciclo = Animated.sequence([
+      Animated.timing(progresso, {
+        toValue: 1, duration: desenho.duracao * (1 - desenho.fase),
+        easing: Easing.linear, useNativeDriver: true,
+      }),
+      Animated.loop(Animated.sequence([
+        Animated.timing(progresso, { toValue: 0, duration: 0, useNativeDriver: true }),
+        Animated.timing(progresso, {
+          toValue: 1, duration: desenho.duracao,
+          easing: Easing.linear, useNativeDriver: true,
+        }),
+      ])),
+    ]);
     ciclo.start();
     return () => ciclo.stop();
-  }, [nota, duracao, semente, progresso]);
-  // Queda curta: a cena vive so dentro do card da nota.
+  }, [desenho, progresso]);
   const queda = progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, quedaMaxima] });
   const opacidade = progresso.interpolate({
-    inputRange: [0, 0.12, 0.85, 1], outputRange: [0, 1, 1, 0],
+    inputRange: [0, 0.08, 0.88, 1],
+    outputRange: [0, desenho.opacidadeMaxima, desenho.opacidadeMaxima, 0],
+  });
+  // Balanco lateral de ida e volta: confete nao cai em linha reta.
+  const balanco = progresso.interpolate({
+    inputRange: [0, 0.25, 0.5, 0.75, 1],
+    outputRange: [0, desenho.balanco, 0, -desenho.balanco, 0],
   });
   if (nota <= 2) {
     // Gota de chuva: risco curto inclinado descendo rapido.
     return (
-      <Animated.View style={{
-        position: 'absolute', top: 0, left: esquerda, width: 2, height: 14,
+      <Animated.View pointerEvents="none" style={{
+        position: 'absolute', top: 0, left: desenho.esquerda,
+        width: desenho.largura, height: desenho.altura,
         borderRadius: 1, backgroundColor: 'rgba(186,230,253,0.65)',
         opacity: opacidade,
-        transform: [{ translateY: queda }, { rotate: '14deg' }],
+        transform: [{ translateY: queda }, { translateX: balanco }, { rotate: '14deg' }],
       }} />
     );
   }
-  // Confete: pecinha colorida caindo e girando dentro do card.
+  // Confete: pecinha colorida caindo, balancando, girando e virando de
+  // lado (scaleX oscilando), como papel de verdade no ar.
   return (
-    <Animated.View style={{
-      position: 'absolute', top: 0, left: esquerda,
-      width: 7, height: 11, borderRadius: 2,
-      backgroundColor: CORES_CONFETE[ordem % CORES_CONFETE.length],
+    <Animated.View pointerEvents="none" style={{
+      position: 'absolute', top: 0, left: desenho.esquerda,
+      width: desenho.largura,
+      height: desenho.redondo ? desenho.largura : desenho.altura,
+      borderRadius: desenho.redondo ? desenho.largura / 2 : 2,
+      backgroundColor: desenho.cor,
       opacity: opacidade,
-      transform: [{ translateY: queda }, {
-        rotate: progresso.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '540deg'] }),
-      }],
+      transform: [
+        { translateY: queda },
+        { translateX: balanco },
+        { rotate: progresso.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${desenho.giro}deg`] }) },
+        { scaleX: progresso.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 0.25, 1, 0.25, 1] }) },
+      ],
     }} />
   );
 }
@@ -528,10 +575,10 @@ function FundoNeblina() {
 
 // Banco de neblina: elipses com borda dissolvida derivando devagar,
 // cada camada num ritmo e numa altura, como neblina de verdade.
-function BancoNeblina({ ordem, topo, largura, opacidade }: {
+function BancoNeblina({ ordem, topo, largura, opacidade, movimentoReduzido }: {
   ordem: number; topo: number; largura: number; opacidade: number;
+  movimentoReduzido: boolean;
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
   const deriva = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (movimentoReduzido) return;
@@ -687,38 +734,35 @@ function novoFogo(id: number, x: number, y: number, easterEgg: boolean): Lancame
   };
 }
 
-// Fogo de artificio da nota 5, todo na thread de UI (Reanimated): o
-// foguete sobe do pe em arco ate o ponto tocado, deixando um rastro de
-// faiscas que nascem atras dele e apagam, e estoura no formato
-// sorteado. Progresso unico 0..2 (0..1 subida, 1..2 estouro) numa
-// sequencia so: nenhum clique novo re-renderiza nem reinicia os fogos
-// que ja estao no ar, entao varios seguidos sobem ao mesmo tempo, sem
-// congelar embaixo esperando a thread JS liberar.
-function FaiscaRastro({ progresso, ordem, fogo, alturaBase, desvio }: {
+// Fogo de artificio da nota 5, todo na thread de UI (Reanimated) e em
+// tres camadas animadas so: foguete com rastro, clarao e estouro. A
+// versao anterior era uma view animada por faisca (umas 40 por fogo);
+// com varios fogos ao mesmo tempo eram centenas de views e worklets, o
+// aparelho engasgava e o cenario inteiro (nuvens, confete) travava e
+// sumia ate o estouro acabar. Agora o estouro e um desenho SVG unico
+// que abre, cai com gravidade e apaga como um todo, e o rastro faz
+// parte do desenho do foguete. Progresso unico 0..2 (0..1 subida,
+// 1..2 estouro) numa sequencia so: clique novo nao re-renderiza nem
+// reinicia os fogos que ja estao no ar.
+
+// Foguete com rastro: cabeca brilhante e cauda de faiscas desenhadas
+// atras, cintilando enquanto sobe em arco ate o ponto tocado.
+function RastroFoguete({ progresso, fogo, alturaBase, desvio }: {
   progresso: SharedValue<number>;
-  ordem: number;
   fogo: LancamentoFogo;
   alturaBase: number;
   desvio: number;
 }) {
-  const atraso = 0.028 * (ordem + 1);
   const estilo = useAnimatedStyle(() => {
-    // A faisca segue o mesmo arco do foguete, um instante atras: e o
-    // atraso entre elas que desenha o rastro, nao uma pilha parada.
-    const p = Math.min(1, Math.max(0, progresso.value - atraso));
-    const cintila = 0.72 + 0.28 * Math.sin(progresso.value * 46 + ordem * 2.4);
+    const p = Math.min(1, Math.max(0, progresso.value));
+    const cintila = 0.82 + 0.18 * Math.sin(progresso.value * 52 + fogo.id * 1.7);
     return {
-      opacity: progresso.value >= 1 || p <= 0
-        ? 0
-        : (1 - ordem / 8) * cintila * Math.min(1, p * 6),
+      opacity: progresso.value >= 1 ? 0 : cintila * Math.min(1, p * 8 + 0.25),
       transform: [
-        {
-          translateX: fogo.x
-            + Math.sin(p * Math.PI) * desvio
-            + Math.sin(ordem * 2.7) * (2 + ordem * 0.9),
-        },
+        { translateX: fogo.x + Math.sin(p * Math.PI) * desvio },
         { translateY: alturaBase - 10 - p * (alturaBase - 10 - fogo.y) },
-        { scale: 1 - ordem * 0.09 },
+        // Inclina um pouco na direcao do arco, como foguete de verdade.
+        { rotate: `${Math.cos(p * Math.PI) * desvio * 0.55}deg` },
       ],
     };
   });
@@ -726,38 +770,52 @@ function FaiscaRastro({ progresso, ordem, fogo, alturaBase, desvio }: {
     <Reanimated.View
       pointerEvents="none"
       style={[{
-        position: 'absolute', left: -2.5, top: -2.5, width: 5, height: 5,
-        borderRadius: 2.5,
-        backgroundColor: ordem % 2 ? fogo.cor2 : fogo.cor,
+        position: 'absolute', left: -13, top: -13, width: 26, height: 78,
       }, estilo]}
-    />
+    >
+      <Svg width={26} height={78} viewBox="-13 -13 26 78">
+        <Defs>
+          <LinearGradient id={`rastro${fogo.id}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#FFF7D6" stopOpacity="0.95" />
+            <Stop offset="0.35" stopColor={fogo.cor} stopOpacity="0.75" />
+            <Stop offset="1" stopColor={fogo.cor2} stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+        <Path
+          d="M0,2 C3.4,16 2.6,34 0,58 C-2.6,34 -3.4,16 0,2 Z"
+          fill={`url(#rastro${fogo.id})`}
+        />
+        <Circle cx="-4.5" cy="20" r="1.9" fill={fogo.cor2} opacity="0.85" />
+        <Circle cx="4.8" cy="30" r="1.6" fill={fogo.cor} opacity="0.8" />
+        <Circle cx="-3.6" cy="42" r="1.4" fill="#FFF7D6" opacity="0.7" />
+        <Circle cx="3.2" cy="52" r="1.1" fill={fogo.cor2} opacity="0.55" />
+        <Circle cx="0" cy="0" r="6.5" fill="#FFF7D6" stroke={fogo.cor} strokeWidth="3" />
+      </Svg>
+    </Reanimated.View>
   );
 }
 
-function FaiscaEstouro({ progresso, ponto, ordem, fogo, alcance }: {
+// Estouro: desenho unico com os riscos do formato (circulo, anel,
+// estrela, gota, veiculos), que abre a partir do centro, segura o
+// desenho um instante, cai com gravidade e apaga. Um SVG so no lugar
+// de uma view por faisca.
+function EstouroFogo({ progresso, fogo, alcance }: {
   progresso: SharedValue<number>;
-  ponto: { x: number; y: number };
-  ordem: number;
   fogo: LancamentoFogo;
   alcance: number;
 }) {
-  const dx = ponto.x * 54 * alcance;
-  const dy = ponto.y * 54 * alcance;
-  const angulo = Math.atan2(dy, dx) * 180 / Math.PI;
-  const cor = ordem % 3 === 0 ? fogo.cor2 : ordem % 3 === 1 ? fogo.cor : '#FFF7D6';
+  const pontos = pontosDoFormato(fogo.formato);
   const estilo = useAnimatedStyle(() => {
     const e = Math.min(1, Math.max(0, progresso.value - 1));
     const abertura = 1 - Math.pow(1 - e, 3);
+    // Cintila de leve no fim, como faisca apagando, sem piscar a cena.
+    const cintila = e > 0.55 ? 0.88 + 0.12 * Math.sin(e * 42 + fogo.id) : 1;
     return {
-      opacity: e <= 0 ? 0 : interpolate(e, [0, 0.65, 1], [1, 0.95, 0]),
+      opacity: e <= 0 ? 0 : cintila * (e < 0.62 ? 1 : 1 - (e - 0.62) / 0.38),
       transform: [
-        { translateX: fogo.x + dx * abertura },
-        {
-          translateY: fogo.y + dy * abertura
-            + 44 * alcance * e * e,
-        },
-        { rotate: `${angulo}deg` },
-        { scale: interpolate(e, [0, 0.35, 1], [1.15, 1, 0.45]) },
+        { translateX: fogo.x },
+        { translateY: fogo.y + 46 * alcance * e * e },
+        { scale: alcance * (0.12 + 0.88 * abertura) },
       ],
     };
   });
@@ -765,11 +823,28 @@ function FaiscaEstouro({ progresso, ponto, ordem, fogo, alcance }: {
     <Reanimated.View
       pointerEvents="none"
       style={[{
-        // Risco alongado na direcao do voo, nao bolinha solta.
-        position: 'absolute', left: -5, top: -1.75, width: 10, height: 3.5,
-        borderRadius: 2, backgroundColor: cor,
+        position: 'absolute', left: -72, top: -72, width: 144, height: 144,
       }, estilo]}
-    />
+    >
+      <Svg width={144} height={144} viewBox="-72 -72 144 144">
+        {pontos.map((ponto, ordem) => {
+          const cor = ordem % 3 === 0 ? fogo.cor2 : ordem % 3 === 1 ? fogo.cor : '#FFF7D6';
+          // Risco alongado na direcao do voo, com pontinho brilhante na
+          // ponta: e o risco, nao bolinha solta, que le como faisca.
+          return (
+            <React.Fragment key={ordem}>
+              <Line
+                x1={ponto.x * 34} y1={ponto.y * 34}
+                x2={ponto.x * 56} y2={ponto.y * 56}
+                stroke={cor} strokeWidth={3.4} strokeLinecap="round"
+              />
+              <Circle cx={ponto.x * 58} cy={ponto.y * 58} r={2.1} fill={cor} />
+            </React.Fragment>
+          );
+        })}
+        <Circle cx="0" cy="0" r="5" fill="#FFF7D6" opacity="0.9" />
+      </Svg>
+    </Reanimated.View>
   );
 }
 
@@ -788,7 +863,6 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
   const distanciaSubida = Math.max(40, alturaBase - fogo.y);
   const desvio = (fogo.id % 5 - 2) * 7;
   const alcance = (movimentoReduzido ? 0.45 : 1) * fogo.escala;
-  const pontos = pontosDoFormato(fogo.formato);
 
   useEffect(() => {
     const terminar = (id: number) => aoTerminarRef.current(id);
@@ -812,16 +886,6 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const estiloFoguete = useAnimatedStyle(() => {
-    const p = Math.min(1, progresso.value);
-    return {
-      opacity: progresso.value >= 1 ? 0 : 1,
-      transform: [
-        { translateX: fogo.x + Math.sin(p * Math.PI) * desvio },
-        { translateY: alturaBase - 10 - p * (alturaBase - 10 - fogo.y) },
-      ],
-    };
-  });
   const estiloLancamento = useAnimatedStyle(() => ({
     opacity: interpolate(progresso.value, [0, 0.16, 0.4, 1], [0.8, 0.45, 0, 0]),
     transform: [
@@ -835,11 +899,11 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
     return {
       opacity: e <= 0
         ? 0
-        : interpolate(e, [0, 0.18, 1], [0.55, 0.16, 0]),
+        : interpolate(e, [0, 0.18, 1], [0.5, 0.14, 0]),
       transform: [
         { translateX: fogo.x },
         { translateY: fogo.y },
-        { scale: interpolate(e, [0, 1], [0.35, 2]) },
+        { scale: interpolate(e, [0, 1], [0.35, 1.9]) },
       ],
     };
   });
@@ -853,20 +917,10 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
           borderRadius: 16, backgroundColor: fogo.cor,
         }, estiloLancamento]}
       />
-      {!movimentoReduzido && Array.from({ length: 8 }, (_, ordem) => (
-        <FaiscaRastro
-          key={ordem} progresso={progresso} ordem={ordem}
-          fogo={fogo} alturaBase={alturaBase} desvio={desvio}
-        />
-      ))}
       {!movimentoReduzido && (
-        <Reanimated.View
-          pointerEvents="none"
-          style={[{
-            position: 'absolute', left: -6, top: -6, width: 12, height: 12,
-            borderRadius: 6, backgroundColor: '#FFF7D6',
-            borderWidth: 3, borderColor: fogo.cor,
-          }, estiloFoguete]}
+        <RastroFoguete
+          progresso={progresso} fogo={fogo}
+          alturaBase={alturaBase} desvio={desvio}
         />
       )}
       <Reanimated.View
@@ -876,12 +930,7 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
           borderRadius: 20, backgroundColor: fogo.cor,
         }, estiloClarao]}
       />
-      {pontos.map((ponto, ordem) => (
-        <FaiscaEstouro
-          key={ordem} progresso={progresso} ponto={ponto} ordem={ordem}
-          fogo={fogo} alcance={alcance}
-        />
-      ))}
+      <EstouroFogo progresso={progresso} fogo={fogo} alcance={alcance} />
     </View>
   );
 });
@@ -890,7 +939,7 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
   nota: number;
   movimentoReduzido: boolean;
 }) {
-  const totalParticulas = nota === 1 ? 26 : nota === 2 ? 16 : nota === 4 ? 14 : nota === 5 ? 22 : 0;
+  const totalParticulas = nota === 1 ? 22 : nota === 2 ? 14 : nota === 4 ? 12 : nota === 5 ? 18 : 0;
   return (
     <>
       {nota === 3 ? <FundoNeblina /> : <CeuNota cores={CENAS_NOTA[nota].ceu} />}
@@ -900,16 +949,16 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
           <View style={{ position: 'absolute', top: 2, right: 10 }}>
             <LuaCheia tamanho={72} id="tempestade" />
           </View>
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={14} largura={176} duracao={17000} fase={0.42}
             cor="#1E2A44" realce="rgba(148,163,184,0.22)" sombra="rgba(0,0,0,0.4)"
           />
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={56} largura={128} duracao={23000} fase={0.72}
             cor="#16213A" realce="rgba(148,163,184,0.16)" sombra="rgba(0,0,0,0.35)"
             opacidade={0.9}
           />
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={-8} largura={104} duracao={14000} fase={0.16}
             cor="#24334F" realce="rgba(148,163,184,0.26)" sombra="rgba(0,0,0,0.3)"
             opacidade={0.85}
@@ -922,11 +971,11 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
           <View style={{ position: 'absolute', top: 4, right: 16 }}>
             <LuaCheia tamanho={60} id="chuva" />
           </View>
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={20} largura={158} duracao={20000} fase={0.38}
             cor="#54687F" realce="rgba(226,232,240,0.28)" sombra="rgba(15,23,42,0.35)"
           />
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={64} largura={112} duracao={27000} fase={0.68}
             cor="#485C72" realce="rgba(226,232,240,0.2)" sombra="rgba(15,23,42,0.3)"
             opacidade={0.9}
@@ -935,9 +984,9 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
       )}
       {nota === 3 && (
         <>
-          <BancoNeblina ordem={0} topo={30} largura={360} opacidade={0.75} />
-          <BancoNeblina ordem={1} topo={72} largura={420} opacidade={0.9} />
-          <BancoNeblina ordem={2} topo={112} largura={380} opacidade={0.8} />
+          <BancoNeblina ordem={0} topo={30} largura={360} opacidade={0.75} movimentoReduzido={movimentoReduzido} />
+          <BancoNeblina ordem={1} topo={72} largura={420} opacidade={0.9} movimentoReduzido={movimentoReduzido} />
+          <BancoNeblina ordem={2} topo={112} largura={380} opacidade={0.8} movimentoReduzido={movimentoReduzido} />
         </>
       )}
       {nota >= 4 && (
@@ -945,12 +994,12 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
           <View style={{ position: 'absolute', top: -26, right: -14 }}>
             <SolSuave tamanho={nota === 5 ? 138 : 124} forte={nota === 5} />
           </View>
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={86} largura={132} duracao={24000} fase={0.55}
             cor="#FFFFFF" realce="#FFFFFF" sombra="rgba(125,211,252,0.45)"
             opacidade={0.9}
           />
-          <NuvemPassando
+          <NuvemPassando movimentoReduzido={movimentoReduzido}
             topo={18} largura={92} duracao={18000} fase={0.2}
             cor="#FFFFFF" realce="#FFFFFF" sombra="rgba(125,211,252,0.4)"
             opacidade={0.75}
@@ -982,11 +1031,16 @@ const ClimaNota = memo(function ClimaNota({ nota, fogos, alturaCard, movimentoRe
     }).start();
   }, [presenca, esmaecer]);
   return (
-    <Animated.View
+    <View
       pointerEvents="none"
-      style={[styles.climaNota, { backgroundColor: cena.fundo, opacity: presenca }]}
+      style={[styles.climaNota, { backgroundColor: cena.fundo }]}
     >
-      <CenaClimaNota nota={nota} movimentoReduzido={movimentoReduzido} />
+      <Animated.View
+        pointerEvents="none"
+        style={[StyleSheet.absoluteFill, { opacity: presenca }]}
+      >
+        <CenaClimaNota nota={nota} movimentoReduzido={movimentoReduzido} />
+      </Animated.View>
       {nota === 5 && fogos.map(fogo => (
         <FogoArtificio
           key={fogo.id} fogo={fogo} alturaBase={alturaCard}
@@ -1002,7 +1056,7 @@ const ClimaNota = memo(function ClimaNota({ nota, fogos, alturaCard, movimentoRe
           Toque no céu pra soltar fogos
         </Text>
       )}
-    </Animated.View>
+    </View>
   );
 });
 
@@ -1027,17 +1081,17 @@ const FundoCeuExpandido = memo(function FundoCeuExpandido({ alturaFolha, movimen
         <View style={{ position: 'absolute', top: -34, right: -20, opacity: 0.9 }}>
           <SolSuave tamanho={190} forte />
         </View>
-        <NuvemPassando
+        <NuvemPassando movimentoReduzido={movimentoReduzido}
           topo={54} largura={150} duracao={26000} fase={0.3}
           cor="#FFFFFF" realce="rgba(255,255,255,0.95)" sombra="rgba(125,211,252,0.35)"
           opacidade={0.85}
         />
-        <NuvemPassando
+        <NuvemPassando movimentoReduzido={movimentoReduzido}
           topo={190} largura={110} duracao={33000} fase={0.62}
           cor="#FFFFFF" realce="rgba(255,255,255,0.9)" sombra="rgba(125,211,252,0.3)"
           opacidade={0.7}
         />
-        {!movimentoReduzido && Array.from({ length: 30 }, (_, ordem) => (
+        {!movimentoReduzido && Array.from({ length: 26 }, (_, ordem) => (
           <ParticulaClima
             key={ordem} nota={5} ordem={ordem}
             quedaMaxima={Math.max(320, alturaFolha)}

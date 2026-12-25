@@ -994,7 +994,11 @@ const Configuracao = () => {
                 ] as const
               ).map((credito) => (
                 <PressablePadrao
-                  key={credito.url}
+                  // Remonta na troca de tema: o fundo do Pressable com
+                  // ripple no Android nao acompanhava a troca e o chip
+                  // ficava com o fundo do tema anterior (escuro no tema
+                  // claro, texto ilegivel) ate a tela remontar.
+                  key={`${credito.url}-${temaAtual}`}
                   accessibilityRole="link"
                   accessibilityLabel={credito.rotulo}
                   semEscala
@@ -1007,28 +1011,34 @@ const Configuracao = () => {
                       }),
                     );
                   }}
-                  style={{
-                    minHeight: 44,
-                    paddingHorizontal: 12,
-                    paddingVertical: 8,
-                    borderRadius: 999,
-                    backgroundColor: cores.fundoSecundario,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
+                  style={{ borderRadius: 999 }}
                 >
-                  <Text
-                    numberOfLines={1}
+                  <View
                     style={{
-                      color: cores.textoPrimario,
-                      fontSize: 13,
-                      fontWeight: "600",
+                      minHeight: 44,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: cores.bordaSuave,
+                      backgroundColor: cores.fundoSecundario,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 6,
                     }}
                   >
-                    {credito.titulo}
-                  </Text>
-                  <ExternalLink size={14} color={cores.iconeSecundario} />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        color: cores.textoPrimario,
+                        fontSize: 13,
+                        fontWeight: "600",
+                      }}
+                    >
+                      {credito.titulo}
+                    </Text>
+                    <ExternalLink size={14} color={cores.iconeSecundario} />
+                  </View>
                 </PressablePadrao>
               ))}
             </View>

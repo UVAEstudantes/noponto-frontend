@@ -326,8 +326,8 @@ test('fogos paralelos sem erro de toque: coordenada segura e animacao estavel', 
   // cliques: progresso unico na thread de UI (Reanimated), rastro de
   // faiscas atras do foguete e teto que nao engasga o aparelho.
   assert.match(form, /from 'react-native-reanimated'/);
-  assert.match(form, /function FaiscaRastro/);
-  assert.match(form, /function FaiscaEstouro/);
+  assert.match(form, /function RastroFoguete/);
+  assert.match(form, /function EstouroFogo/);
   assert.match(form, /withSequence\(\s*\n\s*withTiming\(1,/);
   assert.match(form, /Math\.max\(400, Math\.min\(660, 330 \+ distanciaSubida/);
   assert.match(form, /alturaBase - 10 - p \* \(alturaBase - 10 - fogo\.y\)/);
@@ -368,4 +368,28 @@ test('ceu expande do card sem duplicar e envio reseta texto e escolhas', () => {
   assert.match(form, /function resetarFormulario|const resetarFormulario/);
   assert.match(form, /if \(estado === 'sucesso' \|\| !temTexto\)/);
   assert.ok((form.match(/resetarFormulario\(\)/g) || []).length >= 2);
+});
+
+test('fogos leves e cenario estavel: estouro unico, confete sem padrao', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Estouro e rastro sao desenho unico, nao uma view animada por
+  // faisca: dezenas de views por fogo travavam o cenario inteiro.
+  assert.match(form, /function RastroFoguete/);
+  assert.match(form, /function EstouroFogo/);
+  assert.doesNotMatch(form, /function FaiscaRastro|function FaiscaEstouro/);
+  // Cena e fogos em camadas separadas: montar fogo nao invalida a
+  // camada da cena, que sumia ate o estouro acabar.
+  assert.match(form, /styles\.climaNota, \{ backgroundColor: cena\.fundo \}/);
+  assert.doesNotMatch(form, /styles\.climaNota, \{ backgroundColor: cena\.fundo, opacity: presenca \}/);
+  // Confete/chuva sorteiam lugar, ritmo e fase ao montar, sem atraso
+  // dentro do loop (atraso no loop apagava a particula a cada ciclo e
+  // o ritmo de poucos valores fixos criava o padrao repetido).
+  assert.match(form, /fase: Math\.random\(\)/);
+  assert.match(form, /duracao: confete \? sorteio\(2600, 5200\)/);
+  assert.doesNotMatch(form, /delay: \(semente % 10\) \* 140/);
+  assert.doesNotMatch(form, /const semente = \(ordem \* 37/);
+  // Nuvem e neblina recebem movimento reduzido do pai: hook proprio
+  // reiniciava a travessia e a nuvem pulava pra fase inicial.
+  assert.match(form, /<NuvemPassando movimentoReduzido=\{movimentoReduzido\}/);
+  assert.doesNotMatch(form, /function NuvemPassando[\s\S]{0,600}useMovimentoReduzido\(\)/);
 });
