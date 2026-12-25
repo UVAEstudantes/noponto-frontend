@@ -36,6 +36,7 @@ import {
   FavoritaPerfil,
   ResumoMobilidade,
 } from "./ConteudoPerfil";
+import ContaPerfil from "./ContaPerfil";
 
 export default function PerfilTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
@@ -149,8 +150,10 @@ export default function PerfilTela() {
           </Text>
         )}
         <Text style={secundario}>
-          Sem conta ou login. Apenas nome e cor do avatar são salvos localmente.
+          Nome e cor do avatar ficam só neste aparelho, mesmo se você entrar
+          com uma conta.
         </Text>
+        <ContaPerfil />
         <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileIntro"} style={card}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <EstrelaFavorito marcada />
