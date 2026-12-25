@@ -1,0 +1,712 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Text,
+  TextInput,
+  View,
+  type ViewStyle,
+} from "react-native";
+import { router } from "expo-router";
+import { Star } from "lucide-react-native";
+import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import Skeleton from "@/src/components/ui/Skeleton";
+import {
+  avaliacoesApi,
+  COMENTARIO_MAXIMO,
+  ErroAvaliacao,
+  ETIQUETAS_AVALIACAO,
+  mesAnoAvaliacao,
+  MINIMO_PARA_RESUMO,
+  rotuloEtiqueta,
+  validarAvaliacao,
+  type AvaliacaoPublica,
+  type EtiquetaAvaliacao,
+  type PaginaAvaliacoes,
+  type TipoAlvoAvaliacao,
+} from "@/src/services/avaliacoes";
+import type { SessaoConta } from "@/src/services/contaSessao";
+import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
+import { hapticConfirmacao } from "@/src/utils/haptics";
+
+// Seção de avaliações reutilizada na tela da linha e na folha da
+// parada/estação. Quem avalia aparece só pelo nome de exibição; o
+// login nunca é pedido nem mostrado aqui.
+
+function Estrelas({
+  nota,
+  tamanho = 16,
+  onEscolher,
+}: {
+  nota: number;
+  tamanho?: number;
+  onEscolher?: (nota: number) => void;
+}) {
+  const { cores } = useVisualDemo();
+  return (
+    <View
+      style={{ flexDirection: "row", gap: onEscolher ? 2 : 1 }}
+      accessibilityRole={onEscolher ? undefined : "text"}
+      accessibilityLabel={onEscolher ? undefined : `Nota ${nota} de 5`}
+    >
+      {[1, 2, 3, 4, 5].map((valor) => {
+        const estrela = (
+          <Star
+            size={tamanho}
+            color={valor <= nota ? "#E6A700" : cores.textoSecundario}
+            fill={valor <= nota ? "#FFC107" : "transparent"}
+          />
+        );
+        if (!onEscolher) return <View key={valor}>{estrela}</View>;
+        return (
+          <PressablePadrao
+            key={valor}
+            accessibilityRole="button"
+            accessibilityLabel={`${valor} ${valor === 1 ? "estrela" : "estrelas"}`}
+            accessibilityState={{ selected: nota === valor }}
+            onPress={() => onEscolher(valor)}
+            android_ripple={{ color: "rgba(127,127,127,.16)", borderless: true }}
+            style={{
+              width: 46,
+              height: 46,
+              borderRadius: 23,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {estrela}
+          </PressablePadrao>
+        );
+      })}
+    </View>
+  );
+}
+
+function BotaoAvaliacao({
+  children,
+  onPress,
+  variante = "primario",
+  ocupado = false,
+  disabled = false,
+}: {
+  children: string;
+  onPress: () => void;
+  variante?: "primario" | "secundario" | "perigo";
+  ocupado?: boolean;
+  disabled?: boolean;
+}) {
+  const { cores, escuro } = useVisualDemo();
+  const fundo =
+    variante === "primario"
+      ? "#FFC107"
+      : variante === "perigo"
+        ? escuro
+          ? "rgba(248,113,113,.16)"
+          : "#FDECEC"
+        : cores.fundoCard;
+  const corTexto =
+    variante === "primario"
+      ? "#302600"
+      : variante === "perigo"
+        ? escuro
+          ? "#FCA5A5"
+          : "#B42332"
+        : cores.textoPrimario;
+  return (
+    <PressablePadrao
+      accessibilityRole="button"
+      accessibilityLabel={children}
+      accessibilityState={{ disabled: disabled || ocupado, busy: ocupado }}
+      disabled={disabled || ocupado}
+      onPress={onPress}
+      android_ripple={{ color: "rgba(127,127,127,.18)" }}
+      style={{
+        flex: 1,
+        minHeight: 48,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 11,
+        alignItems: "center",
+        justifyContent: "center",
+        flexDirection: "row",
+        gap: 8,
+        backgroundColor: fundo,
+        borderWidth: variante === "primario" ? 0 : 1,
+        borderColor: variante === "perigo" ? cores.perigo : cores.borda,
+        opacity: disabled || ocupado ? 0.62 : 1,
+      }}
+    >
+      {ocupado ? <ActivityIndicator size="small" color={corTexto} /> : null}
+      <Text
+        style={{
+          color: corTexto,
+          fontSize: 15,
+          fontWeight: "800",
+          textAlign: "center",
+        }}
+      >
+        {children}
+      </Text>
+    </PressablePadrao>
+  );
+}
+
+export default function AvaliacoesSecao({
+  tipoAlvo,
+  alvoId,
+  rotuloAlvo,
+  style,
+}: {
+  tipoAlvo: TipoAlvoAvaliacao;
+  alvoId: string;
+  // Como chamar o alvo nas frases, por exemplo "esta linha".
+  rotuloAlvo: string;
+  style?: ViewStyle;
+}) {
+  const { cores, texto, secundario, card, escuro } = useVisualDemo();
+  const [sessao, setSessao] = useState<SessaoConta | null>(null);
+  const [dados, setDados] = useState<PaginaAvaliacoes | null>(null);
+  const [comentarios, setComentarios] = useState<AvaliacaoPublica[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [carregandoMais, setCarregandoMais] = useState(false);
+  const [erro, setErro] = useState("");
+  const [feedback, setFeedback] = useState("");
+  const [formularioAberto, setFormularioAberto] = useState(false);
+  const [nota, setNota] = useState(0);
+  const [etiquetas, setEtiquetas] = useState<EtiquetaAvaliacao[]>([]);
+  const [comentario, setComentario] = useState("");
+  const [erroFormulario, setErroFormulario] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [confirmandoApagar, setConfirmandoApagar] = useState(false);
+  const lock = useRef(false);
+  const geracao = useRef(0);
+
+  const carregar = useCallback(
+    async (pagina: number, tokenAtual?: string) => {
+      const minhaGeracao = ++geracao.current;
+      if (pagina === 1) setCarregando(true);
+      else setCarregandoMais(true);
+      setErro("");
+      try {
+        const resultado = await avaliacoesApi.listar(
+          tipoAlvo,
+          alvoId,
+          pagina,
+          tokenAtual,
+        );
+        if (geracao.current !== minhaGeracao) return;
+        setDados(resultado);
+        setComentarios((atuais) =>
+          pagina === 1
+            ? resultado.comentarios
+            : [
+                ...atuais,
+                ...resultado.comentarios.filter(
+                  (novo) =>
+                    !atuais.some(
+                      (atual) =>
+                        atual.id && novo.id && atual.id === novo.id,
+                    ),
+                ),
+              ],
+        );
+      } catch (falha) {
+        if (geracao.current !== minhaGeracao) return;
+        setErro(
+          falha instanceof ErroAvaliacao
+            ? falha.message
+            : "Não foi possível carregar as avaliações agora.",
+        );
+      } finally {
+        if (geracao.current === minhaGeracao) {
+          setCarregando(false);
+          setCarregandoMais(false);
+        }
+      }
+    },
+    [tipoAlvo, alvoId],
+  );
+
+  useEffect(() => {
+    let ativo = true;
+    setFormularioAberto(false);
+    setConfirmandoApagar(false);
+    setFeedback("");
+    void (async () => {
+      let token: string | undefined;
+      try {
+        const resultado = await contaSessaoAparelho.restaurar();
+        if (!ativo) return;
+        setSessao(resultado.sessao);
+        token = resultado.sessao?.token;
+      } catch {
+        if (ativo) setSessao(null);
+      }
+      if (ativo) await carregar(1, token);
+    })();
+    return () => {
+      ativo = false;
+      geracao.current += 1;
+    };
+  }, [carregar]);
+
+  const minha = dados?.minhaAvaliacao ?? null;
+
+  const abrirFormulario = () => {
+    setNota(minha?.nota ?? 0);
+    setEtiquetas(minha?.etiquetas ?? []);
+    setComentario(minha?.comentario ?? "");
+    setErroFormulario("");
+    setConfirmandoApagar(false);
+    setFormularioAberto(true);
+  };
+
+  const alternarEtiqueta = (etiqueta: EtiquetaAvaliacao) => {
+    setEtiquetas((atuais) =>
+      atuais.includes(etiqueta)
+        ? atuais.filter((item) => item !== etiqueta)
+        : [...atuais, etiqueta],
+    );
+  };
+
+  const salvar = async () => {
+    if (!sessao || lock.current) return;
+    const invalido = validarAvaliacao(nota, comentario);
+    if (invalido) {
+      setErroFormulario(invalido);
+      return;
+    }
+    lock.current = true;
+    setSalvando(true);
+    setErroFormulario("");
+    try {
+      await avaliacoesApi.salvar(sessao.token, {
+        tipoAlvo,
+        alvoId,
+        nota,
+        etiquetas,
+        comentario,
+      });
+      setFormularioAberto(false);
+      setFeedback(
+        minha
+          ? "Sua avaliação foi atualizada."
+          : "Avaliação publicada. Obrigado por ajudar outras pessoas.",
+      );
+      hapticConfirmacao();
+      await carregar(1, sessao.token);
+    } catch (falha) {
+      setErroFormulario(
+        falha instanceof ErroAvaliacao
+          ? falha.message
+          : "Não foi possível salvar sua avaliação agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setSalvando(false);
+    }
+  };
+
+  const apagar = async () => {
+    if (!sessao || lock.current) return;
+    lock.current = true;
+    setSalvando(true);
+    setErroFormulario("");
+    try {
+      await avaliacoesApi.apagar(sessao.token, tipoAlvo, alvoId);
+      setConfirmandoApagar(false);
+      setFormularioAberto(false);
+      setFeedback("Sua avaliação foi apagada.");
+      hapticConfirmacao();
+      await carregar(1, sessao.token);
+    } catch (falha) {
+      setErroFormulario(
+        falha instanceof ErroAvaliacao
+          ? falha.message
+          : "Não foi possível apagar sua avaliação agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setSalvando(false);
+    }
+  };
+
+  const resumo = dados?.resumo;
+  return (
+    <View style={[card, style]}>
+      <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
+        Avaliações
+      </Text>
+
+      {!!feedback && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[texto, { lineHeight: 21 }]}
+        >
+          {feedback}
+        </Text>
+      )}
+
+      {carregando && !dados ? (
+        <View accessibilityLabel="Carregando avaliações" style={{ gap: 10 }}>
+          <Skeleton style={{ width: "52%", height: 16, borderRadius: 6 }} />
+          <Skeleton style={{ width: "84%", height: 13, borderRadius: 6 }} />
+          <Text style={secundario}>Carregando avaliações…</Text>
+        </View>
+      ) : erro && !dados ? (
+        <View style={{ gap: 10 }}>
+          <Text
+            accessibilityRole="alert"
+            style={{ color: cores.perigo, lineHeight: 21 }}
+          >
+            {erro}
+          </Text>
+          <View style={{ flexDirection: "row" }}>
+            <BotaoAvaliacao
+              variante="secundario"
+              onPress={() => void carregar(1, sessao?.token)}
+            >
+              Tentar novamente
+            </BotaoAvaliacao>
+          </View>
+        </View>
+      ) : resumo ? (
+        <>
+          {resumo.total === 0 ? (
+            <Text style={secundario}>
+              Ainda não há avaliações de {rotuloAlvo}. A sua pode ser a
+              primeira.
+            </Text>
+          ) : resumo.media === null ? (
+            <Text style={secundario}>
+              Ainda há poucas avaliações para mostrar a média. São{" "}
+              {resumo.total}{" "}
+              {resumo.total === 1 ? "avaliação" : "avaliações"} até agora; a
+              média e as etiquetas mais citadas aparecem a partir de{" "}
+              {MINIMO_PARA_RESUMO} avaliações.
+            </Text>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 10 }}
+              >
+                <Text style={[texto, { fontSize: 26, fontWeight: "800" }]}>
+                  {resumo.media.toLocaleString("pt-BR", {
+                    minimumFractionDigits: 1,
+                    maximumFractionDigits: 1,
+                  })}
+                </Text>
+                <View style={{ gap: 2 }}>
+                  <Estrelas nota={Math.round(resumo.media)} tamanho={18} />
+                  <Text style={[secundario, { fontSize: 13 }]}>
+                    {resumo.total} avaliações
+                  </Text>
+                </View>
+              </View>
+              {resumo.etiquetas.length > 0 && (
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {resumo.etiquetas.map((item) => (
+                    <View
+                      key={item.etiqueta}
+                      style={{
+                        borderRadius: 999,
+                        borderWidth: 1,
+                        borderColor: cores.bordaSuave,
+                        backgroundColor: cores.fundoInput,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                      }}
+                    >
+                      <Text style={[texto, { fontSize: 13, fontWeight: "600" }]}>
+                        {rotuloEtiqueta(item.etiqueta)} · {item.total}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+            </View>
+          )}
+
+          {comentarios.length > 0 && (
+            <View style={{ gap: 14 }}>
+              {comentarios.map((item, indice) => (
+                <View
+                  key={item.id || `${item.nomeExibicao}-${indice}`}
+                  style={{
+                    gap: 4,
+                    borderTopWidth: indice === 0 ? 0 : 1,
+                    borderTopColor: cores.bordaSuave,
+                    paddingTop: indice === 0 ? 0 : 12,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <Text style={[texto, { fontWeight: "800" }]}>
+                      @{item.nomeExibicao}
+                    </Text>
+                    {item.minha || (minha && item.id && item.id === minha.id) ? (
+                      <Text
+                        style={{
+                          color: cores.textoDestaque,
+                          fontSize: 12,
+                          fontWeight: "800",
+                        }}
+                      >
+                        Sua avaliação
+                      </Text>
+                    ) : null}
+                    {mesAnoAvaliacao(item.criadoEm) ? (
+                      <Text style={[secundario, { fontSize: 12 }]}>
+                        {mesAnoAvaliacao(item.criadoEm)}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <Estrelas nota={item.nota} />
+                  {item.etiquetas.length > 0 && (
+                    <Text style={[secundario, { fontSize: 13 }]}>
+                      {item.etiquetas.map(rotuloEtiqueta).join(" · ")}
+                    </Text>
+                  )}
+                  {!!item.comentario && (
+                    <Text style={[texto, { lineHeight: 21 }]}>
+                      {item.comentario}
+                    </Text>
+                  )}
+                </View>
+              ))}
+              {dados?.temMais && (
+                <View style={{ flexDirection: "row" }}>
+                  <BotaoAvaliacao
+                    variante="secundario"
+                    ocupado={carregandoMais}
+                    onPress={() =>
+                      void carregar((dados?.pagina ?? 1) + 1, sessao?.token)
+                    }
+                  >
+                    {carregandoMais
+                      ? "Carregando…"
+                      : "Ver avaliações anteriores"}
+                  </BotaoAvaliacao>
+                </View>
+              )}
+            </View>
+          )}
+          {!!erro && (
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, lineHeight: 21 }}
+            >
+              {erro}
+            </Text>
+          )}
+        </>
+      ) : null}
+
+      {!formularioAberto ? (
+        sessao?.nomeExibicao ? (
+          <View style={{ flexDirection: "row" }}>
+            <BotaoAvaliacao onPress={abrirFormulario}>
+              {minha ? "Editar minha avaliação" : `Avaliar ${rotuloAlvo}`}
+            </BotaoAvaliacao>
+          </View>
+        ) : sessao ? (
+          <View style={{ gap: 10 }}>
+            <Text style={secundario}>
+              Para avaliar, defina seu nome de exibição no Perfil. É esse
+              nome público que aparece na avaliação; seu login continua
+              privado.
+            </Text>
+            <View style={{ flexDirection: "row" }}>
+              <BotaoAvaliacao onPress={() => router.navigate("/perfil")}>
+                Definir nome de exibição
+              </BotaoAvaliacao>
+            </View>
+          </View>
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Text style={secundario}>
+              Entre na sua conta para avaliar {rotuloAlvo}. Você aparece
+              só pelo nome de exibição que escolher.
+            </Text>
+            <View style={{ flexDirection: "row" }}>
+              <BotaoAvaliacao onPress={() => router.navigate("/perfil")}>
+                Criar conta ou entrar
+              </BotaoAvaliacao>
+            </View>
+          </View>
+        )
+      ) : (
+        <View style={{ gap: 12 }}>
+          <Text style={[texto, { fontWeight: "800" }]}>
+            {minha ? "Editar sua avaliação" : `Avaliar ${rotuloAlvo}`}
+          </Text>
+          <Text style={secundario}>
+            Você aparece como @{sessao?.nomeExibicao}. Escolha a nota e, se
+            quiser, etiquetas e um comentário curto.
+          </Text>
+          <Estrelas nota={nota} tamanho={30} onEscolher={setNota} />
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {ETIQUETAS_AVALIACAO.map((etiqueta) => {
+              const escolhida = etiquetas.includes(etiqueta.valor);
+              return (
+                <PressablePadrao
+                  key={etiqueta.valor}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={etiqueta.rotulo}
+                  accessibilityState={{ checked: escolhida }}
+                  onPress={() => alternarEtiqueta(etiqueta.valor)}
+                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                  style={{
+                    minHeight: 40,
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: escolhida
+                      ? cores.textoDestaque
+                      : cores.bordaSuave,
+                    backgroundColor: escolhida
+                      ? escuro
+                        ? "rgba(255,193,7,.16)"
+                        : "#FFF3C4"
+                      : cores.fundoInput,
+                    paddingHorizontal: 12,
+                    paddingVertical: 7,
+                  }}
+                >
+                  <Text style={[texto, { fontSize: 13, fontWeight: "700" }]}>
+                    {etiqueta.rotulo}
+                  </Text>
+                </PressablePadrao>
+              );
+            })}
+          </View>
+          <View style={{ gap: 6 }}>
+            <TextInput
+              accessibilityLabel="Comentário da avaliação"
+              value={comentario}
+              onChangeText={(valor) => {
+                setComentario(valor.slice(0, COMENTARIO_MAXIMO));
+                setErroFormulario("");
+              }}
+              multiline
+              maxLength={COMENTARIO_MAXIMO}
+              placeholder="Conte como foi sua experiência (opcional)"
+              placeholderTextColor={cores.textoSecundario}
+              editable={!salvando}
+              style={[
+                texto,
+                {
+                  minHeight: 84,
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: cores.borda,
+                  backgroundColor: cores.fundoInput,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  fontSize: 15,
+                  textAlignVertical: "top",
+                },
+              ]}
+            />
+            <Text
+              style={[
+                secundario,
+                { fontSize: 12, textAlign: "right" },
+              ]}
+            >
+              {comentario.length}/{COMENTARIO_MAXIMO}
+            </Text>
+          </View>
+          {!!erroFormulario && (
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, lineHeight: 21 }}
+            >
+              {erroFormulario}
+            </Text>
+          )}
+          {confirmandoApagar ? (
+            <View style={{ gap: 10 }}>
+              <Text style={secundario}>
+                Apagar sua avaliação de {rotuloAlvo}? Ela sai da lista e
+                não dá para desfazer.
+              </Text>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <BotaoAvaliacao
+                  variante="secundario"
+                  disabled={salvando}
+                  onPress={() => setConfirmandoApagar(false)}
+                >
+                  Manter avaliação
+                </BotaoAvaliacao>
+                <BotaoAvaliacao
+                  variante="perigo"
+                  ocupado={salvando}
+                  onPress={() => void apagar()}
+                >
+                  {salvando ? "Apagando…" : "Apagar avaliação"}
+                </BotaoAvaliacao>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <BotaoAvaliacao
+                  variante="secundario"
+                  disabled={salvando}
+                  onPress={() => setFormularioAberto(false)}
+                >
+                  Cancelar
+                </BotaoAvaliacao>
+                <BotaoAvaliacao
+                  ocupado={salvando}
+                  onPress={() => void salvar()}
+                >
+                  {salvando
+                    ? "Salvando…"
+                    : minha
+                      ? "Salvar alterações"
+                      : "Publicar avaliação"}
+                </BotaoAvaliacao>
+              </View>
+              {minha && (
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Apagar minha avaliação"
+                  disabled={salvando}
+                  onPress={() => setConfirmandoApagar(true)}
+                  android_ripple={{
+                    color: "rgba(180,35,50,.14)",
+                    borderless: true,
+                  }}
+                  style={{
+                    alignSelf: "center",
+                    minHeight: 44,
+                    paddingHorizontal: 14,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: escuro ? "#FCA5A5" : "#B42332",
+                      fontSize: 14,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Apagar minha avaliação
+                  </Text>
+                </PressablePadrao>
+              )}
+            </>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
