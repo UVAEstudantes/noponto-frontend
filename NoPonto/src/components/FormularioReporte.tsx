@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
@@ -607,7 +607,16 @@ const FORMATOS_EASTER_EGG: FormatoFogo[] = [
 
 // Pontos do contorno de cada formato, normalizados em -1..1: as faiscas
 // voam do centro ate o ponto e o desenho aparece no estouro.
+const PONTOS_FORMATO = new Map<FormatoFogo, { x: number; y: number }[]>();
 function pontosDoFormato(formato: FormatoFogo): { x: number; y: number }[] {
+  const guardado = PONTOS_FORMATO.get(formato);
+  if (guardado) return guardado;
+  const pontos = calcularPontosDoFormato(formato);
+  PONTOS_FORMATO.set(formato, pontos);
+  return pontos;
+}
+
+function calcularPontosDoFormato(formato: FormatoFogo): { x: number; y: number }[] {
   if (formato === 'estrela') {
     return Array.from({ length: 30 }, (_, ordem) => {
       const angulo = (ordem / 30) * Math.PI * 2 - Math.PI / 2;
@@ -676,12 +685,12 @@ function novoFogo(id: number, x: number, y: number, easterEgg: boolean): Lancame
 // Fogo de artificio da nota 5: o foguete sobe do pe ate o ponto tocado,
 // com rastro faiscando e leve balanco, e estoura no formato sorteado,
 // com faiscas que abrem, seguram o desenho um instante e caem.
-function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
+const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoReduzido, aoTerminar }: {
   fogo: LancamentoFogo;
   alturaBase: number;
+  movimentoReduzido: boolean;
   aoTerminar: (id: number) => void;
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
   const [fase, setFase] = useState<'subindo' | 'estourando'>(
     movimentoReduzido ? 'estourando' : 'subindo',
   );
@@ -692,13 +701,15 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
   const aoTerminarRef = useRef(aoTerminar);
   aoTerminarRef.current = aoTerminar;
   const distanciaSubida = Math.max(40, alturaBase - fogo.y);
-  useEffect(() => {
+  // Layout effect: a animacao comeca no mesmo quadro em que o fogo
+  // nasce, sem esperar a pintura seguinte pra responder ao toque.
+  useLayoutEffect(() => {
     let cancelado = false;
     if (fase === 'subindo') {
       progresso.setValue(0);
       Animated.timing(progresso, {
         toValue: 1,
-        duration: Math.min(460, 240 + distanciaSubida * 0.45),
+        duration: Math.max(380, Math.min(680, 320 + distanciaSubida * 0.5)),
         easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }).start(({ finished }) => {
@@ -707,7 +718,7 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
     } else {
       progresso.setValue(0);
       Animated.timing(progresso, {
-        toValue: 1, duration: movimentoReduzido ? 650 : 1250,
+        toValue: 1, duration: movimentoReduzido ? 650 : 950,
         easing: Easing.out(Easing.quad), useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished && !cancelado) aoTerminarRef.current(fogo.id);
@@ -718,12 +729,25 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
 
   if (fase === 'subindo') {
     return (
+      <>
       <Animated.View pointerEvents="none" style={{
-        position: 'absolute', left: fogo.x - 7, top: 0, alignItems: 'center',
+        position: 'absolute', left: fogo.x - 16, top: alturaBase - 16,
+        width: 32, height: 32, borderRadius: 16, backgroundColor: fogo.cor,
+        opacity: progresso.interpolate({
+          inputRange: [0, 0.25, 1], outputRange: [0.75, 0.35, 0],
+        }),
+        transform: [{
+          scale: progresso.interpolate({
+            inputRange: [0, 1], outputRange: [0.6, 1.8],
+          }),
+        }],
+      }} />
+      <Animated.View pointerEvents="none" style={{
+        position: 'absolute', left: fogo.x - 8, top: 0, alignItems: 'center',
         transform: [
           {
             translateY: progresso.interpolate({
-              inputRange: [0, 1], outputRange: [alturaBase, fogo.y],
+              inputRange: [0, 1], outputRange: [alturaBase - 18, fogo.y],
             }),
           },
           {
@@ -734,7 +758,7 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
         ],
       }}>
         <View style={{
-          width: 14, height: 14, borderRadius: 7, backgroundColor: '#FFF7D6',
+          width: 16, height: 16, borderRadius: 8, backgroundColor: '#FFF7D6',
           borderWidth: 3, borderColor: fogo.cor,
           shadowColor: fogo.cor, shadowOpacity: 0.9, shadowRadius: 8,
           shadowOffset: { width: 0, height: 0 }, elevation: 6,
@@ -751,6 +775,7 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
           />
         ))}
       </Animated.View>
+      </>
     );
   }
 
@@ -803,29 +828,16 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
       })}
     </View>
   );
-}
+});
 
-function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
+const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
   nota: number;
-  fogos: LancamentoFogo[];
-  alturaCard: number;
-  aoTerminarFogo: (id: number) => void;
+  movimentoReduzido: boolean;
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const cena = CENAS_NOTA[nota];
-  const presenca = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(presenca, {
-      toValue: 1, duration: 380, useNativeDriver: true,
-    }).start();
-  }, [presenca]);
   const totalParticulas = nota === 1 ? 26 : nota === 2 ? 16 : nota === 4 ? 14 : nota === 5 ? 22 : 0;
   return (
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.climaNota, { backgroundColor: cena.fundo, opacity: presenca }]}
-    >
-      {nota === 3 ? <FundoNeblina /> : <CeuNota cores={cena.ceu} />}
+    <>
+      {nota === 3 ? <FundoNeblina /> : <CeuNota cores={CENAS_NOTA[nota].ceu} />}
       {nota === 1 && (
         <>
           <EstrelasCeu />
@@ -892,9 +904,34 @@ function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
       {!movimentoReduzido && Array.from({ length: totalParticulas }, (_, ordem) => (
         <ParticulaClima key={`${nota}-${ordem}`} nota={nota} ordem={ordem} />
       ))}
+    </>
+  );
+});
+
+function ClimaNota({ nota, fogos, alturaCard, movimentoReduzido, aoTerminarFogo }: {
+  nota: number;
+  fogos: LancamentoFogo[];
+  alturaCard: number;
+  movimentoReduzido: boolean;
+  aoTerminarFogo: (id: number) => void;
+}) {
+  const cena = CENAS_NOTA[nota];
+  const presenca = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(presenca, {
+      toValue: 1, duration: 380, useNativeDriver: true,
+    }).start();
+  }, [presenca]);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.climaNota, { backgroundColor: cena.fundo, opacity: presenca }]}
+    >
+      <CenaClimaNota nota={nota} movimentoReduzido={movimentoReduzido} />
       {nota === 5 && fogos.map(fogo => (
         <FogoArtificio
           key={fogo.id} fogo={fogo} alturaBase={alturaCard}
+          movimentoReduzido={movimentoReduzido}
           aoTerminar={aoTerminarFogo}
         />
       ))}
@@ -915,26 +952,12 @@ function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
 // em formato de gota da logo e de veiculos. Toque em qualquer ponto da
 // folha solta fogo ali, sem bloquear o formulario. Sai ao fechar,
 // enviar, descartar ou sair da nota 5; abrir de novo volta ao normal.
-function CeuExpandido({ fogos, alturaFolha, aoTerminarFogo, aoFechar }: {
-  fogos: LancamentoFogo[];
+const FundoCeuExpandido = memo(function FundoCeuExpandido({ alturaFolha, movimentoReduzido }: {
   alturaFolha: number;
-  aoTerminarFogo: (id: number) => void;
-  aoFechar: () => void;
+  movimentoReduzido: boolean;
 }) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const presenca = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(presenca, {
-      toValue: 1, duration: 520, useNativeDriver: true,
-    }).start();
-  }, [presenca]);
   return (
     <>
-    <Animated.View
-      pointerEvents="none"
-      style={[styles.ceuExpandido, { opacity: presenca }]}
-    >
-      <View pointerEvents="none" style={styles.ceuExpandidoFundo}>
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.48 }}>
           <CeuNota cores={CENAS_NOTA[5].ceu} />
         </View>
@@ -957,9 +980,35 @@ function CeuExpandido({ fogos, alturaFolha, aoTerminarFogo, aoFechar }: {
             quedaMaxima={Math.max(320, alturaFolha)}
           />
         ))}
+    </>
+  );
+});
+
+function CeuExpandido({ fogos, alturaFolha, movimentoReduzido, aoTerminarFogo, aoFechar }: {
+  fogos: LancamentoFogo[];
+  alturaFolha: number;
+  movimentoReduzido: boolean;
+  aoTerminarFogo: (id: number) => void;
+  aoFechar: () => void;
+}) {
+  const presenca = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(presenca, {
+      toValue: 1, duration: 520, useNativeDriver: true,
+    }).start();
+  }, [presenca]);
+  return (
+    <>
+    <Animated.View
+      pointerEvents="none"
+      style={[styles.ceuExpandido, { opacity: presenca }]}
+    >
+      <View pointerEvents="none" style={styles.ceuExpandidoFundo}>
+        <FundoCeuExpandido alturaFolha={alturaFolha} movimentoReduzido={movimentoReduzido} />
         {fogos.map(fogo => (
           <FogoArtificio
             key={fogo.id} fogo={fogo} alturaBase={alturaFolha}
+            movimentoReduzido={movimentoReduzido}
             aoTerminar={aoTerminarFogo}
           />
         ))}
@@ -1185,7 +1234,9 @@ function SecaoNota({ nota, aoEscolher, cores, climaExpandido, aoExpandirClima }:
       {nota !== undefined && (
         <ClimaNota
           key={nota} nota={nota} fogos={fogos}
-          alturaCard={tamanho.altura} aoTerminarFogo={terminarFogo}
+          alturaCard={tamanho.altura}
+          movimentoReduzido={movimentoReduzido}
+          aoTerminarFogo={terminarFogo}
         />
       )}
       <View style={{ gap: 10, zIndex: 1 }} pointerEvents="box-none">
@@ -1813,6 +1864,7 @@ export function FormularioReporte({
             <CeuExpandido
               fogos={fogosFolha}
               alturaFolha={tamanhoFolha.altura}
+              movimentoReduzido={movimentoReduzidoFolha}
               aoTerminarFogo={terminarFogoFolha}
               aoFechar={() => { setClimaExpandido(false); setFogosFolha([]); }}
             />

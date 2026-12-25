@@ -322,8 +322,20 @@ test('fogos paralelos sem erro de toque: coordenada segura e animacao estavel', 
   // Callback em ref: render novo nao reinicia fogos no ar (fila).
   assert.match(form, /aoTerminarRef/);
   assert.doesNotMatch(form, /movimentoReduzido, aoTerminar, progresso/);
-  // Subida curta e visivel, teto alto pra varios ao mesmo tempo.
-  assert.match(form, /Math\.min\(460, 240 \+ distanciaSubida/);
+  // Subida visivel da parte de baixo ate o ponto, teto alto pra
+  // varios ao mesmo tempo, sem fila entre cliques.
+  assert.match(form, /Math\.max\(380, Math\.min\(680, 320 \+ distanciaSubida/);
+  assert.match(form, /outputRange: \[alturaBase - 18, fogo\.y\]/);
+  // Movimento reduzido vem do pai ja resolvido: ler o hook dentro do
+  // fogo fazia todo fogo nascer estourando, sem subir, porque o hook
+  // comeca em true ate a consulta de acessibilidade responder.
+  assert.match(form, /movimentoReduzido: boolean;/);
+  assert.doesNotMatch(form, /const FogoArtificio[\s\S]{0,400}useMovimentoReduzido\(\)/);
+  // Cena e fogos memoizados: clique novo nao re-renderiza os fogos
+  // que ja estao no ar nem a cena inteira.
+  assert.match(form, /const FogoArtificio = memo/);
+  assert.match(form, /const CenaClimaNota = memo/);
+  assert.match(form, /const FundoCeuExpandido = memo/);
   assert.match(form, /slice\(-17\)/);
   // Nuvens ja nascem visiveis e atravessam sem pausa, notas 1, 2, 4 e 5.
   assert.match(form, /fase=\{0\.42\}/);
