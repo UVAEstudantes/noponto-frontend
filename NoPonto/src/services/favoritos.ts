@@ -122,10 +122,23 @@ export function criarColecaoFavoritos(storage: StorageFavoritos) {
     publicar({ linhas: [...snapshot.linhas, linha] });
     void persistir();
   };
+  // A lista que veio da conta substitui a local de uma vez (login em
+  // outro aparelho, troca de conta). Valida antes de publicar, como
+  // nas outras entradas, e persiste pelo mesmo caminho.
+  const substituir = (linhas: readonly LinhaFavorita[]) => {
+    if (snapshot.status !== "pronto") return;
+    const validas = lerFavoritos(JSON.stringify(linhas));
+    const iguais = validas.length === snapshot.linhas.length
+      && validas.every((linha, indice) => linha.linhaId === snapshot.linhas[indice]?.linhaId);
+    if (iguais) return;
+    revisao++;
+    publicar({ linhas: validas });
+    void persistir();
+  };
   return {
     getSnapshot: () => snapshot,
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    hidratar, alternar, remover, restaurar,
+    hidratar, alternar, remover, restaurar, substituir,
     tentarNovamente: () => snapshot.status === "erro" ? hidratar() : persistir(),
   };
 }

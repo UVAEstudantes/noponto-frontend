@@ -1,6 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { contaApi } from "./contaApi";
-import { criarContaSessao } from "./contaSessao";
+import { criarContaSessao, type SessaoConta } from "./contaSessao";
 import { obterInstalacaoId } from "./instalacaoId";
 
 // Token e nick ficam juntos no armazenamento seguro do aparelho. A
@@ -23,3 +23,28 @@ export const contaSessaoAparelho = criarContaSessao({
   },
   obterInstalacaoId,
 });
+
+// Leitura direta da sessão guardada, sem confirmar no servidor: a
+// sincronização de favoritos usa isso na abertura e o próprio GET de
+// favoritos valida o token.
+export async function lerSessaoGuardada(): Promise<SessaoConta | null> {
+  const bruto = await SecureStore.getItemAsync(
+    CHAVE_SESSAO_CONTA,
+    OPCOES_SESSAO,
+  );
+  if (!bruto) return null;
+  try {
+    const valor = JSON.parse(bruto) as Partial<SessaoConta>;
+    if (
+      typeof valor.nick !== "string" ||
+      !valor.nick.trim() ||
+      typeof valor.token !== "string" ||
+      !valor.token
+    ) {
+      return null;
+    }
+    return { nick: valor.nick.trim(), token: valor.token };
+  } catch {
+    return null;
+  }
+}
