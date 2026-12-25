@@ -80,6 +80,9 @@ export type AvaliacaoPublica = {
   criadoEm?: string;
   mesAno?: string;
   minha: boolean;
+  // Só na própria avaliação: oculta pela moderação, editar não
+  // volta a mostrar.
+  oculta?: boolean;
 };
 
 export type ResumoAvaliacoes = {
@@ -136,12 +139,18 @@ function objeto(valor: unknown): Record<string, unknown> | null {
     : null;
 }
 
-function etiquetasValidas(valor: unknown): EtiquetaAvaliacao[] {
+function etiquetasValidas(
+  valor: unknown,
+  tipoAlvo?: TipoAlvoAvaliacao,
+): EtiquetaAvaliacao[] {
   if (!Array.isArray(valor)) return [];
+  const validas = tipoAlvo
+    ? new Set<string>(etiquetasDoAlvo(tipoAlvo).map((item) => item.valor))
+    : ETIQUETAS_VALIDAS;
   const vistas = new Set<string>();
   const resultado: EtiquetaAvaliacao[] = [];
   for (const item of valor) {
-    if (typeof item === "string" && ETIQUETAS_VALIDAS.has(item) && !vistas.has(item)) {
+    if (typeof item === "string" && validas.has(item) && !vistas.has(item)) {
       vistas.add(item);
       resultado.push(item as EtiquetaAvaliacao);
       if (resultado.length >= MAXIMO_ETIQUETAS) break;
@@ -155,6 +164,7 @@ function etiquetasValidas(valor: unknown): EtiquetaAvaliacao[] {
 function avaliacaoValida(
   valor: unknown,
   nomeObrigatorio = true,
+  tipoAlvo?: TipoAlvoAvaliacao,
 ): AvaliacaoPublica | null {
   const corpo = objeto(valor);
   if (!corpo) return null;
@@ -173,7 +183,7 @@ function avaliacaoValida(
     id: typeof corpo.id === "string" ? corpo.id : "",
     nomeExibicao,
     nota,
-    etiquetas: etiquetasValidas(corpo.etiquetas),
+    etiquetas: etiquetasValidas(corpo.etiquetas, tipoAlvo),
     comentario:
       typeof corpo.comentario === "string"
         ? corpo.comentario.trim().slice(0, COMENTARIO_MAXIMO)
@@ -189,17 +199,22 @@ function avaliacaoValida(
         ? corpo.mesAno.trim()
         : undefined,
     minha: corpo.minha === true,
+    oculta: corpo.oculta === true,
   };
 }
 
 function etiquetasResumoValidas(
   valor: unknown,
+  tipoAlvo?: TipoAlvoAvaliacao,
 ): ResumoAvaliacoes["etiquetas"] {
+  const validas = tipoAlvo
+    ? new Set<string>(etiquetasDoAlvo(tipoAlvo).map((item) => item.valor))
+    : ETIQUETAS_VALIDAS;
   const resultado: ResumoAvaliacoes["etiquetas"] = [];
   const registrar = (etiqueta: string, totalBruto: unknown) => {
     const total = Number(totalBruto);
     if (
-      ETIQUETAS_VALIDAS.has(etiqueta) &&
+      validas.has(etiqueta) &&
       Number.isFinite(total) &&
       total > 0 &&
       !resultado.some((item) => item.etiqueta === etiqueta)
@@ -271,6 +286,7 @@ function distribuicaoValida(
 export function interpretarPaginaAvaliacoes(
   valor: unknown,
   paginaPedida: number,
+  tipoAlvo?: TipoAlvoAvaliacao,
 ): PaginaAvaliacoes {
   const corpo = objeto(valor);
   if (!corpo) {
@@ -288,7 +304,7 @@ export function interpretarPaginaAvaliacoes(
   const mediaBruta = Number(corpo.media);
   const comentarios = Array.isArray(corpo.comentarios)
     ? corpo.comentarios
-        .map((item) => avaliacaoValida(item))
+        .map((item) => avaliacaoValida(item, true, tipoAlvo))
         .filter((item): item is AvaliacaoPublica => !!item)
     : [];
   const paginaBruta = Number(corpo.pagina);
@@ -316,7 +332,9 @@ export function interpretarPaginaAvaliacoes(
       distribuicao: mostrarResumo
         ? distribuicaoValida(corpo.distribuicao)
         : null,
-      etiquetas: mostrarResumo ? etiquetasResumoValidas(corpo.etiquetas) : [],
+      etiquetas: mostrarResumo
+        ? etiquetasResumoValidas(corpo.etiquetas, tipoAlvo)
+        : [],
     },
     comentarios,
     minhaAvaliacao: null,
@@ -472,7 +490,7 @@ export function criarAvaliacoesApi(
         "GET",
         `/avaliacoes?${consulta(tipoAlvo, alvoId, modal)}&pagina=${pagina}&tamanho=${TAMANHO_PAGINA_AVALIACOES}`,
       );
-      const resultado = interpretarPaginaAvaliacoes(corpo, pagina);
+      const resultado = interpretarPaginaAvaliacoes(corpo, pagina, tipoAlvo);
       if (token) {
         // A própria avaliação vem da rota autenticada; sem ela (404)
         // ou com falha nessa leitura, a lista pública continua válida.
@@ -486,6 +504,7 @@ export function criarAvaliacoesApi(
           const minha = avaliacaoValida(
             registro?.avaliacao ?? minhaBruta,
             false,
+            tipoAlvo,
           );
           if (minha) {
             minha.minha = true;
@@ -510,12 +529,12 @@ export function criarAvaliacoesApi(
           alvoId: pedido.alvoId,
           ...(pedido.modal ? { modal: pedido.modal } : {}),
           nota: pedido.nota,
-          etiquetas: etiquetasValidas(pedido.etiquetas),
+          etiquetas: etiquetasValidas(pedido.etiquetas, pedido.tipoAlvo),
           comentario: pedido.comentario.trim(),
         },
       });
       const registro = objeto(corpo);
-      return avaliacaoValida(registro?.avaliacao ?? corpo, false);
+      return avaliacaoValida(registro?.avaliacao ?? corpo, false, pedido.tipoAlvo);
     },
     async apagar(token, tipoAlvo, alvoId, modal) {
       await chamar(

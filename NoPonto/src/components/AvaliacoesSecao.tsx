@@ -286,7 +286,7 @@ export default function AvaliacoesSecao({
     setSalvando(true);
     setErroFormulario("");
     try {
-      await avaliacoesApi.salvar(sessao.token, {
+      const salva = await avaliacoesApi.salvar(sessao.token, {
         tipoAlvo,
         alvoId,
         nota,
@@ -296,9 +296,11 @@ export default function AvaliacoesSecao({
       });
       setFormularioAberto(false);
       setFeedback(
-        minha
-          ? "Sua avaliação foi atualizada."
-          : "Avaliação publicada. Obrigado por ajudar outras pessoas.",
+        salva?.oculta
+          ? "Sua avaliação foi salva, mas está oculta pela moderação e não aparece para outras pessoas."
+          : minha
+            ? "Sua avaliação foi atualizada."
+            : "Avaliação publicada. Obrigado por ajudar outras pessoas.",
       );
       hapticConfirmacao();
       await carregar(1, sessao.token);
@@ -561,10 +563,19 @@ export default function AvaliacoesSecao({
 
       {!formularioAberto ? (
         sessao?.nomeExibicao ? (
-          <View style={{ flexDirection: "row" }}>
-            <BotaoAvaliacao onPress={abrirFormulario}>
-              {minha ? "Editar minha avaliação" : `Avaliar ${rotuloAlvo}`}
-            </BotaoAvaliacao>
+          <View style={{ gap: 10 }}>
+            {minha?.oculta && (
+              <Text style={secundario}>
+                Sua avaliação está oculta pela moderação e não aparece
+                para outras pessoas. Editar não volta a mostrar; você
+                pode apagar quando quiser.
+              </Text>
+            )}
+            <View style={{ flexDirection: "row" }}>
+              <BotaoAvaliacao onPress={abrirFormulario}>
+                {minha ? "Editar minha avaliação" : `Avaliar ${rotuloAlvo}`}
+              </BotaoAvaliacao>
+            </View>
           </View>
         ) : sessao ? (
           <View style={{ gap: 10 }}>

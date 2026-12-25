@@ -148,6 +148,7 @@ test("API lista público, busca a minha e salva/apaga na rota da conta", async (
       etiquetas: ["coberta"],
       comentario: "Minha.",
       mesAno: "2026-12",
+      oculta: true,
     }),
     resposta(200, {
       nomeExibicao: "ana",
@@ -168,6 +169,9 @@ test("API lista público, busca a minha e salva/apaga na rota da conta", async (
   const pagina = await api.listar("linha", "linha-838", 1, "token", "onibus");
   assert.equal(pagina.minhaAvaliacao?.nota, 4);
   assert.equal(pagina.minhaAvaliacao?.minha, true);
+  assert.equal(pagina.minhaAvaliacao?.oculta, true);
+  // Etiqueta de parada não entra em avaliação de linha.
+  assert.deepEqual(pagina.minhaAvaliacao?.etiquetas, []);
   const salva = await api.salvar("token", {
     tipoAlvo: "parada",
     alvoId: "parada-1",
