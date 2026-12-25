@@ -38,6 +38,16 @@ export function normalizarNick(nick: string): string {
   return nick.trim().replace(/^@+/, "").toLocaleLowerCase("pt-BR");
 }
 
+// Nome de exibição aceita acento; o servidor normaliza na gravação.
+// Aqui só caixa e @ são ajustados, o acento digitado é preservado.
+export function normalizarNomeExibicao(nome: string): string {
+  return nome.trim().replace(/^@+/, "").toLocaleLowerCase("pt-BR");
+}
+
+function semAcento(valor: string): string {
+  return valor.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
 export function validarNick(
   nickBruto: string,
   opcoes: { criacao?: boolean } = {},
@@ -68,11 +78,24 @@ export function validarNomeExibicao(
   nomeBruto: string,
   login = "",
 ): string | null {
-  const nome = normalizarNick(nomeBruto);
+  const nome = normalizarNomeExibicao(nomeBruto);
   if (!nome) return "Digite um nome de exibição.";
-  const formato = validarNick(nome, { criacao: true });
-  if (formato) return formato;
-  if (login && nome === normalizarNick(login)) {
+  if (nome.length < NICK_MINIMO || nome.length > NICK_MAXIMO) {
+    return `Use de ${NICK_MINIMO} a ${NICK_MAXIMO} caracteres.`;
+  }
+  if (!/^[a-zà-ÿ0-9_]+$/.test(nome)) {
+    return "Use só letras, números e _.";
+  }
+  if (nome.startsWith("_") || nome.endsWith("_")) {
+    return "Não comece nem termine com _.";
+  }
+  if (nome.includes("__")) return "Não use __ seguido.";
+  if (NICKS_RESERVADOS.has(semAcento(nome).replace(/_/g, ""))) {
+    return "Esse nome está indisponível.";
+  }
+  // Comparação sem acento: como o servidor normaliza, "aná" e o
+  // login "ana" virariam o mesmo nome público.
+  if (login && semAcento(nome) === semAcento(normalizarNick(login))) {
     return "O nome de exibição precisa ser diferente do login, porque o login é privado e não pode aparecer para outras pessoas.";
   }
   return null;

@@ -69,10 +69,10 @@ export type ContaApi = {
   ) => Promise<SessaoContaResposta>;
   // Só diz se está livre, sem revelar se o conflito é com o login ou
   // com o nome de exibição de alguém.
-  disponibilidade: (pedido: {
-    nick?: string;
-    nomeExibicao?: string;
-  }) => Promise<boolean>;
+  disponibilidade: (
+    pedido: { nick?: string; nomeExibicao?: string },
+    instalacaoId: string,
+  ) => Promise<boolean>;
   definirNomeExibicao: (
     token: string,
     nomeExibicao: string,
@@ -388,7 +388,7 @@ export function criarContaApi(
         }),
       );
     },
-    async disponibilidade(pedido) {
+    async disponibilidade(pedido, instalacaoId) {
       const corpo = objeto(
         await chamar("POST", "/conta/disponibilidade", {
           corpo: {
@@ -396,6 +396,7 @@ export function criarContaApi(
             ...(pedido.nomeExibicao
               ? { nomeExibicao: pedido.nomeExibicao }
               : {}),
+            instalacaoId,
           },
           nomeGenerico: true,
         }),

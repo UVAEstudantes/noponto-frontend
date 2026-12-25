@@ -41,6 +41,9 @@ test("nick normaliza caixa e @, valida formato e regras de criação", () => {
 
 test("nome de exibição segue o formato e precisa diferir do login", () => {
   assert.equal(validarNomeExibicao("ana_no_rio", "ana_login"), null);
+  // Acento é aceito no nome de exibição; o servidor normaliza.
+  assert.equal(validarNomeExibicao("aná_no_rio", "ana_login"), null);
+  assert.match(validarNomeExibicao("aná", "ana") ?? "", /diferente do login/);
   assert.match(validarNomeExibicao("", "ana") ?? "", /nome de exibição/);
   assert.match(validarNomeExibicao("_ana", "outra") ?? "", /Não comece/);
   assert.match(validarNomeExibicao("ana__rio", "outra") ?? "", /__/);
@@ -490,7 +493,7 @@ test("disponibilidade e troca de nome usam o contrato e erro genérico", async (
     () => "https://api.exemplo.test",
   );
   assert.equal(
-    await api.disponibilidade({ nick: "ana_login", nomeExibicao: "ana" }),
+    await api.disponibilidade({ nick: "ana_login", nomeExibicao: "ana" }, "inst-1"),
     false,
   );
   assert.equal(await api.definirNomeExibicao("token", "ana_no_rio"), "ana_no_rio");
@@ -520,6 +523,7 @@ test("disponibilidade e troca de nome usam o contrato e erro genérico", async (
   assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
     nick: "ana_login",
     nomeExibicao: "ana",
+    instalacaoId: "inst-1",
   });
   assert.deepEqual(JSON.parse(String(chamadas[1].init.body)), {
     nomeExibicao: "ana_no_rio",

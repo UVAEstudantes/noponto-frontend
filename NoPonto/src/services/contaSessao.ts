@@ -2,6 +2,7 @@ import { ErroConta, type ContaApi } from "./contaApi";
 import {
   normalizarCodigoRecuperacao,
   normalizarNick,
+  normalizarNomeExibicao,
 } from "./contaValidacao";
 
 // Sessão da conta neste aparelho. O armazenamento seguro entra por
@@ -142,7 +143,7 @@ export function criarContaSessao(deps: {
         ? await deps.api.criar(
             normalizarNick(nick),
             senha,
-            normalizarNick(nomeExibicao ?? ""),
+            normalizarNomeExibicao(nomeExibicao ?? ""),
             instalacaoId,
           )
         : acao === "recuperar"
@@ -219,18 +220,21 @@ export function criarContaSessao(deps: {
     criar: (nick, senha, nomeExibicao) =>
       autenticar("criar", nick, senha, undefined, nomeExibicao),
 
-    disponibilidade: (pedido) =>
-      deps.api.disponibilidade({
-        ...(pedido.nick ? { nick: normalizarNick(pedido.nick) } : {}),
-        ...(pedido.nomeExibicao
-          ? { nomeExibicao: normalizarNick(pedido.nomeExibicao) }
-          : {}),
-      }),
+    disponibilidade: async (pedido) =>
+      deps.api.disponibilidade(
+        {
+          ...(pedido.nick ? { nick: normalizarNick(pedido.nick) } : {}),
+          ...(pedido.nomeExibicao
+            ? { nomeExibicao: normalizarNomeExibicao(pedido.nomeExibicao) }
+            : {}),
+        },
+        await deps.obterInstalacaoId(),
+      ),
 
     async definirNomeExibicao(sessao, nomeExibicao) {
       const salvo = await deps.api.definirNomeExibicao(
         sessao.token,
-        normalizarNick(nomeExibicao),
+        normalizarNomeExibicao(nomeExibicao),
       );
       const atualizada: SessaoConta = { ...sessao, nomeExibicao: salvo };
       await guardar(atualizada).catch(() => {});

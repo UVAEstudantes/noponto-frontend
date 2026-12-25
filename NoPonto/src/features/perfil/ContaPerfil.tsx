@@ -1000,7 +1000,7 @@ export default function ContaPerfil() {
       autoComplete="off"
       returnKeyType="next"
       placeholder="como_voce_aparece"
-      ajuda="É como você aparece para outras pessoas, por exemplo em avaliações. Precisa ser diferente do login."
+      ajuda="É como você aparece para outras pessoas, por exemplo em avaliações. Pode ter acento e precisa ser diferente do login."
       erro={erros.nomeExibicao}
       editable={!ocupado}
       onChangeText={trocarNomeExibicao}
