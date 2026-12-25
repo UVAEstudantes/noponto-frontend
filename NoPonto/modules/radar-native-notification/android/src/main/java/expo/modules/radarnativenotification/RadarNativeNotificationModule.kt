@@ -512,7 +512,10 @@ class RadarNativeNotificationModule : Module() {
       val routeType = safeOptionalText(item, "tipoRota", 16)
       val isRail = modal?.equals("trem", ignoreCase = true) == true
         || routeType?.equals("trem", ignoreCase = true) == true
-      val maxLineCodeLength = if (isRail) 80 else 12
+      // Barca e VLT tem codigo tecnico longo (BARCA-ARARIBOIA,
+      // BARCA-MANGARATIBA-ILHA-GRANDE): o teto de 12 do onibus
+      // rejeitava o payload inteiro e a sessao nunca anunciava.
+      val maxLineCodeLength = if (isRail || modal?.lowercase() in setOf("barca", "barcas", "vlt", "metro")) 40 else 12
       val code = (item.opt("codigoLinha") as? String)?.trim()
         ?.takeIf { it.isNotEmpty() && it.length <= maxLineCodeLength }
         ?: return rejectRemotePayload(if (isRail) "rail_line_code_invalid" else "line_code_invalid")
@@ -570,12 +573,12 @@ class RadarNativeNotificationModule : Module() {
       val railEta = if (railExpired) "desatualizado"
         else etaText(((deadline - now) / 1000).coerceAtLeast(0))
       RadarLinePresentation(
-        if (first.isRail) railDestination(first) else first.code,
+        if (first.isRail) railDestination(first) else seloLinhaRadar(first, stopName),
         group.any { it.priority },
         first.departure,
         if (first.isRail) railEta else (if (first.departure) "Saída em " else "") + etaText(first.etaSeconds),
         if (first.isRail) emptyList() else shown.drop(1).map { etaText(it.etaSeconds) },
-        if (first.isRail) railDetail(first) else null,
+        if (first.isRail) railDetail(first) else detalheLinhaRadar(first, stopName),
         first.isRail && !first.departure && first.railStatus != "Scheduled" && !railExpired && deadline - now < 60_000,
         deadline.takeIf { first.isRail },
         dataUntil,
@@ -623,6 +626,81 @@ class RadarNativeNotificationModule : Module() {
     }
     val position = ParsePosition(0)
     return parser.parse(normalized, position)?.time?.takeIf { position.index == normalized.length }
+  }
+
+
+  // Selo e detalhe da notificacao rica com a mesma identidade da tela
+  // e da voz: VLT "4 Laranja" (detalhe "Linha 4 Laranja"), barca pelo
+  // destino da saida nesta estacao. Codigo tecnico nunca vai ao selo.
+  private fun numeroCorLinhaRadar(item: RadarRemoteItem): Pair<String, String>? {
+    val modal = item.modal?.lowercase()
+    if (modal != "vlt" && modal != "metro") return null
+    val numero = Regex("(?<![0-9])([1-4])(?![0-9])")
+      .find("${item.code} ${item.lineName.orEmpty()}")?.groupValues?.get(1) ?: return null
+    val cores = if (modal == "metro") {
+      mapOf("1" to "Azul", "2" to "Verde", "4" to "Amarela")
+    } else {
+      mapOf("1" to "Azul", "2" to "Verde", "3" to "Amarela", "4" to "Laranja")
+    }
+    val cor = cores[numero] ?: return numero to "Linha $numero"
+    return "$numero $cor" to "Linha $numero $cor"
+  }
+
+  private fun normalizarNomeRadar(valor: String): String =
+    java.text.Normalizer.normalize(valor.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+      .replace(Regex("\\p{Mn}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
+
+  private fun destinoBarcaRadar(item: RadarRemoteItem, stopName: String): String? {
+    if (item.modal?.lowercase() !in setOf("barca", "barcas")) return null
+    val informado = item.destinationName?.substringBefore("::")?.trim()
+      ?.replace(Regex("(?i)^para\\s+"), "")?.takeIf(String::isNotBlank)
+    fun mesmoLugar(a: String, b: String): Boolean {
+      val x = normalizarNomeRadar(a)
+      val y = normalizarNomeRadar(b)
+      return x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x))
+    }
+    if (informado != null && !mesmoLugar(informado, stopName)) return informado
+    val codigo = item.code.trim().uppercase(Locale.ROOT)
+    if (normalizarNomeRadar(stopName).let { it.contains("abraao") || it.contains("ilha grande") }) {
+      return when {
+        codigo.contains("MANGARATIBA") -> "Mangaratiba"
+        codigo.contains("ANGRA") -> "Angra dos Reis"
+        else -> informado
+      }
+    }
+    val outro = when (codigo) {
+      "BARCA-ARARIBOIA", "BARCA-CHARITAS", "BARCA-PAQUETA", "BARCA-COCOTA" -> "Praça XV"
+      "BARCA-MANGARATIBA-ILHA-GRANDE", "BARCA-ANGRA-ILHA-GRANDE" -> "Ilha Grande"
+      else -> null
+    } ?: return informado
+    if (!mesmoLugar(outro, stopName)) return outro
+    return when (codigo) {
+      "BARCA-ARARIBOIA" -> "Arariboia"
+      "BARCA-CHARITAS" -> "Charitas"
+      "BARCA-PAQUETA" -> "Paquetá"
+      "BARCA-COCOTA" -> "Cocotá"
+      "BARCA-MANGARATIBA-ILHA-GRANDE" -> "Mangaratiba"
+      "BARCA-ANGRA-ILHA-GRANDE" -> "Angra dos Reis"
+      else -> informado
+    }
+  }
+
+  private fun seloLinhaRadar(item: RadarRemoteItem, stopName: String): String {
+    numeroCorLinhaRadar(item)?.let { return it.first }
+    destinoBarcaRadar(item, stopName)?.let { destino ->
+      return if (destino.length <= 12) "→ $destino" else "Barca"
+    }
+    return item.code
+  }
+
+  private fun detalheLinhaRadar(item: RadarRemoteItem, stopName: String): String? {
+    numeroCorLinhaRadar(item)?.let { (_, nome) ->
+      val destino = item.destinationName?.substringBefore("::")?.trim()
+        ?.takeIf(String::isNotBlank)
+      return if (destino != null) "$nome · $destino" else nome
+    }
+    destinoBarcaRadar(item, stopName)?.let { return "Barca para $it · saída pela grade" }
+    return item.destinationName?.substringBefore("::")?.trim()?.takeIf(String::isNotBlank)
   }
 
   private fun railDestination(item: RadarRemoteItem) = item.destinationName?.take(32) ?: "Destino não informado"
@@ -689,12 +767,13 @@ class RadarNativeNotificationModule : Module() {
     val array = root.optJSONArray("linhas") ?: JSONArray()
     val lines = (0 until minOf(array.length(), MAX_LINES)).mapNotNull { index ->
       val line = array.optJSONObject(index) ?: return@mapNotNull null
-      val code = line.optString("codigo").trim().take(12)
+      val code = line.optString("codigo").trim().take(16)
       val eta = line.optString("principal").trim().take(24)
       if (code.isEmpty() || eta.isEmpty()) return@mapNotNull null
       val next = line.optJSONArray("proximas") ?: JSONArray()
       RadarLinePresentation(code, line.optBoolean("prioritaria"), line.optString("eventType") == "DEPARTURE", eta,
-        (0 until minOf(next.length(), 2)).mapNotNull { next.optString(it).trim().take(24).takeIf(String::isNotEmpty) })
+        (0 until minOf(next.length(), 2)).mapNotNull { next.optString(it).trim().take(24).takeIf(String::isNotEmpty) },
+        line.optString("detalhe").trim().take(80).takeIf(String::isNotEmpty))
     }
     return RadarPresentation(root.optString("paradaNome", "Parada").trim().take(60).ifEmpty { "Parada" },
       lines, root.optInt("maisLinhas").coerceIn(0, 999), root.optInt("maisPrevisoes").coerceIn(0, 999),
@@ -775,7 +854,7 @@ class RadarNativeNotificationModule : Module() {
         setInt(R.id.heads_up_badge, "setBackgroundResource",
           if (it.priority) R.drawable.radar_route_badge else R.drawable.radar_route_badge_normal)
         setTextViewText(R.id.heads_up_eta, it.eta)
-        val detail = it.detail ?: nextText(it)
+        val detail = listOfNotNull(it.detail, nextText(it).takeIf(String::isNotEmpty)).joinToString(" · ")
         setTextViewText(R.id.heads_up_next, detail)
         // Proximos horarios ficam no recolhido e no expandido: uma
         // terceira linha estoura a altura do heads-up no MIUI.
@@ -796,14 +875,14 @@ class RadarNativeNotificationModule : Module() {
       first?.let {
         setBadge(this, R.id.route_one_badge_priority, R.id.route_one_badge_normal, it)
         setTextViewText(R.id.route_one_eta, it.eta)
-        val detail = it.detail ?: nextText(it)
+        val detail = listOfNotNull(it.detail, nextText(it).takeIf(String::isNotEmpty)).joinToString(" · ")
         setTextViewText(R.id.route_one_next, detail)
         setViewVisibility(R.id.route_one_next, if (detail.isEmpty()) View.GONE else View.VISIBLE)
       }
       second?.let {
         setBadge(this, R.id.route_two_badge_priority, R.id.route_two_badge_normal, it)
         setTextViewText(R.id.route_two_eta, it.eta)
-        val detail = it.detail ?: nextText(it)
+        val detail = listOfNotNull(it.detail, nextText(it).takeIf(String::isNotEmpty)).joinToString(" · ")
         setTextViewText(R.id.route_two_next, detail)
         setViewVisibility(R.id.route_two_next, if (detail.isEmpty()) View.GONE else View.VISIBLE)
       }

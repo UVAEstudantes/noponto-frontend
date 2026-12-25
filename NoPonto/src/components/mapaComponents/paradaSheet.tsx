@@ -12,6 +12,7 @@ import { Parada } from "@/src/types/transporte";
 import { Bell, ChevronDown, ChevronRight, ChevronUp, Clock3,
   Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
+import { FormularioReporte } from "../FormularioReporte";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Dimensions, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
@@ -32,7 +33,7 @@ import {
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
-import { textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
+import { apresentarEventoBarca, textoFrescorConsulta, tituloProximosVeiculos } from "@/src/services/apresentacaoRadar";
 import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import { gateway } from "@/src/services/gateway";
 import type { VinculoParada } from '@/src/services/radarParada';
@@ -277,6 +278,7 @@ const ParadaSheet = ({
     rotulo: /santa\s*cruz/i.test(v.destino) ? 'Santa Cruz' : /central/i.test(v.destino) ? 'Central' : null,
   })).filter(v => v.rotulo);
   const [selecao, setSelecao] = useState<{ parada: string; sentido: string } | null>(null);
+  const [reporteAberto, setReporteAberto] = useState(false);
   const sentido = selecao && selecao.parada === parada?.paradaId && sentidos.some(v => v.sentidoId === selecao.sentido)
     ? selecao.sentido : (opcoesSentido.length ? opcoesSentido : sentidos).at(0)?.sentidoId;
   const [refreshBusy, setRefreshBusy] = useState(false);
@@ -913,12 +915,24 @@ const ParadaSheet = ({
                     ? c.cor
                     : misturar(c.cor, cores.fundoCard, 0.25);
                   const itemExpandido = chegadaExpandidaId === c.id;
+                  const barca = (c.modal ?? physicalModal) === "barca"
+                    ? apresentarEventoBarca({ eventType: c.eventType, destino: destinoLimpo,
+                      nomeLinha: c.lineName, nomeParada: parada?.nome })
+                    : null;
 
                   return renderRadarVehicleCard({cardKey:c.id,cores,accent:c.cor,badgeColor:indicadorCor,dark:temaAtual==='escuro',sheet:true,opacity:itemOpacity,
                     onPress:()=>setChegadaExpandidaId(current=>current===c.id?null:c.id),
                     badge: React.createElement(identidadeModalMapa(c.modal ?? physicalModal).Icon, { size: 19, color: indicadorCor }),
-                    title:apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:destinoLimpo,subtitleLines:1,
+                    title:barca ? barca.titulo : apresentarIdentidadeLinha({ codigo: c.codigo, nome: c.lineName, modal: c.modal ?? physicalModal }).titulo,titleColor:textoPrimario,subtitle:barca ? (c.lineName ?? destinoLimpo) : destinoLimpo,subtitleLines:1,
                     metadata:<View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 }}>
+                          {barca && (
+                            <Text style={{ fontSize: 11, fontWeight: "800", paddingHorizontal: 6,
+                              paddingVertical: 1, borderRadius: 999,
+                              color: barca.saida ? corStatus : cores.textoSecundario,
+                              backgroundColor: barca.saida ? fundoStatus : cores.fundoCard }}>
+                              {barca.selo}
+                            </Text>
+                          )}
                           <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
                             paddingVertical: 1, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
@@ -993,10 +1007,26 @@ const ParadaSheet = ({
                 <ChegadasSkeleton cores={cores} />
               ) : null}
                   {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" accessibilityLabel="Mostrar mais veículos" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
+              {!!parada && <Pressable accessibilityRole="button" accessibilityLabel="Algo errado nesta parada? Avisar o NoPonto" onPress={() => setReporteAberto(true)} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}>
+                <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: "600" }}>Algo errado nesta parada? Avisar</Text>
+              </Pressable>}
             </ScrollView>
           </Animated.View>
         )}
       </TutorialTarget>
+      <FormularioReporte
+        visivel={reporteAberto}
+        aoFechar={() => setReporteAberto(false)}
+        contexto="parada"
+        contextoEstruturado={{
+          origem: "parada",
+          modal: modalTitulo ?? undefined,
+          paradaId: parada?.paradaId,
+          paradaNome: parada?.nome,
+          linhaCodigo: linhas.length === 1 ? linhas[0].codigo : undefined,
+          linhaNome: linhas.length === 1 ? linhas[0].nomeExibicao : undefined,
+        }}
+      />
     </>
   );
 };

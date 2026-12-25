@@ -1,8 +1,13 @@
 import type { PreviaNotificacaoRadar } from './previaNotificacaoRadar';
 import type { CandidatoNotificacaoRadar } from './notificacoesRadar';
+import { identidadeRadarLinha } from './searchPresentation';
 
 export interface LinhaNotificacaoRadarNativa {
+  /** Selo curto da notificacao rica: "838", "4 Laranja" no VLT e o
+   * destino da saida na barca. Nunca o codigo tecnico; o detalhe
+   * traz o nome inteiro ("Linha 4 Laranja", "Barca para Praça XV"). */
   codigo: string;
+  detalhe?: string | null;
   prioritaria: boolean;
   eventType: 'ARRIVAL' | 'DEPARTURE';
   principal: string;
@@ -56,9 +61,21 @@ export function adaptarPreviaRadarNativa(previa: NonNullable<PreviaNotificacaoRa
     const grupoPrincipal = compatíveis[0];
     const exibidos = grupoPrincipal.slice(0, 3);
     const principal = exibidos[0];
+    const identidade = identidadeRadarLinha({
+      codigo: principal.evento.codigoLinha, nome: principal.evento.lineName,
+      modal: principal.evento.modal, destino: principal.evento.destinationName,
+      paradaNome: previa.contexto.paradaNome,
+    });
     return {
       principalEm: principal.previstoEm,
-      codigo: principal.evento.codigoLinha,
+      codigo: identidade.categoria === 'vlt' || identidade.categoria === 'metro'
+        ? identidade.titulo.replace(/^Linha /, '')
+        : identidade.badge,
+      detalhe: identidade.categoria === 'barca'
+        ? `${identidade.titulo} · saída pela grade`
+        : identidade.categoria === 'vlt' || identidade.categoria === 'metro'
+          ? identidade.titulo + (identidade.destino ? ` · ${identidade.destino}` : '')
+          : identidade.destino,
       prioritaria: linhasPrioritarias.has(linhaId),
       eventType: principal.evento.eventType,
       principal: principal.evento.eventType === 'DEPARTURE' ? `Saída em ${etaCurto(principal.etaSeg)}` : etaCurto(principal.etaSeg),
@@ -72,8 +89,8 @@ export function adaptarPreviaRadarNativa(previa: NonNullable<PreviaNotificacaoRa
   const visiveis = porLinha.slice(0, 2);
   return {
     paradaNome: previa.contexto.paradaNome ?? 'Parada',
-    linhas: visiveis.map(({ codigo, prioritaria, eventType, principal, proximas }) =>
-      ({ codigo, prioritaria, eventType, principal, proximas })),
+    linhas: visiveis.map(({ codigo, detalhe, prioritaria, eventType, principal, proximas }) =>
+      ({ codigo, detalhe, prioritaria, eventType, principal, proximas })),
     maisLinhas: Math.max(0, porLinha.length - visiveis.length),
     maisPrevisoes: Math.max(0, porLinha.reduce((n, linha) => n + linha.total, 0)
       - visiveis.reduce((n, linha) => n + linha.exibidos, 0)),

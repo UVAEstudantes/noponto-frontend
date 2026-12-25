@@ -29,8 +29,8 @@ import type { TutorialMapEvent } from "@/src/components/tutorial/tutorialMapCont
 import SearchSections from "@/src/components/searchSections";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
-import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import type { LinhaFocoParada } from "@/src/components/mapaComponents/linhasDaParada";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
@@ -1456,11 +1456,18 @@ const Home = () => {
         modalSelecionadoId={viewMode === "favoritos" ? "favoritos" : normalModal}
         aoSelecionarModal={selecionarModalPainel}
         aoAdicionarLinha={adicionarLinha}
+        aoFocarLinha={(linha) => {
+          // Foco rapido da lista usa o mesmo modo foco da busca/parada:
+          // so esta linha no mapa, sem desligar as outras da lista.
+          focoRequestRef.current += 1;
+          setLinhaFoco({ ...linha, ativa: true });
+          setContainerAberto(false);
+        }}
         aoRecolher={aoRecolherLinhas}
         limiteLinhasAtingido={limiteDoModalAtingido(linhasSelecionadas, normalModal)}
       />
 
-      {linhaFoco && (() => {
+      {linhaFoco && !containerAberto && (() => {
         const identidade = identidadeModalMapa(linhaFoco.modal);
         const IconeFoco = identidade.Icon;
         return <View style={{ position: "absolute", left: 12, right: 12,
@@ -1481,37 +1488,40 @@ const Home = () => {
                 </Text>
                 {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).turistica && <SeloTuristica />}
               </View>
-              <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
-                {apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).subtitulo}
-              </Text>
-              <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700" }}>
-                Modo foco · {linhaFocoNaLista ? "Na lista normal" : "Temporária"}
-              </Text>
+              <TextoDeslizante
+                texto={apresentarIdentidadeLinha({ codigo: linhaFoco.linhaCodigo, nome: linhaFoco.subtitulo || linhaFoco.nomeExibicao, modal: linhaFoco.modal }).subtitulo}
+                style={{ color: cores.textoSecundario, fontSize: 12 }}
+              />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2,
+                alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3,
+                backgroundColor: cores.fundoSecundario }}>
+                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: linhaFoco.cor }} />
+                <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700" }}>
+                  Foco nesta linha · as outras estão escondidas
+                </Text>
+              </View>
             </View>
             <BotaoFechar rotulo="Sair do modo foco" tamanho={36} onPress={sairDoFoco} />
           </View>
           <View style={{ flexDirection: "row", gap: 8 }}>
-            <PressablePadrao semEscala disabled={linhaFocoNaLista}
+            <PressablePadrao semEscala
               accessibilityRole="button"
-              accessibilityLabel={linhaFocoNaLista ? "Linha já está na lista normal" : "Adicionar linha à lista normal"}
-              accessibilityState={{ disabled: linhaFocoNaLista }}
-              onPress={adicionarLinhaFoco}
+              accessibilityLabel={linhaFocoNaLista ? "Sair do foco e ver todas as linhas" : "Adicionar linha à lista normal"}
+              onPress={linhaFocoNaLista ? sairDoFoco : adicionarLinhaFoco}
               style={{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: "row",
                 alignItems: "center", justifyContent: "center", gap: 8, paddingHorizontal: 12,
-                backgroundColor: linhaFocoNaLista ? cores.fundoSecundario : cores.fundoPrimario }}>
-              {linhaFocoNaLista && <CheckSelecao selecionado tamanho={20} />}
-              <Text style={{ color: linhaFocoNaLista ? cores.textoPrimario : cores.textoSobrePrimario,
-                fontSize: 13, fontWeight: "800" }}>
-                {linhaFocoNaLista ? "Na lista normal" : "Adicionar à lista"}
+                backgroundColor: cores.fundoPrimario }}>
+              <Text style={{ color: cores.textoSobrePrimario, fontSize: 13, fontWeight: "800" }}>
+                {linhaFocoNaLista ? "Ver todas as linhas" : "Adicionar à lista"}
               </Text>
             </PressablePadrao>
             <PressablePadrao semEscala accessibilityRole="button"
-              accessibilityLabel="Sair do modo foco" onPress={sairDoFoco}
+              accessibilityLabel="Trocar a linha em foco" onPress={abrirLinhasMapa}
               style={{ minHeight: 48, borderRadius: 14, alignItems: "center",
                 justifyContent: "center", paddingHorizontal: 16,
                 backgroundColor: cores.fundoSecundario }}>
               <Text style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "800" }}>
-                Sair do foco
+                Trocar linha
               </Text>
             </PressablePadrao>
           </View>

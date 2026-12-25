@@ -137,6 +137,13 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
           `if(window.centerOnUser) window.centerOnUser(true);`,
         );
       },
+      definirModoPosicao: (nivel, navegacao) => {
+        if (nivel !== 1 && nivel !== 2 && nivel !== 3) return;
+        injectWebViewCommand(
+          webViewRef,
+          `if(window.definirModoPosicao) window.definirModoPosicao(${nivel}, ${Boolean(navegacao)});`,
+        );
+      },
       fitToCoordinates: (coordinates) => {
         injectWebViewCommand(
           webViewRef,
@@ -485,8 +492,11 @@ const MapaOSM = forwardRef<MapaOSMRef, MapaOSMProps>(
             if (payload?.type === "poi_click" && payload.poiId) {
               onPoiPress?.(String(payload.poiId));
             }
-            if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3 || payload.nivel === 4)) {
-              DeviceEventEmitter.emit("noponto:nivel-zoom", payload.nivel);
+            if (payload?.type === "user_zoom_level" && (payload.nivel === 1 || payload.nivel === 2 || payload.nivel === 3)) {
+              DeviceEventEmitter.emit("noponto:nivel-zoom", {
+                nivel: payload.nivel,
+                navegacao: Boolean(payload.navegacao),
+              });
             }
             if (__DEV__ && payload?.type === "realtime_metrics") {
               console.log("[MapaRealtime]", payload.metrics);

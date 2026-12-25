@@ -49,7 +49,7 @@ function BotaoReporteFlutuanteBase() {
         <Flag size={22} color={cores.iconePrimario} strokeWidth={2} />
       </PressablePadrao>
       </TutorialTarget>
-      <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" cartaoTutorial={<TutorialOverlay host="report" docked />} />
+      <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" contextoEstruturado={{ origem: "mapa" }} cartaoTutorial={<TutorialOverlay host="report" docked />} />
     </>
   );
 }

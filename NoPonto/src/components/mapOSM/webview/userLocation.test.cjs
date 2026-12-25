@@ -208,22 +208,42 @@ test('perto e na altura certa mas girado: centralizar restaura o norte',()=>{
  assert.equal(h.flights[0].pitch,0);
 });
 
-test('ciclo de zoom entra no modo direcao e volta ao padrao',()=>{
+test('ciclo do clique mantem as paradas e a navegacao e separada do zoom',()=>{
   const h=runtime();h.fix(0,0);h.tick();
   h.c.autoFollow=true;
   h.c.window.updateUserHeading(90);
-  // 2 -> 1 -> 3 -> 4 (direcao) -> 2, sempre ja enquadrado no nivel atual.
-  const niveis=[];
+  // Padrao -> perto -> longe -> navegacao no padrao -> padrao, sempre ja
+  // enquadrado no estado atual.
+  const estados=[];
   for(let i=0;i<4;i++){
     h.c.window.centerOnUser(true);
-    niveis.push(h.c.nivelZoomUsuario);
+    estados.push([h.c.nivelZoomUsuario,h.c.modoDirecao]);
     h.setCamera({center:{lat:0,lng:0},zoom:h.flights.at(-1).zoom,bearing:h.flights.at(-1).bearing});
     h.endMove();
   }
-  assert.deepEqual(niveis,[1,3,4,2]);
+  assert.deepEqual(estados,[[1,false],[3,false],[2,true],[2,false]]);
   assert.equal(h.flights[2].bearing,90);
   assert.equal(h.flights[3].bearing,0);
+});
+
+test('card define navegacao em perto e longe sem passar pelo ciclo',()=>{
+  const h=runtime();h.fix(0,0);h.tick();
+  h.c.window.updateUserHeading(90);
+  h.c.window.definirModoPosicao(1,true);
+  assert.equal(h.c.nivelZoomUsuario,1);
+  assert.equal(h.c.modoDirecao,true);
+  assert.equal(h.flights.at(-1).bearing,90);
+  const zoomPerto=h.flights.at(-1).zoom;
+  h.endMove();
+  h.c.window.definirModoPosicao(3,true);
+  assert.equal(h.c.nivelZoomUsuario,3);
+  assert.equal(h.c.modoDirecao,true);
+  assert.ok(h.flights.at(-1).zoom<zoomPerto);
+  assert.equal(h.flights.at(-1).bearing,90);
+  h.endMove();
+  h.c.window.definirModoPosicao(3,false);
   assert.equal(h.c.modoDirecao,false);
+  assert.equal(h.flights.at(-1).bearing,0);
 });
 
 test('bussola manda parado e GPS manda andando',()=>{
@@ -238,9 +258,10 @@ test('bussola manda parado e GPS manda andando',()=>{
 
 test('arrastar sai do modo direcao',()=>{
   const h=runtime();h.fix(0,0);h.tick();
-  h.c.autoFollow=true;h.c.modoDirecao=true;h.c.nivelZoomUsuario=4;
+  h.c.autoFollow=true;h.c.modoDirecao=true;h.c.nivelZoomUsuario=1;
   h.c.gestures.dragstart();
   assert.equal(h.c.modoDirecao,false);
-  assert.equal(h.c.nivelZoomUsuario,2);
+  // Sair da navegacao nao mexe na altura escolhida.
+  assert.equal(h.c.nivelZoomUsuario,1);
   assert.equal(h.c.autoFollow,false);
 });

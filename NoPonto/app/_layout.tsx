@@ -4,6 +4,7 @@ import { AtualizacaoOtaHost } from '../src/components/AtualizacaoOta';
 import { AvisoPrevioRadar } from '../src/components/AvisoPrevioRadar';
 import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
+import { FronteiraErro } from '../src/components/FronteiraErro';
 import { ToastAcaoHost } from '../src/components/ui/ToastAcao';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
@@ -40,6 +41,15 @@ const startupSession = globalThis as typeof globalThis & {
 // sem arrastar Tabs, NavBar e hosts globais junto.
 const RegistraRotaDiagnostico = () => {
   const rotaAtual = usePathname();
+  const anterior = useRef<string | null>(null);
+  useEffect(() => {
+    // So o nome da tela, nunca parametro ou busca.
+    const tela = funcionalidadeDaRota(rotaAtual);
+    if (tela && tela !== anterior.current) {
+      anterior.current = tela;
+      registrarEventoDiagnostico(`tela ${tela}`, 'navegacao');
+    }
+  }, [rotaAtual]);
   return null;
 };
 
@@ -187,7 +197,7 @@ const _layout = () => {
       <ProvedorTema>
         <ProvedorIndicadores>
           <PaperProvider>
-            <TutorialProvider><ConteudoLayout /></TutorialProvider>
+            <TutorialProvider><FronteiraErro><ConteudoLayout /></FronteiraErro></TutorialProvider>
           </PaperProvider>
         </ProvedorIndicadores>
       </ProvedorTema>

@@ -2,7 +2,7 @@
   "expo": {
     "name": "No Ponto",
     "slug": "NoPonto",
-    "version": "1.8.2-beta",
+    "version": "1.8.3-beta",
     "orientation": "portrait",
     "icon": "./assets/noponto_launcher_legacy.png",
     "scheme": "noponto",
@@ -81,9 +81,7 @@
         "projectId": "ab3db7e8-2478-49d6-a339-e639dcce1a34"
       }
     },
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.8.2-beta",
     "updates": {
       "url": "https://u.expo.dev/ab3db7e8-2478-49d6-a339-e639dcce1a34",
       "enabled": true,

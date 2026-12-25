@@ -1,3 +1,4 @@
+import { registrarEventoDiagnostico } from './diagnostico';
 import { AppState, Platform } from "react-native";
 
 import { gateway, gatewayHubUrl } from './gateway';
@@ -201,9 +202,9 @@ export function iniciarGpsHub(
     physicalListeners.forEach(listener => listener(snapshot));
   });
 
-  connection.onreconnecting(() => { physicalListeners.forEach((fn) => fn({ resetPhysicalPresence: true })); gpsSnapshotGuard.invalidarLeituras(); console.log("🔄 reconectando SignalR..."); });
-  connection.onreconnected(() => { gpsSnapshotGuard.invalidarLeituras(); geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); void reconciliarInscricoesGps(); void reconcilePhysicalPresence(); console.log("✅ reconectado"); });
-  connection.onclose(() => { if (!paradaIntencional && !gatewayChanging && temDemanda()) void gateway.hubFailure(); physicalListeners.forEach((fn) => fn({ resetPhysicalPresence: true })); gpsSnapshotGuard.invalidarLeituras(); geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); console.log("❌ conexão encerrada"); });
+  connection.onreconnecting(() => { registrarEventoDiagnostico('signalr reconectando', 'signalr'); physicalListeners.forEach((fn) => fn({ resetPhysicalPresence: true })); gpsSnapshotGuard.invalidarLeituras(); console.log("🔄 reconectando SignalR..."); });
+  connection.onreconnected(() => { registrarEventoDiagnostico('signalr reconectado', 'signalr'); gpsSnapshotGuard.invalidarLeituras(); geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); void reconciliarInscricoesGps(); void reconcilePhysicalPresence(); console.log("✅ reconectado"); });
+  connection.onclose(() => { registrarEventoDiagnostico('signalr fechou', 'signalr'); if (!paradaIntencional && !gatewayChanging && temDemanda()) void gateway.hubFailure(); physicalListeners.forEach((fn) => fn({ resetPhysicalPresence: true })); gpsSnapshotGuard.invalidarLeituras(); geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); console.log("❌ conexão encerrada"); });
 
   return connection;
 }
@@ -226,10 +227,10 @@ export function conectarGpsHub(): Promise<void> {
       await connection.start();
       if (!suspenso && !gatewayChanging && temDemanda()) gateway.hubConnected();
       gpsSnapshotGuard.invalidarLeituras();
-      geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); console.log("✅ SignalR conectado");
+      geracaoConexao++; inscritas.clear(); physicalSubscribed.clear(); registrarEventoDiagnostico('signalr conectado', 'signalr'); console.log("✅ SignalR conectado");
     } catch (err) {
       if (!gatewayChanging && temDemanda()) void gateway.hubFailure();
-      console.error("Erro ao conectar SignalR", err);
+      registrarEventoDiagnostico('signalr falhou ao conectar', 'signalr'); console.error("Erro ao conectar SignalR", err);
     }
   });
   const finalized = pending.finally(() => { if (conexaoPendente === finalized) conexaoPendente = null; });

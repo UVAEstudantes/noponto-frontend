@@ -24,7 +24,8 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import { rotuloTipoBusca } from "@/src/services/searchContext";
 import type { CategoriaTransporteV2 } from "@/src/types/estruturaV2";
-import { chegadasDoRadar, diferenciarCandidatasSeletor, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
+import { apresentarEventoBarca, chegadasDoRadar, diferenciarCandidatasSeletor, resumoConsultaParada } from "@/src/services/apresentacaoRadar";
+import { formatarTempoEspera } from "@/src/services/tempoEspera";
 import {renderTerminalPresenceSection} from './terminalPresenceSection';
 import {renderRadarVehicleCard} from './radarVehicleCardView';
 import {fundoIdentificador,identidadeVeiculoRadar,textoSobreCor} from './radarVehicleCard';
@@ -164,8 +165,12 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
     && radar.eventos.every((evento) => evento.eventType === "DEPARTURE");
   const preposicao = /^estação\b/i.test(nomeParada ?? "") ? "na"
     : /^terminal\b/i.test(nomeParada ?? "") ? "no" : "em";
+  const temSaidaBarca = radar.eventos.some((evento) => evento.modal === "barca"
+    && evento.eventType === "DEPARTURE");
   const titulo = nomeParada
-    ? `${apenasPartidas ? "Saindo de" : `Chegando ${preposicao}`} ${nomeParada}`
+    ? modal === "barca"
+      ? temSaidaBarca ? `Saídas de ${nomeParada}` : `Barcas em ${nomeParada}`
+      : `${apenasPartidas ? "Saindo de" : `Chegando ${preposicao}`} ${nomeParada}`
     : "Parada não selecionada";
   const metros = (value: number) => value >= 1000 ? `${(value / 1000).toFixed(1)} km` : `${Math.round(value)} m`;
   const corConsulta = radar.statusConsulta === "erro" ? cores.perigo
@@ -293,11 +298,19 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
           distanciaMetros: chegada.distanciaMetros,
         }) : undefined;
         const expandido = expandidoId === evento.eventId;
+        const barca = evento.modal === "barca"
+          ? apresentarEventoBarca({ eventType: evento.eventType, destino,
+            nomeLinha: linha?.nomeExibicao ?? chegada.lineName, nomeParada })
+          : null;
+        const tempoTexto = formatarTempoEspera(chegada.etaSeg);
         return renderRadarVehicleCard({cardKey:evento.eventId,cores,accent:cor,badgeColor:fundoIdentificador(linha?.cor??cor),dark:escuro,first:index===0,
           onPress:()=>setExpandidoId(atual=>atual===evento.eventId?null:evento.eventId),expanded:expandido,
-          accessibilityLabel:`${apresentarIdentidadeLinha({codigo:evento.codigoLinha,modal:evento.modal}).titulo}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${minutos == null ? "horário indisponível" : `${minutos} minutos`}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
+          accessibilityLabel:barca
+            ? `${barca.titulo}, ${barca.selo.toLocaleLowerCase("pt-BR")}, ${tempoTexto ? `em ${tempoTexto}` : "horário indisponível"}${chegada.horarioPrevistoLocal ? `, às ${chegada.horarioPrevistoLocal}` : ''}`
+            : `${apresentarIdentidadeLinha({codigo:evento.codigoLinha,modal:evento.modal}).titulo}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${tempoTexto ? `em ${tempoTexto}` : "horário indisponível"}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{apresentarIdentidadeLinha({codigo:linha?.linhaCodigo??evento.codigoLinha,nome:linha?.nomeExibicao,modal:evento.modal}).titulo}</Text>,
-          title:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${minutos} min`:`Chega em ${minutos} min`,subtitle:destino,
+          title:minutos==null?'Sem previsão':barca?`${barca.titulo} em ${tempoTexto}`:evento.eventType==='DEPARTURE'?`Saída em ${tempoTexto}`:`Chega em ${tempoTexto}`,
+          subtitle:barca?`${barca.selo}${chegada.horarioPrevistoLocal?` · ${chegada.horarioPrevistoLocal}`:''}`:destino,
           metadata:identidadeCurta?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidadeCurta}</Text>:undefined,
           trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>

@@ -9,7 +9,7 @@ import { carregarPreferenciasRadarEspera, salvarPreferenciasRadarEspera } from '
 import type { clienteRadarEspera } from '../services/notificacaoRadarLocal';
 import type { ResultadoLocal } from '../services/notificacaoLocalCanal';
 import type { DiagnosticoCandidatoRadar } from '../services/notificacoesRadar';
-import { fimSessaoRemota, type ConfiguracaoRemota, type EstadoRemoto, type OperacaoRemota } from '../services/radarRemotoCore';
+import { fimSessaoRemota, type ConfiguracaoRemota, type ContextoRemoto, type EstadoRemoto, type OperacaoRemota } from '../services/radarRemotoCore';
 import { configurarRadarRemoto, direcoesDisponiveisRadar } from '../services/radarRemotoContexto';
 import { diagnosticarRadar } from '../services/radarRemotoDiagnostico';
 import { garantirEnrollmentsPush } from '../services/pushEnrollment';
@@ -80,18 +80,26 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     && (entrada.modal === 'todos' || l.modal === entrada.modal)
     && entrada.parada?.vinculos.some(v => v.linhaId === l.linhaId))
     .map(l => [l.linhaId, l])).values()];
-  const selecionadasDisponiveis = [...new Set(monitoradas ?? disponiveis.map(l => l.linhaId))]
-    .filter(id => disponiveis.some(l => l.linhaId === id));
-  // Uma sessão restaurada pode ter linhas de outro modal; não deixe esses IDs
-  // incompatíveis esvaziarem a configuração atual ao alternar Ônibus ↔ BRT.
-  const ids = monitoradas?.length && !selecionadasDisponiveis.length
-    ? disponiveis.map(l => l.linhaId) : selecionadasDisponiveis;
   const sentidosDisponiveis = direcoesDisponiveisRadar(entrada, disponiveis.map(l => l.linhaId));
   // Sem parada ou sem configuração restaurada, ambos os lados seriam undefined e a
   // comparação daria true; a guarda explícita evita ler contextos de uma config nula.
   const configuracaoAtual = configuracaoRemota.current;
   const configuracaoNoAlvo = configuracaoAtual != null && entrada.parada != null
     && configuracaoAtual.paradaId === entrada.parada.parada.paradaId;
+  // Linhas da parada fora da seleção do mapa ("outras linhas") só existem na
+  // configuração remota desta parada: os contextos delas são os extras que a
+  // tela semeia no rascunho e devolve ao salvar. Linha que entrou no mapa
+  // volta a ser derivada dos vínculos, sem duplicar contexto.
+  const contextosExtras: ContextoRemoto[] = configuracaoNoAlvo && configuracaoAtual
+    ? configuracaoAtual.contextos.filter(c => !disponiveis.some(l => l.linhaId === c.linhaId))
+    : [];
+  const linhasExtras = new Set(contextosExtras.map(c => c.linhaId));
+  const selecionadasDisponiveis = [...new Set(monitoradas ?? disponiveis.map(l => l.linhaId))]
+    .filter(id => disponiveis.some(l => l.linhaId === id) || linhasExtras.has(id));
+  // Uma sessão restaurada pode ter linhas de outro modal; não deixe esses IDs
+  // incompatíveis esvaziarem a configuração atual ao alternar Ônibus ↔ BRT.
+  const ids = monitoradas?.length && !selecionadasDisponiveis.length
+    ? disponiveis.map(l => l.linhaId) : selecionadasDisponiveis;
   const sentidosSelecionados = configuracaoAtual != null && configuracaoNoAlvo
     ? [...new Set(configuracaoAtual.contextos.map(context => JSON.stringify([context.linhaId, context.sentidoId])))]
       .filter(key => sentidosDisponiveis.some(option => option.chave === key))
@@ -187,7 +195,7 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     if (!remotoHabilitado || !remotoSujo.current || !remoto || !entrada.parada || mudouAutomaticamente) return;
     remotoSujo.current = false;
     const configuration = configurarRadarRemoto(entrada, ids, preferencias.prioritarias, preferencias.janelaMinutos,
-      sentidosDisponiveis.length ? sentidosSelecionados : undefined);
+      sentidosDisponiveis.length ? sentidosSelecionados : undefined, contextosExtras);
     configuracaoRemota.current = configuration;
     if (!configuration) {
       setEstadoRemoto(previous => ({
@@ -219,7 +227,7 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     && !(estadoRemoto?.modo === 'indisponivel' && estadoRemoto.sessao == null);
   // A tela pode ter um rascunho selecionado mesmo quando o estado anterior
   // não tem linhas válidas para esta modalidade (ou está explicitamente vazio).
-  const configuracaoAtualDisponivel = !mudouAutomaticamente && !!entrada.parada && disponiveis.length > 0;
+  const configuracaoAtualDisponivel = !mudouAutomaticamente && !!entrada.parada && (disponiveis.length > 0 || ids.length > 0);
   const podeSolicitarAtivacao = Platform.OS === 'android' && (remotoHabilitado
     ? carregado && !!remoto && (configuracaoPreservada || configuracaoAtualDisponivel)
     : ativo);
@@ -251,6 +259,14 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
     conflitoSessaoAtivaEm: estadoRemoto?.conflitoSessaoAtivaEm ?? null,
     operacaoRemota: operacaoPendente ?? estadoRemoto?.operacao ?? null,
     paradaNome: ancoragem.current?.nome ?? entrada.parada?.parada.nome ?? 'Selecione uma parada',
+    // Codigo publico da parada/estacao: a tela busca a grade da barca
+    // por ele, igual a tela da linha, sem inventar outra consulta.
+    paradaCodigo: entrada.parada?.parada.codigo ?? null,
+    // Parada visualizada e modal do recorte: a tela busca as outras linhas
+    // desta parada e filtra pelo mesmo modal das linhas do mapa.
+    paradaId: entrada.parada?.parada.paradaId ?? null,
+    modal: entrada.modal,
+    contextosExtras,
     paradaIdMonitorada: ancoragem.current?.id ?? null,
     outraParada: mudouAutomaticamente,
     chaveConfiguracao: chave,
@@ -264,15 +280,20 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         .map(v => v.destino.trim().replace(/\s+/g, ' '))
         .filter(Boolean)
         .map(destino => [destino.toLocaleLowerCase('pt-BR'), destino])).values()].join(' · ')])),
-    aplicarConfiguracao(selecionadas: string[], prioritarias: string[], janelaMinutos: number, direcoes?: string[]) {
+    aplicarConfiguracao(selecionadas: string[], prioritarias: string[], janelaMinutos: number, direcoes?: string[],
+      extras: readonly ContextoRemoto[] = []) {
       if (!carregado || mudouAutomaticamente || !entrada.parada) return null;
       // Salvar de novo com a operacao anterior em voo nao bloqueia: a
       // configuracao mais nova fica marcada e o efeito aplica ao
-      // terminar, em vez de descartar o toque.
-      const novas = [...new Set(selecionadas)].filter(id => disponiveis.some(l => l.linhaId === id));
+      // terminar, em vez de descartar o toque. Linha fora do mapa só entra
+      // com contexto extra resolvido (novo ou já guardado nesta parada).
+      const comContextoExtra = new Set([...extras, ...contextosExtras].map(c => c.linhaId));
+      const novas = [...new Set(selecionadas)].filter(id => disponiveis.some(l => l.linhaId === id)
+        || comContextoExtra.has(id));
       const prioridades = prioritarias.filter(id => novas.includes(id));
       const configuration = remotoHabilitado
-        ? configurarRadarRemoto(entrada, novas, prioridades, janelaMinutos, direcoes) : null;
+        ? configurarRadarRemoto(entrada, novas, prioridades, janelaMinutos, direcoes,
+          [...extras, ...contextosExtras]) : null;
       if (remotoHabilitado) {
         configuracaoRemota.current = configuration;
         if (!configuration) {
@@ -311,7 +332,7 @@ export function useRadarEspera(entrada: EntradaPreviaNotificacaoRadar & {
         const configuration = configuracaoExplicita
           ?? (!mudouAutomaticamente
             ? configurarRadarRemoto(entrada, ids, preferencias.prioritarias, preferencias.janelaMinutos,
-              sentidosDisponiveis.length ? sentidosSelecionados : undefined) : null)
+              sentidosDisponiveis.length ? sentidosSelecionados : undefined, contextosExtras) : null)
           ?? configuracaoRemota.current;
         if (!configuration) {
           concluirOperacao('ativar');

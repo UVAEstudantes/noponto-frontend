@@ -125,6 +125,7 @@ export interface MapaOSMProps {
 
 export interface MapaOSMRef {
   centerOnUser: () => void;
+  definirModoPosicao: (nivel: 1 | 2 | 3, navegacao: boolean) => void;
   fitToCoordinates: (
     coordinates: { latitude: number; longitude: number }[],
   ) => void;

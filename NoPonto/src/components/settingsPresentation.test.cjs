@@ -19,7 +19,17 @@ function hooks() {
     useEffect(fn,deps) {const i=cursor++; if (!same(slots[i]?.deps,deps)) {const old=slots[i]; slots[i]={deps}; effects.push(() => {old?.cleanup?.(); slots[i].cleanup=fn();});}},
     useImperativeHandle() {}, useSyncExternalStore: (_,snapshot) => snapshot(),
   };
-  return {react, render(fn) {cursor=0; const tree=fn(); const pending=effects; effects=[]; pending.forEach(fn=>fn()); return tree;}};
+  // Expande os componentes de funcao do proprio arquivo (TituloSecao,
+  // Linha, ...) para a arvore conter os textos e controles reais; os
+  // mocks sao strings e ficam como estao. A ordem de expansao e a
+  // mesma a cada render, entao os slots de useState se repetem.
+  const expand = tree => {
+    if (Array.isArray(tree)) return tree.map(expand);
+    if (!tree || typeof tree !== 'object') return tree;
+    if (typeof tree.type === 'function') return expand(tree.type(tree.props));
+    return {...tree, props: {...tree.props, children: expand(tree.props?.children)}};
+  };
+  return {react, render(fn) {cursor=0; const tree=expand(fn()); const pending=effects; effects=[]; pending.forEach(fn=>fn()); return tree;}};
 }
 function load(relative, mocks) {
   const filename=path.resolve(__dirname,relative), m=new Module(filename,module);
@@ -31,7 +41,7 @@ function nodes(tree,type) {
   if(!tree || typeof tree!=='object')return [];
   return [...(tree.type===type?[tree]:[]), ...React.Children.toArray(tree.props?.children).flatMap(child=>nodes(child,type))];
 }
-const palette={textoSecundario:'#888',textoPrimario:'#123',fundoCard:'#fff',iconeSecundario:'#777',fundoApp:'#eee',fundoPainel:'#fff',fundoSecundario:'#ddd',fundoPrimario:'#FFC107',fundoPrimarioSuave:'#ffe',textoSobrePrimario:'#111',borda:'#ccc',bordaSuave:'#ddd'};
+const palette={textoSecundario:'#888',textoPrimario:'#123',textoDestaque:'#916500',fundoCard:'#fff',iconeSecundario:'#777',fundoApp:'#eee',fundoPainel:'#fff',fundoSecundario:'#ddd',fundoPrimario:'#FFC107',fundoPrimarioSuave:'#ffe',textoSobrePrimario:'#111',borda:'#ccc',bordaSuave:'#ddd'};
 
 test('GitHub footer opens supplied external URL and preserves compact themed connection labels', async () => {
   for(const color of ['#888','#bbb']) for(const state of [{status:'online',active:0},{status:'online',active:1},{status:'offline',active:0}]) {
@@ -57,7 +67,7 @@ test('GitHub footer opens supplied external URL and preserves compact themed con
 
 test('tutorial starts collapsed and replay actions preserve progress through repeated expansion', () => {
   const h=hooks(), calls=[], opened=[], progress={seen:true,chapters:[1,5],radarSections:['5A']};
-  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','Hand','Map','Monitor','Moon','Palette','Radar','Sun','Volume2','MessageSquareWarning'].map(x=>[x,x]));
+  const icons=Object.fromEntries(['BookOpen','Bell','ChevronDown','ChevronUp','ArrowRight','Check','CircleHelp','Copyright','ExternalLink','Hand','Keyboard','Map','MapPin','Monitor','Moon','Palette','Radar','Sparkles','Sun','Type','Volume2','MessageSquareWarning'].map(x=>[x,x]));
   const {default:Settings}=load('../../app/configuracao.tsx',{
     react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable',ScrollView:'ScrollView',Linking:{openURL:async url=>opened.push(url)}},'@/src/components/ui/Interruptor':{__esModule:true,default:'Interruptor'},
     '../src/components/GatewayStatus':{GatewayFooter:'Footer'},'@/src/components/tutorial/TutorialProvider':{useTutorial:()=>({progress,replay:(...a)=>calls.push(a)})},
@@ -65,7 +75,8 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
     '@/src/constants/navegacao':{ALTURA_NAVBAR:64,alturaTotalNavBar:inset=>64+Math.max(0,inset)},'@/src/components/ui/ToastAcao':{mostrarToast:()=>{}},'@/src/components/FormularioReporte':{FormularioReporte:'Reporte'},
     '@/src/services/storage':{carregarModoTecladoPesquisa:async()=>'noponto',salvarModoTecladoPesquisa:async()=>{},carregarPreferenciasMapa:async()=>({estilo:'padrao',rotulos:true,pontosInteresse:true}),salvarPreferenciasMapa:async()=>{}},
     '@/src/constants/estilosMapa':{PREFERENCIAS_MAPA_PADRAO:{estilo:'padrao',rotulos:true,pontosInteresse:true}},
-    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},'@/src/components/AtualizacaoConfiguracao':{AtualizacaoConfiguracao:'Atualizacao'},
+    'lucide-react-native':icons,'react-native-safe-area-context':{SafeAreaView:'SafeArea',useSafeAreaInsets:()=>({bottom:0})},'@/src/components/ui/PressablePadrao':{__esModule:true,default:'Pressable'},'@/src/components/ui/CheckSelecao':{__esModule:true,default:'CheckSelecao'},'@/src/components/indicadoresConfiguracao':{__esModule:true,default:'Indicators'},'@/src/components/AtualizacaoConfiguracao':{AtualizacaoConfiguracao:'Atualizacao'},
+    'react-native-reanimated':{__esModule:true,default:{View:'AnimatedView'},useAnimatedStyle:()=>({}),useSharedValue:value=>({value}),withSpring:value=>value},'@/src/components/demo/InterfaceDemo':{useMovimentoReduzido:()=>true},
   });
   const render=()=>h.render(()=>Settings());
   const toggle=tree=>nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Primeiros passos, etapas do tutorial');
@@ -83,6 +94,11 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   buttons.find(n=>n.props.accessibilityLabel==='Tutorial: Voz').props.onPress();
   assert.deepEqual(calls,[[],[1],[5,'5C']]);
   const texts=nodes(tree,'Text').map(n=>String(n.props.children)).join(' ');
+  // Secoes na ordem da tela, com o tema no topo da Aparencia.
+  const corpo=texts.slice(texts.indexOf('Aparência'));
+  const ordem=['Aparência','Tema','Lateralidade','Teclado de pesquisa','Animação de abertura','Mapa','Estilo do mapa','Ajuda','Primeiros passos','Reportar problema','Atualização e sobre'].map(t=>corpo.indexOf(t));
+  assert.ok(ordem.every(i=>i>=0),texts);
+  assert.deepEqual(ordem,[...ordem].sort((a,b)=>a-b));
   assert.doesNotMatch(texts,/Concluído|concluídos|✓/);
   assert.match(texts,/Créditos do mapa/);
   assert.match(texts,/© OpenStreetMap contributors/);
@@ -90,6 +106,18 @@ test('tutorial starts collapsed and replay actions preserve progress through rep
   buttons.find(n=>n.props.accessibilityLabel==='Abrir créditos e licença do OpenStreetMap').props.onPress();
   buttons.find(n=>n.props.accessibilityLabel==='Abrir créditos da CARTO').props.onPress();
   assert.deepEqual(opened,['https://www.openstreetmap.org/copyright','https://carto.com/attribution/']);
+  assert.doesNotMatch(texts,/Open Database License|mesmo mapa escuro|mais limpo, sem esconder/);
+  const ajudaEstilo=buttons.find(n=>n.props.accessibilityLabel==='Sobre o estilo do mapa');
+  assert.equal(ajudaEstilo.props.accessibilityState.expanded,false);
+  ajudaEstilo.props.onPress();tree=render();
+  assert.match(nodes(tree,'Text').map(n=>String(n.props.children)).join(' '),/mesmo mapa escuro/);
+  const previa=nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Estilo do mapa: Minimalista');
+  assert.equal(previa.props.accessibilityState.selected,false);
+  previa.props.onPress();tree=render();
+  assert.equal(nodes(tree,'Pressable').find(n=>n.props.accessibilityLabel==='Estilo do mapa: Minimalista').props.accessibilityState.selected,true);
+  const rotulos=nodes(tree,'Interruptor').find(n=>n.props.rotulo==='Nomes de ruas e bairros');
+  assert.equal(rotulos.props.valor,true);rotulos.props.onAlternar(false);tree=render();
+  assert.equal(nodes(tree,'Interruptor').find(n=>n.props.rotulo==='Nomes de ruas e bairros').props.valor,false);
   toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before);
   toggle(tree).props.onPress();tree=render();assert.equal(nodes(tree,'Pressable').length,before+10);
   assert.deepEqual(progress,{seen:true,chapters:[1,5],radarSections:['5A']});
@@ -129,11 +157,11 @@ test('direction preference bridge changes without remounting WebView or republis
 test('direction switch updates existing provider preference without changing indicator selection', () => {
   const h=hooks(),changes=[],preferences={mostrarDirecao:true,global:true,estiloGlobal:'padrao',individuais:{}};
   const {default:Indicators}=load('./indicadoresConfiguracao.tsx',{
-    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable'},'./ui/Interruptor':{__esModule:true,default:'Interruptor'},
+    react:h.react,'react-native':{View:'View',Text:'Text',Pressable:'Pressable'},'./ui/Interruptor':{__esModule:true,default:'Interruptor'},'./ui/PressablePadrao':{__esModule:true,default:'Pressable'},
     'lucide-react-native':{Check:'Check',ChevronDown:'Down',ChevronUp:'Up',MapPin:'Pin'},'react-native-svg':{SvgXml:'SVG'},
     '../hooks/useTema':{useTema:()=>({cores:palette})},
     '../context/ProvedorIndicadores':{useIndicadores:()=>({preferencias:preferences,carregando:false,atualizar:value=>changes.push(value)})},
-    '../constants/indicadores':{estilosIndicadores:[],familiasIndicadores:{},modaisIndicadores:[]},'../services/apresentacaoIndicadores':{},
+    '../constants/indicadores':{estilosIndicadores:[],familiasIndicadores:{},modaisIndicadores:[]},'../services/apresentacaoIndicadores':{},'./ui/CheckSelecao':{__esModule:true,default:'CheckSelecao'},'./iconesModais':{IconeBarca:'Icone',IconeBrt:'Icone',IconeMetro:'Icone',IconeOnibus:'Icone',IconeTrem:'Icone',IconeVlt:'Icone'},
   });
   const tree=h.render(()=>Indicators()),toggle=nodes(tree,'Interruptor')[0];
   assert.equal(toggle.props.rotulo,'Mostrar direção dos veículos');

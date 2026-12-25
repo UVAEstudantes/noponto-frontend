@@ -1,18 +1,36 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { criarHarness } = require('../../hooks/radarTestHarness.cjs');
+const { criarHarness, adiada } = require('../../hooks/radarTestHarness.cjs');
 const { temas } = require('../../constants/tema.ts');
 const nodes = v => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === 'object' ? [v, ...nodes(v.props?.children)] : [];
 const texto = v => Array.isArray(v) ? v.map(texto).join(' ') : v && typeof v === 'object' ? texto(v.props?.children) : v == null || typeof v === 'boolean' ? '' : String(v);
-function montar(estado = 'encerrado') {
- const h=criarHarness(), chamadas=[]; let tema='claro';
+function montar(estado = 'encerrado', opcoes = {}) {
+ const h=criarHarness(), chamadas=[], toasts=[]; let tema='claro';
+ const estrutura=h.carregar('../types/estruturaV2.ts');
+ const apresentacao=h.carregar('../services/searchPresentation.ts',{'@/src/types/estruturaV2':estrutura});
  const c={estado,paradaNome:'Bom Repouso',carregado:true,podeConfigurar:true,podeSolicitarAtivacao:true,selecionadas:['A'],outraParada:false,
+ paradaId:opcoes.paradaId??null,modal:opcoes.modal??'onibus',modoRemoto:opcoes.modoRemoto,contextosExtras:opcoes.contextosExtras??[],
  preferencias:{prioritarias:[],janelaMinutos:10},destinos:{A:'Terminal Magarça',B:'Campo Grande'},
  disponiveis:[{linhaId:'A',linhaCodigo:'838',cor:'#007AFF'},{linhaId:'B',linhaCodigo:'884',cor:'#FF6600'}],
  entradaProgramacao:{paradaAberta:null,linhas:[]},aplicarConfiguracao:(...args)=>chamadas.push(['salvar',...args]),ativar:()=>chamadas.push(['ativar']),encerrar:()=>chamadas.push(['encerrar'])};
  const Component=h.carregar('../components/mapaComponents/radarEsperaSection.tsx',{
- 'react-native':Object.fromEntries(['ActivityIndicator','Modal','View','Text','Pressable','ScrollView','StatusBar'].map(n=>[n,n])),
- 'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronRight','Headphones','Star','X'].map(n=>[n,n])),
+ '@/src/components/ui/EstrelaFavorito':{__esModule:true,default:'EstrelaFavorito'},
+ '@/src/components/ui/CheckSelecao':{__esModule:true,default:'CheckSelecao'},
+ '@/src/components/ui/BotaoFechar':{__esModule:true,default:'BotaoFechar'},
+ '@/src/services/searchPresentation':apresentacao,
+ '@/src/components/ui/ToastAcao':{mostrarToast:d=>toasts.push(d)},
+ '../../services/radarProgramacoesSelecao':{
+  linhasParadaProgramacao:async id=>typeof opcoes.linhasParada==='function'?opcoes.linhasParada(id):opcoes.linhasParada??[],
+  contextosLinhaProgramacao:async (paradaId,linha)=>opcoes.contextos?opcoes.contextos(paradaId,linha):[]},
+ '../../services/mobilidadeRio':{buscarModais:async()=>opcoes.modais??[]},
+ '../../constants/modaisMapa':{identidadeModalMapa:id=>({cor:'#123456',Icon:id})},
+ '../../constants/coresRamalTrem':{CORES_RAMAIS_TREM:{santa_cruz:'#64a70b'}},
+ '../../types/estruturaV2':estrutura,
+ '../ui/EstadoErro':{__esModule:true,default:'EstadoErro'},
+ 'react-native':Object.fromEntries(['ActivityIndicator','Modal','View','Text','TextInput','Pressable','ScrollView','StatusBar'].map(n=>[n,n])),
+ 'lucide-react-native':Object.fromEntries(['ArrowLeft','Bell','Check','ChevronDown','ChevronRight','Clock','Headphones','Radar','Search','Star','X'].map(n=>[n,n])),
+ '../iconesModais':Object.fromEntries(['IconeBarca','IconeMetro','IconeTrem','IconeVlt'].map(n=>[n,n])),
+ '../../services/gradeHorarios':{buscarGradeBarca:async()=>null,formatarHoraLocal:()=> '12:10',indiceProximaSaida:()=>0},
  'react-native-safe-area-context':{useSafeAreaInsets:()=>({top:24,bottom:32})},
  './radarVehicleCard':{textoSobreCor:()=>'#FFFFFF',fundoIdentificador:c=>c},
  '../tutorial/TutorialTarget':{__esModule:true,default:'TutorialTarget'},
@@ -28,13 +46,14 @@ function montar(estado = 'encerrado') {
   textoProximaConsulta:(status,proxima,agora)=>proxima==null?null
     :`próxima consulta em ${Math.ceil((proxima-agora)/1000)} s`},
  './radarAvisosPorVoz':{__esModule:true,default:'Headphones'},
+ './ajudaRadar':{BotaoAjudaRadar:'BotaoAjudaRadar',CaixaAjudaRadar:'CaixaAjudaRadar'},
  '@/src/hooks/useTema':{useTema:()=>({cores:temas[tema].cores,temaAtual:tema})}}).default;
  const render=()=>h.render(()=>Component({controle:c})); const botao=label=>nodes(h.output).find(n=>n.props?.accessibilityLabel===label);
- render();return {h,c,chamadas,render,botao,tema:t=>{tema=t;render();},abrir:()=>{botao('Gerenciar Radar de Espera').props.onPress();render();}};
+ render();return {h,c,chamadas,toasts,render,botao,tema:t=>{tema=t;render();},abrir:()=>{botao('Gerenciar Radar de Espera').props.onPress();render();const outras=botao('Mostrar outras linhas nesta parada');if(outras){outras.props.onPress();render();}}};
 }
 test('resumo compacto abre configuracao sem checkboxes nem previa DEV no mapa',()=>{
  const m=montar();assert.equal(m.botao('Acompanhar linha 838'),undefined);assert.equal(nodes(m.h.output).filter(n=>n.type==='Pressable').length,1);
- m.abrir();assert.ok(m.botao('Acompanhar linha 838'));assert.match(texto(m.h.output),/Sem consulta de previsão no momento/);assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível/);
+ m.abrir();assert.ok(m.botao('Acompanhar linha 838'));assert.match(texto(m.h.output),/Sem consulta agora/);assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível/);
  assert.equal(nodes(m.h.output).filter(n=>n.type==='Headphones').length,1);assert.equal(m.h.timerCount,0);
  nodes(m.h.output).find(n=>n.type==='Modal').props.onRequestClose();m.render();assert.equal(m.botao('Acompanhar linha 838'),undefined);assert.deepEqual(m.chamadas,[]);
 });
@@ -87,7 +106,7 @@ test('permissao negada fica visivel na configuracao e falha nativa permite retom
 
 test('configuracao mostra ETA mais proximo da linha e bloqueia edicao durante carregamento',()=>{
  const m=montar();m.c.previa={candidatos:[{evento:{linhaId:'A'},etaSeg:300},{evento:{linhaId:'A'},etaSeg:120}],conteudo:{}};m.render();m.abrir();
- assert.match(texto(m.h.output),/Previsão\s+·\s+2\s+min/);assert.match(texto(m.h.output),/Selecione para acompanhar a previsão/);
+ assert.match(texto(m.h.output),/Previsão\s+·\s+2\s+min/);assert.match(texto(m.h.output),/Outras linhas nesta parada/);assert.match(texto(m.h.output),/Não acompanhada/);
  m.c.podeConfigurar=false;m.render();assert.equal(m.botao('Acompanhar linha 838').props.disabled,true);assert.equal(m.botao('Ativar Radar').props.disabled,true);
 });
 
@@ -95,10 +114,10 @@ test('sem previsao distingue consulta ausente selecao nao salva terminal e janel
  // Linha da seleção salva sem prévia: consulta ainda não respondeu, não é
  // ausência de veículo. Linha fora da seleção nem foi avaliada.
  const m=montar();m.render();m.abrir();
- assert.match(texto(m.h.output),/Sem consulta de previsão no momento/);
- assert.match(texto(m.h.output),/Selecione para acompanhar a previsão/);
+ assert.match(texto(m.h.output),/Sem consulta agora/);
+ assert.match(texto(m.h.output),/Outras linhas nesta parada/);assert.match(texto(m.h.output),/Não acompanhada/);
  m.botao('Acompanhar linha 884').props.onPress();m.render();
- assert.match(texto(m.h.output),/Previsão após salvar a seleção/);
+ assert.match(texto(m.h.output),/Previsão após salvar/);
  // Com prévia, linha avaliada sem candidato fala da janela salva e da
  // ambiguidade que o dado não resolve, sem afirmar ausência real.
  m.c.selecionadas=['A','B'];m.c.previa={candidatos:[],conteudo:{}};
@@ -106,7 +125,10 @@ test('sem previsao distingue consulta ausente selecao nao salva terminal e janel
  m.c.frescorConsulta={statusConsulta:'sucesso',atualizadoEm:agora-25000,
   proximaConsultaEm:agora+12000,agora,gpsPorLinha:{A:agora-420000,B:null}};
  m.render();m.abrir();
- assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,3);
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável/g)??[]).length,2);
+ assert.doesNotMatch(texto(m.h.output),/GPS mais recente/);
+ nodes(m.h.output).find(n=>n.type==='BotaoAjudaRadar'&&n.props.rotulo==='Sobre as linhas do Radar').props.onAlternar();m.render();
+ assert.match(texto(m.h.output),/nenhum veículo da linha foi previsto em até 10 min/);
  assert.match(texto(m.h.output),/Atualizado há 25 s/);
  assert.match(texto(m.h.output),/próxima consulta em 12 s/);
  assert.match(texto(m.h.output),/GPS mais recente há 7 min/);
@@ -115,8 +137,8 @@ test('sem previsao distingue consulta ausente selecao nao salva terminal e janel
  assert.doesNotMatch(texto(m.h.output),/Sem previsão elegível|Nenhum veículo/);
  // Presença no terminal é informação própria, não falta de previsão.
  m.c.previa={candidatos:[],conteudo:{terminal:[{linhaId:'A'}]}};m.render();
- assert.match(texto(m.h.output),/Veículo no terminal · saída não confirmada/);
- assert.equal((texto(m.h.output).match(/Sem previsão confiável em até 10 min/g)??[]).length,2);
+ assert.match(texto(m.h.output),/No terminal/);
+ assert.equal((texto(m.h.output).match(/Sem previsão confiável/g)??[]).length,2);
 });
 
 test('consulta indisponivel impede ativacao mas permite editar rascunho',()=>{
@@ -210,13 +232,29 @@ function modal(root) {
 
 function montarSolicitacao(solicitacao) {
   const h = criarHarness();
+  const estrutura = h.carregar('../types/estruturaV2.ts');
+  const apresentacao = h.carregar('../services/searchPresentation.ts', { '@/src/types/estruturaV2': estrutura });
   const chamadas = { ativar: 0, concluidas: [] };
   const cores = new Proxy({}, { get: (_target, key) => String(key) });
   const component = h.carregar('../components/mapaComponents/radarEsperaSection.tsx', {
-    'react-native': Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'ScrollView', 'StatusBar', 'Text', 'View']
+    '@/src/components/ui/EstrelaFavorito': { __esModule: true, default: 'EstrelaFavorito' },
+    '@/src/components/ui/CheckSelecao': { __esModule: true, default: 'CheckSelecao' },
+    '@/src/components/ui/BotaoFechar': { __esModule: true, default: 'BotaoFechar' },
+    '@/src/services/searchPresentation': apresentacao,
+    '@/src/components/ui/ToastAcao': { mostrarToast: () => {} },
+    '../../services/radarProgramacoesSelecao': {
+      linhasParadaProgramacao: async () => [], contextosLinhaProgramacao: async () => [] },
+    '../../services/mobilidadeRio': { buscarModais: async () => [] },
+    '../../constants/modaisMapa': { identidadeModalMapa: (id) => ({ cor: '#123456', Icon: id }) },
+    '../../constants/coresRamalTrem': { CORES_RAMAIS_TREM: {} },
+    '../../types/estruturaV2': estrutura,
+    '../ui/EstadoErro': { __esModule: true, default: 'EstadoErro' },
+    'react-native': Object.fromEntries(['ActivityIndicator', 'Modal', 'Pressable', 'ScrollView', 'StatusBar', 'Text', 'TextInput', 'View']
       .map((name) => [name, name])),
-    'lucide-react-native': Object.fromEntries(['ArrowLeft', 'Bell', 'Check', 'Star', 'X']
+    'lucide-react-native': Object.fromEntries(['ArrowLeft', 'Bell', 'Check', 'ChevronDown', 'ChevronRight', 'Clock', 'Radar', 'Search', 'Star', 'X']
       .map((name) => [name, name])),
+    '../iconesModais': Object.fromEntries(['IconeBarca', 'IconeMetro', 'IconeTrem', 'IconeVlt'].map((n) => [n, n])),
+    '../../services/gradeHorarios': { buscarGradeBarca: async () => null, formatarHoraLocal: () => '12:10', indiceProximaSaida: () => 0 },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     '@/src/hooks/useTema': { useTema: () => ({ cores, temaAtual: 'claro' }) },
     './radarVehicleCard': { fundoIdentificador: () => '#000', textoSobreCor: () => '#fff' },
@@ -233,6 +271,7 @@ function montarSolicitacao(solicitacao) {
   textoProximaConsulta:(status,proxima,agora)=>proxima==null?null
     :`próxima consulta em ${Math.ceil((proxima-agora)/1000)} s`},
  './radarAvisosPorVoz': 'RadarAvisosPorVoz',
+    './ajudaRadar':{BotaoAjudaRadar:'BotaoAjudaRadar',CaixaAjudaRadar:'CaixaAjudaRadar'},
   }).default;
   const controle = {
     modoRemoto: false, estado: 'encerrado', estadoRemoto: 'inativo', expiraEm: null,
@@ -259,4 +298,126 @@ test('pedido vindo da ficha abre o painel no contexto selecionado sem ativar o R
   assert.deepEqual(m.chamadas.concluidas, [1]);
   assert.equal(m.chamadas.ativar, 0);
   m.h.unmount();
+});
+test('VLT legivel pelo numero e cor e barca pelo destino da saida',()=>{
+ const m=montar();m.c.paradaNome='Arariboia';m.c.paradaCodigo='ARARIBOIA';
+ m.c.selecionadas=['V','F'];
+ m.c.disponiveis=[
+  {linhaId:'V',linhaCodigo:'VLT4',nomeExibicao:'VLT4',modal:'vlt',cor:'#F97316'},
+  {linhaId:'F',linhaCodigo:'BARCA-ARARIBOIA',nomeExibicao:'Arariboia',modal:'barca',cor:'#0284C7'}];
+ m.c.destinos={V:'Praia Formosa · Santos Dumont',F:'Arariboia · Praça XV'};
+ m.render();m.abrir();
+ assert.ok(m.botao('Acompanhar linha Linha 4 Laranja'));
+ assert.ok(m.botao('Acompanhar linha Barca para Praça XV'));
+ const textoTela=texto(m.h.output);
+ assert.match(textoTela,/Linha 4 Laranja/);
+ assert.match(textoTela,/Praia Formosa/);
+ assert.match(textoTela,/Barca para Praça XV/);
+ assert.doesNotMatch(textoTela,/VLT4|BARCA-ARARIBOIA/);
+});
+
+test('outras linhas recolhidas com busca quando a parada tem muitas linhas',()=>{
+ const m=montar();m.c.disponiveis=[{linhaId:'A',linhaCodigo:'838',cor:'#007AFF'},
+  ...Array.from({length:9},(_,i)=>({linhaId:'L'+i,linhaCodigo:String(900+i),nomeExibicao:'Linha '+(900+i),cor:'#333'}))];
+ m.c.destinos={A:'Terminal Magarça',L3:'Campo Grande'};m.render();
+ m.botao('Gerenciar Radar de Espera').props.onPress();m.render();
+ assert.ok(m.botao('Acompanhar linha 838'));
+ assert.equal(m.botao('Acompanhar linha 903'),undefined);
+ assert.match(texto(m.h.output),/Outras linhas nesta parada\s+\(\s*9\s*\)/);
+ m.botao('Mostrar outras linhas nesta parada').props.onPress();m.render();
+ const busca=nodes(m.h.output).find(n=>n.type==='TextInput');
+ assert.ok(busca);busca.props.onChangeText('campo');m.render();
+ assert.ok(m.botao('Acompanhar linha 903'));
+ assert.equal(m.botao('Acompanhar linha 904'),undefined);
+ m.botao('Acompanhar linha 903').props.onPress();m.render();
+ assert.equal(m.botao('Acompanhar linha 903').props.accessibilityState.checked,true);
+ m.botao('Priorizar linha 903').props.onPress();m.render();
+ assert.equal(m.botao('Priorizar linha 903').props.accessibilityState.checked,true);
+});
+
+const LINHAS_ENDPOINT = [
+ {linhaId:'A',codigo:'838',nome:'Terminal Campo Grande - Terminal Magarça',sentidoId:'ida',sentido:'Terminal Magarça'},
+ {linhaId:'X',codigo:'855',nome:'Terminal Magarça - Terminal Pingo D’Água',sentidoId:'ida',sentido:'Campo Grande'},
+ {linhaId:'Y',codigo:'10',nome:'Santa Cruz - Terminal Alvorada',modalId:'m-brt',sentidoId:'ida',sentido:'Terminal Alvorada'}];
+function montarUmaLinhaNoMapa(opcoes = {}) {
+ const m=montar('ativo',{modoRemoto:true,paradaId:'stop',modal:'onibus',
+  linhasParada:LINHAS_ENDPOINT,modais:[{id:'m-brt',nome:'BRT'}],...opcoes});
+ m.c.estadoRemoto='ativo';
+ m.c.disponiveis=[{linhaId:'A',linhaCodigo:'838',modal:'onibus',cor:'#007AFF'}];
+ m.c.selecionadas=['A'];m.c.destinos={A:'Terminal Magarça'};m.render();
+ return m;
+}
+async function abrirEExpandir(m) {
+ m.botao('Gerenciar Radar de Espera').props.onPress();m.render();
+ await m.h.flush();
+ const outras=m.botao('Mostrar outras linhas nesta parada');
+ if(outras){outras.props.onPress();m.render();}
+}
+
+test('outras linhas vem do endpoint mesmo com uma linha no mapa e filtram pelo modal',async()=>{
+ const m=montarUmaLinhaNoMapa();
+ await abrirEExpandir(m);
+ // Total real da parada no modal atual: 838 do mapa + 855 do endpoint; BRT fora.
+ assert.match(texto(m.h.output),/1\s+de\s+2/);
+ assert.match(texto(m.h.output),/Outras linhas nesta parada\s*\(\s*1\s*\)/);
+ assert.ok(m.botao('Acompanhar linha 855'));
+ assert.equal(m.botao('Acompanhar linha 10'),undefined);
+ assert.match(texto(m.h.output),/Não acompanhada/);
+ assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,false);
+});
+
+test('marcar linha nova resolve contexto, bloqueia salvar resolvendo e salva com contextos extras',async()=>{
+ const m=montarUmaLinhaNoMapa({contextos:async()=>[
+  {linhaId:'X',sentidoId:'ida',padraoOperacionalId:'op-x',padraoVersaoId:'v-x',destino:'Campo Grande'}]});
+ await abrirEExpandir(m);
+ m.botao('Acompanhar linha 855').props.onPress();m.render();
+ assert.equal(m.botao('Salvar alterações').props.disabled,true);
+ assert.match(texto(m.h.output),/Carregando sentidos/);
+ await m.h.flush();
+ assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,true);
+ assert.equal(m.botao('Salvar alterações').props.disabled,false);
+ assert.match(texto(m.h.output),/Campo Grande/);
+ m.botao('Priorizar linha 855').props.onPress();m.render();
+ m.botao('Salvar alterações').props.onPress();m.render();
+ assert.deepEqual(m.chamadas,[['salvar',['A','X'],['X'],10,undefined,
+  [{linhaId:'X',sentidoId:'ida',padraoOperacionalId:'op-x',padraoVersaoId:'v-x'}]]]);
+});
+
+test('linha nova sem sentido valido ou com falha desmarca e avisa',async()=>{
+ for(const contextos of [async()=>[],async()=>{throw new Error('rede');}]){
+  const m=montarUmaLinhaNoMapa({contextos});
+  await abrirEExpandir(m);
+  m.botao('Acompanhar linha 855').props.onPress();m.render();
+  await m.h.flush();
+  assert.equal(m.botao('Acompanhar linha 855').props.accessibilityState.checked,false);
+  assert.equal(m.toasts.length,1);
+  assert.match(m.toasts[0].titulo,/sentidos/i);
+  assert.equal(m.botao('Salvar alterações').props.disabled,false);
+  m.botao('Salvar alterações').props.onPress();m.render();
+  assert.deepEqual(m.chamadas,[['salvar',['A'],[],10]]);
+ }
+});
+
+test('carregando outras linhas bloqueia salvar e erro oferece tentar novamente',async()=>{
+ const pendente=adiada();let tentativas=0;
+ const m=montarUmaLinhaNoMapa({linhasParada:()=>{
+  tentativas+=1;
+  if(tentativas===1)return pendente.promise;
+  if(tentativas===2)throw new Error('rede');
+  return LINHAS_ENDPOINT;
+ }});
+ m.botao('Gerenciar Radar de Espera').props.onPress();m.render();
+ assert.match(texto(m.h.output),/Carregando linhas desta parada/);
+ assert.match(texto(m.h.output),/1\s+de\s+…/);
+ assert.equal(m.botao('Salvar alterações').props.disabled,true);
+ pendente.reject(new Error('rede'));await m.h.flush();
+ const erro=nodes(m.h.output).find(n=>n.type==='EstadoErro');
+ assert.ok(erro);assert.match(erro.props.titulo,/consultar as linhas/);
+ assert.equal(m.botao('Salvar alterações').props.disabled,false);
+ erro.props.aoTentarNovamente();m.render();await m.h.flush();
+ // Segunda tentativa tambem falha; a terceira traz as linhas.
+ nodes(m.h.output).find(n=>n.type==='EstadoErro').props.aoTentarNovamente();
+ m.render();await m.h.flush();
+ assert.match(texto(m.h.output),/1\s+de\s+2/);
+ assert.ok(m.botao('Mostrar outras linhas nesta parada'));
 });

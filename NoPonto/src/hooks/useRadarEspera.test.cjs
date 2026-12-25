@@ -214,3 +214,32 @@ test('configuracao remota restaurada preserva selecao e alvo da sessao', async (
   assert.equal(m.h.output.podeReativarRemoto, true);
   m.h.unmount();
 });
+
+test('linha fora do mapa salva e ativa com contexto extra e continua selecionada', async () => {
+  const configuracoes = [];
+  const remoto = { assinar() { return () => {}; }, reconciliar() {},
+    atualizar(c) { configuracoes.push(['atualizar', c]); return Promise.resolve(); },
+    ativar(c) { configuracoes.push(['ativar', c]); return Promise.resolve(); },
+    encerrar() { return Promise.resolve(); }, expirar() {} };
+  const m = montar({ remoto });
+  await m.h.flush();
+  assert.equal(m.h.output.paradaId, 'stop');
+  assert.equal(m.h.output.modal, 'onibus');
+  const extra = { linhaId: 'X', sentidoId: 'ida', padraoOperacionalId: 'op-x', padraoVersaoId: 'v-x' };
+  // Sem contexto extra, linha fora do mapa nao entra na selecao.
+  m.h.output.aplicarConfiguracao(['A', 'X'], [], 10);
+  m.render(); await m.h.flush();
+  assert.deepEqual(m.h.output.selecionadas, ['A']);
+  const configuracao = m.h.output.aplicarConfiguracao(['A', 'X'], ['X'], 10, undefined, [extra]);
+  assert.deepEqual(configuracao.linhasSelecionadas, ['A', 'X']);
+  assert.deepEqual(configuracao.linhasPrioritarias, ['X']);
+  assert.ok(configuracao.contextos.some(c => c.linhaId === 'X' && c.padraoVersaoId === 'v-x'));
+  m.render(); await m.h.flush();
+  assert.deepEqual(m.h.output.selecionadas, ['A', 'X']);
+  assert.deepEqual(m.h.output.contextosExtras, [extra]);
+  await m.h.output.ativar(); await m.h.flush();
+  const ativacao = configuracoes.find(([tipo]) => tipo === 'ativar');
+  assert.deepEqual(ativacao[1].linhasSelecionadas, ['A', 'X']);
+  assert.ok(ativacao[1].contextos.some(c => c.linhaId === 'X'));
+  m.h.unmount();
+});

@@ -5,6 +5,7 @@ import type { VeiculoMapaRodoviario } from "./veiculosMapa";
 import { localizarVeiculoDoEvento, rotuloQualidadeEvento, type EventoParadaDto } from "./eventosParada";
 import { instanteEventoRadar, type ParadaRadar, type VinculoParada } from "./radarParada";
 import type { StatusConsultaParada } from "../hooks/useConsultaEventosParada";
+import { formatarTempoEspera } from "./tempoEspera";
 
 // Titulo da lista de chegadas da folha da parada, pelo modal do lugar:
 // VLT nao e onibus, metro nao e trem e barca sai da grade. Modal
@@ -159,8 +160,8 @@ export function chegadasDoRadar(eventos: readonly EventoParadaDto[], parada: Par
 export function textoEtaOperacional(status: string | null | undefined, eventType: "ARRIVAL" | "DEPARTURE",
   etaSeconds: number | null, horarioPrevistoLocal?: string | null, isRail = false): string {
   if (etaSeconds == null) return "";
-  const minutos = Math.max(0, Math.ceil(etaSeconds / 60));
-  const eta = `${minutos} min`;
+  // Espera longa em hora e minuto: "240 min" nao se le de relance.
+  const eta = formatarTempoEspera(etaSeconds) ?? "0 min";
   if (status === "Scheduled") return eventType === "DEPARTURE"
     ? `Partida programada${horarioPrevistoLocal ? ` às ${horarioPrevistoLocal}` : ` em ${eta}`}`
     : `Horário programado${horarioPrevistoLocal ? ` às ${horarioPrevistoLocal}` : ` em ${eta}`}`;
@@ -169,6 +170,34 @@ export function textoEtaOperacional(status: string | null | undefined, eventType
   if (status === "Live") return eventType === "DEPARTURE"
     ? `Previsão atualizada de partida em ${eta}` : `Previsão atualizada de chegada em ${eta}`;
   return `${eventType === "DEPARTURE" ? "Sai" : "Chega"} em ${eta}`;
+}
+
+// Barca em terminal: sair e chegar sao coisas bem diferentes para quem
+// embarca. A saida nomeia o destino ("Saida para Praca XV") e a chegada
+// nomeia de onde ela vem ("Chegada de Praca XV"), com selo curto do lado
+// em que o usuario esta. A origem da chegada sai da outra ponta do nome
+// da linha ("Praca XV - Paqueta"), nunca do destino, que e o terminal
+// onde ele ja esta.
+export function apresentarEventoBarca(evento: {
+  eventType: "ARRIVAL" | "DEPARTURE";
+  destino?: string | null;
+  nomeLinha?: string | null;
+  nomeParada?: string | null;
+}): { titulo: string; selo: string; saida: boolean } {
+  const normalizar = (valor?: string | null) => (valor ?? "").trim()
+    .replace(/\s+/g, " ").toLocaleLowerCase("pt-BR");
+  const destino = evento.destino?.split("::")[0].trim() || null;
+  const pontas = (evento.nomeLinha ?? "").split(/\s[\u2013\u2014-]\s/)
+    .map((parte) => parte.trim()).filter(Boolean);
+  const outraPonta = pontas.find((parte) => normalizar(parte) !== normalizar(destino)
+    && normalizar(parte) !== normalizar(evento.nomeParada)) ?? null;
+  if (evento.eventType === "DEPARTURE") {
+    const para = destino ?? outraPonta;
+    return { titulo: para ? `Saída para ${para}` : "Saída do terminal",
+      selo: "Saindo daqui", saida: true };
+  }
+  return { titulo: outraPonta ? `Chegada de ${outraPonta}` : "Chegada ao terminal",
+    selo: "Chegando aqui", saida: false };
 }
 
 // Seletor de parada monitorada: o que todas as candidatas tem igual

@@ -63,8 +63,13 @@ function useFluxoOta() {
     setFase('verificando');
     try {
       return await verificarOta();
-    } catch {
-      setErro('Não foi possível verificar. Confira a conexão e tente de novo.');
+    } catch (e) {
+      // Canal ainda nao publicado no Expo responde 404 e nao e falha
+      // de conexao: nomear a causa evita culpar a rede do usuario.
+      const semCanal = String(e).toLowerCase().includes('channel');
+      setErro(semCanal
+        ? 'Atualização rápida ainda não publicada para este canal.'
+        : 'Não foi possível verificar. Confira a conexão e tente de novo.');
       return false;
     } finally {
       ocupado.current = false;

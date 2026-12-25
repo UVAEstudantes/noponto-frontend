@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import Interruptor from "./ui/Interruptor";
+import PressablePadrao from "./ui/PressablePadrao";
 import { ChevronDown, ChevronUp, MapPin } from "lucide-react-native";
 import CheckSelecao from "./ui/CheckSelecao";
 import { SvgXml } from "react-native-svg";
@@ -42,46 +43,112 @@ export default function IndicadoresConfiguracao() {
   const modaisPrevia = preferencias.global
     ? modaisIndicadores
     : modaisIndicadores.filter((m) => m.id === modal);
+  // Raio, margem e padding no style, igual aos cartoes irmaos das
+  // configuracoes: via className com valor arbitrario o card e o selo
+  // do icone saiam quadrados.
   return (
     <View
-      className="mt-4 rounded-2xl p-4"
       style={{
+        marginTop: 10,
+        borderRadius: 20,
+        padding: 16,
+        overflow: "hidden",
         backgroundColor: cores.fundoCard,
-        borderColor: cores.borda,
+        borderColor: cores.bordaSuave,
         borderWidth: 1,
       }}
     >
-      <Pressable
+      <PressablePadrao
+        semEscala
         accessibilityRole="button"
         accessibilityState={{ expanded: aberto }}
         onPress={() => setAberto(!aberto)}
         className="flex-row items-center"
       >
         <View
-          className="h-11 w-11 items-center justify-center rounded-full"
-          style={{ backgroundColor: cores.fundoSecundario }}
+          style={{
+            width: 40,
+            height: 40,
+            borderRadius: 13,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: cores.fundoPrimarioSuave,
+            flexShrink: 0,
+          }}
         >
-          <MapPin size={20} color={cores.iconeSecundario} />
+          <MapPin size={20} color={cores.textoDestaque} />
         </View>
         <View className="ml-3 flex-1 pr-2">
           <Text
-            className="text-base font-semibold"
-            style={{ color: cores.textoPrimario }}
+            style={{
+              color: cores.textoPrimario,
+              fontSize: 16,
+              lineHeight: 21,
+              fontWeight: "700",
+            }}
           >
             Indicadores dos veículos
           </Text>
-          <Text className="text-sm" style={{ color: cores.textoSecundario }}>
-            Personalize a aparência dos veículos no mapa.
+          <Text
+            style={{
+              marginTop: 2,
+              color: cores.textoSecundario,
+              fontSize: 13,
+              lineHeight: 18,
+            }}
+          >
+            Aparência dos veículos no mapa.
           </Text>
         </View>
-        {aberto ? (
-          <ChevronUp size={20} color={cores.iconeSecundario} />
-        ) : (
-          <ChevronDown size={20} color={cores.iconeSecundario} />
-        )}
-      </Pressable>
-      <View className="flex-row items-center mt-3">
-        <Text className="flex-1 text-sm pr-3" style={{ color: cores.textoPrimario }}>Mostrar direção dos veículos</Text>
+        <View
+          style={{
+            width: 32,
+            height: 32,
+            borderRadius: 999,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: cores.fundoSecundario,
+            flexShrink: 0,
+          }}
+        >
+          {aberto ? (
+            <ChevronUp size={18} color={cores.iconeSecundario} />
+          ) : (
+            <ChevronDown size={18} color={cores.iconeSecundario} />
+          )}
+        </View>
+      </PressablePadrao>
+      <View
+        className="flex-row items-center"
+        style={{
+          marginTop: 14,
+          paddingTop: 14,
+          borderTopWidth: 1,
+          borderTopColor: cores.bordaSuave,
+        }}
+      >
+        <View className="flex-1 pr-3" style={{ minWidth: 0 }}>
+          <Text
+            style={{
+              color: cores.textoPrimario,
+              fontSize: 15,
+              lineHeight: 20,
+              fontWeight: "600",
+            }}
+          >
+            Mostrar direção dos veículos
+          </Text>
+          <Text
+            style={{
+              marginTop: 2,
+              color: cores.textoSecundario,
+              fontSize: 13,
+              lineHeight: 18,
+            }}
+          >
+            Seta no sentido do veículo.
+          </Text>
+        </View>
         <Interruptor compacto valor={preferencias.mostrarDirecao} desabilitado={carregando}
           rotulo="Mostrar direção dos veículos"
           onAlternar={(mostrarDirecao) => atualizar({ mostrarDirecao })} />

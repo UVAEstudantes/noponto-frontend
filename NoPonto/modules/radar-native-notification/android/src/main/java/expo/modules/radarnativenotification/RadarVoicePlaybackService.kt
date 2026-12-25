@@ -569,21 +569,27 @@ internal class RadarVoicePlaybackService : Service() {
         }
         return "Trem $route com $action em ${eta(item)}"
       }
-      // VLT, barca e metro anunciam pelo nome da linha, nao pelo codigo
-      // tecnico (VLT-1, BARCA-...), igual ao trem anuncia pela rota.
-      val modalNome = when (item.modal?.lowercase()) {
-        "vlt" -> "VLT"
-        "barca", "barcas" -> "Barca"
-        "metro" -> "Metrô"
-        else -> null
-      }
-      if (modalNome != null) {
-        val nome = item.lineName?.takeIf(String::isNotBlank) ?: pronounceLine(item.code)
+      // VLT e metro se anunciam pelo numero e pela cor, sem repetir a
+      // sigla: "linha 4 Laranja", nunca "VLT VLT4". Barca se anuncia
+      // pelo destino da saida: em B, a barca chamada e a que vai para
+      // A, e a saida e pela grade, sem prometer posicao em tempo real.
+      val modal = item.modal?.lowercase()
+      if (modal == "vlt" || modal == "metro") {
+        val nome = nomeLinhaNumeroCor(item)
+        val sujeito = if (capitalize) nome.replaceFirstChar { it.uppercase() } else nome
         val destino = item.destinationName?.takeIf(String::isNotBlank)
+          ?.substringBefore("::")?.trim()?.takeIf(String::isNotBlank)
           ?.let { " para $it" } ?: ""
-        val acao = if (item.departure) "saída programada" else "chegada"
-        return if (item.kind == "arriving") "$modalNome $nome$destino chegando"
-          else "$modalNome $nome$destino com $acao em ${eta(item)}"
+        val acao = if (item.departure) "saída" else "chegada"
+        return if (item.kind == "arriving") "$sujeito$destino chegando"
+          else "$sujeito$destino com $acao em ${eta(item)}"
+      }
+      if (modal == "barca" || modal == "barcas") {
+        val destino = destinoSaidaBarca(item, stopName)
+        val base = destino?.let { "barca para $it" } ?: "barca ${nomeBarcaLimpo(item)}"
+        val sujeito = if (capitalize) base.replaceFirstChar { it.uppercase() } else base
+        return if (item.kind == "arriving") "$sujeito saindo agora"
+          else "$sujeito com saída pela grade em ${eta(item)}"
       }
       val line = pronounceLine(item.code)
       val departure = if (capitalize) "Saída" else "saída"
@@ -619,9 +625,9 @@ internal class RadarVoicePlaybackService : Service() {
     } else {
       val sameLine = first.code == second.code
       when {
-        !first.isRail && !second.isRail && sameLine && !first.departure && !second.departure && first.kind == "window" && second.kind == "window" ->
+        !first.isRail && !second.isRail && first.modal?.lowercase() !in setOf("vlt", "barca", "barcas", "metro") && sameLine && !first.departure && !second.departure && first.kind == "window" && second.kind == "window" ->
           "A linha ${pronounceLine(first.code)} chega em ${eta(first)} e outro da mesma linha chega em ${eta(second)} à parada $stopName"
-        !first.isRail && !second.isRail && sameLine && !first.departure && !second.departure && first.kind == "arriving" && second.kind == "arriving" ->
+        !first.isRail && !second.isRail && first.modal?.lowercase() !in setOf("vlt", "barca", "barcas", "metro") && sameLine && !first.departure && !second.departure && first.kind == "arriving" && second.kind == "arriving" ->
           "A linha ${pronounceLine(first.code)} está chegando e outro da mesma linha também, à parada $stopName"
         else -> "${clause(first, true)} e ${clause(second, false)} ${if (items.any { it.isRail }) "na estação" else "à parada"} $stopName"
       }
@@ -630,6 +636,69 @@ internal class RadarVoicePlaybackService : Service() {
       "detailed" -> "Atenção. $text. Prepare-se para o embarque."
       else -> "$text."
     }
+  }
+
+
+  // "linha 4 Laranja" a partir de qualquer forma do codigo tecnico
+  // (VLT4, VLT-4, VLT 4) ou do nome vindo do backend.
+  private fun nomeLinhaNumeroCor(item: SpeechItem): String {
+    val texto = "${item.code} ${item.lineName.orEmpty()}"
+    val numero = Regex("(?<![0-9])([1-4])(?![0-9])").find(texto)?.groupValues?.get(1)
+      ?: return if (item.modal?.lowercase() == "metro") "metrô" else "VLT"
+    val cores = if (item.modal?.lowercase() == "metro") {
+      mapOf("1" to "Azul", "2" to "Verde", "4" to "Amarela")
+    } else {
+      mapOf("1" to "Azul", "2" to "Verde", "3" to "Amarela", "4" to "Laranja")
+    }
+    val cor = cores[numero]
+    return if (cor != null) "linha $numero $cor" else "linha $numero"
+  }
+
+  private fun normalizarNome(valor: String): String =
+    java.text.Normalizer.normalize(valor.lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
+      .replace(Regex("\\p{Mn}+"), "").replace(Regex("[^a-z0-9]+"), " ").trim()
+
+  private fun mesmoLugar(a: String, b: String): Boolean {
+    val x = normalizarNome(a)
+    val y = normalizarNome(b)
+    return x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x))
+  }
+
+  private fun nomeBarcaLimpo(item: SpeechItem): String {
+    val conhecido = mapOf(
+      "BARCA-ARARIBOIA" to "Arariboia", "BARCA-CHARITAS" to "Charitas",
+      "BARCA-PAQUETA" to "Paquetá", "BARCA-COCOTA" to "Cocotá",
+      "BARCA-MANGARATIBA-ILHA-GRANDE" to "Mangaratiba",
+      "BARCA-ANGRA-ILHA-GRANDE" to "Angra dos Reis",
+    )[item.code.trim().uppercase(Locale.ROOT)]
+    if (conhecido != null) return conhecido
+    val limpo = item.lineName?.takeIf(String::isNotBlank)
+      ?.replace(Regex("(?i)^barcas?[-_\\s]+"), "")?.trim()
+    return limpo?.takeIf(String::isNotBlank)
+      ?: item.code.replace(Regex("(?i)^barcas?[-_]+"), "").replace('-', ' ').trim()
+  }
+
+  // Destino da saida nesta estacao. O destinationName do evento vence;
+  // sem ele (ou igual a estacao atual, que e a chegada), o outro
+  // terminal conhecido da linha e o destino de quem esta embarcando.
+  private fun destinoSaidaBarca(item: SpeechItem, stopName: String): String? {
+    val informado = item.destinationName?.substringBefore("::")?.trim()
+      ?.replace(Regex("(?i)^para\\s+"), "")?.takeIf(String::isNotBlank)
+    if (informado != null && !mesmoLugar(informado, stopName)) return informado
+    val codigo = item.code.trim().uppercase(Locale.ROOT)
+    if (normalizarNome(stopName).let { it.contains("abraao") || it.contains("ilha grande") }) {
+      return when {
+        codigo.contains("MANGARATIBA") -> "Mangaratiba"
+        codigo.contains("ANGRA") -> "Angra dos Reis"
+        else -> informado
+      }
+    }
+    val outro = when (codigo) {
+      "BARCA-ARARIBOIA", "BARCA-CHARITAS", "BARCA-PAQUETA", "BARCA-COCOTA" -> "Praça XV"
+      "BARCA-MANGARATIBA-ILHA-GRANDE", "BARCA-ANGRA-ILHA-GRANDE" -> "Ilha Grande"
+      else -> null
+    } ?: return informado
+    return if (mesmoLugar(outro, stopName)) nomeBarcaLimpo(item) else outro
   }
 
   private fun pronounceLine(code: String): String {

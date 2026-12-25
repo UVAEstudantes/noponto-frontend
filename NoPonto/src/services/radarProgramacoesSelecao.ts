@@ -7,7 +7,9 @@ export interface ParadaProgramacao {
   linhas?: { id: string; codigo: string; nome: string }[];
   modais?: { id: string; nome: string }[];
 }
-export interface LinhaParadaProgramacao { linhaId: string; codigo: string; nome: string; sentidoId: string; sentido: string }
+// modalId vem no mesmo payload de /paradas/{id}/linhas (ver linhasDaParada);
+// o nome do modal sai do catalogo /modais, nao da linha.
+export interface LinhaParadaProgramacao { linhaId: string; codigo: string; nome: string; sentidoId: string; sentido: string; modalId?: string }
 export async function buscarParadasProgramacao(nome: string, page: number, signal?: AbortSignal) {
   const r = await api.get<PaginatedResponse<ParadaProgramacao>>('/paradas', { params: { nome: nome.trim(), page, pageSize: 15 }, signal });
   if (!r.ok || !r.data) throw new Error('Não foi possível buscar paradas.');
