@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   criarAvaliacoesApi,
+  etiquetasDoAlvo,
   ErroAvaliacao,
   interpretarPaginaAvaliacoes,
   mesAnoAvaliacao,
@@ -17,71 +18,105 @@ function resposta(status: number, corpo: unknown): Response {
   } as unknown as Response;
 }
 
-test("resumo esconde média e etiquetas com menos de cinco avaliações", () => {
+test("resumo esconde média, distribuição e etiquetas com menos de cinco", () => {
   const pagina = interpretarPaginaAvaliacoes(
     {
-      resumo: {
-        total: 3,
-        media: 4.7,
-        etiquetas: [{ etiqueta: "pontual", total: 3 }],
-      },
+      totalAvaliacoes: 3,
+      media: 4.7,
+      distribuicao: { "5": 3 },
+      etiquetas: [{ etiqueta: "pontual", total: 3 }],
       comentarios: [
         {
-          id: "1",
           nomeExibicao: "ana_no_rio",
           nick: "login_privado",
           nota: 5,
           etiquetas: ["pontual", "etiqueta_inventada"],
           comentario: "Passou no horário.",
-          criadoEm: "2026-12-25T12:00:00Z",
+          mesAno: "2026-12",
         },
       ],
-      minhaAvaliacao: null,
       pagina: 1,
-      temMais: false,
+      tamanho: 10,
+      totalComentarios: 3,
     },
     1,
   );
   assert.equal(pagina.resumo.total, 3);
   assert.equal(pagina.resumo.media, null);
+  assert.equal(pagina.resumo.distribuicao, null);
   assert.deepEqual(pagina.resumo.etiquetas, []);
   assert.equal(pagina.comentarios[0].nomeExibicao, "ana_no_rio");
+  assert.equal(pagina.comentarios[0].mesAno, "2026-12");
   assert.deepEqual(pagina.comentarios[0].etiquetas, ["pontual"]);
   assert.equal("nick" in pagina.comentarios[0], false);
+  assert.equal(pagina.temMais, false);
 });
 
-test("resumo mostra média e etiquetas a partir de cinco avaliações", () => {
+test("resumo mostra média, distribuição e etiquetas a partir de cinco", () => {
   const pagina = interpretarPaginaAvaliacoes(
     {
-      resumo: {
-        total: 8,
-        media: 4.25,
-        etiquetas: [
-          { etiqueta: "lotada", total: 2 },
-          { etiqueta: "pontual", total: 5 },
-          { etiqueta: "inventada", total: 9 },
-        ],
-      },
+      totalAvaliacoes: 8,
+      media: 4.25,
+      distribuicao: { "5": 4, "4": 2, "3": 1, "2": 1, "1": 0 },
+      etiquetas: [
+        { etiqueta: "lotada", total: 2 },
+        { etiqueta: "pontual", total: 5 },
+        { etiqueta: "inventada", total: 9 },
+      ],
       comentarios: [],
-      minhaAvaliacao: {
-        id: "9",
-        nomeExibicao: "ana",
-        nota: 4,
-        etiquetas: [],
-        comentario: "",
-      },
-      pagina: 2,
-      temMais: true,
+      pagina: 1,
+      tamanho: 10,
+      totalComentarios: 25,
     },
-    2,
+    1,
   );
   assert.equal(pagina.resumo.media, 4.25);
+  assert.deepEqual(pagina.resumo.distribuicao, [
+    { nota: 5, total: 4 },
+    { nota: 4, total: 2 },
+    { nota: 3, total: 1 },
+    { nota: 2, total: 1 },
+    { nota: 1, total: 0 },
+  ]);
   assert.deepEqual(pagina.resumo.etiquetas, [
     { etiqueta: "pontual", total: 5 },
     { etiqueta: "lotada", total: 2 },
   ]);
-  assert.equal(pagina.minhaAvaliacao?.minha, true);
   assert.equal(pagina.temMais, true);
+});
+
+test("etiquetas fechadas mudam por tipo de alvo e param em três", () => {
+  assert.deepEqual(
+    etiquetasDoAlvo("linha").map((item) => item.valor),
+    [
+      "pontual",
+      "atrasa_muito",
+      "lotada",
+      "confortavel",
+      "ar_condicionado",
+      "motorista_gentil",
+      "passa_pouco",
+      "segura",
+    ],
+  );
+  assert.deepEqual(
+    etiquetasDoAlvo("parada").map((item) => item.valor),
+    [
+      "coberta",
+      "iluminada",
+      "segura",
+      "suja",
+      "sem_banco",
+      "acessivel",
+      "movimentada",
+      "informacao_clara",
+    ],
+  );
+  assert.match(
+    validarAvaliacao(5, "", ["pontual", "lotada", "segura", "confortavel"]) ??
+      "",
+    /máximo 3/,
+  );
 });
 
 test("validação local de nota e comentário e mês/ano público", () => {
@@ -90,24 +125,34 @@ test("validação local de nota e comentário e mês/ano público", () => {
   assert.match(validarAvaliacao(5, "x".repeat(281)) ?? "", /280/);
   assert.equal(validarAvaliacao(5, "x".repeat(280)), null);
   assert.equal(mesAnoAvaliacao("2026-12-25T12:00:00Z"), "dezembro de 2026");
-  assert.equal(mesAnoAvaliacao("data-invalida"), null);
+  assert.equal(mesAnoAvaliacao("2026-12"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao(undefined), null);
 });
 
-test("API lista paginado, salva com PUT e apaga a própria", async () => {
+test("API lista público, busca a minha e salva/apaga na rota da conta", async () => {
   const chamadas: { url: string; init: RequestInit }[] = [];
   const respostas = [
     resposta(200, {
-      resumo: { total: 0, media: null, etiquetas: [] },
+      totalAvaliacoes: 0,
+      media: null,
+      distribuicao: null,
+      etiquetas: null,
       comentarios: [],
-      minhaAvaliacao: null,
       pagina: 1,
-      temMais: false,
+      tamanho: 10,
+      totalComentarios: 0,
     }),
     resposta(200, {
-      id: "1",
+      nomeExibicao: "ana",
+      nota: 4,
+      etiquetas: ["coberta"],
+      comentario: "Minha.",
+      mesAno: "2026-12",
+    }),
+    resposta(200, {
       nomeExibicao: "ana",
       nota: 5,
-      etiquetas: ["pontual"],
+      etiquetas: ["coberta", "iluminada", "segura", "suja"],
       comentario: "Boa.",
     }),
     resposta(204, null),
@@ -120,12 +165,14 @@ test("API lista paginado, salva com PUT e apaga a própria", async () => {
     () => "https://api.exemplo.test",
   );
 
-  await api.listar("linha", "onibus:838", 1, "token");
+  const pagina = await api.listar("linha", "linha-838", 1, "token", "onibus");
+  assert.equal(pagina.minhaAvaliacao?.nota, 4);
+  assert.equal(pagina.minhaAvaliacao?.minha, true);
   const salva = await api.salvar("token", {
     tipoAlvo: "parada",
     alvoId: "parada-1",
     nota: 5,
-    etiquetas: ["pontual"],
+    etiquetas: ["coberta", "iluminada", "segura", "suja"],
     comentario: "  Boa.  ",
   });
   assert.equal(salva?.nomeExibicao, "ana");
@@ -137,27 +184,29 @@ test("API lista paginado, salva com PUT e apaga a própria", async () => {
       `${new URL(url).pathname}?${new URL(url).searchParams.toString()}`,
     ]),
     [
-      ["GET", "/avaliacoes?tipoAlvo=linha&alvoId=onibus%3A838&pagina=1&tamanho=10"],
-      ["PUT", "/avaliacoes?"],
-      ["DELETE", "/avaliacoes?tipoAlvo=parada&alvoId=parada-1"],
+      ["GET", "/avaliacoes?tipoAlvo=linha&alvoId=linha-838&modal=onibus&pagina=1&tamanho=10"],
+      ["GET", "/conta/avaliacoes/minha?tipoAlvo=linha&alvoId=linha-838&modal=onibus"],
+      ["PUT", "/conta/avaliacoes?"],
+      ["DELETE", "/conta/avaliacoes?tipoAlvo=parada&alvoId=parada-1"],
     ],
   );
-  assert.deepEqual(JSON.parse(String(chamadas[1].init.body)), {
+  // Envio corta em 3 etiquetas mesmo se a tela deixar passar mais.
+  assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
     tipoAlvo: "parada",
     alvoId: "parada-1",
     nota: 5,
-    etiquetas: ["pontual"],
+    etiquetas: ["coberta", "iluminada", "segura"],
     comentario: "Boa.",
   });
   assert.equal(
-    (chamadas[0].init.headers as Record<string, string>).Authorization,
+    (chamadas[1].init.headers as Record<string, string>).Authorization,
     "Bearer token",
   );
 });
 
 test("sem nome de exibição e offline têm mensagens claras", async () => {
   const semNome = criarAvaliacoesApi(
-    async () => resposta(403, { erro: "nome_exibicao_necessario" }),
+    async () => resposta(403, { erro: "avaliacoes_bloqueadas" }),
     () => "https://api.exemplo.test",
   );
   await assert.rejects(
@@ -170,7 +219,7 @@ test("sem nome de exibição e offline têm mensagens claras", async () => {
     }),
     (erro: unknown) => {
       assert.ok(erro instanceof ErroAvaliacao);
-      assert.match(erro.message, /nome de exibição no Perfil/);
+      assert.match(erro.message, /bloqueadas para a sua conta/);
       return true;
     },
   );

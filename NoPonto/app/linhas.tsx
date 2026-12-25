@@ -2026,11 +2026,12 @@ const Linhas = () => {
 
                   {/* Avaliações fecham o conteúdo da linha, logo
                       antes do card de reporte, com abas Linha e
-                      Parada atual. Os alvos são os ids estáveis da
-                      linha no sentido e da parada selecionada, não
+                      Parada atual. Os alvos são o linhaId estável
+                      (com o modal) e o id da parada selecionada, não
                       os nomes exibidos. */}
                   <AvaliacoesLinhaParada
-                    linhaAlvoId={`${linhaSelecionada.linha.id}:${sentidoSelecionado}`}
+                    linhaAlvoId={linhaSelecionada.linha.id}
+                    modal={modalAtual ?? undefined}
                     paradaAtual={paradaAtual}
                     style={{ marginHorizontal: 20, marginTop: 16 }}
                   />

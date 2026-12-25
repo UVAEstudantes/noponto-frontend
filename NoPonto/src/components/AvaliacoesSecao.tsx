@@ -15,7 +15,8 @@ import {
   avaliacoesApi,
   COMENTARIO_MAXIMO,
   ErroAvaliacao,
-  ETIQUETAS_AVALIACAO,
+  etiquetasDoAlvo,
+  MAXIMO_ETIQUETAS,
   mesAnoAvaliacao,
   MINIMO_PARA_RESUMO,
   rotuloEtiqueta,
@@ -155,11 +156,13 @@ export default function AvaliacoesSecao({
   tipoAlvo,
   alvoId,
   rotuloAlvo,
+  modal,
   cabecalho,
   style,
 }: {
   tipoAlvo: TipoAlvoAvaliacao;
   alvoId: string;
+  modal?: string;
   // Como chamar o alvo nas frases, por exemplo "esta linha".
   rotuloAlvo: string;
   cabecalho?: React.ReactNode;
@@ -195,6 +198,7 @@ export default function AvaliacoesSecao({
           alvoId,
           pagina,
           tokenAtual,
+          modal,
         );
         if (geracao.current !== minhaGeracao) return;
         setDados(resultado);
@@ -226,7 +230,7 @@ export default function AvaliacoesSecao({
         }
       }
     },
-    [tipoAlvo, alvoId],
+    [tipoAlvo, alvoId, modal],
   );
 
   useEffect(() => {
@@ -273,7 +277,7 @@ export default function AvaliacoesSecao({
 
   const salvar = async () => {
     if (!sessao || lock.current) return;
-    const invalido = validarAvaliacao(nota, comentario);
+    const invalido = validarAvaliacao(nota, comentario, etiquetas);
     if (invalido) {
       setErroFormulario(invalido);
       return;
@@ -288,6 +292,7 @@ export default function AvaliacoesSecao({
         nota,
         etiquetas,
         comentario,
+        modal,
       });
       setFormularioAberto(false);
       setFeedback(
@@ -315,7 +320,7 @@ export default function AvaliacoesSecao({
     setSalvando(true);
     setErroFormulario("");
     try {
-      await avaliacoesApi.apagar(sessao.token, tipoAlvo, alvoId);
+      await avaliacoesApi.apagar(sessao.token, tipoAlvo, alvoId, modal);
       setConfirmandoApagar(false);
       setFormularioAberto(false);
       setFeedback("Sua avaliação foi apagada.");
@@ -406,6 +411,49 @@ export default function AvaliacoesSecao({
                   </Text>
                 </View>
               </View>
+              {resumo.distribuicao && (
+                <View style={{ gap: 3 }}>
+                  {resumo.distribuicao.map((item) => (
+                    <View
+                      key={item.nota}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                      }}
+                    >
+                      <Text style={[secundario, { fontSize: 12, width: 52 }]}>
+                        {item.nota} {item.nota === 1 ? "estrela" : "estrelas"}
+                      </Text>
+                      <View
+                        style={{
+                          flex: 1,
+                          height: 6,
+                          borderRadius: 3,
+                          backgroundColor: cores.bordaSuave,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: 6,
+                            borderRadius: 3,
+                            backgroundColor: "#FFC107",
+                            width: `${
+                              resumo.total > 0
+                                ? Math.round((item.total / resumo.total) * 100)
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </View>
+                      <Text style={[secundario, { fontSize: 12, width: 28, textAlign: "right" }]}>
+                        {item.total}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              )}
               {resumo.etiquetas.length > 0 && (
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   {resumo.etiquetas.map((item) => (
@@ -464,9 +512,9 @@ export default function AvaliacoesSecao({
                         Sua avaliação
                       </Text>
                     ) : null}
-                    {mesAnoAvaliacao(item.criadoEm) ? (
+                    {mesAnoAvaliacao(item.mesAno ?? item.criadoEm) ? (
                       <Text style={[secundario, { fontSize: 12 }]}>
-                        {mesAnoAvaliacao(item.criadoEm)}
+                        {mesAnoAvaliacao(item.mesAno ?? item.criadoEm)}
                       </Text>
                     ) : null}
                   </View>
@@ -554,15 +602,24 @@ export default function AvaliacoesSecao({
             quiser, etiquetas e um comentário curto.
           </Text>
           <Estrelas nota={nota} tamanho={30} onEscolher={setNota} />
+          <Text style={[secundario, { fontSize: 13 }]}>
+            Escolha até {MAXIMO_ETIQUETAS} etiquetas.
+          </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {ETIQUETAS_AVALIACAO.map((etiqueta) => {
+            {etiquetasDoAlvo(tipoAlvo).map((etiqueta) => {
               const escolhida = etiquetas.includes(etiqueta.valor);
+              const bloqueada =
+                !escolhida && etiquetas.length >= MAXIMO_ETIQUETAS;
               return (
                 <PressablePadrao
                   key={etiqueta.valor}
                   accessibilityRole="checkbox"
                   accessibilityLabel={etiqueta.rotulo}
-                  accessibilityState={{ checked: escolhida }}
+                  accessibilityState={{
+                    checked: escolhida,
+                    disabled: bloqueada,
+                  }}
+                  disabled={bloqueada}
                   onPress={() => alternarEtiqueta(etiqueta.valor)}
                   android_ripple={{ color: "rgba(127,127,127,.16)" }}
                   style={{
@@ -580,6 +637,7 @@ export default function AvaliacoesSecao({
                       : cores.fundoInput,
                     paddingHorizontal: 12,
                     paddingVertical: 7,
+                    opacity: bloqueada ? 0.45 : 1,
                   }}
                 >
                   <Text style={[texto, { fontSize: 13, fontWeight: "700" }]}>
@@ -715,14 +773,16 @@ export default function AvaliacoesSecao({
 }
 
 // Abas Linha | Parada atual no fim da tela Linhas: a aba da linha
-// avalia a linha no sentido selecionado e a aba da parada avalia a
+// avalia a linha pelo linhaId estável e a aba da parada avalia a
 // parada observada na própria tela, trocando de alvo junto com ela.
 export function AvaliacoesLinhaParada({
   linhaAlvoId,
+  modal,
   paradaAtual,
   style,
 }: {
   linhaAlvoId: string;
+  modal?: string;
   paradaAtual?: { paradaId: string; nome: string } | null;
   style?: ViewStyle;
 }) {
@@ -801,7 +861,8 @@ export function AvaliacoesLinhaParada({
       key={`linha-${linhaAlvoId}`}
       tipoAlvo="linha"
       alvoId={linhaAlvoId}
-      rotuloAlvo="esta linha neste sentido"
+      rotuloAlvo="esta linha"
+      modal={modal}
       cabecalho={abas}
       style={style}
     />
