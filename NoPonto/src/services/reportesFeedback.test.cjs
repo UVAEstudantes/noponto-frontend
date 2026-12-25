@@ -232,7 +232,7 @@ test('clima da nota desenhado no card: lua cheia, sol, neblina e fogos', () => {
   assert.match(form, /function LuaCheia/);
   assert.match(form, /function SolSuave/);
   assert.match(form, /function NuvemDesenhada/);
-  assert.match(form, /function RaioNota/);
+  assert.doesNotMatch(form, /function RaioNota|<RaioNota/);
   assert.match(form, /RelampagoNota/);
   assert.match(form, /function FundoNeblina/);
   assert.match(form, /function BancoNeblina/);
@@ -280,7 +280,7 @@ test('clima refinado: sol suave do 3, nuvens passando e fogos que sobem', () => 
   assert.doesNotMatch(form, /function SolDesenhado/);
   // Notas 1 e 2: nuvens atravessando o card, nao nuvem parada.
   assert.match(form, /function NuvemPassando/);
-  assert.ok((form.match(/<NuvemPassando/g) || []).length >= 5);
+  assert.ok((form.match(/<NuvemPassando/g) || []).length >= 9);
   // Foguete sobe com rastro ate o ponto e estoura em formato.
   assert.match(form, /pontosDoFormato/);
   assert.match(form, /distanciaSubida/);
@@ -311,4 +311,21 @@ test('ceu expandido nao bloqueia as outras opcoes da folha', () => {
   // Cenario do easter egg e so visual: pointerEvents none, selo fora dele.
   assert.match(form, /pointerEvents="none"\s*\n\s*style=\{\[styles\.ceuExpandido/);
   assert.doesNotMatch(form, /pointerEvents="box-none"\s*\n\s*style=\{\[styles\.ceuExpandido/);
+});
+
+test('fogos paralelos sem erro de toque: coordenada segura e animacao estavel', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // nativeEvent nulo em toque rapido nao trava a tela.
+  assert.match(form, /function coordenadaDoToque/);
+  assert.match(form, /typeof fonte\.pageX !== 'number'/);
+  assert.doesNotMatch(form, /evento\.nativeEvent\.pageX/);
+  // Callback em ref: render novo nao reinicia fogos no ar (fila).
+  assert.match(form, /aoTerminarRef/);
+  assert.doesNotMatch(form, /movimentoReduzido, aoTerminar, progresso/);
+  // Subida curta e visivel, teto alto pra varios ao mesmo tempo.
+  assert.match(form, /Math\.min\(460, 240 \+ distanciaSubida/);
+  assert.match(form, /slice\(-17\)/);
+  // Nuvens ja nascem visiveis e atravessam sem pausa, notas 1, 2, 4 e 5.
+  assert.match(form, /fase=\{0\.42\}/);
+  assert.doesNotMatch(form, /atraso=\{/);
 });

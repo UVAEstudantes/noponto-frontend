@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Polygon, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
 import Interruptor from './ui/Interruptor';
@@ -223,7 +223,7 @@ function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotulo
 }
 
 // Clima da nota dentro do card da nota, sem poluir o resto da folha e
-// sem icone de biblioteca: lua, sol, nuvem, raio e neblina sao desenho
+// sem icone de biblioteca: lua, sol, nuvem e neblina sao desenho
 // proprio em SVG. 1 noite de tempestade com lua cheia, 2 chuva com lua,
 // 3 neblina sobre colinas ao amanhecer, 4 sol com confete em quantidade
 // media e 5 dia perfeito com confete e fogos de artificio, inclusive
@@ -334,83 +334,81 @@ function SolSuave({ tamanho, forte = false }: { tamanho: number; forte?: boolean
   );
 }
 
-// Nuvem desenhada com volume: bojos sobrepostos, realce em cima e
-// sombra embaixo, na cor que a cena pede.
+// Nuvem desenhada com volume: bojos de tamanhos diferentes sobre uma
+// base larga, degrade do realce pra sombra e contorno suave embaixo,
+// pra parecer nuvem de verdade e nao um balao chapado.
 function NuvemDesenhada({ largura, cor, realce, sombra }: {
   largura: number; cor: string; realce: string; sombra: string;
 }) {
+  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
     <Svg width={largura} height={largura * 0.55} viewBox="0 0 200 110">
-      <G fill={cor}>
-        <Ellipse cx="58" cy="74" rx="46" ry="28" />
-        <Ellipse cx="104" cy="52" rx="52" ry="38" />
-        <Ellipse cx="148" cy="76" rx="40" ry="25" />
-        <Rect x="16" y="66" width="168" height="34" rx="17" />
+      <Defs>
+        <LinearGradient id={`nuvem${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={realce} />
+          <Stop offset="0.45" stopColor={cor} />
+          <Stop offset="1" stopColor={sombra} />
+        </LinearGradient>
+      </Defs>
+      <Ellipse cx="102" cy="100" rx="72" ry="9" fill={sombra} opacity="0.55" />
+      <G fill={`url(#nuvem${id})`}>
+        <Ellipse cx="42" cy="78" rx="34" ry="22" />
+        <Ellipse cx="74" cy="58" rx="40" ry="30" />
+        <Ellipse cx="112" cy="44" rx="46" ry="36" />
+        <Ellipse cx="150" cy="62" rx="38" ry="27" />
+        <Ellipse cx="172" cy="80" rx="26" ry="18" />
+        <Rect x="18" y="70" width="164" height="30" rx="15" />
       </G>
-      <Ellipse cx="100" cy="40" rx="42" ry="20" fill={realce} />
-      <Ellipse cx="104" cy="94" rx="68" ry="12" fill={sombra} />
+      <Ellipse cx="104" cy="34" rx="38" ry="15" fill={realce} opacity="0.75" />
+      <Ellipse cx="66" cy="50" rx="22" ry="10" fill={realce} opacity="0.5" />
+      <Ellipse cx="108" cy="94" rx="62" ry="8" fill={sombra} opacity="0.5" />
     </Svg>
   );
 }
 
-// Nuvem passando pelo card: atravessa devagar de um lado ao outro, cada
-// camada numa altura, tamanho e ritmo, como ceu de verdade. Com
-// movimento reduzido fica parada onde nasceu.
-function NuvemPassando({ topo, largura, duracao, atraso, cor, realce, sombra, opacidade = 1 }: {
-  topo: number; largura: number; duracao: number; atraso: number;
-  cor: string; realce: string; sombra: string; opacidade?: number;
+// Nuvem passando: ja nasce visivel dentro do card (fase inicial) e
+// atravessa sem pausa entre uma volta e outra, cada camada numa
+// altura, tamanho e ritmo, como ceu de verdade. Com movimento
+// reduzido fica parada onde nasceu, ainda visivel.
+function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440 }: {
+  topo: number; largura: number; duracao: number; fase?: number;
+  cor: string; realce: string; sombra: string; opacidade?: number; alcance?: number;
 }) {
   const movimentoReduzido = useMovimentoReduzido();
-  const travessia = useRef(new Animated.Value(0)).current;
+  const travessia = useRef(new Animated.Value(fase)).current;
   useEffect(() => {
-    if (movimentoReduzido) return;
-    travessia.setValue(0);
-    const ciclo = Animated.loop(Animated.timing(travessia, {
-      toValue: 1, duration: duracao, delay: atraso,
-      easing: Easing.linear, useNativeDriver: true,
-    }));
+    if (movimentoReduzido) { travessia.setValue(fase); return; }
+    travessia.setValue(fase);
+    // Primeira volta parcial a partir da fase, depois voltas inteiras
+    // em loop sem atraso: nunca fica um tempo sem nuvem na tela.
+    const ciclo = Animated.sequence([
+      Animated.timing(travessia, {
+        toValue: 1, duration: duracao * (1 - fase),
+        easing: Easing.linear, useNativeDriver: true,
+      }),
+      Animated.loop(Animated.sequence([
+        Animated.timing(travessia, {
+          toValue: 0, duration: 0, useNativeDriver: true,
+        }),
+        Animated.timing(travessia, {
+          toValue: 1, duration: duracao,
+          easing: Easing.linear, useNativeDriver: true,
+        }),
+      ])),
+    ]);
     ciclo.start();
     return () => ciclo.stop();
-  }, [duracao, atraso, movimentoReduzido, travessia]);
+  }, [duracao, fase, movimentoReduzido, travessia]);
   return (
-    <Animated.View style={{
+    <Animated.View pointerEvents="none" style={{
       position: 'absolute', top: topo, left: 0, opacity: opacidade,
       transform: [{
         translateX: travessia.interpolate({
-          inputRange: [0, 1], outputRange: [-largura - 24, 440],
+          inputRange: [0, 1], outputRange: [-largura - 24, alcance],
         }),
       }],
     }}>
       <NuvemDesenhada largura={largura} cor={cor} realce={realce} sombra={sombra} />
-    </Animated.View>
-  );
-}
-
-// Raio desenhado, com brilho atras, pulsando junto do relampago.
-function RaioNota() {
-  const movimentoReduzido = useMovimentoReduzido();
-  const brilho = useRef(new Animated.Value(0.35)).current;
-  useEffect(() => {
-    if (movimentoReduzido) return;
-    const ciclo = Animated.loop(Animated.sequence([
-      Animated.delay(2800),
-      Animated.timing(brilho, { toValue: 1, duration: 70, useNativeDriver: true }),
-      Animated.timing(brilho, { toValue: 0.3, duration: 140, useNativeDriver: true }),
-      Animated.delay(140),
-      Animated.timing(brilho, { toValue: 0.85, duration: 60, useNativeDriver: true }),
-      Animated.timing(brilho, { toValue: 0.35, duration: 320, useNativeDriver: true }),
-    ]));
-    ciclo.start();
-    return () => ciclo.stop();
-  }, [movimentoReduzido, brilho]);
-  return (
-    <Animated.View style={{ position: 'absolute', top: 74, right: 62, opacity: brilho }}>
-      <Svg width={34} height={52} viewBox="0 0 60 92">
-        <Polygon
-          points="36,2 12,50 27,50 17,90 52,38 35,38 50,2"
-          fill="#FDE047" stroke="#F59E0B" strokeWidth="2.5" strokeLinejoin="round"
-        />
-      </Svg>
     </Animated.View>
   );
 }
@@ -688,6 +686,11 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
     movimentoReduzido ? 'estourando' : 'subindo',
   );
   const progresso = useRef(new Animated.Value(0)).current;
+  // Callback em ref: pai recriando a funcao a cada render nao pode
+  // reiniciar a animacao dos fogos que ja estao no ar, senao cada
+  // clique novo congela os anteriores e eles parecem andar em fila.
+  const aoTerminarRef = useRef(aoTerminar);
+  aoTerminarRef.current = aoTerminar;
   const distanciaSubida = Math.max(40, alturaBase - fogo.y);
   useEffect(() => {
     let cancelado = false;
@@ -695,8 +698,8 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
       progresso.setValue(0);
       Animated.timing(progresso, {
         toValue: 1,
-        duration: Math.min(820, 420 + distanciaSubida * 0.55),
-        easing: Easing.out(Easing.cubic),
+        duration: Math.min(460, 240 + distanciaSubida * 0.45),
+        easing: Easing.out(Easing.quad),
         useNativeDriver: true,
       }).start(({ finished }) => {
         if (finished && !cancelado) setFase('estourando');
@@ -707,16 +710,16 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
         toValue: 1, duration: movimentoReduzido ? 650 : 1250,
         easing: Easing.out(Easing.quad), useNativeDriver: true,
       }).start(({ finished }) => {
-        if (finished && !cancelado) aoTerminar(fogo.id);
+        if (finished && !cancelado) aoTerminarRef.current(fogo.id);
       });
     }
     return () => { cancelado = true; };
-  }, [fase, fogo.id, distanciaSubida, movimentoReduzido, aoTerminar, progresso]);
+  }, [fase, fogo.id, distanciaSubida, movimentoReduzido, progresso]);
 
   if (fase === 'subindo') {
     return (
-      <Animated.View style={{
-        position: 'absolute', left: fogo.x - 4, top: 0, alignItems: 'center',
+      <Animated.View pointerEvents="none" style={{
+        position: 'absolute', left: fogo.x - 7, top: 0, alignItems: 'center',
         transform: [
           {
             translateY: progresso.interpolate({
@@ -725,23 +728,25 @@ function FogoArtificio({ fogo, alturaBase, aoTerminar }: {
           },
           {
             translateX: progresso.interpolate({
-              inputRange: [0, 0.3, 0.6, 1], outputRange: [0, 3, -3, 0],
+              inputRange: [0, 0.3, 0.6, 1], outputRange: [0, 2, -2, 0],
             }),
           },
         ],
       }}>
         <View style={{
-          width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF7D6',
-          borderWidth: 2, borderColor: fogo.cor,
+          width: 14, height: 14, borderRadius: 7, backgroundColor: '#FFF7D6',
+          borderWidth: 3, borderColor: fogo.cor,
+          shadowColor: fogo.cor, shadowOpacity: 0.9, shadowRadius: 8,
+          shadowOffset: { width: 0, height: 0 }, elevation: 6,
         }} />
-        {Array.from({ length: 6 }, (_, ordem) => (
+        {Array.from({ length: 9 }, (_, ordem) => (
           <View
             key={ordem}
             style={{
-              width: ordem % 2 ? 3 : 2, height: 7, borderRadius: 2,
+              width: ordem % 2 ? 5 : 3, height: 9, borderRadius: 3,
               backgroundColor: ordem % 2 ? fogo.cor2 : fogo.cor,
-              opacity: 0.85 - ordem * 0.13, marginTop: 2,
-              transform: [{ translateX: (ordem % 3 - 1) * 2 }],
+              opacity: 0.95 - ordem * 0.1, marginTop: 2,
+              transform: [{ translateX: (ordem % 3 - 1) * 3 }],
             }}
           />
         ))}
@@ -828,20 +833,19 @@ function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
             <LuaCheia tamanho={72} id="tempestade" />
           </View>
           <NuvemPassando
-            topo={16} largura={176} duracao={19000} atraso={0}
+            topo={14} largura={176} duracao={17000} fase={0.42}
             cor="#1E2A44" realce="rgba(148,163,184,0.22)" sombra="rgba(0,0,0,0.4)"
           />
           <NuvemPassando
-            topo={58} largura={128} duracao={26000} atraso={6500}
+            topo={56} largura={128} duracao={23000} fase={0.72}
             cor="#16213A" realce="rgba(148,163,184,0.16)" sombra="rgba(0,0,0,0.35)"
             opacidade={0.9}
           />
           <NuvemPassando
-            topo={-6} largura={104} duracao={15000} atraso={11000}
+            topo={-8} largura={104} duracao={14000} fase={0.16}
             cor="#24334F" realce="rgba(148,163,184,0.26)" sombra="rgba(0,0,0,0.3)"
             opacidade={0.85}
           />
-          <RaioNota />
           {!movimentoReduzido && <RelampagoNota />}
         </>
       )}
@@ -851,11 +855,11 @@ function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
             <LuaCheia tamanho={60} id="chuva" />
           </View>
           <NuvemPassando
-            topo={22} largura={158} duracao={22000} atraso={0}
+            topo={20} largura={158} duracao={20000} fase={0.38}
             cor="#54687F" realce="rgba(226,232,240,0.28)" sombra="rgba(15,23,42,0.35)"
           />
           <NuvemPassando
-            topo={66} largura={112} duracao={30000} atraso={9000}
+            topo={64} largura={112} duracao={27000} fase={0.68}
             cor="#485C72" realce="rgba(226,232,240,0.2)" sombra="rgba(15,23,42,0.3)"
             opacidade={0.9}
           />
@@ -873,12 +877,16 @@ function ClimaNota({ nota, fogos, alturaCard, aoTerminarFogo }: {
           <View style={{ position: 'absolute', top: -26, right: -14 }}>
             <SolSuave tamanho={nota === 5 ? 138 : 124} forte={nota === 5} />
           </View>
-          <View style={{ position: 'absolute', bottom: -14, right: 34, opacity: 0.85 }}>
-            <NuvemDesenhada
-              largura={118} cor="#FFFFFF"
-              realce="rgba(255,255,255,0.9)" sombra="rgba(125,211,252,0.35)"
-            />
-          </View>
+          <NuvemPassando
+            topo={86} largura={132} duracao={24000} fase={0.55}
+            cor="#FFFFFF" realce="#FFFFFF" sombra="rgba(125,211,252,0.45)"
+            opacidade={0.9}
+          />
+          <NuvemPassando
+            topo={18} largura={92} duracao={18000} fase={0.2}
+            cor="#FFFFFF" realce="#FFFFFF" sombra="rgba(125,211,252,0.4)"
+            opacidade={0.75}
+          />
         </>
       )}
       {!movimentoReduzido && Array.from({ length: totalParticulas }, (_, ordem) => (
@@ -934,12 +942,12 @@ function CeuExpandido({ fogos, alturaFolha, aoTerminarFogo, aoFechar }: {
           <SolSuave tamanho={190} forte />
         </View>
         <NuvemPassando
-          topo={54} largura={150} duracao={28000} atraso={0}
+          topo={54} largura={150} duracao={26000} fase={0.3}
           cor="#FFFFFF" realce="rgba(255,255,255,0.95)" sombra="rgba(125,211,252,0.35)"
           opacidade={0.85}
         />
         <NuvemPassando
-          topo={190} largura={110} duracao={36000} atraso={12000}
+          topo={190} largura={110} duracao={33000} fase={0.62}
           cor="#FFFFFF" realce="rgba(255,255,255,0.9)" sombra="rgba(125,211,252,0.3)"
           opacidade={0.7}
         />
@@ -1074,6 +1082,19 @@ function NotaApp({ nota, aoEscolher, cores }: {
   );
 }
 
+
+// Coordenada do toque sem quebrar: em toques muito rapidos o evento
+// pode chegar com nativeEvent nulo ou sem pageX/pageY (erro visto no
+// aparelho). Sem coordenada valida, o toque e ignorado, nunca trava.
+function coordenadaDoToque(evento: unknown): { pageX: number; pageY: number } | null {
+  const nativo = (evento as { nativeEvent?: unknown } | null)?.nativeEvent as
+    | { pageX?: unknown; pageY?: unknown; touches?: { pageX?: unknown; pageY?: unknown }[] }
+    | null | undefined;
+  const fonte = nativo && typeof nativo.pageX === 'number' ? nativo : nativo?.touches?.[0];
+  if (!fonte || typeof fonte.pageX !== 'number' || typeof fonte.pageY !== 'number') return null;
+  return { pageX: fonte.pageX, pageY: fonte.pageY };
+}
+
 // Formulario guiado e curto: tipo, categoria e descricao na frente;
 // detalhes de ocorrencia recolhidos como opcionais. Titulo gerado da
 // categoria e do contexto. Sem dado pessoal e sem log na tela: o
@@ -1102,16 +1123,16 @@ function SecaoNota({ nota, aoEscolher, cores, climaExpandido, aoExpandirClima }:
 
   const lancarFogo = (x: number, y: number) => {
     const id = proximoFogo.current++;
-    setFogos(atuais => [...atuais.slice(-9), novoFogo(id, x, y, climaExpandido)]);
+    setFogos(atuais => [...atuais.slice(-17), novoFogo(id, x, y, climaExpandido)]);
   };
 
   // Toque em qualquer ponto do card solta fogo ali, sem bloquear as
   // estrelas: onTouchStart so observa, quem recebe o toque segue normal.
-  const aoTocarCard = (evento: {
-    nativeEvent: { pageX: number; pageY: number };
-  }) => {
+  const aoTocarCard = (evento: unknown) => {
     if (nota !== 5) return;
-    const { pageX, pageY } = evento.nativeEvent;
+    const coordenada = coordenadaDoToque(evento);
+    if (!coordenada) return;
+    const { pageX, pageY } = coordenada;
     lancarFogo(
       Math.min(Math.max(pageX - origemCard.current.x, 8), tamanho.largura - 8),
       Math.min(Math.max(pageY - origemCard.current.y, 10), tamanho.altura - 14),
@@ -1128,8 +1149,8 @@ function SecaoNota({ nota, aoEscolher, cores, climaExpandido, aoExpandirClima }:
       aoExpandirClima();
     }
   };
-  const terminarFogo = (id: number) =>
-    setFogos(atuais => atuais.filter(fogo => fogo.id !== id));
+  const terminarFogo = useCallback((id: number) =>
+    setFogos(atuais => atuais.filter(fogo => fogo.id !== id)), []);
 
   useEffect(() => {
     if (nota !== 5) { setFogos([]); toquesRecentes.current = []; return; }
@@ -1261,7 +1282,7 @@ export function FormularioReporte({
     if (!climaExpandido || movimentoReduzidoFolha) return;
     const lancarAutomatico = () => {
       const id = proximoFogoFolha.current++;
-      setFogosFolha(atuais => [...atuais.slice(-11), novoFogo(
+      setFogosFolha(atuais => [...atuais.slice(-17), novoFogo(
         id,
         tamanhoFolha.largura * (0.12 + Math.random() * 0.76),
         tamanhoFolha.altura * (0.1 + Math.random() * 0.42),
@@ -1274,13 +1295,17 @@ export function FormularioReporte({
     // tamanho entra so como referencia do sorteio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [climaExpandido, movimentoReduzidoFolha]);
-  const aoTocarFolha = (evento: { nativeEvent: { pageX: number; pageY: number } }) => {
+  const terminarFogoFolha = useCallback((id: number) =>
+    setFogosFolha(atuais => atuais.filter(fogo => fogo.id !== id)), []);
+  const aoTocarFolha = (evento: unknown) => {
     if (!climaExpandido || nota !== 5) return;
+    const coordenada = coordenadaDoToque(evento);
+    if (!coordenada) return;
     const id = proximoFogoFolha.current++;
-    setFogosFolha(atuais => [...atuais.slice(-11), novoFogo(
+    setFogosFolha(atuais => [...atuais.slice(-17), novoFogo(
       id,
-      Math.min(Math.max(evento.nativeEvent.pageX - origemFolha.current.x, 10), tamanhoFolha.largura - 10),
-      Math.min(Math.max(evento.nativeEvent.pageY - origemFolha.current.y, 14), tamanhoFolha.altura - 20),
+      Math.min(Math.max(coordenada.pageX - origemFolha.current.x, 10), tamanhoFolha.largura - 10),
+      Math.min(Math.max(coordenada.pageY - origemFolha.current.y, 14), tamanhoFolha.altura - 20),
       true,
     )]);
   };
@@ -1788,8 +1813,7 @@ export function FormularioReporte({
             <CeuExpandido
               fogos={fogosFolha}
               alturaFolha={tamanhoFolha.altura}
-              aoTerminarFogo={id =>
-                setFogosFolha(atuais => atuais.filter(fogo => fogo.id !== id))}
+              aoTerminarFogo={terminarFogoFolha}
               aoFechar={() => { setClimaExpandido(false); setFogosFolha([]); }}
             />
           )}
