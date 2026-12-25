@@ -230,7 +230,7 @@ test('clima da nota desenhado no card: lua cheia, sol, neblina e fogos', () => {
   assert.match(form, /CENAS_NOTA/);
   // Desenho proprio em SVG, nenhum icone de clima de biblioteca.
   assert.match(form, /function LuaCheia/);
-  assert.match(form, /function SolDesenhado/);
+  assert.match(form, /function SolSuave/);
   assert.match(form, /function NuvemDesenhada/);
   assert.match(form, /function RaioNota/);
   assert.match(form, /RelampagoNota/);
@@ -242,8 +242,7 @@ test('clima da nota desenhado no card: lua cheia, sol, neblina e fogos', () => {
   // Nota 5: fogos automaticos e tocando no ceu do card, onde tocou.
   assert.match(form, /function FogoArtificio/);
   assert.match(form, /function SecaoNota/);
-  assert.match(form, /lancarFogo\(evento\.nativeEvent\.locationX, evento\.nativeEvent\.locationY\)/);
-  assert.match(form, /styles\.toqueFogos/);
+  assert.match(form, /onTouchStart=\{aoTocarCard\}/);
   assert.match(form, /Toque no céu pra soltar fogos/);
   // Clima confinado ao card da nota, nunca na folha inteira.
   assert.match(form, /styles\.secaoNota/);
@@ -271,4 +270,45 @@ test('foco rapido entra no modo foco com banner de sair e trocar', () => {
   assert.match(tela, /Foco nesta linha/);
   assert.match(tela, /Ver todas as linhas/);
   assert.match(tela, /Trocar linha/);
+});
+
+test('clima refinado: sol suave do 3, nuvens passando e fogos que sobem', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Sol do 4/5 e o mesmo sol suave da nota 3, sem raios de icone.
+  assert.match(form, /function SolSuave/);
+  assert.match(form, /<SolSuave tamanho=\{nota === 5 \? 138 : 124\}/);
+  assert.doesNotMatch(form, /function SolDesenhado/);
+  // Notas 1 e 2: nuvens atravessando o card, nao nuvem parada.
+  assert.match(form, /function NuvemPassando/);
+  assert.ok((form.match(/<NuvemPassando/g) || []).length >= 5);
+  // Foguete sobe com rastro ate o ponto e estoura em formato.
+  assert.match(form, /pontosDoFormato/);
+  assert.match(form, /distanciaSubida/);
+  assert.match(form, /FORMATOS_COMUNS/);
+  // Card inteiro tocavel, quantas vezes quiser, sem bloquear estrelas.
+  assert.match(form, /onTouchStart=\{aoTocarCard\}/);
+  assert.doesNotMatch(form, /styles\.toqueFogos/);
+});
+
+test('easter egg nota 5: toque rapido expande o ceu e reseta ao sair', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  assert.match(form, /TOQUES_EASTER_EGG = 9/);
+  assert.match(form, /JANELA_EASTER_EGG_MS = 2600/);
+  assert.match(form, /function CeuExpandido/);
+  assert.match(form, /Céu inteiro desbloqueado/);
+  // Formatos especiais so no easter egg: gota da logo e veiculos.
+  assert.match(form, /FORMATOS_EASTER_EGG/);
+  assert.match(form, /'gota', 'onibus'/);
+  assert.match(form, /'trem', 'estrela', 'barca'/);
+  // So nota 5, e volta ao normal ao fechar/enviar/descartar/reabrir.
+  assert.match(form, /climaExpandido && nota === 5 && estado !== 'sucesso'/);
+  assert.ok((form.match(/setClimaExpandido\(false\)/g) || []).length >= 4);
+  assert.match(form, /onTouchStart=\{aoTocarFolha\}/);
+});
+
+test('ceu expandido nao bloqueia as outras opcoes da folha', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Cenario do easter egg e so visual: pointerEvents none, selo fora dele.
+  assert.match(form, /pointerEvents="none"\s*\n\s*style=\{\[styles\.ceuExpandido/);
+  assert.doesNotMatch(form, /pointerEvents="box-none"\s*\n\s*style=\{\[styles\.ceuExpandido/);
 });
