@@ -198,6 +198,44 @@ export function criarSincronizadorFavoritos(deps: {
     timerRetry = null;
   }
 
+  // "Aguardando conexão" só quando há fila real e a falha foi de
+  // rede. Erro do servidor ou de autenticação não é falta de conexão,
+  // e fila vazia não fica pendente: o status vira erro e o retry
+  // (quando cabe) tenta de novo sem prender a tela nesse texto.
+  function falhaDeRede(erro: unknown): boolean {
+    return (
+      erro instanceof ErroConta &&
+      (erro.codigo === "sem_conexao" || erro.status === 0)
+    );
+  }
+
+  function filaPendenteReal(nick: string): boolean {
+    const local = deps.colecao.getSnapshot().linhas;
+    if (!persistido) return local.length > 0;
+    if (persistido.donoNick !== nick) return false;
+    return !mesmaLista(local, persistido.base);
+  }
+
+  async function registrarFalha(erro: unknown, nick: string): Promise<void> {
+    const filaReal = filaPendenteReal(nick);
+    if (
+      persistido &&
+      persistido.donoNick === nick &&
+      persistido.pendente !== filaReal
+    ) {
+      persistido = { ...persistido, pendente: filaReal };
+      await gravarPersistido();
+    }
+    publicar({
+      status: falhaDeRede(erro) && filaReal ? "pendente" : "erro",
+      nick,
+    });
+    // Sessão inválida não adianta repetir; rede e servidor, sim.
+    const semSessao =
+      erro instanceof ErroConta && (erro.status === 401 || erro.status === 403);
+    if (!semSessao) agendarRetry();
+  }
+
   function agendarRetry() {
     if (timerRetry || !sessao) return;
     timerRetry = setTimeout(() => {
@@ -263,7 +301,7 @@ export function criarSincronizadorFavoritos(deps: {
       aplicarLista(
         reconciliarFavoritos(localUsada, atual, resposta.favoritos),
       );
-      publicar({ status: "pendente", nick });
+      publicar({ status: "sincronizando", nick });
       agendarEnvio();
       return;
     }
@@ -281,6 +319,7 @@ export function criarSincronizadorFavoritos(deps: {
     await deps.colecao.hidratar();
     if (deps.colecao.getSnapshot().status !== "pronto") {
       publicar({ status: "erro", nick });
+      agendarRetry();
       return;
     }
     const anterior = await carregarPersistido();
@@ -340,18 +379,7 @@ export function criarSincronizadorFavoritos(deps: {
     sincronizando = sincronizarInterno(unirLocais, minhaGeracao)
       .catch(async (erro) => {
         if (minhaGeracao !== geracao || !sessao) return;
-        const semSessao =
-          erro instanceof ErroConta && erro.status === 401;
-        if (persistido && persistido.donoNick === sessao.nick) {
-          persistido = { ...persistido, pendente: true };
-          await gravarPersistido();
-        }
-        publicar({
-          status: semSessao ? "erro" : "pendente",
-          nick: sessao.nick,
-        });
-        // Sessão inválida não adianta repetir; offline, sim.
-        if (!semSessao) agendarRetry();
+        await registrarFalha(erro, sessao.nick);
       })
       .finally(() => {
         sincronizando = null;
@@ -379,7 +407,16 @@ export function criarSincronizadorFavoritos(deps: {
       return;
     }
     const local = [...deps.colecao.getSnapshot().linhas];
-    if (mesmaLista(local, anterior.base) && !anterior.pendente) return;
+    if (mesmaLista(local, anterior.base)) {
+      // Nada para enviar: desfazer a mudança (ou uma marca pendente
+      // antiga sem fila) não deixa o status preso em aguardando.
+      if (anterior.pendente) {
+        persistido = { ...anterior, pendente: false };
+        await gravarPersistido();
+      }
+      publicar({ status: "sincronizado", nick });
+      return;
+    }
     publicar({ status: "sincronizando", nick });
     enviando = true;
     try {
@@ -394,11 +431,7 @@ export function criarSincronizadorFavoritos(deps: {
       await concluirSync(resposta, nick, local);
     } catch (erro) {
       if (!sessao || sessao.nick !== nick) return;
-      persistido = { ...anterior, pendente: true };
-      await gravarPersistido();
-      const semSessao = erro instanceof ErroConta && erro.status === 401;
-      publicar({ status: semSessao ? "erro" : "pendente", nick });
-      if (!semSessao) agendarRetry();
+      await registrarFalha(erro, nick);
     } finally {
       enviando = false;
     }
@@ -419,7 +452,7 @@ export function criarSincronizadorFavoritos(deps: {
       persistido = { ...persistido, pendente: true };
       void gravarPersistido();
     }
-    publicar({ status: "pendente", nick: sessao.nick });
+    publicar({ status: "sincronizando", nick: sessao.nick });
     agendarEnvio();
   });
 
@@ -445,7 +478,15 @@ export function criarSincronizadorFavoritos(deps: {
       sessao = null;
       publicar({ status: "desconectado", nick: null });
     },
-    sincronizarAgora: () => sincronizar(),
+    // Retomada imediata (abrir o Perfil, voltar ao primeiro plano,
+    // rede voltou): cancela o retry agendado e tenta agora.
+    sincronizarAgora: () => {
+      if (timerRetry) {
+        clearTimeout(timerRetry);
+        timerRetry = null;
+      }
+      return sincronizar();
+    },
   };
 }
 

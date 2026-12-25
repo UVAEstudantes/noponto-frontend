@@ -91,7 +91,9 @@ import {
   Bus,
   Camera,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Flag,
   Footprints,
   ListFilter,
   MapPinned,
@@ -2006,14 +2008,6 @@ const Linhas = () => {
                     />
                   )}
 
-                  <Pressable accessibilityRole="button" accessibilityLabel="Algo errado nesta linha? Avisar o NoPonto"
-                    onPress={() => setReporteLinhaAberto(true)}
-                    style={{ minHeight: 44, justifyContent: "center", alignItems: "center", marginTop: 8 }}>
-                    <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: "600" }}>
-                      Algo errado nesta linha? Avisar
-                    </Text>
-                  </Pressable>
-
                   {POIS_LINHA_ENABLED &&
                     (carregandoPois ? (
                       <PoisSkeleton />
@@ -2028,6 +2022,57 @@ const Linhas = () => {
                         scrollDown={scrollDown}
                       />
                     ))}
+
+                  {/* Reporte da linha fecha a tela, depois de todas as
+                      seções: card discreto, toque abre o formulário já
+                      com o contexto desta linha. */}
+                  <PressablePadrao
+                    accessibilityRole="button"
+                    accessibilityLabel="Algo errado nesta linha? Avisar o NoPonto"
+                    onPress={() => setReporteLinhaAberto(true)}
+                    style={{
+                      marginHorizontal: 20,
+                      marginTop: 16,
+                      padding: 14,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: cores.bordaSuave,
+                      backgroundColor: cores.fundoCard,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 12,
+                        backgroundColor: cores.fundoSecundario,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Flag size={20} color={cores.iconePrimario} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          fontWeight: "700",
+                          color: cores.textoPrimario,
+                        }}
+                      >
+                        Algo errado nesta linha?
+                      </Text>
+                      <Text
+                        style={{ fontSize: 12, color: cores.textoSecundario }}
+                      >
+                        Avisar o NoPonto e ajudar a corrigir as informações
+                      </Text>
+                    </View>
+                    <ChevronRight size={18} color={cores.textoSecundario} />
+                  </PressablePadrao>
                 </Animated.View>
               )}
             </>

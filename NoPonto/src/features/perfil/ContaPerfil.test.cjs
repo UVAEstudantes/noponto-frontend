@@ -61,6 +61,7 @@ function conta(servico, sync = {}) {
         subscribe: () => () => {},
         conectar: async () => {},
         desconectar: () => {},
+        sincronizarAgora: async () => {},
         ...sync,
       },
     },

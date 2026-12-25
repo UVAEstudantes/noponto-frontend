@@ -114,10 +114,8 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
   token_invalido: "Sua sessão expirou. Entre de novo.",
   nao_autorizado: "Sua sessão expirou. Entre de novo.",
-  codigo_recuperacao_invalido:
-    "Código de recuperação inválido. Confira o nick e o código e tente de novo.",
   codigo_invalido:
-    "Código de recuperação inválido. Confira o nick e o código e tente de novo.",
+    "Código de recuperação incorreto. Confira o código e tente de novo.",
   recuperacao_invalida:
     "Não foi possível recuperar com esses dados. Confira o nick e o código e tente de novo.",
   codigo_necessario:
