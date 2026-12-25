@@ -397,15 +397,33 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
   });
 });
 
-test("apagar sem código no servidor orienta gerar o código primeiro", async () => {
+test("apagar com código errado avisa que o código está incorreto", async () => {
   const api = criarContaApi(
-    async () => resposta(400, { erro: "codigo_necessario" }),
+    async () => resposta(400, { erro: "codigo_invalido" }),
     () => "https://api.exemplo.test",
   );
   await assert.rejects(
     api.apagar("token", "senha longa", "ABCD-2345-6789-EFGH"),
     (erro: unknown) => {
       assert.ok(erro instanceof ErroConta);
+      assert.equal(erro.codigo, "codigo_invalido");
+      assert.match(erro.message, /Código de recuperação incorreto/);
+      assert.doesNotMatch(erro.message, /nick/);
+      return true;
+    },
+  );
+});
+
+test("apagar sem código no servidor orienta gerar o código primeiro", async () => {
+  const api = criarContaApi(
+    async () => resposta(409, { erro: "codigo_necessario" }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(
+    api.apagar("token", "senha longa", "ABCD-2345-6789-EFGH"),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroConta);
+      assert.equal(erro.status, 409);
       assert.equal(erro.codigo, "codigo_necessario");
       assert.match(erro.message, /Gere um código/);
       return true;
