@@ -1,7 +1,9 @@
 // Validação local da conta: a mesma regra aparece na tela antes da
 // chamada ao servidor, sem transformar o formulário em bloqueio. O
-// servidor continua sendo a fonte final, principalmente para nick
-// reservado e senha comum.
+// login (campo `nick` no contrato) é privado, só para entrar; o nome
+// de exibição é o nome público. Os dois seguem o mesmo formato e não
+// podem ser iguais. O servidor continua sendo a fonte final,
+// principalmente para nome reservado e senha comum.
 
 export const NICK_MINIMO = 3;
 export const NICK_MAXIMO = 20;
@@ -41,7 +43,7 @@ export function validarNick(
   opcoes: { criacao?: boolean } = {},
 ): string | null {
   const nick = normalizarNick(nickBruto);
-  if (!nick) return "Digite um nick.";
+  if (!nick) return "Digite seu login.";
   if (nick.length < NICK_MINIMO || nick.length > NICK_MAXIMO) {
     return `Use de ${NICK_MINIMO} a ${NICK_MAXIMO} caracteres.`;
   }
@@ -50,11 +52,28 @@ export function validarNick(
   }
   if (!opcoes.criacao) return null;
   if (nick.startsWith("_") || nick.endsWith("_")) {
-    return "Não comece nem termine o nick com _.";
+    return "Não comece nem termine com _.";
   }
-  if (nick.includes("__")) return "Não use __ seguido no nick.";
+  if (nick.includes("__")) return "Não use __ seguido.";
   if (NICKS_RESERVADOS.has(nick.replace(/_/g, ""))) {
-    return "Esse nick é reservado. Escolha outro.";
+    return "Esse nome está indisponível.";
+  }
+  return null;
+}
+
+// Nome de exibição público: mesmo formato do login, mas precisa ser
+// diferente dele, para o login nunca virar o nome que outras pessoas
+// veem. A comparação é local e não revela nada sobre outras contas.
+export function validarNomeExibicao(
+  nomeBruto: string,
+  login = "",
+): string | null {
+  const nome = normalizarNick(nomeBruto);
+  if (!nome) return "Digite um nome de exibição.";
+  const formato = validarNick(nome, { criacao: true });
+  if (formato) return formato;
+  if (login && nome === normalizarNick(login)) {
+    return "O nome de exibição precisa ser diferente do login, porque o login é privado e não pode aparecer para outras pessoas.";
   }
   return null;
 }
@@ -75,7 +94,7 @@ export function validarSenha(
   if (!opcoes.criacao) return null;
   const nick = opcoes.nick ? normalizarNick(opcoes.nick) : "";
   if (nick && senha.toLocaleLowerCase("pt-BR") === nick) {
-    return "A senha não pode ser igual ao nick.";
+    return "A senha não pode ser igual ao login.";
   }
   if (SENHAS_COMUNS.has(senha.toLocaleLowerCase("pt-BR"))) {
     return "Essa senha é muito comum. Escolha outra.";

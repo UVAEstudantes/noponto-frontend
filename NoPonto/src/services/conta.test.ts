@@ -6,6 +6,7 @@ import {
   normalizarNick,
   validarCodigoRecuperacao,
   validarNick,
+  validarNomeExibicao,
   validarSenha,
 } from "./contaValidacao";
 import { criarContaApi, ErroConta } from "./contaApi";
@@ -33,9 +34,20 @@ test("nick normaliza caixa e @, valida formato e regras de criação", () => {
   assert.match(validarNick("joão", { criacao: true }) ?? "", /sem acento/);
   assert.match(validarNick("_ana", { criacao: true }) ?? "", /Não comece/);
   assert.match(validarNick("ana__clara", { criacao: true }) ?? "", /__/);
-  assert.match(validarNick("no_ponto", { criacao: true }) ?? "", /reservado/);
-  // Entrar não barra nick antigo só por regra nova de criação.
+  assert.match(validarNick("no_ponto", { criacao: true }) ?? "", /indisponível/);
+  // Entrar não barra login antigo só por regra nova de criação.
   assert.equal(validarNick("_ana"), null);
+});
+
+test("nome de exibição segue o formato e precisa diferir do login", () => {
+  assert.equal(validarNomeExibicao("ana_no_rio", "ana_login"), null);
+  assert.match(validarNomeExibicao("", "ana") ?? "", /nome de exibição/);
+  assert.match(validarNomeExibicao("_ana", "outra") ?? "", /Não comece/);
+  assert.match(validarNomeExibicao("ana__rio", "outra") ?? "", /__/);
+  assert.match(
+    validarNomeExibicao("@ANA", "ana") ?? "",
+    /diferente do login.*privado/,
+  );
 });
 
 test("senha valida limites, igualdade com nick, comum e força simples", () => {
@@ -46,7 +58,7 @@ test("senha valida limites, igualdade com nick, comum e força simples", () => {
   );
   assert.match(
     validarSenha("guilherme838", { criacao: true, nick: "guilherme838" }) ?? "",
-    /igual ao nick/,
+    /igual ao login/,
   );
   assert.match(
     validarSenha("senha12345", { criacao: true }) ?? "",
@@ -65,12 +77,17 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
   const chamadas: { url: string; init: RequestInit }[] = [];
   const respostas = [
     resposta(201, {
-      nick: "ana",
+      nick: "ana_login",
+      nomeExibicao: "ana",
       token: "token-criar",
       expiraEm: "2027-01-01T00:00:00Z",
     }),
-    resposta(200, { nick: "ana", token: "token-entrar" }),
-    resposta(200, { nick: "ana", criadoEm: "2026-12-25T12:00:00Z" }),
+    resposta(200, { nick: "ana_login", nomeExibicao: "ana", token: "token-entrar" }),
+    resposta(200, {
+      nick: "ana_login",
+      nomeExibicao: null,
+      criadoEm: "2026-12-25T12:00:00Z",
+    }),
     resposta(204, null),
     resposta(204, null),
   ];
@@ -82,15 +99,17 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
     () => "https://api.exemplo.test",
   );
 
+  const criada = await api.criar("ana_login", "senha longa", "ana", "inst-1");
+  assert.equal(criada.token, "token-criar");
+  assert.equal(criada.nomeExibicao, "ana");
   assert.equal(
-    (await api.criar("ana", "senha longa", "inst-1")).token,
-    "token-criar",
-  );
-  assert.equal(
-    (await api.entrar("ana", "senha longa", "inst-1")).token,
+    (await api.entrar("ana_login", "senha longa", "inst-1")).token,
     "token-entrar",
   );
-  assert.equal((await api.eu("token-entrar")).criadoEm, "2026-12-25T12:00:00Z");
+  const eu = await api.eu("token-entrar");
+  assert.equal(eu.nick, "ana_login");
+  assert.equal(eu.nomeExibicao, null);
+  assert.equal(eu.criadoEm, "2026-12-25T12:00:00Z");
   await api.sair("token-entrar");
   await api.apagar("token-entrar", "senha longa", "ABCD-2345-6789-EFGH");
 
@@ -105,8 +124,9 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
     ],
   );
   assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
-    nick: "ana",
+    nick: "ana_login",
     senha: "senha longa",
+    nomeExibicao: "ana",
     instalacaoId: "inst-1",
   });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
@@ -121,10 +141,10 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
 
 test("API traduz erros do contrato sem expor código desconhecido", async () => {
   const casos: [Response, RegExp, string][] = [
-    [resposta(409, { erro: "nick_em_uso" }), /já está em uso/, "nick_em_uso"],
+    [resposta(409, { erro: "nick_em_uso" }), /^Esse nome está indisponível\.$/, "nick_em_uso"],
     [
       resposta(401, { erro: "credenciais_invalidas" }),
-      /Nick ou senha incorretos/,
+      /Login ou senha incorretos/,
       "credenciais_invalidas",
     ],
     [
@@ -139,7 +159,7 @@ test("API traduz erros do contrato sem expor código desconhecido", async () => 
     ],
     [
       resposta(400, { erros: ["nick_reservado", "codigo_interno"] }),
-      /reservado/,
+      /indisponível/,
       "",
     ],
   ];
@@ -166,14 +186,19 @@ test("sessão persiste token e nick, restaura confirmando e descarta 401", async
   let euStatus = 200;
   const api = {
     criar: async () => ({
-      nick: "ana",
+      nick: "ana_login",
+      nomeExibicao: "ana",
       token: "token-1",
       expiraEm: "2027-01-01T00:00:00Z",
     }),
-    entrar: async () => ({ nick: "ana", token: "token-2" }),
+    entrar: async () => ({ nick: "ana_login", nomeExibicao: "ana", token: "token-2" }),
     eu: async () => {
       if (euStatus === 401) throw new ErroConta("expirou", { status: 401 });
-      return { nick: "ana", criadoEm: "2026-12-25T12:00:00Z" };
+      return {
+        nick: "ana_login",
+        nomeExibicao: "ana",
+        criadoEm: "2026-12-25T12:00:00Z",
+      };
     },
     sair: async () => {},
     apagar: async () => {},
@@ -184,6 +209,9 @@ test("sessão persiste token e nick, restaura confirmando e descarta 401", async
     }),
     regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
     trocarSenha: async () => ({}),
+    disponibilidade: async () => true,
+    definirNomeExibicao: async (_token: string, nomeExibicao: string) =>
+      nomeExibicao,
     obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
     enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
   };
@@ -202,15 +230,24 @@ test("sessão persiste token e nick, restaura confirmando e descarta 401", async
     agora: () => Date.parse("2026-12-25T12:00:00Z"),
   });
 
-  const criada = await sessao.criar("@ANA", "senha longa");
-  assert.equal(criada.sessao.nick, "ana");
+  const criada = await sessao.criar("@Ana_Login", "senha longa", "@Ana");
+  assert.equal(criada.sessao.nick, "ana_login");
+  assert.equal(criada.sessao.nomeExibicao, "ana");
   assert.deepEqual(JSON.parse(guardado!), {
-    nick: "ana",
+    nick: "ana_login",
+    nomeExibicao: "ana",
     token: "token-1",
     expiraEm: "2027-01-01T00:00:00Z",
   });
   const restaurada = await sessao.restaurar();
+  assert.equal(restaurada.sessao?.nomeExibicao, "ana");
   assert.equal(restaurada.sessao?.criadoEm, "2026-12-25T12:00:00Z");
+  const renomeada = await sessao.definirNomeExibicao(
+    restaurada.sessao!,
+    "@Ana_No_Rio",
+  );
+  assert.equal(renomeada.nomeExibicao, "ana_no_rio");
+  assert.equal(JSON.parse(guardado!).nomeExibicao, "ana_no_rio");
   assert.equal(restaurada.naoConfirmada, false);
 
   euStatus = 401;
@@ -237,7 +274,10 @@ test("sessão offline mantém login local e sair apaga mesmo sem revogar", async
       recuperar: async () => ({ nick: "ana", token: "token-1" }),
       regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
       trocarSenha: async () => ({}),
-      obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+      disponibilidade: async () => true,
+    definirNomeExibicao: async (_token: string, nomeExibicao: string) =>
+      nomeExibicao,
+    obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
       enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
     },
     armazenamento: {
@@ -265,7 +305,7 @@ test("falha ao guardar sessão revoga token e orienta entrar de novo", async () 
     api: {
       criar: async () => ({ nick: "ana", token: "token-novo" }),
       entrar: async () => ({ nick: "ana", token: "token-novo" }),
-      eu: async () => ({ nick: "ana" }),
+      eu: async () => ({ nick: "ana", nomeExibicao: null }),
       sair: async (token) => {
         revogou = token;
       },
@@ -273,7 +313,10 @@ test("falha ao guardar sessão revoga token e orienta entrar de novo", async () 
       recuperar: async () => ({ nick: "ana", token: "token-novo" }),
       regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
       trocarSenha: async () => ({}),
-      obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+      disponibilidade: async () => true,
+    definirNomeExibicao: async (_token: string, nomeExibicao: string) =>
+      nomeExibicao,
+    obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
       enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
     },
     armazenamento: {
@@ -285,7 +328,7 @@ test("falha ao guardar sessão revoga token e orienta entrar de novo", async () 
     },
     obterInstalacaoId: async () => "inst-1",
   });
-  await assert.rejects(sessao.criar("ana", "senha longa"), (erro: unknown) => {
+  await assert.rejects(sessao.criar("ana", "senha longa", "ana_rio"), (erro: unknown) => {
     assert.ok(erro instanceof ErroConta);
     assert.equal(erro.codigo, "sessao_nao_guardada");
     assert.match(erro.message, /conta foi criada/);
@@ -429,4 +472,56 @@ test("apagar sem código no servidor orienta gerar o código primeiro", async ()
       return true;
     },
   );
+});
+
+test("disponibilidade e troca de nome usam o contrato e erro genérico", async () => {
+  const chamadas: { url: string; init: RequestInit }[] = [];
+  const respostas = [
+    resposta(200, { disponivel: false }),
+    resposta(200, { nomeExibicao: "ana_no_rio" }),
+    resposta(409, { erro: "nome_exibicao_em_uso", mensagem: "nome de outra pessoa" }),
+    resposta(409, { erros: ["Esse login já existe."] }),
+  ];
+  const api = criarContaApi(
+    async (url, init) => {
+      chamadas.push({ url, init });
+      return respostas.shift()!;
+    },
+    () => "https://api.exemplo.test",
+  );
+  assert.equal(
+    await api.disponibilidade({ nick: "ana_login", nomeExibicao: "ana" }),
+    false,
+  );
+  assert.equal(await api.definirNomeExibicao("token", "ana_no_rio"), "ana_no_rio");
+  await assert.rejects(api.definirNomeExibicao("token", "ana"), (erro: unknown) => {
+    assert.ok(erro instanceof ErroConta);
+    assert.equal(erro.message, "Esse nome está indisponível.");
+    return true;
+  });
+  // Nem frase do servidor dizendo qual nome conflitou chega à tela.
+  await assert.rejects(
+    api.criar("ana_login", "senha longa", "ana", "inst-1"),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroConta);
+      assert.deepEqual(erro.erros, ["Esse nome está indisponível."]);
+      return true;
+    },
+  );
+  assert.deepEqual(
+    chamadas.map(({ url, init }) => [init.method, new URL(url).pathname]),
+    [
+      ["POST", "/conta/disponibilidade"],
+      ["PUT", "/conta/nome-exibicao"],
+      ["PUT", "/conta/nome-exibicao"],
+      ["POST", "/conta/criar"],
+    ],
+  );
+  assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
+    nick: "ana_login",
+    nomeExibicao: "ana",
+  });
+  assert.deepEqual(JSON.parse(String(chamadas[1].init.body)), {
+    nomeExibicao: "ana_no_rio",
+  });
 });
