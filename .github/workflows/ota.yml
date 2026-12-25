@@ -96,6 +96,29 @@ jobs:
           echo "So recebe quem tem APK com OTA embutido, canal $CANAL e runtime $runtime." >> "$GITHUB_STEP_SUMMARY"
           echo "Canal: $CANAL | Branch: $branch | Versao: $versao | Runtime: $runtime" >> "$GITHUB_STEP_SUMMARY"
 
+      # O app.config.js de producao exige o google-services.json do
+      # Firebase (productionRadar) e o eas update roda expo config
+      # antes de publicar: sem o arquivo, a publicacao morre com
+      # "expo config --json exited with non-zero code: 1". O CI do
+      # APK injeta esse arquivo pelo secret; aqui e o mesmo secret,
+      # so pra config resolver igual a do APK. Nada dele vai no OTA.
+      - name: Posiciona Firebase para a config resolver
+        env:
+          NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64: ${{ secrets.NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64 }}
+          NOPONTO_DEV_GOOGLE_SERVICES_BASE64: ${{ secrets.NOPONTO_DEV_GOOGLE_SERVICES_BASE64 }}
+        run: |
+          segredos_dir="${RUNNER_TEMP:-/tmp}/noponto-segredos"
+          mkdir -p "$segredos_dir"
+          if [ "$CANAL" = "development" ]; then
+            test -n "$NOPONTO_DEV_GOOGLE_SERVICES_BASE64" || { echo "Secret NOPONTO_DEV_GOOGLE_SERVICES_BASE64 ausente no repositorio." >&2; exit 1; }
+            printf '%s' "$NOPONTO_DEV_GOOGLE_SERVICES_BASE64" | base64 --decode > "$segredos_dir/google-services-dev.json"
+            echo "NOPONTO_DEV_GOOGLE_SERVICES_FILE=$segredos_dir/google-services-dev.json" >> "$GITHUB_ENV"
+          else
+            test -n "$NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64" || { echo "Secret NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64 ausente no repositorio." >&2; exit 1; }
+            printf '%s' "$NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64" | base64 --decode > "$segredos_dir/google-services-production.json"
+            echo "NOPONTO_PRODUCTION_GOOGLE_SERVICES_FILE=$segredos_dir/google-services-production.json" >> "$GITHUB_ENV"
+          fi
+
       # As EXPO_PUBLIC_* entram no bundle na hora de publicar: precisam
       # ser as mesmas do APK, senao o update troca a config do app.
       - name: Publica update
