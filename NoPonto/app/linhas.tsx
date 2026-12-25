@@ -3,6 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
+import AvaliacoesSecao from "@/src/components/AvaliacoesSecao";
 import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
@@ -2022,6 +2023,17 @@ const Linhas = () => {
                         scrollDown={scrollDown}
                       />
                     ))}
+
+                  {/* Avaliações fecham o conteúdo da linha, logo
+                      antes do card de reporte. O alvo é o id estável
+                      da linha, não o código exibido. */}
+                  <AvaliacoesSecao
+                    key={`avaliacoes-${linhaSelecionada.linha.id}`}
+                    tipoAlvo="linha"
+                    alvoId={linhaSelecionada.linha.id}
+                    rotuloAlvo="esta linha"
+                    style={{ marginHorizontal: 20, marginTop: 16 }}
+                  />
 
                   {/* Reporte da linha fecha a tela, depois de todas as
                       seções: card discreto, toque abre o formulário já
