@@ -67,10 +67,12 @@ export function validarSenha(
   if (senha.length > SENHA_MAXIMA) {
     return `A senha pode ter no máximo ${SENHA_MAXIMA} caracteres.`;
   }
-  if (!opcoes.criacao) return null;
+  // O mínimo vale também para entrar: senha menor que isso nunca
+  // poderia ser a da conta, então nem chama o servidor.
   if (senha.length < SENHA_MINIMA) {
-    return `Use pelo menos ${SENHA_MINIMA} caracteres.`;
+    return `A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`;
   }
+  if (!opcoes.criacao) return null;
   const nick = opcoes.nick ? normalizarNick(opcoes.nick) : "";
   if (nick && senha.toLocaleLowerCase("pt-BR") === nick) {
     return "A senha não pode ser igual ao nick.";
@@ -142,4 +144,22 @@ export function avaliarForcaSenha(senha: string, nick = ""): ForcaSenha {
     rotulo: "Senha forte",
     dica: "Ótima. Guarde a senha em um lugar seguro.",
   };
+}
+
+// Código de recuperação: 16 caracteres em 4 blocos. A pessoa pode
+// colar com ou sem os traços e em minúsculas; o envio vai sempre no
+// formato canônico XXXX-XXXX-XXXX-XXXX.
+export function normalizarCodigoRecuperacao(codigo: string): string {
+  const limpo = codigo.replace(/[^a-z0-9]/gi, "").toUpperCase();
+  if (limpo.length !== 16) return codigo.trim().toUpperCase();
+  return [0, 4, 8, 12].map((inicio) => limpo.slice(inicio, inicio + 4)).join("-");
+}
+
+export function validarCodigoRecuperacao(codigo: string): string | null {
+  if (!codigo.trim()) return "Digite o código de recuperação.";
+  const limpo = codigo.replace(/[^a-z0-9]/gi, "");
+  if (limpo.length !== 16 || /[^a-z0-9\s-]/i.test(codigo)) {
+    return "O código tem 16 caracteres, em 4 blocos como XXXX-XXXX-XXXX-XXXX.";
+  }
+  return null;
 }
