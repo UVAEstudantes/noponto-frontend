@@ -1,5 +1,6 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
+import { lerFavoritos, type LinhaFavorita } from "./favoritos";
 
 // Cliente da conta opcional. Fica separado do api.ts genérico porque o
 // contrato usa o campo `erro`, DELETE com corpo e mensagens próprias;
@@ -9,6 +10,14 @@ export type SessaoContaResposta = {
   nick: string;
   token: string;
   expiraEm?: string;
+  // Só vem na criação e na recuperação, uma única vez. Nunca é
+  // guardado no aparelho junto da sessão.
+  codigoRecuperacao?: string;
+};
+
+export type FavoritosContaResposta = {
+  versao: number;
+  favoritos: LinhaFavorita[];
 };
 
 export type ContaAtual = {
@@ -21,6 +30,9 @@ export class ErroConta extends Error {
   readonly codigo?: string;
   readonly erros: string[];
   readonly retryAfterSeconds?: number;
+  // Num 409 de favoritos o servidor devolve a lista atual para a
+  // reconciliação acontecer sem uma segunda chamada.
+  readonly favoritosAtuais?: FavoritosContaResposta;
 
   constructor(
     mensagem: string,
@@ -29,6 +41,7 @@ export class ErroConta extends Error {
       codigo?: string;
       erros?: string[];
       retryAfterSeconds?: number;
+      favoritosAtuais?: FavoritosContaResposta;
     } = {},
   ) {
     super(mensagem);
@@ -37,6 +50,7 @@ export class ErroConta extends Error {
     this.codigo = opcoes.codigo;
     this.erros = opcoes.erros ?? [mensagem];
     this.retryAfterSeconds = opcoes.retryAfterSeconds;
+    this.favoritosAtuais = opcoes.favoritosAtuais;
   }
 }
 
@@ -55,7 +69,33 @@ export type ContaApi = {
   ) => Promise<SessaoContaResposta>;
   eu: (token: string) => Promise<ContaAtual>;
   sair: (token: string) => Promise<void>;
-  apagar: (token: string, senha: string) => Promise<void>;
+  apagar: (
+    token: string,
+    senhaAtual: string,
+    codigoRecuperacao: string,
+  ) => Promise<void>;
+  recuperar: (
+    nick: string,
+    codigoRecuperacao: string,
+    novaSenha: string,
+    instalacaoId?: string,
+  ) => Promise<SessaoContaResposta>;
+  regenerarCodigoRecuperacao: (
+    token: string,
+    senhaAtual: string,
+  ) => Promise<string>;
+  trocarSenha: (
+    token: string,
+    senhaAtual: string,
+    novaSenha: string,
+  ) => Promise<{ token?: string; expiraEm?: string }>;
+  obterFavoritos: (token: string) => Promise<FavoritosContaResposta>;
+  enviarFavoritos: (
+    token: string,
+    versaoBase: number,
+    favoritos: readonly LinhaFavorita[],
+    unir?: boolean,
+  ) => Promise<FavoritosContaResposta>;
 };
 
 const MENSAGENS_CODIGO: Record<string, string> = {
@@ -74,6 +114,18 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
   token_invalido: "Sua sessão expirou. Entre de novo.",
   nao_autorizado: "Sua sessão expirou. Entre de novo.",
+  codigo_recuperacao_invalido:
+    "Código de recuperação inválido. Confira o nick e o código e tente de novo.",
+  codigo_invalido:
+    "Código de recuperação inválido. Confira o nick e o código e tente de novo.",
+  recuperacao_invalida:
+    "Não foi possível recuperar com esses dados. Confira o nick e o código e tente de novo.",
+  codigo_necessario:
+    "Sua conta ainda não tem código de recuperação. Gere um código com sua senha atual e depois apague a conta com a senha e o código.",
+  versao_desatualizada:
+    "Os favoritos mudaram em outro aparelho. Sincronizando de novo.",
+  favoritos_desatualizados:
+    "Os favoritos mudaram em outro aparelho. Sincronizando de novo.",
 };
 
 export function textoEsperaConta(segundos?: number): string {
@@ -92,7 +144,7 @@ function mensagemDoCodigo(codigo: string | undefined, status: number): string {
   if (codigo && MENSAGENS_CODIGO[codigo]) return MENSAGENS_CODIGO[codigo];
   if (status === 401)
     return "Nick ou senha incorretos. Confira e tente de novo.";
-  if (status === 409) return MENSAGENS_CODIGO.nick_em_uso;
+  if (status === 409) return "Isso já mudou no servidor. Confira e tente de novo.";
   if (status === 429) return MENSAGENS_CODIGO.limite_conta;
   if (status >= 500) {
     return "O servidor do NoPonto está indisponível agora. Tente de novo em instantes.";
@@ -179,7 +231,42 @@ function sessaoValida(valor: unknown): SessaoContaResposta {
       typeof corpo.expiraEm === "string" && corpo.expiraEm
         ? corpo.expiraEm
         : undefined,
+    codigoRecuperacao:
+      typeof corpo.codigoRecuperacao === "string" &&
+      corpo.codigoRecuperacao.trim()
+        ? corpo.codigoRecuperacao.trim()
+        : undefined,
   };
+}
+
+function favoritosValidos(valor: unknown): FavoritosContaResposta | null {
+  const corpo = objeto(valor);
+  if (!corpo || typeof corpo.versao !== "number" || !Number.isFinite(corpo.versao)) {
+    return null;
+  }
+  try {
+    return {
+      versao: corpo.versao,
+      favoritos: lerFavoritos(JSON.stringify(corpo.favoritos ?? [])),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function codigoRecuperacaoValido(valor: unknown): string {
+  const corpo = objeto(valor);
+  const codigo =
+    typeof corpo?.codigoRecuperacao === "string"
+      ? corpo.codigoRecuperacao.trim()
+      : "";
+  if (!codigo) {
+    throw new ErroConta(
+      "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+      { codigo: "resposta_invalida" },
+    );
+  }
+  return codigo;
 }
 
 export function criarContaApi(
@@ -244,6 +331,10 @@ export function criarContaApi(
       codigo,
       erros: erros.length ? erros : [mensagem],
       retryAfterSeconds: espera,
+      favoritosAtuais:
+        response.status === 409
+          ? (favoritosValidos(corpoBruto) ?? undefined)
+          : undefined,
     });
   }
 
@@ -281,8 +372,82 @@ export function criarContaApi(
     async sair(token) {
       await chamar("POST", "/conta/sair", { token });
     },
-    async apagar(token, senha) {
-      await chamar("DELETE", "/conta", { token, corpo: { senha } });
+    async apagar(token, senhaAtual, codigoRecuperacao) {
+      await chamar("DELETE", "/conta", {
+        token,
+        corpo: { senhaAtual, codigoRecuperacao },
+      });
+    },
+    async recuperar(nick, codigoRecuperacao, novaSenha, instalacaoId) {
+      return sessaoValida(
+        await chamar("POST", "/conta/recuperar", {
+          corpo: {
+            nick,
+            codigoRecuperacao,
+            novaSenha,
+            ...(instalacaoId ? { instalacaoId } : {}),
+          },
+        }),
+      );
+    },
+    async regenerarCodigoRecuperacao(token, senhaAtual) {
+      return codigoRecuperacaoValido(
+        await chamar("POST", "/conta/codigo-recuperacao/regenerar", {
+          token,
+          corpo: { senhaAtual },
+        }),
+      );
+    },
+    async trocarSenha(token, senhaAtual, novaSenha) {
+      const corpo = objeto(
+        await chamar("POST", "/conta/trocar-senha", {
+          token,
+          corpo: { senhaAtual, novaSenha },
+        }),
+      );
+      // O contrato não promete token novo; se vier, a sessão local
+      // passa a usar o novo sem deslogar a pessoa.
+      return {
+        token:
+          typeof corpo?.token === "string" && corpo.token
+            ? corpo.token
+            : undefined,
+        expiraEm:
+          typeof corpo?.expiraEm === "string" && corpo.expiraEm
+            ? corpo.expiraEm
+            : undefined,
+      };
+    },
+    async obterFavoritos(token) {
+      const favoritos = favoritosValidos(
+        await chamar("GET", "/conta/favoritos", { token }),
+      );
+      if (!favoritos) {
+        throw new ErroConta(
+          "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+          { codigo: "resposta_invalida" },
+        );
+      }
+      return favoritos;
+    },
+    async enviarFavoritos(token, versaoBase, favoritos, unir) {
+      const resposta = favoritosValidos(
+        await chamar("PUT", "/conta/favoritos", {
+          token,
+          corpo: {
+            versaoBase,
+            favoritos: [...favoritos],
+            ...(unir ? { unir: true } : {}),
+          },
+        }),
+      );
+      if (!resposta) {
+        throw new ErroConta(
+          "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+          { codigo: "resposta_invalida" },
+        );
+      }
+      return resposta;
     },
   };
 }

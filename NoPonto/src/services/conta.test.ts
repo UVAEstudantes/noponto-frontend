@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   avaliarForcaSenha,
+  normalizarCodigoRecuperacao,
   normalizarNick,
+  validarCodigoRecuperacao,
   validarNick,
   validarSenha,
 } from "./contaValidacao";
@@ -51,6 +53,9 @@ test("senha valida limites, igualdade com nick, comum e força simples", () => {
     /muito comum/,
   );
   assert.equal(validarSenha("ônibus da manhã no Rio", { criacao: true }), null);
+  // Entrar com senha curta é barrado no aparelho, sem chamar o servidor.
+  assert.match(validarSenha("curta") ?? "", /pelo menos 10/);
+  assert.equal(validarSenha("senha longa"), null);
   assert.equal(avaliarForcaSenha("curta").nivel, 1);
   assert.ok(avaliarForcaSenha("ônibus da manhã no Rio").nivel >= 3);
   assert.equal(avaliarForcaSenha("Abcdef123!xy").rotulo, "Senha razoável");
@@ -87,7 +92,7 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
   );
   assert.equal((await api.eu("token-entrar")).criadoEm, "2026-12-25T12:00:00Z");
   await api.sair("token-entrar");
-  await api.apagar("token-entrar", "senha longa");
+  await api.apagar("token-entrar", "senha longa", "ABCD-2345-6789-EFGH");
 
   assert.deepEqual(
     chamadas.map(({ url, init }) => [init.method, new URL(url).pathname]),
@@ -105,7 +110,8 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
     instalacaoId: "inst-1",
   });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
-    senha: "senha longa",
+    senhaAtual: "senha longa",
+    codigoRecuperacao: "ABCD-2345-6789-EFGH",
   });
   assert.equal(
     (chamadas[2].init.headers as Record<string, string>).Authorization,
@@ -171,6 +177,15 @@ test("sessão persiste token e nick, restaura confirmando e descarta 401", async
     },
     sair: async () => {},
     apagar: async () => {},
+    recuperar: async () => ({
+      nick: "ana",
+      token: "token-recuperado",
+      codigoRecuperacao: "WXYZ-2345-6789-ABCD",
+    }),
+    regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
+    trocarSenha: async () => ({}),
+    obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+    enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
   };
   const sessao = criarContaSessao({
     api,
@@ -188,7 +203,7 @@ test("sessão persiste token e nick, restaura confirmando e descarta 401", async
   });
 
   const criada = await sessao.criar("@ANA", "senha longa");
-  assert.equal(criada.nick, "ana");
+  assert.equal(criada.sessao.nick, "ana");
   assert.deepEqual(JSON.parse(guardado!), {
     nick: "ana",
     token: "token-1",
@@ -219,6 +234,11 @@ test("sessão offline mantém login local e sair apaga mesmo sem revogar", async
         throw new ErroConta("sem conexão", { codigo: "sem_conexao" });
       },
       apagar: async () => {},
+      recuperar: async () => ({ nick: "ana", token: "token-1" }),
+      regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
+      trocarSenha: async () => ({}),
+      obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+      enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
     },
     armazenamento: {
       ler: async () => guardado,
@@ -250,6 +270,11 @@ test("falha ao guardar sessão revoga token e orienta entrar de novo", async () 
         revogou = token;
       },
       apagar: async () => {},
+      recuperar: async () => ({ nick: "ana", token: "token-novo" }),
+      regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
+      trocarSenha: async () => ({}),
+      obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+      enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
     },
     armazenamento: {
       ler: async () => null,
@@ -267,4 +292,123 @@ test("falha ao guardar sessão revoga token e orienta entrar de novo", async () 
     return true;
   });
   assert.equal(revogou, "token-novo");
+});
+
+test("código de recuperação normaliza traços e caixa e valida formato", () => {
+  assert.equal(
+    normalizarCodigoRecuperacao("abcd23456789efgh"),
+    "ABCD-2345-6789-EFGH",
+  );
+  assert.equal(
+    normalizarCodigoRecuperacao(" abcd-2345 6789-efgh "),
+    "ABCD-2345-6789-EFGH",
+  );
+  assert.equal(validarCodigoRecuperacao("ABCD-2345-6789-EFGH"), null);
+  assert.match(validarCodigoRecuperacao("") ?? "", /Digite o código/);
+  assert.match(validarCodigoRecuperacao("ABC-123") ?? "", /16 caracteres/);
+});
+
+test("API monta recuperação, regenerar, trocar senha e favoritos", async () => {
+  const chamadas: { url: string; init: RequestInit }[] = [];
+  const favorita = {
+    linhaId: "onibus:838",
+    codigo: "838",
+    nome: "838",
+    modal: "onibus",
+    adicionadaEm: "2026-12-25T12:00:00Z",
+  };
+  const respostas = [
+    resposta(200, {
+      nick: "ana",
+      token: "token-recuperado",
+      codigoRecuperacao: "WXYZ-2345-6789-ABCD",
+    }),
+    resposta(200, { codigoRecuperacao: "EFGH-2345-6789-JKLM" }),
+    resposta(204, null),
+    resposta(200, { versao: 3, favoritos: [favorita] }),
+    resposta(200, { versao: 4, favoritos: [favorita] }),
+    resposta(409, {
+      erro: "versao_desatualizada",
+      versao: 5,
+      favoritos: [],
+    }),
+  ];
+  const api = criarContaApi(
+    async (url, init) => {
+      chamadas.push({ url, init });
+      return respostas.shift()!;
+    },
+    () => "https://api.exemplo.test",
+  );
+
+  const recuperada = await api.recuperar(
+    "ana",
+    "ABCD-2345-6789-EFGH",
+    "nova senha longa",
+    "inst-1",
+  );
+  assert.equal(recuperada.codigoRecuperacao, "WXYZ-2345-6789-ABCD");
+  assert.equal(
+    await api.regenerarCodigoRecuperacao("token-recuperado", "nova senha longa"),
+    "EFGH-2345-6789-JKLM",
+  );
+  assert.deepEqual(
+    await api.trocarSenha("token-recuperado", "nova senha longa", "outra senha longa"),
+    { token: undefined, expiraEm: undefined },
+  );
+  assert.equal((await api.obterFavoritos("token-recuperado")).versao, 3);
+  assert.equal(
+    (await api.enviarFavoritos("token-recuperado", 3, [favorita as never], true))
+      .versao,
+    4,
+  );
+  // O 409 carrega a lista atual para reconciliar sem nova chamada.
+  await assert.rejects(
+    api.enviarFavoritos("token-recuperado", 3, []),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroConta);
+      assert.equal(erro.status, 409);
+      assert.deepEqual(erro.favoritosAtuais, { versao: 5, favoritos: [] });
+      return true;
+    },
+  );
+
+  assert.deepEqual(
+    chamadas.map(({ url, init }) => [init.method, new URL(url).pathname]),
+    [
+      ["POST", "/conta/recuperar"],
+      ["POST", "/conta/codigo-recuperacao/regenerar"],
+      ["POST", "/conta/trocar-senha"],
+      ["GET", "/conta/favoritos"],
+      ["PUT", "/conta/favoritos"],
+      ["PUT", "/conta/favoritos"],
+    ],
+  );
+  assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
+    nick: "ana",
+    codigoRecuperacao: "ABCD-2345-6789-EFGH",
+    novaSenha: "nova senha longa",
+    instalacaoId: "inst-1",
+  });
+  assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
+    versaoBase: 3,
+    favoritos: [favorita],
+    unir: true,
+  });
+});
+
+test("apagar sem código no servidor orienta gerar o código primeiro", async () => {
+  const api = criarContaApi(
+    async () => resposta(400, { erro: "codigo_necessario" }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(
+    api.apagar("token", "senha longa", "ABCD-2345-6789-EFGH"),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroConta);
+      assert.equal(erro.codigo, "codigo_necessario");
+      assert.match(erro.message, /Gere um código/);
+      return true;
+    },
+  );
 });

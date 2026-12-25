@@ -29,7 +29,7 @@ class ErroConta extends Error {
   }
 }
 
-function conta(servico) {
+function conta(servico, sync = {}) {
   const visual = {
     cores: {
       textoPrimario: '#1E1E1E',
@@ -55,6 +55,15 @@ function conta(servico) {
     '@/src/services/contaApi': { ErroConta },
     '@/src/services/contaSessaoAparelho': { contaSessaoAparelho: servico },
     '@/src/services/contaValidacao': carregarValidacao(),
+    '@/src/services/favoritosAparelho': {
+      sincronizadorFavoritos: {
+        getEstado: () => ({ status: 'sincronizado', nick: 'ana' }),
+        subscribe: () => () => {},
+        conectar: async () => {},
+        desconectar: () => {},
+        ...sync,
+      },
+    },
     '@/src/utils/haptics': { hapticConfirmacao() {} },
   });
 }
@@ -76,52 +85,74 @@ const campo = (tree, label) =>
       n.type.name === 'CampoConta' &&
       n.props.label === label,
   );
+const linhaAcao = (tree, titulo) =>
+  nodes(tree).find(
+    (n) =>
+      typeof n.type === 'function' &&
+      n.type.name === 'LinhaAcaoConta' &&
+      n.props.titulo === titulo,
+  );
 
-test('sem conta explica dados locais e cria conta pelo painel', async () => {
+const servicoBase = (extra = {}) => ({
+  restaurar: async () => ({ sessao: null, expirou: false, naoConfirmada: false }),
+  criar: async (nick) => ({ sessao: { nick, token: 'token' } }),
+  entrar: async (nick) => ({ sessao: { nick, token: 'token' } }),
+  recuperar: async (nick) => ({ sessao: { nick, token: 'token' } }),
+  regenerarCodigoRecuperacao: async () => 'EFGH-2345-6789-JKLM',
+  trocarSenha: async (sessao) => sessao,
+  sair: async () => ({ revogouNoServidor: true }),
+  apagarConta: async () => ({ sessaoLocalRemovida: true }),
+  ...extra,
+});
+
+test('sem conta explica favoritos e cria conta mostrando o código uma vez', async () => {
   const chamadas = [];
-  const h = conta({
-    restaurar: async () => ({ sessao: null, expirou: false, naoConfirmada: false }),
+  const h = conta(servicoBase({
     criar: async (nick, senha) => {
       chamadas.push([nick, senha]);
-      return { nick, token: 'token' };
+      return {
+        sessao: { nick, token: 'token' },
+        codigoRecuperacao: 'ABCD-2345-6789-EFGH',
+      };
     },
-    entrar: async () => { throw new Error('não deveria entrar'); },
-    sair: async () => ({ revogouNoServidor: true }),
-    apagarConta: async () => ({ sessaoLocalRemovida: true }),
-  });
+  }));
   h.render();
   h.flushEffects();
   await settle();
-  assert.ok(
-    nodes(h.render()).some(
-      (n) => typeof n.type === 'function' && n.type.name === 'AvisoDadosLocais',
-    ),
-  );
+  assert.match(text(h.render()), /recuperar seus favoritos em outro aparelho/);
 
   botoes(h.render(), 'Criar conta')[0].props.onPress();
   campo(h.render(), 'Nick').props.onChangeText('@Ana_838');
   campo(h.render(), 'Senha').props.onChangeText('ônibus da manhã');
   campo(h.render(), 'Repita a senha').props.onChangeText('ônibus da manhã');
-  assert.ok(
-    nodes(h.render()).some(
-      (n) => typeof n.type === 'function' && n.type.name === 'MedidorForcaSenha',
-    ),
-  );
   botoes(h.render(), 'Criar conta').at(-1).props.onPress();
   await settle();
   assert.deepEqual(chamadas, [['ana_838', 'ônibus da manhã']]);
-  assert.match(text(h.render()), /Você entrou como @ana_838/);
+  // Código aparece uma vez, com copiar/compartilhar, e só fecha
+  // depois de confirmar que guardou.
+  assert.match(text(h.render()), /ABCD-2345-6789-EFGH/);
+  assert.ok(botoes(h.render(), 'Copiar código')[0]);
+  assert.ok(botoes(h.render(), 'Compartilhar')[0]);
+  const pronto = botoes(h.render(), 'Pronto, guardei o código')[0];
+  assert.equal(pronto.props.disabled, true);
+  botoes(h.render(), 'Guardei meu código de recuperação')[0].props.onPress();
+  assert.equal(
+    botoes(h.render(), 'Pronto, guardei o código')[0].props.disabled,
+    false,
+  );
+  botoes(h.render(), 'Pronto, guardei o código')[0].props.onPress();
+  const textoFinal = text(h.render());
+  assert.match(textoFinal, /Conta criada\./);
+  assert.match(textoFinal, /@ana_838/);
+  assert.doesNotMatch(textoFinal, /Você entrou como/);
 });
 
-test('validação local barra nick e confirmação antes do servidor', async () => {
+test('validação local barra nick, confirmação e login com senha curta', async () => {
   let chamou = false;
-  const h = conta({
-    restaurar: async () => ({ sessao: null, expirou: false, naoConfirmada: false }),
-    criar: async () => { chamou = true; return { nick: 'ana', token: 'token' }; },
-    entrar: async () => { chamou = true; return { nick: 'ana', token: 'token' }; },
-    sair: async () => ({ revogouNoServidor: true }),
-    apagarConta: async () => ({ sessaoLocalRemovida: true }),
-  });
+  const h = conta(servicoBase({
+    criar: async () => { chamou = true; return { sessao: { nick: 'ana', token: 't' } }; },
+    entrar: async () => { chamou = true; return { sessao: { nick: 'ana', token: 't' } }; },
+  }));
   h.render();
   h.flushEffects();
   await settle();
@@ -134,30 +165,173 @@ test('validação local barra nick e confirmação antes do servidor', async () 
   assert.equal(chamou, false);
   assert.match(campo(h.render(), 'Nick').props.erro, /sem acento/);
   assert.match(campo(h.render(), 'Repita a senha').props.erro, /senhas não são iguais/);
+
+  // Entrar com senha menor que 10 não chama o servidor.
+  botoes(h.render(), 'Cancelar')[0].props.onPress();
+  botoes(h.render(), 'Entrar')[0].props.onPress();
+  campo(h.render(), 'Nick').props.onChangeText('ana');
+  campo(h.render(), 'Senha').props.onChangeText('curta');
+  botoes(h.render(), 'Entrar').at(-1).props.onPress();
+  await settle();
+  assert.equal(chamou, false);
+  assert.match(campo(h.render(), 'Senha').props.erro, /pelo menos 10/);
 });
 
-test('logado sai e apagar exige senha atual no painel', async () => {
+test('esqueci minha senha recupera com código e mostra código novo', async () => {
   const chamadas = [];
-  const sessao = { nick: 'ana', token: 'token', criadoEm: '2026-12-25T12:00:00Z' };
-  const h = conta({
-    restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
-    criar: async () => sessao,
-    entrar: async () => sessao,
-    sair: async () => { chamadas.push('sair'); return { revogouNoServidor: true }; },
-    apagarConta: async (_sessao, senha) => {
-      chamadas.push(['apagar', senha]);
-      return { sessaoLocalRemovida: true };
+  const h = conta(servicoBase({
+    recuperar: async (nick, codigo, novaSenha) => {
+      chamadas.push([nick, codigo, novaSenha]);
+      return {
+        sessao: { nick, token: 'token-novo' },
+        codigoRecuperacao: 'WXYZ-2345-6789-ABCD',
+      };
     },
-  });
+  }));
   h.render();
   h.flushEffects();
   await settle();
-  assert.match(text(h.render()), /Você entrou como @ ana/);
-  botoes(h.render(), 'Apagar conta')[0].props.onPress();
-  assert.match(text(h.render()), /Apagar a conta é definitivo/);
+  botoes(h.render(), 'Entrar')[0].props.onPress();
+  botoes(h.render(), 'Esqueci minha senha')[0].props.onPress();
+  campo(h.render(), 'Nick').props.onChangeText('ana');
+  campo(h.render(), 'Código de recuperação').props.onChangeText('abcd-2345-6789-efgh');
+  campo(h.render(), 'Nova senha').props.onChangeText('nova senha longa');
+  campo(h.render(), 'Repita a nova senha').props.onChangeText('nova senha longa');
+  botoes(h.render(), 'Recuperar e trocar a senha')[0].props.onPress();
+  await settle();
+  assert.deepEqual(chamadas, [['ana', 'ABCD-2345-6789-EFGH', 'nova senha longa']]);
+  assert.match(text(h.render()), /WXYZ-2345-6789-ABCD/);
+  assert.match(text(h.render()), /o anterior não vale mais/);
+});
+
+test('logado gera código, troca senha e sai pelo card', async () => {
+  const chamadas = [];
+  const sessao = { nick: 'ana', token: 'token', criadoEm: '2026-12-25T12:00:00Z' };
+  const h = conta(servicoBase({
+    restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
+    regenerarCodigoRecuperacao: async (_sessao, senha) => {
+      chamadas.push(['regenerar', senha]);
+      return 'EFGH-2345-6789-JKLM';
+    },
+    trocarSenha: async (_sessao, atual, nova) => {
+      chamadas.push(['trocar', atual, nova]);
+      return sessao;
+    },
+    sair: async () => { chamadas.push(['sair']); return { revogouNoServidor: true }; },
+  }));
+  h.render();
+  h.flushEffects();
+  await settle();
+  const textoCard = text(h.render());
+  assert.match(textoCard, /@ana/);
+  assert.match(textoCard, /Favoritos sincronizados/);
+  assert.match(textoCard, /Métricas pessoais continuam só neste aparelho/);
+  assert.doesNotMatch(textoCard, /Você entrou como/);
+
+  linhaAcao(h.render(), 'Código de recuperação').props.onPress();
   campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  botoes(h.render(), 'Gerar código')[0].props.onPress();
+  await settle();
+  assert.match(text(h.render()), /EFGH-2345-6789-JKLM/);
+  botoes(h.render(), 'Guardei meu código de recuperação')[0].props.onPress();
+  botoes(h.render(), 'Pronto, guardei o código')[0].props.onPress();
+
+  linhaAcao(h.render(), 'Trocar senha').props.onPress();
+  campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  campo(h.render(), 'Nova senha').props.onChangeText('outra senha longa');
+  campo(h.render(), 'Repita a nova senha').props.onChangeText('outra senha longa');
+  botoes(h.render(), 'Trocar senha').at(-1).props.onPress();
+  await settle();
+  assert.match(text(h.render()), /Senha trocada/);
+
+  linhaAcao(h.render(), 'Sair').props.onPress();
+  botoes(h.render(), 'Sair da conta')[0].props.onPress();
+  await settle();
+  assert.deepEqual(chamadas, [
+    ['regenerar', 'senha atual longa'],
+    ['trocar', 'senha atual longa', 'outra senha longa'],
+    ['sair'],
+  ]);
+});
+
+test('apagar exige senha atual e código, com formato validado antes', async () => {
+  const chamadas = [];
+  const sessao = { nick: 'ana', token: 'token' };
+  const h = conta(servicoBase({
+    restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
+    apagarConta: async (_sessao, senha, codigo) => {
+      chamadas.push([senha, codigo]);
+      return { sessaoLocalRemovida: true };
+    },
+  }));
+  h.render();
+  h.flushEffects();
+  await settle();
+  botoes(h.render(), 'Apagar conta')[0].props.onPress();
+  assert.match(text(h.render()), /senha atual e o código de recuperação/);
+  campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  campo(h.render(), 'Código de recuperação').props.onChangeText('ABC-123');
   botoes(h.render(), 'Apagar minha conta')[0].props.onPress();
   await settle();
-  assert.deepEqual(chamadas, [['apagar', 'senha atual longa']]);
+  assert.deepEqual(chamadas, []);
+  assert.match(campo(h.render(), 'Código de recuperação').props.erro, /16 caracteres/);
+
+  campo(h.render(), 'Código de recuperação').props.onChangeText('ABCD-2345-6789-EFGH');
+  botoes(h.render(), 'Apagar minha conta')[0].props.onPress();
+  await settle();
+  assert.deepEqual(chamadas, [['senha atual longa', 'ABCD-2345-6789-EFGH']]);
   assert.match(text(h.render()), /conta foi apagada/);
+});
+
+test('conta antiga sem código gera o código primeiro e volta para apagar', async () => {
+  const chamadas = [];
+  const sessao = { nick: 'ana', token: 'token' };
+  let tentativasApagar = 0;
+  const h = conta(servicoBase({
+    restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
+    apagarConta: async (_sessao, senha, codigo) => {
+      tentativasApagar++;
+      chamadas.push(['apagar', senha, codigo]);
+      if (tentativasApagar === 1) {
+        throw new ErroConta('Sua conta ainda não tem código de recuperação.', {
+          codigo: 'codigo_necessario',
+        });
+      }
+      return { sessaoLocalRemovida: true };
+    },
+    regenerarCodigoRecuperacao: async (_sessao, senha) => {
+      chamadas.push(['gerar', senha]);
+      return 'EFGH-2345-6789-JKLM';
+    },
+  }));
+  h.render();
+  h.flushEffects();
+  await settle();
+  botoes(h.render(), 'Apagar conta')[0].props.onPress();
+  campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  campo(h.render(), 'Código de recuperação').props.onChangeText('ABCD-2345-6789-EFGH');
+  botoes(h.render(), 'Apagar minha conta')[0].props.onPress();
+  await settle();
+  // O servidor avisou que não há código: a tela guia gerar primeiro.
+  assert.ok(botoes(h.render(), 'Gerar código primeiro')[0]);
+  botoes(h.render(), 'Gerar código primeiro')[0].props.onPress();
+  assert.match(text(h.render()), /ainda não tem código de recuperação/);
+  campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  botoes(h.render(), 'Gerar código')[0].props.onPress();
+  await settle();
+  assert.match(text(h.render()), /EFGH-2345-6789-JKLM/);
+  botoes(h.render(), 'Guardei meu código de recuperação')[0].props.onPress();
+  botoes(h.render(), 'Guardei, continuar')[0].props.onPress();
+  // Voltou para o apagar, sem código pré-preenchido.
+  assert.match(text(h.render()), /Agora digite a senha atual e o código/);
+  campo(h.render(), 'Senha atual').props.onChangeText('senha atual longa');
+  campo(h.render(), 'Código de recuperação').props.onChangeText('EFGH-2345-6789-JKLM');
+  botoes(h.render(), 'Apagar minha conta')[0].props.onPress();
+  await settle();
+  assert.match(text(h.render()), /conta foi apagada/);
+  assert.deepEqual(chamadas, [
+    ['apagar', 'senha atual longa', 'ABCD-2345-6789-EFGH'],
+    ['gerar', 'senha atual longa'],
+    ['apagar', 'senha atual longa', 'EFGH-2345-6789-JKLM'],
+  ]);
 });

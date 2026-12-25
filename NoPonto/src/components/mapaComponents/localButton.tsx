@@ -45,7 +45,8 @@ function LocalButton({
         if (nivelNovo !== 1 && nivelNovo !== 2 && nivelNovo !== 3) return;
         setNivel(nivelNovo);
         setNavegacao(navegacaoNova);
-        setAviso(navegacaoNova ? "Navegação" : ROTULOS_NIVEL[nivelNovo]);
+        // O aviso nomeia a altura; a navegação aparece no ícone.
+        setAviso(ROTULOS_NIVEL[nivelNovo]);
         if (timer) clearTimeout(timer);
         timer = setTimeout(() => setAviso(null), 1600);
       },
@@ -110,7 +111,7 @@ function LocalButton({
         }}
       >
         {navegacao
-          ? <Navigation color={cores.textoSobrePrimario} size={23} />
+          ? <Navigation color={cores.textoSobrePrimario} size={23} style={styles.iconeNavegacao} />
           : <LocateFixed color={cores.textoInverso} size={24} />}
       </PressablePadrao>
       {aviso != null && !cardAberto ? (
@@ -174,7 +175,7 @@ function LocalButton({
             accessibilityHint="Gira o mapa para onde você está apontando"
             style={styles.linhaNavegacao}
           >
-            <Navigation color={navegacao ? cores.iconePrimario : cores.iconeSecundario} size={19} />
+            <Navigation color={navegacao ? cores.iconePrimario : cores.iconeSecundario} size={19} style={styles.iconeNavegacao} />
             <View style={styles.linhaNavegacaoTexto}>
               <Text style={[styles.navegacaoTitulo, { color: cores.textoPrimario }]}>Navegação</Text>
               <Text numberOfLines={1} style={[styles.navegacaoApoio, { color: cores.textoSecundario }]}>
@@ -204,6 +205,9 @@ function LocalButton({
 
 const styles = StyleSheet.create({
   wrapper: { width: 48, height: 48, position: "relative" },
+  // O Navigation do Lucide nasce apontando para o canto; -45 graus
+  // deixa a ponta para cima, alinhada com o botao.
+  iconeNavegacao: { transform: [{ rotate: "-45deg" }] },
   aviso: {
     position: "absolute",
     top: 11,

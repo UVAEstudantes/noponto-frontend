@@ -1,10 +1,7 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
-import { criarColecaoFavoritos } from "../services/favoritos";
+import { colecaoFavoritos as colecao } from "../services/favoritosAparelho";
 import { mostrarToast } from "../components/ui/ToastAcao";
 import { apresentarIdentidadeLinha } from "../services/searchPresentation";
-
-const colecao = criarColecaoFavoritos(AsyncStorage);
 
 export function useFavoritos() {
   const snapshot = useSyncExternalStore(colecao.subscribe, colecao.getSnapshot, colecao.getSnapshot);

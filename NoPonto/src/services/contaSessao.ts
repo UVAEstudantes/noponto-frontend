@@ -1,5 +1,8 @@
 import { ErroConta, type ContaApi } from "./contaApi";
-import { normalizarNick } from "./contaValidacao";
+import {
+  normalizarCodigoRecuperacao,
+  normalizarNick,
+} from "./contaValidacao";
 
 // Sessão da conta neste aparelho. O armazenamento seguro entra por
 // injeção (contaSessaoAparelho), para a regra ficar testável sem
@@ -28,14 +31,36 @@ export type ResultadoRestaurarSessao = {
   naoConfirmada: boolean;
 };
 
+// O código de recuperação só existe neste retorno, para a tela
+// mostrar uma vez. Ele nunca entra no armazenamento da sessão.
+export type ResultadoAutenticacao = {
+  sessao: SessaoConta;
+  codigoRecuperacao?: string;
+};
+
 export type ContaSessao = {
   restaurar: () => Promise<ResultadoRestaurarSessao>;
-  criar: (nick: string, senha: string) => Promise<SessaoConta>;
-  entrar: (nick: string, senha: string) => Promise<SessaoConta>;
+  criar: (nick: string, senha: string) => Promise<ResultadoAutenticacao>;
+  entrar: (nick: string, senha: string) => Promise<ResultadoAutenticacao>;
+  recuperar: (
+    nick: string,
+    codigoRecuperacao: string,
+    novaSenha: string,
+  ) => Promise<ResultadoAutenticacao>;
+  regenerarCodigoRecuperacao: (
+    sessao: SessaoConta,
+    senhaAtual: string,
+  ) => Promise<string>;
+  trocarSenha: (
+    sessao: SessaoConta,
+    senhaAtual: string,
+    novaSenha: string,
+  ) => Promise<SessaoConta>;
   sair: (sessao: SessaoConta) => Promise<{ revogouNoServidor: boolean }>;
   apagarConta: (
     sessao: SessaoConta,
-    senha: string,
+    senhaAtual: string,
+    codigoRecuperacao: string,
   ) => Promise<{ sessaoLocalRemovida: boolean }>;
 };
 
@@ -87,15 +112,23 @@ export function criarContaSessao(deps: {
   }
 
   async function autenticar(
-    acao: "criar" | "entrar",
+    acao: "criar" | "entrar" | "recuperar",
     nick: string,
     senha: string,
-  ): Promise<SessaoConta> {
+    codigoRecuperacao?: string,
+  ): Promise<ResultadoAutenticacao> {
     const instalacaoId = await deps.obterInstalacaoId();
     const resposta =
       acao === "criar"
         ? await deps.api.criar(normalizarNick(nick), senha, instalacaoId)
-        : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
+        : acao === "recuperar"
+          ? await deps.api.recuperar(
+              normalizarNick(nick),
+              normalizarCodigoRecuperacao(codigoRecuperacao ?? ""),
+              senha,
+              instalacaoId,
+            )
+          : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
     const sessao: SessaoConta = {
       nick: resposta.nick,
       token: resposta.token,
@@ -109,12 +142,14 @@ export function criarContaSessao(deps: {
       await deps.api.sair(sessao.token).catch(() => {});
       throw new ErroConta(
         acao === "criar"
-          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use o nick e a senha que você acabou de criar."
-          : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
+          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar, use o nick e a senha que você acabou de criar e gere um código de recuperação no Perfil."
+          : acao === "recuperar"
+            ? "Sua senha foi trocada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use a nova senha."
+            : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
         { codigo: "sessao_nao_guardada" },
       );
     }
-    return sessao;
+    return { sessao, codigoRecuperacao: resposta.codigoRecuperacao };
   }
 
   return {
@@ -157,6 +192,27 @@ export function criarContaSessao(deps: {
 
     criar: (nick, senha) => autenticar("criar", nick, senha),
     entrar: (nick, senha) => autenticar("entrar", nick, senha),
+    recuperar: (nick, codigoRecuperacao, novaSenha) =>
+      autenticar("recuperar", nick, novaSenha, codigoRecuperacao),
+
+    regenerarCodigoRecuperacao: (sessao, senhaAtual) =>
+      deps.api.regenerarCodigoRecuperacao(sessao.token, senhaAtual),
+
+    async trocarSenha(sessao, senhaAtual, novaSenha) {
+      const resposta = await deps.api.trocarSenha(
+        sessao.token,
+        senhaAtual,
+        novaSenha,
+      );
+      if (!resposta.token) return sessao;
+      const atualizada: SessaoConta = {
+        ...sessao,
+        token: resposta.token,
+        expiraEm: resposta.expiraEm ?? sessao.expiraEm,
+      };
+      await guardar(atualizada).catch(() => {});
+      return atualizada;
+    },
 
     async sair(sessao) {
       let revogouNoServidor = true;
@@ -170,8 +226,12 @@ export function criarContaSessao(deps: {
       return { revogouNoServidor };
     },
 
-    async apagarConta(sessao, senha) {
-      await deps.api.apagar(sessao.token, senha);
+    async apagarConta(sessao, senhaAtual, codigoRecuperacao) {
+      await deps.api.apagar(
+        sessao.token,
+        senhaAtual,
+        normalizarCodigoRecuperacao(codigoRecuperacao),
+      );
       // Conta apagada no servidor não volta por falha local: o token
       // guardado já não vale e a próxima restauração o descarta.
       const sessaoLocalRemovida = await deps.armazenamento
