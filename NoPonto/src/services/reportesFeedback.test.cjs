@@ -192,7 +192,7 @@ test('enviar aprova direto sem load: sucesso imediato, so falha avisa', () => {
   assert.doesNotMatch(form, /ActivityIndicator|Enviando\.\.\.|setEnviando/);
   assert.doesNotMatch(form, /setTimeout\(resolve, 450\)/);
   // Sucesso imediato ao aprovar; guardar roda em segundo plano.
-  assert.match(form, /guardandoPendente\.current = true;\s*\n\s*setErro\(''\);\s*\n\s*setJaGuardado\(false\);\s*\n\s*setEstado\('sucesso'\);\s*\n\s*void guardarReportePendente/);
+  assert.match(form, /guardandoPendente\.current = true;\s*\n\s*setErro\(''\);\s*\n\s*setJaGuardado\(false\);\s*\n\s*setEstado\('sucesso'\);[\s\S]{0,120}?void guardarReportePendente/);
   // So a falha avisa: volta pro formulario com erro e texto intacto.
   assert.match(form, /\.catch\(\(e\) => \{[\s\S]*?setEstado\('erro'\);/);
   assert.match(form, /styles\.caixaErro/);
@@ -322,10 +322,19 @@ test('fogos paralelos sem erro de toque: coordenada segura e animacao estavel', 
   // Callback em ref: render novo nao reinicia fogos no ar (fila).
   assert.match(form, /aoTerminarRef/);
   assert.doesNotMatch(form, /movimentoReduzido, aoTerminar, progresso/);
-  // Subida visivel da parte de baixo ate o ponto, teto alto pra
-  // varios ao mesmo tempo, sem fila entre cliques.
-  assert.match(form, /Math\.max\(380, Math\.min\(680, 320 \+ distanciaSubida/);
-  assert.match(form, /outputRange: \[alturaBase - 18, fogo\.y\]/);
+  // Subida visivel da parte de baixo ate o ponto, sem fila entre
+  // cliques: progresso unico na thread de UI (Reanimated), rastro de
+  // faiscas atras do foguete e teto que nao engasga o aparelho.
+  assert.match(form, /from 'react-native-reanimated'/);
+  assert.match(form, /function FaiscaRastro/);
+  assert.match(form, /function FaiscaEstouro/);
+  assert.match(form, /withSequence\(\s*\n\s*withTiming\(1,/);
+  assert.match(form, /Math\.max\(400, Math\.min\(660, 330 \+ distanciaSubida/);
+  assert.match(form, /alturaBase - 10 - p \* \(alturaBase - 10 - fogo\.y\)/);
+  // Fogos da folha moram no ceu expandido: lancar nao re-renderiza o
+  // formulario inteiro, que segurava a thread JS e congelava a subida.
+  assert.match(form, /lancadorFolhaRef/);
+  assert.doesNotMatch(form, /fogosFolha/);
   // Movimento reduzido vem do pai ja resolvido: ler o hook dentro do
   // fogo fazia todo fogo nascer estourando, sem subir, porque o hook
   // comeca em true ate a consulta de acessibilidade responder.
@@ -336,8 +345,27 @@ test('fogos paralelos sem erro de toque: coordenada segura e animacao estavel', 
   assert.match(form, /const FogoArtificio = memo/);
   assert.match(form, /const CenaClimaNota = memo/);
   assert.match(form, /const FundoCeuExpandido = memo/);
-  assert.match(form, /slice\(-17\)/);
+  assert.match(form, /slice\(-11\)/);
   // Nuvens ja nascem visiveis e atravessam sem pausa, notas 1, 2, 4 e 5.
   assert.match(form, /fase=\{0\.42\}/);
   assert.doesNotMatch(form, /atraso=\{/);
+});
+
+test('ceu expande do card sem duplicar e envio reseta texto e escolhas', () => {
+  const form = fs.readFileSync(path.join(__dirname, '../components/FormularioReporte.tsx'), 'utf8');
+  // Expansao nasce do retangulo medido do card e abre ate a folha,
+  // com a cena parada atras da janela que cresce.
+  assert.match(form, /measureInWindow\(\(x, y, largura, altura\)/);
+  assert.match(form, /origemExpansao/);
+  assert.match(form, /estiloJanela/);
+  assert.match(form, /estiloCena/);
+  // Cena do card apaga enquanto o ceu cresce: um clima so na tela.
+  assert.match(form, /esmaecer=\{climaExpandido\}/);
+  // Com o ceu aberto, o toque no card nao lanca fogo em dobro.
+  assert.match(form, /if \(nota !== 5 \|\| climaExpandido\) return;/);
+  // Depois de enviar, fechar reseta texto e escolhas e nao guarda
+  // rascunho do relato aceito, mesmo com o guardar em segundo plano.
+  assert.match(form, /function resetarFormulario|const resetarFormulario/);
+  assert.match(form, /if \(estado === 'sucesso' \|\| !temTexto\)/);
+  assert.ok((form.match(/resetarFormulario\(\)/g) || []).length >= 2);
 });
