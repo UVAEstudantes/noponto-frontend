@@ -155,12 +155,14 @@ export default function AvaliacoesSecao({
   tipoAlvo,
   alvoId,
   rotuloAlvo,
+  cabecalho,
   style,
 }: {
   tipoAlvo: TipoAlvoAvaliacao;
   alvoId: string;
   // Como chamar o alvo nas frases, por exemplo "esta linha".
   rotuloAlvo: string;
+  cabecalho?: React.ReactNode;
   style?: ViewStyle;
 }) {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
@@ -337,6 +339,7 @@ export default function AvaliacoesSecao({
       <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
         Avaliações
       </Text>
+      {cabecalho}
 
       {!!feedback && (
         <Text
@@ -708,5 +711,115 @@ export default function AvaliacoesSecao({
         </View>
       )}
     </View>
+  );
+}
+
+// Abas Linha | Parada atual no fim da tela Linhas: a aba da linha
+// avalia a linha no sentido selecionado e a aba da parada avalia a
+// parada observada na própria tela, trocando de alvo junto com ela.
+export function AvaliacoesLinhaParada({
+  linhaAlvoId,
+  paradaAtual,
+  style,
+}: {
+  linhaAlvoId: string;
+  paradaAtual?: { paradaId: string; nome: string } | null;
+  style?: ViewStyle;
+}) {
+  const { cores, texto, secundario, card } = useVisualDemo();
+  const [aba, setAba] = useState<"linha" | "parada">("linha");
+  const abas = (
+    <View
+      accessibilityRole="tablist"
+      style={{
+        flexDirection: "row",
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: cores.bordaSuave,
+        backgroundColor: cores.fundoInput,
+        padding: 3,
+        gap: 3,
+      }}
+    >
+      {(
+        [
+          { valor: "linha", rotulo: "Linha" },
+          { valor: "parada", rotulo: "Parada atual" },
+        ] as const
+      ).map((item) => {
+        const ativa = aba === item.valor;
+        return (
+          <PressablePadrao
+            key={item.valor}
+            accessibilityRole="tab"
+            accessibilityLabel={`Avaliações: ${item.rotulo}`}
+            accessibilityState={{ selected: ativa }}
+            onPress={() => setAba(item.valor)}
+            android_ripple={{ color: "rgba(127,127,127,.16)" }}
+            style={{
+              flex: 1,
+              minHeight: 40,
+              borderRadius: 999,
+              alignItems: "center",
+              justifyContent: "center",
+              paddingHorizontal: 10,
+              backgroundColor: ativa ? "#FFC107" : "transparent",
+            }}
+          >
+            <Text
+              style={{
+                color: ativa ? "#302600" : cores.textoPrimario,
+                fontSize: 14,
+                fontWeight: "800",
+              }}
+            >
+              {item.rotulo}
+            </Text>
+          </PressablePadrao>
+        );
+      })}
+    </View>
+  );
+
+  if (aba === "parada" && !paradaAtual?.paradaId) {
+    return (
+      <View style={[card, style]}>
+        <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
+          Avaliações
+        </Text>
+        {abas}
+        <Text style={secundario}>
+          Escolha uma parada na lista de paradas ou no mapa para ver e
+          fazer avaliações dela aqui.
+        </Text>
+      </View>
+    );
+  }
+
+  return aba === "linha" ? (
+    <AvaliacoesSecao
+      key={`linha-${linhaAlvoId}`}
+      tipoAlvo="linha"
+      alvoId={linhaAlvoId}
+      rotuloAlvo="esta linha neste sentido"
+      cabecalho={abas}
+      style={style}
+    />
+  ) : (
+    <AvaliacoesSecao
+      key={`parada-${paradaAtual!.paradaId}`}
+      tipoAlvo="parada"
+      alvoId={paradaAtual!.paradaId}
+      rotuloAlvo="esta parada"
+      cabecalho={
+        <>
+          {abas}
+          <Text style={[secundario, { fontSize: 13 }]}>
+            Parada atual: {paradaAtual!.nome}
+          </Text>
+        </>
+      }
+      style={style}
+    />
   );
 }

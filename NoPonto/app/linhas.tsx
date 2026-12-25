@@ -3,7 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
-import AvaliacoesSecao from "@/src/components/AvaliacoesSecao";
+import { AvaliacoesLinhaParada } from "@/src/components/AvaliacoesSecao";
 import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
@@ -2025,13 +2025,13 @@ const Linhas = () => {
                     ))}
 
                   {/* Avaliações fecham o conteúdo da linha, logo
-                      antes do card de reporte. O alvo é o id estável
-                      da linha, não o código exibido. */}
-                  <AvaliacoesSecao
-                    key={`avaliacoes-${linhaSelecionada.linha.id}`}
-                    tipoAlvo="linha"
-                    alvoId={linhaSelecionada.linha.id}
-                    rotuloAlvo="esta linha"
+                      antes do card de reporte, com abas Linha e
+                      Parada atual. Os alvos são os ids estáveis da
+                      linha no sentido e da parada selecionada, não
+                      os nomes exibidos. */}
+                  <AvaliacoesLinhaParada
+                    linhaAlvoId={`${linhaSelecionada.linha.id}:${sentidoSelecionado}`}
+                    paradaAtual={paradaAtual}
                     style={{ marginHorizontal: 20, marginTop: 16 }}
                   />
 
