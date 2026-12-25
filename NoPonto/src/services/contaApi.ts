@@ -1,0 +1,293 @@
+import { gateway } from "./gateway";
+import { registrarEventoDiagnostico } from "./diagnostico";
+
+// Cliente da conta opcional. Fica separado do api.ts genérico porque o
+// contrato usa o campo `erro`, DELETE com corpo e mensagens próprias;
+// senha e token nunca entram em log nem em mensagem de erro.
+
+export type SessaoContaResposta = {
+  nick: string;
+  token: string;
+  expiraEm?: string;
+};
+
+export type ContaAtual = {
+  nick: string;
+  criadoEm?: string;
+};
+
+export class ErroConta extends Error {
+  readonly status: number;
+  readonly codigo?: string;
+  readonly erros: string[];
+  readonly retryAfterSeconds?: number;
+
+  constructor(
+    mensagem: string,
+    opcoes: {
+      status?: number;
+      codigo?: string;
+      erros?: string[];
+      retryAfterSeconds?: number;
+    } = {},
+  ) {
+    super(mensagem);
+    this.name = "ErroConta";
+    this.status = opcoes.status ?? 0;
+    this.codigo = opcoes.codigo;
+    this.erros = opcoes.erros ?? [mensagem];
+    this.retryAfterSeconds = opcoes.retryAfterSeconds;
+  }
+}
+
+type TransporteConta = (url: string, init: RequestInit) => Promise<Response>;
+
+export type ContaApi = {
+  criar: (
+    nick: string,
+    senha: string,
+    instalacaoId: string,
+  ) => Promise<SessaoContaResposta>;
+  entrar: (
+    nick: string,
+    senha: string,
+    instalacaoId: string,
+  ) => Promise<SessaoContaResposta>;
+  eu: (token: string) => Promise<ContaAtual>;
+  sair: (token: string) => Promise<void>;
+  apagar: (token: string, senha: string) => Promise<void>;
+};
+
+const MENSAGENS_CODIGO: Record<string, string> = {
+  nick_em_uso: "Esse nick já está em uso. Escolha outro.",
+  nick_invalido:
+    "Nick inválido. Use de 3 a 20 caracteres, só letras sem acento, números e _.",
+  nick_reservado: "Esse nick é reservado. Escolha outro.",
+  senha_curta: "A senha precisa ter pelo menos 10 caracteres.",
+  senha_longa: "A senha pode ter no máximo 128 caracteres.",
+  senha_comum: "Essa senha é muito comum. Escolha outra.",
+  senha_igual_nick: "A senha não pode ser igual ao nick.",
+  credenciais_invalidas:
+    "Nick ou senha incorretos. Confira os dois e tente de novo.",
+  senha_incorreta: "Senha atual incorreta. Confira e tente de novo.",
+  limite_conta: "Muitas tentativas em pouco tempo.",
+  sessao_invalida: "Sua sessão expirou. Entre de novo.",
+  token_invalido: "Sua sessão expirou. Entre de novo.",
+  nao_autorizado: "Sua sessão expirou. Entre de novo.",
+};
+
+export function textoEsperaConta(segundos?: number): string {
+  if (!segundos || !Number.isFinite(segundos) || segundos <= 0) {
+    return "Aguarde um pouco e tente de novo.";
+  }
+  if (segundos < 60) {
+    const valor = Math.ceil(segundos);
+    return `Aguarde ${valor} ${valor === 1 ? "segundo" : "segundos"} e tente de novo.`;
+  }
+  const minutos = Math.ceil(segundos / 60);
+  return `Aguarde cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e tente de novo.`;
+}
+
+function mensagemDoCodigo(codigo: string | undefined, status: number): string {
+  if (codigo && MENSAGENS_CODIGO[codigo]) return MENSAGENS_CODIGO[codigo];
+  if (status === 401)
+    return "Nick ou senha incorretos. Confira e tente de novo.";
+  if (status === 409) return MENSAGENS_CODIGO.nick_em_uso;
+  if (status === 429) return MENSAGENS_CODIGO.limite_conta;
+  if (status >= 500) {
+    return "O servidor do NoPonto está indisponível agora. Tente de novo em instantes.";
+  }
+  if (status === 400) return "Confira o nick e a senha e tente de novo.";
+  return "Não foi possível concluir agora. Tente de novo em instantes.";
+}
+
+function traduzirErroServidor(valor: unknown): string | null {
+  const item = objeto(valor);
+  if (item) {
+    return (
+      traduzirErroServidor(item.mensagem) ??
+      traduzirErroServidor(item.message) ??
+      traduzirErroServidor(item.erro) ??
+      traduzirErroServidor(item.codigo) ??
+      traduzirErroServidor(item.code)
+    );
+  }
+  if (typeof valor !== "string" || !valor.trim()) return null;
+  const texto = valor.trim();
+  if (MENSAGENS_CODIGO[texto]) return MENSAGENS_CODIGO[texto];
+  // Código desconhecido não vai para a tela; frase do servidor, sim.
+  if (/^[a-z0-9_]+$/i.test(texto)) return null;
+  return texto;
+}
+
+function retryAfterSegundos(
+  response: Response,
+  corpo: Record<string, unknown> | null,
+): number | undefined {
+  const cabecalho = response.headers.get("retry-after");
+  if (cabecalho) {
+    const segundos = Number(cabecalho);
+    if (Number.isFinite(segundos) && segundos >= 0) return segundos;
+    const data = Date.parse(cabecalho);
+    if (Number.isFinite(data)) {
+      return Math.max(0, Math.ceil((data - Date.now()) / 1000));
+    }
+  }
+  if (
+    corpo?.retryAfterSeconds === undefined ||
+    corpo?.retryAfterSeconds === null
+  )
+    return undefined;
+  const doCorpo = Number(corpo.retryAfterSeconds);
+  return Number.isFinite(doCorpo) && doCorpo >= 0 ? doCorpo : undefined;
+}
+
+async function lerCorpo(response: Response): Promise<unknown> {
+  const texto = await response.text().catch(() => "");
+  if (!texto.trim()) return null;
+  try {
+    return JSON.parse(texto) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function objeto(valor: unknown): Record<string, unknown> | null {
+  return valor && typeof valor === "object" && !Array.isArray(valor)
+    ? (valor as Record<string, unknown>)
+    : null;
+}
+
+function sessaoValida(valor: unknown): SessaoContaResposta {
+  const corpo = objeto(valor);
+  if (
+    !corpo ||
+    typeof corpo.nick !== "string" ||
+    !corpo.nick.trim() ||
+    typeof corpo.token !== "string" ||
+    !corpo.token
+  ) {
+    throw new ErroConta(
+      "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+      { codigo: "resposta_invalida" },
+    );
+  }
+  return {
+    nick: corpo.nick.trim(),
+    token: corpo.token,
+    expiraEm:
+      typeof corpo.expiraEm === "string" && corpo.expiraEm
+        ? corpo.expiraEm
+        : undefined,
+  };
+}
+
+export function criarContaApi(
+  transporte: TransporteConta,
+  baseUrl: () => string,
+): ContaApi {
+  async function chamar<T>(
+    metodo: string,
+    rota: string,
+    opcoes: { corpo?: unknown; token?: string } = {},
+  ): Promise<T> {
+    const inicio = Date.now();
+    let response: Response;
+    try {
+      response = await transporte(new URL(rota, baseUrl()).toString(), {
+        method: metodo,
+        headers: {
+          "Content-Type": "application/json",
+          ...(opcoes.token ? { Authorization: `Bearer ${opcoes.token}` } : {}),
+        },
+        body:
+          opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+      });
+    } catch {
+      registrarEventoDiagnostico(
+        `${metodo} ${rota} -> 0 em ${Date.now() - inicio}ms`,
+        "api",
+      );
+      throw new ErroConta(
+        "Sem conexão com o servidor. Confira a internet e tente de novo.",
+        { codigo: "sem_conexao" },
+      );
+    }
+
+    registrarEventoDiagnostico(
+      `${metodo} ${rota} -> ${response.status} em ${Date.now() - inicio}ms`,
+      "api",
+    );
+    const corpoBruto = await lerCorpo(response);
+    if (response.ok) return corpoBruto as T;
+
+    const corpo = objeto(corpoBruto);
+    const codigo =
+      typeof corpo?.erro === "string"
+        ? corpo.erro
+        : typeof corpo?.codigo === "string"
+          ? corpo.codigo
+          : typeof corpo?.code === "string"
+            ? corpo.code
+            : undefined;
+    const errosBrutos = Array.isArray(corpo?.erros) ? corpo.erros : [];
+    const erros = errosBrutos
+      .map(traduzirErroServidor)
+      .filter((erro): erro is string => !!erro);
+    const espera = retryAfterSegundos(response, corpo);
+    let mensagem = erros[0] ?? mensagemDoCodigo(codigo, response.status);
+    if (response.status === 429) {
+      mensagem = `${MENSAGENS_CODIGO.limite_conta} ${textoEsperaConta(espera)}`;
+    }
+    throw new ErroConta(mensagem, {
+      status: response.status,
+      codigo,
+      erros: erros.length ? erros : [mensagem],
+      retryAfterSeconds: espera,
+    });
+  }
+
+  return {
+    async criar(nick, senha, instalacaoId) {
+      return sessaoValida(
+        await chamar("POST", "/conta/criar", {
+          corpo: { nick, senha, instalacaoId },
+        }),
+      );
+    },
+    async entrar(nick, senha, instalacaoId) {
+      return sessaoValida(
+        await chamar("POST", "/conta/entrar", {
+          corpo: { nick, senha, instalacaoId },
+        }),
+      );
+    },
+    async eu(token) {
+      const corpo = objeto(await chamar("GET", "/conta/eu", { token }));
+      if (!corpo || typeof corpo.nick !== "string" || !corpo.nick.trim()) {
+        throw new ErroConta(
+          "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+          { codigo: "resposta_invalida" },
+        );
+      }
+      return {
+        nick: corpo.nick.trim(),
+        criadoEm:
+          typeof corpo.criadoEm === "string" && corpo.criadoEm
+            ? corpo.criadoEm
+            : undefined,
+      };
+    },
+    async sair(token) {
+      await chamar("POST", "/conta/sair", { token });
+    },
+    async apagar(token, senha) {
+      await chamar("DELETE", "/conta", { token, corpo: { senha } });
+    },
+  };
+}
+
+export const contaApi = criarContaApi(
+  (url, init) => gateway.request(url, init),
+  () => gateway.base(),
+);

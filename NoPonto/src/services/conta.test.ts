@@ -1,0 +1,270 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  avaliarForcaSenha,
+  normalizarNick,
+  validarNick,
+  validarSenha,
+} from "./contaValidacao";
+import { criarContaApi, ErroConta } from "./contaApi";
+import { criarContaSessao, type SessaoConta } from "./contaSessao";
+
+function resposta(
+  status: number,
+  corpo: unknown,
+  headers: Record<string, string> = {},
+): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get: (nome: string) => headers[nome.toLowerCase()] ?? null,
+    },
+    text: async () => (corpo === null ? "" : JSON.stringify(corpo)),
+  } as unknown as Response;
+}
+
+test("nick normaliza caixa e @, valida formato e regras de criação", () => {
+  assert.equal(normalizarNick(" @Guilherme_838 "), "guilherme_838");
+  assert.equal(validarNick("guilherme_838", { criacao: true }), null);
+  assert.match(validarNick("ab", { criacao: true }) ?? "", /3 a 20/);
+  assert.match(validarNick("joão", { criacao: true }) ?? "", /sem acento/);
+  assert.match(validarNick("_ana", { criacao: true }) ?? "", /Não comece/);
+  assert.match(validarNick("ana__clara", { criacao: true }) ?? "", /__/);
+  assert.match(validarNick("no_ponto", { criacao: true }) ?? "", /reservado/);
+  // Entrar não barra nick antigo só por regra nova de criação.
+  assert.equal(validarNick("_ana"), null);
+});
+
+test("senha valida limites, igualdade com nick, comum e força simples", () => {
+  assert.match(validarSenha("curta", { criacao: true }) ?? "", /pelo menos 10/);
+  assert.match(
+    validarSenha("x".repeat(129), { criacao: true }) ?? "",
+    /no máximo 128/,
+  );
+  assert.match(
+    validarSenha("guilherme838", { criacao: true, nick: "guilherme838" }) ?? "",
+    /igual ao nick/,
+  );
+  assert.match(
+    validarSenha("senha12345", { criacao: true }) ?? "",
+    /muito comum/,
+  );
+  assert.equal(validarSenha("ônibus da manhã no Rio", { criacao: true }), null);
+  assert.equal(avaliarForcaSenha("curta").nivel, 1);
+  assert.ok(avaliarForcaSenha("ônibus da manhã no Rio").nivel >= 3);
+  assert.equal(avaliarForcaSenha("Abcdef123!xy").rotulo, "Senha razoável");
+});
+
+test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE", async () => {
+  const chamadas: { url: string; init: RequestInit }[] = [];
+  const respostas = [
+    resposta(201, {
+      nick: "ana",
+      token: "token-criar",
+      expiraEm: "2027-01-01T00:00:00Z",
+    }),
+    resposta(200, { nick: "ana", token: "token-entrar" }),
+    resposta(200, { nick: "ana", criadoEm: "2026-12-25T12:00:00Z" }),
+    resposta(204, null),
+    resposta(204, null),
+  ];
+  const api = criarContaApi(
+    async (url, init) => {
+      chamadas.push({ url, init });
+      return respostas.shift()!;
+    },
+    () => "https://api.exemplo.test",
+  );
+
+  assert.equal(
+    (await api.criar("ana", "senha longa", "inst-1")).token,
+    "token-criar",
+  );
+  assert.equal(
+    (await api.entrar("ana", "senha longa", "inst-1")).token,
+    "token-entrar",
+  );
+  assert.equal((await api.eu("token-entrar")).criadoEm, "2026-12-25T12:00:00Z");
+  await api.sair("token-entrar");
+  await api.apagar("token-entrar", "senha longa");
+
+  assert.deepEqual(
+    chamadas.map(({ url, init }) => [init.method, new URL(url).pathname]),
+    [
+      ["POST", "/conta/criar"],
+      ["POST", "/conta/entrar"],
+      ["GET", "/conta/eu"],
+      ["POST", "/conta/sair"],
+      ["DELETE", "/conta"],
+    ],
+  );
+  assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
+    nick: "ana",
+    senha: "senha longa",
+    instalacaoId: "inst-1",
+  });
+  assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
+    senha: "senha longa",
+  });
+  assert.equal(
+    (chamadas[2].init.headers as Record<string, string>).Authorization,
+    "Bearer token-entrar",
+  );
+});
+
+test("API traduz erros do contrato sem expor código desconhecido", async () => {
+  const casos: [Response, RegExp, string][] = [
+    [resposta(409, { erro: "nick_em_uso" }), /já está em uso/, "nick_em_uso"],
+    [
+      resposta(401, { erro: "credenciais_invalidas" }),
+      /Nick ou senha incorretos/,
+      "credenciais_invalidas",
+    ],
+    [
+      resposta(401, { erro: "senha_incorreta" }),
+      /Senha atual incorreta/,
+      "senha_incorreta",
+    ],
+    [
+      resposta(429, { erro: "limite_conta", retryAfterSeconds: 90 }),
+      /Aguarde cerca de 2 minutos/,
+      "limite_conta",
+    ],
+    [
+      resposta(400, { erros: ["nick_reservado", "codigo_interno"] }),
+      /reservado/,
+      "",
+    ],
+  ];
+  for (const [resp, esperado, codigo] of casos) {
+    const api = criarContaApi(
+      async () => resp,
+      () => "https://api.exemplo.test",
+    );
+    await assert.rejects(
+      api.entrar("ana", "senha longa", "inst-1"),
+      (erro: unknown) => {
+        assert.ok(erro instanceof ErroConta);
+        assert.match(erro.message, esperado);
+        assert.equal(erro.codigo ?? "", codigo);
+        assert.doesNotMatch(erro.message, /codigo_interno/);
+        return true;
+      },
+    );
+  }
+});
+
+test("sessão persiste token e nick, restaura confirmando e descarta 401", async () => {
+  let guardado: string | null = null;
+  let euStatus = 200;
+  const api = {
+    criar: async () => ({
+      nick: "ana",
+      token: "token-1",
+      expiraEm: "2027-01-01T00:00:00Z",
+    }),
+    entrar: async () => ({ nick: "ana", token: "token-2" }),
+    eu: async () => {
+      if (euStatus === 401) throw new ErroConta("expirou", { status: 401 });
+      return { nick: "ana", criadoEm: "2026-12-25T12:00:00Z" };
+    },
+    sair: async () => {},
+    apagar: async () => {},
+  };
+  const sessao = criarContaSessao({
+    api,
+    armazenamento: {
+      ler: async () => guardado,
+      gravar: async (valor) => {
+        guardado = valor;
+      },
+      apagar: async () => {
+        guardado = null;
+      },
+    },
+    obterInstalacaoId: async () => "inst-1",
+    agora: () => Date.parse("2026-12-25T12:00:00Z"),
+  });
+
+  const criada = await sessao.criar("@ANA", "senha longa");
+  assert.equal(criada.nick, "ana");
+  assert.deepEqual(JSON.parse(guardado!), {
+    nick: "ana",
+    token: "token-1",
+    expiraEm: "2027-01-01T00:00:00Z",
+  });
+  const restaurada = await sessao.restaurar();
+  assert.equal(restaurada.sessao?.criadoEm, "2026-12-25T12:00:00Z");
+  assert.equal(restaurada.naoConfirmada, false);
+
+  euStatus = 401;
+  const expirada = await sessao.restaurar();
+  assert.equal(expirada.sessao, null);
+  assert.equal(expirada.expirou, true);
+  assert.equal(guardado, null);
+});
+
+test("sessão offline mantém login local e sair apaga mesmo sem revogar", async () => {
+  const inicial: SessaoConta = { nick: "ana", token: "token-1" };
+  let guardado: string | null = JSON.stringify(inicial);
+  const sessao = criarContaSessao({
+    api: {
+      criar: async () => ({ nick: "ana", token: "token-1" }),
+      entrar: async () => ({ nick: "ana", token: "token-1" }),
+      eu: async () => {
+        throw new ErroConta("sem conexão", { codigo: "sem_conexao" });
+      },
+      sair: async () => {
+        throw new ErroConta("sem conexão", { codigo: "sem_conexao" });
+      },
+      apagar: async () => {},
+    },
+    armazenamento: {
+      ler: async () => guardado,
+      gravar: async (valor) => {
+        guardado = valor;
+      },
+      apagar: async () => {
+        guardado = null;
+      },
+    },
+    obterInstalacaoId: async () => "inst-1",
+  });
+
+  const restaurada = await sessao.restaurar();
+  assert.equal(restaurada.sessao?.nick, "ana");
+  assert.equal(restaurada.naoConfirmada, true);
+  assert.deepEqual(await sessao.sair(inicial), { revogouNoServidor: false });
+  assert.equal(guardado, null);
+});
+
+test("falha ao guardar sessão revoga token e orienta entrar de novo", async () => {
+  let revogou = "";
+  const sessao = criarContaSessao({
+    api: {
+      criar: async () => ({ nick: "ana", token: "token-novo" }),
+      entrar: async () => ({ nick: "ana", token: "token-novo" }),
+      eu: async () => ({ nick: "ana" }),
+      sair: async (token) => {
+        revogou = token;
+      },
+      apagar: async () => {},
+    },
+    armazenamento: {
+      ler: async () => null,
+      gravar: async () => {
+        throw new Error("disco");
+      },
+      apagar: async () => {},
+    },
+    obterInstalacaoId: async () => "inst-1",
+  });
+  await assert.rejects(sessao.criar("ana", "senha longa"), (erro: unknown) => {
+    assert.ok(erro instanceof ErroConta);
+    assert.equal(erro.codigo, "sessao_nao_guardada");
+    assert.match(erro.message, /conta foi criada/);
+    return true;
+  });
+  assert.equal(revogou, "token-novo");
+});

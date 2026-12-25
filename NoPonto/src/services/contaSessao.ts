@@ -1,0 +1,184 @@
+import { ErroConta, type ContaApi } from "./contaApi";
+import { normalizarNick } from "./contaValidacao";
+
+// Sessão da conta neste aparelho. O armazenamento seguro entra por
+// injeção (contaSessaoAparelho), para a regra ficar testável sem
+// carregar módulo nativo. Favoritos e métricas não passam por aqui:
+// nesta etapa eles continuam locais.
+
+export type SessaoConta = {
+  nick: string;
+  token: string;
+  expiraEm?: string;
+  criadoEm?: string;
+};
+
+export type ArmazenamentoSessao = {
+  ler: () => Promise<string | null>;
+  gravar: (valor: string) => Promise<void>;
+  apagar: () => Promise<void>;
+};
+
+export type ResultadoRestaurarSessao = {
+  sessao: SessaoConta | null;
+  // Sessão guardada existia, mas o servidor não a reconhece mais.
+  expirou: boolean;
+  // Sem confirmar no servidor (offline, por exemplo): a sessão local
+  // foi mantida para não deslogar a pessoa por falta de rede.
+  naoConfirmada: boolean;
+};
+
+export type ContaSessao = {
+  restaurar: () => Promise<ResultadoRestaurarSessao>;
+  criar: (nick: string, senha: string) => Promise<SessaoConta>;
+  entrar: (nick: string, senha: string) => Promise<SessaoConta>;
+  sair: (sessao: SessaoConta) => Promise<{ revogouNoServidor: boolean }>;
+  apagarConta: (
+    sessao: SessaoConta,
+    senha: string,
+  ) => Promise<{ sessaoLocalRemovida: boolean }>;
+};
+
+function interpretarSessao(bruto: string | null): SessaoConta | null {
+  if (!bruto) return null;
+  try {
+    const valor = JSON.parse(bruto) as Partial<SessaoConta>;
+    if (
+      typeof valor.nick !== "string" ||
+      !valor.nick.trim() ||
+      typeof valor.token !== "string" ||
+      !valor.token
+    ) {
+      return null;
+    }
+    return {
+      nick: valor.nick.trim(),
+      token: valor.token,
+      expiraEm:
+        typeof valor.expiraEm === "string" && valor.expiraEm
+          ? valor.expiraEm
+          : undefined,
+      criadoEm:
+        typeof valor.criadoEm === "string" && valor.criadoEm
+          ? valor.criadoEm
+          : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function sessaoExpiradaLocalmente(sessao: SessaoConta, agora: number): boolean {
+  if (!sessao.expiraEm) return false;
+  const expira = Date.parse(sessao.expiraEm);
+  return Number.isFinite(expira) && expira <= agora;
+}
+
+export function criarContaSessao(deps: {
+  api: ContaApi;
+  armazenamento: ArmazenamentoSessao;
+  obterInstalacaoId: () => Promise<string>;
+  agora?: () => number;
+}): ContaSessao {
+  const agora = deps.agora ?? Date.now;
+
+  async function guardar(sessao: SessaoConta): Promise<void> {
+    await deps.armazenamento.gravar(JSON.stringify(sessao));
+  }
+
+  async function autenticar(
+    acao: "criar" | "entrar",
+    nick: string,
+    senha: string,
+  ): Promise<SessaoConta> {
+    const instalacaoId = await deps.obterInstalacaoId();
+    const resposta =
+      acao === "criar"
+        ? await deps.api.criar(normalizarNick(nick), senha, instalacaoId)
+        : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
+    const sessao: SessaoConta = {
+      nick: resposta.nick,
+      token: resposta.token,
+      expiraEm: resposta.expiraEm,
+    };
+    try {
+      await guardar(sessao);
+    } catch {
+      // A conta pode já existir no servidor. Revoga o token que não
+      // deu para guardar e orienta entrar de novo, sem fingir sucesso.
+      await deps.api.sair(sessao.token).catch(() => {});
+      throw new ErroConta(
+        acao === "criar"
+          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use o nick e a senha que você acabou de criar."
+          : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
+        { codigo: "sessao_nao_guardada" },
+      );
+    }
+    return sessao;
+  }
+
+  return {
+    async restaurar() {
+      let bruto: string | null;
+      try {
+        bruto = await deps.armazenamento.ler();
+      } catch {
+        throw new ErroConta(
+          "Não foi possível ler a sessão guardada neste aparelho.",
+          { codigo: "sessao_ilegivel" },
+        );
+      }
+      const guardada = interpretarSessao(bruto);
+      if (!guardada) {
+        if (bruto) await deps.armazenamento.apagar().catch(() => {});
+        return { sessao: null, expirou: false, naoConfirmada: false };
+      }
+      if (sessaoExpiradaLocalmente(guardada, agora())) {
+        await deps.armazenamento.apagar().catch(() => {});
+        return { sessao: null, expirou: true, naoConfirmada: false };
+      }
+      try {
+        const atual = await deps.api.eu(guardada.token);
+        const sessao = {
+          ...guardada,
+          nick: atual.nick,
+          criadoEm: atual.criadoEm ?? guardada.criadoEm,
+        };
+        await guardar(sessao).catch(() => {});
+        return { sessao, expirou: false, naoConfirmada: false };
+      } catch (erro) {
+        if (erro instanceof ErroConta && erro.status === 401) {
+          await deps.armazenamento.apagar().catch(() => {});
+          return { sessao: null, expirou: true, naoConfirmada: false };
+        }
+        return { sessao: guardada, expirou: false, naoConfirmada: true };
+      }
+    },
+
+    criar: (nick, senha) => autenticar("criar", nick, senha),
+    entrar: (nick, senha) => autenticar("entrar", nick, senha),
+
+    async sair(sessao) {
+      let revogouNoServidor = true;
+      try {
+        await deps.api.sair(sessao.token);
+      } catch (erro) {
+        // 401 aqui também é sessão encerrada no servidor.
+        revogouNoServidor = erro instanceof ErroConta && erro.status === 401;
+      }
+      await deps.armazenamento.apagar();
+      return { revogouNoServidor };
+    },
+
+    async apagarConta(sessao, senha) {
+      await deps.api.apagar(sessao.token, senha);
+      // Conta apagada no servidor não volta por falha local: o token
+      // guardado já não vale e a próxima restauração o descarta.
+      const sessaoLocalRemovida = await deps.armazenamento
+        .apagar()
+        .then(() => true)
+        .catch(() => false);
+      return { sessaoLocalRemovida };
+    },
+  };
+}
