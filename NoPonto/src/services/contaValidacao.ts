@@ -1,0 +1,145 @@
+// Validação local da conta: a mesma regra aparece na tela antes da
+// chamada ao servidor, sem transformar o formulário em bloqueio. O
+// servidor continua sendo a fonte final, principalmente para nick
+// reservado e senha comum.
+
+export const NICK_MINIMO = 3;
+export const NICK_MAXIMO = 20;
+export const SENHA_MINIMA = 10;
+export const SENHA_MAXIMA = 128;
+
+const NICKS_RESERVADOS = new Set([
+  "admin",
+  "administrador",
+  "noponto",
+  "equipe",
+  "moderacao",
+  "suporte",
+  "oficial",
+  "sistema",
+  "root",
+]);
+
+const SENHAS_COMUNS = new Set([
+  "1234567890",
+  "12345678910",
+  "senha12345",
+  "password123",
+  "qwerty1234",
+  "abcdefghij",
+  "1111111111",
+  "0000000000",
+  "noponto123",
+]);
+
+export function normalizarNick(nick: string): string {
+  return nick.trim().replace(/^@+/, "").toLocaleLowerCase("pt-BR");
+}
+
+export function validarNick(
+  nickBruto: string,
+  opcoes: { criacao?: boolean } = {},
+): string | null {
+  const nick = normalizarNick(nickBruto);
+  if (!nick) return "Digite um nick.";
+  if (nick.length < NICK_MINIMO || nick.length > NICK_MAXIMO) {
+    return `Use de ${NICK_MINIMO} a ${NICK_MAXIMO} caracteres.`;
+  }
+  if (!/^[a-z0-9_]+$/.test(nick)) {
+    return "Use só letras sem acento, números e _.";
+  }
+  if (!opcoes.criacao) return null;
+  if (nick.startsWith("_") || nick.endsWith("_")) {
+    return "Não comece nem termine o nick com _.";
+  }
+  if (nick.includes("__")) return "Não use __ seguido no nick.";
+  if (NICKS_RESERVADOS.has(nick.replace(/_/g, ""))) {
+    return "Esse nick é reservado. Escolha outro.";
+  }
+  return null;
+}
+
+export function validarSenha(
+  senha: string,
+  opcoes: { criacao?: boolean; nick?: string } = {},
+): string | null {
+  if (!senha) return "Digite sua senha.";
+  if (senha.length > SENHA_MAXIMA) {
+    return `A senha pode ter no máximo ${SENHA_MAXIMA} caracteres.`;
+  }
+  if (!opcoes.criacao) return null;
+  if (senha.length < SENHA_MINIMA) {
+    return `Use pelo menos ${SENHA_MINIMA} caracteres.`;
+  }
+  const nick = opcoes.nick ? normalizarNick(opcoes.nick) : "";
+  if (nick && senha.toLocaleLowerCase("pt-BR") === nick) {
+    return "A senha não pode ser igual ao nick.";
+  }
+  if (SENHAS_COMUNS.has(senha.toLocaleLowerCase("pt-BR"))) {
+    return "Essa senha é muito comum. Escolha outra.";
+  }
+  return null;
+}
+
+export type ForcaSenha = {
+  nivel: 0 | 1 | 2 | 3 | 4;
+  rotulo: string;
+  dica: string;
+};
+
+// Força simples e explicável: comprimento pesa mais que misturar
+// símbolos, para uma frase longa não parecer fraca só por não ter
+// caractere especial.
+export function avaliarForcaSenha(senha: string, nick = ""): ForcaSenha {
+  if (!senha) {
+    return {
+      nivel: 0,
+      rotulo: "Força da senha",
+      dica: `Use pelo menos ${SENHA_MINIMA} caracteres. Uma frase que só você sabe funciona bem.`,
+    };
+  }
+  if (validarSenha(senha, { criacao: true, nick })) {
+    return {
+      nivel: 1,
+      rotulo: "Senha fraca",
+      dica:
+        senha.length < SENHA_MINIMA
+          ? `Faltam ${SENHA_MINIMA - senha.length} caracteres para o mínimo.`
+          : "Troque essa senha por uma menos óbvia.",
+    };
+  }
+
+  let pontos = 1;
+  if (senha.length >= 14) pontos += 1;
+  if (senha.length >= 20) pontos += 1;
+  const classes = [
+    /[a-zà-ÿ]/.test(senha),
+    /[A-ZÀ-Ÿ]/.test(senha),
+    /\d/.test(senha),
+    /[^\p{L}\p{N}\s]/u.test(senha),
+    /\s/.test(senha),
+  ].filter(Boolean).length;
+  if (classes >= 3) pontos += 1;
+  if (/^(.)\1+$/.test(senha)) pontos = 1;
+
+  const nivel = Math.min(4, Math.max(2, pontos)) as ForcaSenha["nivel"];
+  if (nivel === 2) {
+    return {
+      nivel,
+      rotulo: "Senha razoável",
+      dica: "Mais alguns caracteres deixam a senha bem melhor.",
+    };
+  }
+  if (nivel === 3) {
+    return {
+      nivel,
+      rotulo: "Senha boa",
+      dica: "Boa. Guarde a senha em um lugar seguro.",
+    };
+  }
+  return {
+    nivel,
+    rotulo: "Senha forte",
+    dica: "Ótima. Guarde a senha em um lugar seguro.",
+  };
+}
