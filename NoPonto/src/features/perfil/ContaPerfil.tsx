@@ -452,6 +452,13 @@ export default function ContaPerfil() {
             resultado.sessao.token,
             resultado.sessao.nick,
           );
+        } else if (
+          estado.status === "pendente" ||
+          estado.status === "erro"
+        ) {
+          // Abrir o Perfil retoma na hora: fila pendente ou erro não
+          // fica preso no status esperando só o timer de retry.
+          void sincronizadorFavoritos.sincronizarAgora();
         }
       }
       if (resultado.expirou) {

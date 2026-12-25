@@ -41,10 +41,12 @@ function montar(opcoes: {
     favoritos: [],
   };
   let online = true;
+  let erroInjetado: ErroConta | null = null;
   const envios: { versaoBase: number; codigos: string[]; unir?: boolean }[] =
     [];
   const api = {
     obterFavoritos: async () => {
+      if (erroInjetado) throw erroInjetado;
       if (!online) throw new ErroConta("sem conexão", { codigo: "sem_conexao" });
       return { versao: servidor.versao, favoritos: [...servidor.favoritos] };
     },
@@ -54,6 +56,7 @@ function montar(opcoes: {
       favoritos: readonly LinhaFavorita[],
       unir?: boolean,
     ) => {
+      if (erroInjetado) throw erroInjetado;
       if (!online) throw new ErroConta("sem conexão", { codigo: "sem_conexao" });
       envios.push({ versaoBase, codigos: codigos(favoritos), unir });
       if (versaoBase !== servidor.versao) {
@@ -88,6 +91,9 @@ function montar(opcoes: {
     },
     setOnline: (valor: boolean) => {
       online = valor;
+    },
+    setErro: (erro: ErroConta | null) => {
+      erroInjetado = erro;
     },
   };
 }
@@ -190,4 +196,84 @@ test("sair mantém favoritos locais e dono; voltar na mesma conta reconcilia", a
   cenario.colecao.alternar(fav("884"));
   await cenario.sync.conectar("token", "ana");
   assert.deepEqual(codigos(cenario.servidor().favoritos), ["838", "884"]);
+});
+
+test("erro do servidor com fila real vira erro, não aguardando conexão", async () => {
+  const cenario = montar({
+    localInicial: [fav("838"), fav("855")],
+    servidorInicial: { versao: 1, favoritos: [fav("838")] },
+    syncPersistido: persistido("ana", 1, [fav("838")], true),
+  });
+  cenario.setErro(
+    new ErroConta("servidor indisponível", { status: 503 }),
+  );
+  await cenario.sync.conectar("token", "ana");
+  assert.equal(cenario.sync.getEstado().status, "erro");
+  // A fila real continua guardada para a próxima tentativa.
+  const guardado = JSON.parse(cenario.dados.get("@favoritosSyncConta.v1")!);
+  assert.equal(guardado.pendente, true);
+
+  // Retomada imediata (abrir o Perfil, foreground, rede voltou) envia.
+  cenario.setErro(null);
+  await cenario.sync.sincronizarAgora();
+  assert.deepEqual(codigos(cenario.servidor().favoritos), ["838", "855"]);
+  assert.equal(cenario.sync.getEstado().status, "sincronizado");
+});
+
+test("erro de autenticação vira erro, não aguardando conexão", async () => {
+  const cenario = montar({
+    localInicial: [fav("838"), fav("855")],
+    servidorInicial: { versao: 1, favoritos: [fav("838")] },
+    syncPersistido: persistido("ana", 1, [fav("838")], true),
+  });
+  cenario.setErro(
+    new ErroConta("sessão expirou", { status: 401, codigo: "sessao_invalida" }),
+  );
+  await cenario.sync.conectar("token", "ana");
+  assert.equal(cenario.sync.getEstado().status, "erro");
+});
+
+test("falha de rede sem fila real não fica aguardando conexão", async () => {
+  const cenario = montar({
+    localInicial: [fav("838")],
+    servidorInicial: { versao: 1, favoritos: [fav("838")] },
+    // Marca pendente antiga, mas a lista local é igual à base.
+    syncPersistido: persistido("ana", 1, [fav("838")], true),
+  });
+  cenario.setOnline(false);
+  await cenario.sync.conectar("token", "ana");
+  assert.equal(cenario.sync.getEstado().status, "erro");
+  const guardado = JSON.parse(cenario.dados.get("@favoritosSyncConta.v1")!);
+  assert.equal(guardado.pendente, false);
+});
+
+test("falha de rede com fila real fica aguardando conexão", async () => {
+  const cenario = montar({
+    localInicial: [fav("838"), fav("855")],
+    servidorInicial: { versao: 1, favoritos: [fav("838")] },
+    syncPersistido: persistido("ana", 1, [fav("838")], true),
+  });
+  cenario.setOnline(false);
+  await cenario.sync.conectar("token", "ana");
+  assert.equal(cenario.sync.getEstado().status, "pendente");
+});
+
+test("desfazer a mudança volta à base e limpa o pendente sem enviar", async () => {
+  const cenario = montar({
+    localInicial: [fav("838")],
+    servidorInicial: { versao: 1, favoritos: [fav("838")] },
+    syncPersistido: persistido("ana", 1, [fav("838")]),
+  });
+  await cenario.sync.conectar("token", "ana");
+  cenario.setOnline(false);
+  cenario.colecao.alternar(fav("855"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(cenario.sync.getEstado().status, "pendente");
+  // Desfez: a lista voltou a ser a base, nada mais para enviar.
+  cenario.colecao.alternar(fav("855"));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.equal(cenario.sync.getEstado().status, "sincronizado");
+  assert.deepEqual(cenario.envios, []);
+  const guardado = JSON.parse(cenario.dados.get("@favoritosSyncConta.v1")!);
+  assert.equal(guardado.pendente, false);
 });
