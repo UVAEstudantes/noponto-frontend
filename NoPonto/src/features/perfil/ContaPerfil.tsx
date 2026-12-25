@@ -1,16 +1,23 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Clipboard,
+  Share,
   Text,
   TextInput,
   View,
   type TextInputProps,
 } from "react-native";
 import {
+  Activity,
   Check,
+  ChevronRight,
+  Copy,
   Eye,
   EyeOff,
+  Heart,
   KeyRound,
+  Lock,
   LogIn,
   LogOut,
   ShieldCheck,
@@ -29,16 +36,36 @@ import {
   NICK_MAXIMO,
   normalizarNick,
   SENHA_MAXIMA,
+  validarCodigoRecuperacao,
   validarNick,
   validarSenha,
 } from "@/src/services/contaValidacao";
+import { sincronizadorFavoritos } from "@/src/services/favoritosAparelho";
+import type { EstadoFavoritosSync } from "@/src/services/favoritosSync";
 import { hapticConfirmacao } from "@/src/utils/haptics";
 
-type PainelConta = "criar" | "entrar" | "sair" | "apagar" | null;
+type PainelConta =
+  | "criar"
+  | "entrar"
+  | "recuperar"
+  | "codigo"
+  | "regenerar"
+  | "trocarSenha"
+  | "sair"
+  | "apagar"
+  | null;
 type ErrosCampos = {
   nick?: string;
   senha?: string;
+  novaSenha?: string;
   confirmacao?: string;
+  codigo?: string;
+};
+type CodigoGerado = {
+  codigo: string;
+  origem: "criar" | "recuperar" | "regenerar";
+  // Veio do apagar conta sem código: depois de guardar, volta para lá.
+  voltarParaApagar: boolean;
 };
 
 function BotaoConta({
@@ -283,25 +310,64 @@ function MedidorForcaSenha({ senha, nick }: { senha: string; nick: string }) {
   );
 }
 
-function AvisoDadosLocais() {
-  const { cores, secundario, escuro } = useVisualDemo();
+// Linha de ação do card logado: ícone, título, apoio curto e seta.
+function LinhaAcaoConta({
+  icone,
+  titulo,
+  apoio,
+  onPress,
+}: {
+  icone: React.ReactNode;
+  titulo: string;
+  apoio: string;
+  onPress: () => void;
+}) {
+  const { cores, texto, secundario } = useVisualDemo();
   return (
-    <View
+    <PressablePadrao
+      accessibilityRole="button"
+      accessibilityLabel={titulo}
+      accessibilityHint={apoio}
+      onPress={onPress}
+      android_ripple={{ color: "rgba(127,127,127,.14)" }}
       style={{
         flexDirection: "row",
-        gap: 10,
+        alignItems: "center",
+        gap: 12,
+        minHeight: 56,
         borderRadius: 14,
-        padding: 12,
-        backgroundColor: escuro ? "rgba(255,193,7,.10)" : "#FFF7D6",
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        backgroundColor: cores.fundoInput,
         borderWidth: 1,
-        borderColor: escuro ? "rgba(255,193,7,.28)" : "#F2D675",
+        borderColor: cores.bordaSuave,
       }}
     >
-      <KeyRound size={20} color={cores.textoDestaque} />
-      <Text style={[secundario, { flex: 1, fontSize: 13, lineHeight: 19 }]}>
-        Nesta etapa, favoritos e métricas continuam só neste aparelho, com ou
-        sem conta. Se você trocar de celular, desinstalar o app ou limpar os
-        dados, eles se perdem.
+      {icone}
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={[texto, { fontWeight: "700" }]}>{titulo}</Text>
+        <Text style={[secundario, { fontSize: 13, lineHeight: 17 }]}>
+          {apoio}
+        </Text>
+      </View>
+      <ChevronRight size={20} color={cores.textoSecundario} />
+    </PressablePadrao>
+  );
+}
+
+function InfoCompacta({
+  icone,
+  children,
+}: {
+  icone: React.ReactNode;
+  children: string;
+}) {
+  const { secundario } = useVisualDemo();
+  return (
+    <View style={{ flexDirection: "row", gap: 9, alignItems: "flex-start" }}>
+      <View style={{ paddingTop: 1 }}>{icone}</View>
+      <Text style={[secundario, { flex: 1, fontSize: 13, lineHeight: 18 }]}>
+        {children}
       </Text>
     </View>
   );
@@ -318,6 +384,20 @@ function dataCriacao(criadoEm?: string): string | null {
   });
 }
 
+function textoSyncFavoritos(estado: EstadoFavoritosSync, nick: string): string {
+  if (estado.nick !== nick) return "Favoritos sincronizados com a conta";
+  switch (estado.status) {
+    case "sincronizando":
+      return "Sincronizando favoritos…";
+    case "pendente":
+      return "Favoritos aguardando conexão para sincronizar";
+    case "erro":
+      return "Não foi possível sincronizar os favoritos agora";
+    default:
+      return "Favoritos sincronizados";
+  }
+}
+
 export default function ContaPerfil() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
@@ -328,15 +408,35 @@ export default function ContaPerfil() {
   const [painel, setPainel] = useState<PainelConta>(null);
   const [nick, setNick] = useState("");
   const [senha, setSenha] = useState("");
+  const [novaSenha, setNovaSenha] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
+  const [codigoInput, setCodigoInput] = useState("");
+  const [codigoGerado, setCodigoGerado] = useState<CodigoGerado | null>(null);
+  const [confirmouCodigo, setConfirmouCodigo] = useState(false);
+  const [avisoCodigo, setAvisoCodigo] = useState("");
+  const [apagarSemCodigo, setApagarSemCodigo] = useState(false);
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [mostrarNovaSenha, setMostrarNovaSenha] = useState(false);
   const [mostrarConfirmacao, setMostrarConfirmacao] = useState(false);
   const [erros, setErros] = useState<ErrosCampos>({});
   const [erroFormulario, setErroFormulario] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [estadoSync, setEstadoSync] = useState<EstadoFavoritosSync>(() =>
+    sincronizadorFavoritos.getEstado(),
+  );
   const lock = useRef(false);
   const senhaRef = useRef<TextInput>(null);
+  const novaSenhaRef = useRef<TextInput>(null);
   const confirmacaoRef = useRef<TextInput>(null);
+  const codigoRef = useRef<TextInput>(null);
+
+  useEffect(
+    () =>
+      sincronizadorFavoritos.subscribe(() =>
+        setEstadoSync(sincronizadorFavoritos.getEstado()),
+      ),
+    [],
+  );
 
   const restaurar = async () => {
     setCarregando(true);
@@ -345,10 +445,18 @@ export default function ContaPerfil() {
       const resultado = await contaSessaoAparelho.restaurar();
       setSessao(resultado.sessao);
       setNaoConfirmada(resultado.naoConfirmada);
+      if (resultado.sessao) {
+        const estado = sincronizadorFavoritos.getEstado();
+        if (estado.nick !== resultado.sessao.nick) {
+          void sincronizadorFavoritos.conectar(
+            resultado.sessao.token,
+            resultado.sessao.nick,
+          );
+        }
+      }
       if (resultado.expirou) {
-        setFeedback(
-          "Sua sessão expirou. Entre de novo para continuar conectado.",
-        );
+        sincronizadorFavoritos.desconectar();
+        setFeedback("Sua sessão expirou. Entre de novo para continuar conectado.");
       }
     } catch (erro) {
       setErroLeitura(
@@ -366,10 +474,13 @@ export default function ContaPerfil() {
     // Restaura uma vez ao abrir o Perfil; tentar de novo é ação da tela.
   }, []);
 
-  const limparSenhas = () => {
+  const limparSegredos = () => {
     setSenha("");
+    setNovaSenha("");
     setConfirmacao("");
+    setCodigoInput("");
     setMostrarSenha(false);
+    setMostrarNovaSenha(false);
     setMostrarConfirmacao(false);
   };
 
@@ -377,8 +488,8 @@ export default function ContaPerfil() {
     setFeedback("");
     setErroFormulario("");
     setErros({});
-    limparSenhas();
-    if (proximo === "criar" || proximo === "entrar") {
+    limparSegredos();
+    if (proximo === "criar" || proximo === "entrar" || proximo === "recuperar") {
       setNick((atual) => normalizarNick(atual));
     }
     setPainel(proximo);
@@ -386,10 +497,32 @@ export default function ContaPerfil() {
 
   const fecharPainel = () => {
     if (lock.current) return;
+    // O código só aparece uma vez: fechar exige confirmar que guardou.
+    if (painel === "codigo" && !confirmouCodigo) {
+      setErroFormulario("Confirme que você guardou o código para continuar.");
+      return;
+    }
+    if (painel === "codigo" && codigoGerado?.voltarParaApagar) {
+      setCodigoGerado(null);
+      setConfirmouCodigo(false);
+      setAvisoCodigo("");
+      setErroFormulario("");
+      setErros({});
+      limparSegredos();
+      setFeedback(
+        "Código guardado. Agora digite a senha atual e o código para apagar a conta.",
+      );
+      setPainel("apagar");
+      return;
+    }
     setPainel(null);
+    setCodigoGerado(null);
+    setConfirmouCodigo(false);
+    setAvisoCodigo("");
+    setApagarSemCodigo(false);
     setErroFormulario("");
     setErros({});
-    limparSenhas();
+    limparSegredos();
   };
 
   const trocarNick = (valor: string) => {
@@ -400,41 +533,82 @@ export default function ContaPerfil() {
     setErroFormulario("");
   };
 
-  const trocarSenha = (valor: string) => {
-    setSenha(valor);
-    setErros((atual) => ({
-      ...atual,
-      senha: undefined,
-      confirmacao: undefined,
-    }));
+  const campoSenha = (
+    campo: "senha" | "novaSenha" | "confirmacao",
+    setter: (valor: string) => void,
+  ) => (valor: string) => {
+    setter(valor);
+    setErros((atual) => ({ ...atual, [campo]: undefined, confirmacao: undefined }));
     setErroFormulario("");
   };
+  const trocarSenha = campoSenha("senha", setSenha);
+  const trocarNovaSenha = campoSenha("novaSenha", setNovaSenha);
+  const trocarConfirmacao = campoSenha("confirmacao", setConfirmacao);
 
-  const trocarConfirmacao = (valor: string) => {
-    setConfirmacao(valor);
-    setErros((atual) => ({ ...atual, confirmacao: undefined }));
+  const trocarCodigoInput = (valor: string) => {
+    setCodigoInput(valor.toUpperCase());
+    setErros((atual) => ({ ...atual, codigo: undefined }));
     setErroFormulario("");
   };
 
   const validarFormulario = (): boolean => {
-    if (painel !== "criar" && painel !== "entrar" && painel !== "apagar") {
-      return true;
-    }
     const proximos: ErrosCampos = {};
-    if (painel !== "apagar") {
+    if (painel === "criar" || painel === "entrar" || painel === "recuperar") {
       const erroNick = validarNick(nick, { criacao: painel === "criar" });
       if (erroNick) proximos.nick = erroNick;
     }
-    const erroSenha = validarSenha(senha, {
-      criacao: painel === "criar",
-      nick,
-    });
-    if (erroSenha) proximos.senha = erroSenha;
+    if (painel === "criar" || painel === "entrar") {
+      // Login com senha menor que o mínimo nem chama o servidor.
+      const erroSenha = validarSenha(senha, {
+        criacao: painel === "criar",
+        nick,
+      });
+      if (erroSenha) proximos.senha = erroSenha;
+    }
+    if (painel === "recuperar" || painel === "trocarSenha") {
+      const erroNova = validarSenha(novaSenha, {
+        criacao: true,
+        nick: sessao?.nick ?? nick,
+      });
+      if (erroNova) proximos.novaSenha = erroNova;
+      else if (confirmacao !== novaSenha) {
+        proximos.confirmacao = "As senhas não são iguais. Confira as duas.";
+      }
+    }
     if (painel === "criar" && !proximos.senha && confirmacao !== senha) {
       proximos.confirmacao = "As senhas não são iguais. Confira as duas.";
     }
+    if (
+      painel === "regenerar" ||
+      painel === "trocarSenha" ||
+      painel === "apagar"
+    ) {
+      const erroAtual = validarSenha(senha);
+      if (erroAtual) proximos.senha = erroAtual;
+    }
+    if (painel === "trocarSenha" && !proximos.novaSenha && novaSenha === senha) {
+      proximos.novaSenha = "A nova senha precisa ser diferente da atual.";
+    }
+    if (painel === "recuperar" || painel === "apagar") {
+      const erroCodigo = validarCodigoRecuperacao(codigoInput);
+      if (erroCodigo) proximos.codigo = erroCodigo;
+    }
     setErros(proximos);
     return Object.keys(proximos).length === 0;
+  };
+
+  const mostrarCodigoGerado = (
+    codigo: string,
+    origem: CodigoGerado["origem"],
+    voltarParaApagar = false,
+  ) => {
+    limparSegredos();
+    setCodigoGerado({ codigo, origem, voltarParaApagar });
+    setConfirmouCodigo(false);
+    setAvisoCodigo("");
+    setErroFormulario("");
+    setErros({});
+    setPainel("codigo");
   };
 
   const enviarConta = async () => {
@@ -445,20 +619,26 @@ export default function ContaPerfil() {
     setOcupado(true);
     setErroFormulario("");
     try {
-      const novaSessao =
+      const resultado =
         acao === "criar"
           ? await contaSessaoAparelho.criar(nick, senha)
           : await contaSessaoAparelho.entrar(nick, senha);
-      setSessao(novaSessao);
+      setSessao(resultado.sessao);
       setNaoConfirmada(false);
-      setPainel(null);
-      limparSenhas();
-      setFeedback(
-        acao === "criar"
-          ? `Conta criada. Você entrou como @${novaSessao.nick}.`
-          : `Você entrou como @${novaSessao.nick}.`,
+      void sincronizadorFavoritos.conectar(
+        resultado.sessao.token,
+        resultado.sessao.nick,
+        { unirLocais: acao === "criar" },
       );
       hapticConfirmacao();
+      if (acao === "criar" && resultado.codigoRecuperacao) {
+        setFeedback("Conta criada.");
+        mostrarCodigoGerado(resultado.codigoRecuperacao, "criar");
+      } else {
+        setPainel(null);
+        limparSegredos();
+        setFeedback(acao === "criar" ? "Conta criada." : "");
+      }
     } catch (erro) {
       if (
         erro instanceof ErroConta &&
@@ -466,12 +646,111 @@ export default function ContaPerfil() {
         acao === "criar"
       ) {
         setPainel("entrar");
-        limparSenhas();
+        limparSegredos();
       }
       setErroFormulario(
         erro instanceof ErroConta
           ? erro.erros.join("\n")
           : "Não foi possível concluir agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setOcupado(false);
+    }
+  };
+
+  const recuperarConta = async () => {
+    if (painel !== "recuperar" || lock.current) return;
+    if (!validarFormulario()) return;
+    lock.current = true;
+    setOcupado(true);
+    setErroFormulario("");
+    try {
+      const resultado = await contaSessaoAparelho.recuperar(
+        nick,
+        codigoInput,
+        novaSenha,
+      );
+      setSessao(resultado.sessao);
+      setNaoConfirmada(false);
+      void sincronizadorFavoritos.conectar(
+        resultado.sessao.token,
+        resultado.sessao.nick,
+      );
+      hapticConfirmacao();
+      setFeedback("Conta recuperada e senha trocada.");
+      if (resultado.codigoRecuperacao) {
+        mostrarCodigoGerado(resultado.codigoRecuperacao, "recuperar");
+      } else {
+        setPainel(null);
+        limparSegredos();
+      }
+    } catch (erro) {
+      setErroFormulario(
+        erro instanceof ErroConta
+          ? erro.erros.join("\n")
+          : "Não foi possível recuperar a conta agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setOcupado(false);
+    }
+  };
+
+  const regenerarCodigo = async (voltarParaApagar: boolean) => {
+    if (!sessao || painel !== "regenerar" || lock.current) return;
+    if (!validarFormulario()) return;
+    lock.current = true;
+    setOcupado(true);
+    setErroFormulario("");
+    try {
+      const codigo = await contaSessaoAparelho.regenerarCodigoRecuperacao(
+        sessao,
+        senha,
+      );
+      hapticConfirmacao();
+      setApagarSemCodigo(false);
+      if (!voltarParaApagar) {
+        setFeedback("Novo código gerado. O código anterior não vale mais.");
+      }
+      mostrarCodigoGerado(codigo, "regenerar", voltarParaApagar);
+    } catch (erro) {
+      setErroFormulario(
+        erro instanceof ErroConta
+          ? erro.erros.join("\n")
+          : "Não foi possível gerar o código agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setOcupado(false);
+    }
+  };
+
+  const trocarSenhaConta = async () => {
+    if (!sessao || painel !== "trocarSenha" || lock.current) return;
+    if (!validarFormulario()) return;
+    lock.current = true;
+    setOcupado(true);
+    setErroFormulario("");
+    try {
+      const atualizada = await contaSessaoAparelho.trocarSenha(
+        sessao,
+        senha,
+        novaSenha,
+      );
+      setSessao(atualizada);
+      if (atualizada.token !== sessao.token) {
+        void sincronizadorFavoritos.conectar(atualizada.token, atualizada.nick);
+      }
+      setPainel(null);
+      limparSegredos();
+      setFeedback("Senha trocada. As outras sessões foram encerradas.");
+      hapticConfirmacao();
+    } catch (erro) {
+      setErroFormulario(
+        erro instanceof ErroConta
+          ? erro.erros.join("\n")
+          : "Não foi possível trocar a senha agora. Tente de novo em instantes.",
       );
     } finally {
       lock.current = false;
@@ -486,6 +765,7 @@ export default function ContaPerfil() {
     setErroFormulario("");
     try {
       const resultado = await contaSessaoAparelho.sair(sessao);
+      sincronizadorFavoritos.desconectar();
       setSessao(null);
       setNaoConfirmada(false);
       setPainel(null);
@@ -511,16 +791,22 @@ export default function ContaPerfil() {
     setOcupado(true);
     setErroFormulario("");
     try {
-      await contaSessaoAparelho.apagarConta(sessao, senha);
+      await contaSessaoAparelho.apagarConta(sessao, senha, codigoInput);
+      sincronizadorFavoritos.desconectar();
       setSessao(null);
       setNaoConfirmada(false);
       setPainel(null);
-      limparSenhas();
+      setApagarSemCodigo(false);
+      limparSegredos();
       setFeedback(
         "Sua conta foi apagada. Você pode continuar usando o NoPonto sem conta.",
       );
       hapticConfirmacao();
     } catch (erro) {
+      if (erro instanceof ErroConta && erro.codigo === "codigo_necessario") {
+        // Conta antiga, sem código: guia gerar um primeiro.
+        setApagarSemCodigo(true);
+      }
       setErroFormulario(
         erro instanceof ErroConta
           ? erro.erros.join("\n")
@@ -532,14 +818,158 @@ export default function ContaPerfil() {
     }
   };
 
+  const copiarCodigo = () => {
+    if (!codigoGerado) return;
+    try {
+      Clipboard.setString(codigoGerado.codigo);
+      setAvisoCodigo("Código copiado. Guarde em um lugar seguro.");
+    } catch {
+      setAvisoCodigo("Não foi possível copiar. Segure o código para copiar.");
+    }
+  };
+
+  const compartilharCodigo = () => {
+    if (!codigoGerado) return;
+    void Share.share({
+      message: `Código de recuperação da minha conta NoPonto (@${sessao?.nick ?? nick}): ${codigoGerado.codigo}\nGuarde em um lugar seguro. Quem tiver este código pode recuperar a conta.`,
+    }).catch(() => {});
+  };
+
   const tituloPainel =
     painel === "criar"
       ? "Criar conta"
       : painel === "entrar"
         ? "Entrar na conta"
-        : painel === "sair"
-          ? "Sair da conta?"
-          : "Apagar conta";
+        : painel === "recuperar"
+          ? "Recuperar conta"
+          : painel === "codigo"
+            ? "Guarde seu código"
+            : painel === "regenerar"
+              ? "Código de recuperação"
+              : painel === "trocarSenha"
+                ? "Trocar senha"
+                : painel === "sair"
+                  ? "Sair da conta?"
+                  : "Apagar conta";
+
+  const campoNick = (
+    <CampoConta
+      label="Nick"
+      prefixo="@"
+      value={nick}
+      maxLength={NICK_MAXIMO + 1}
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="username"
+      textContentType="username"
+      returnKeyType="next"
+      placeholder="seu_nick"
+      ajuda="De 3 a 20 caracteres: letras sem acento, números e _."
+      erro={erros.nick}
+      editable={!ocupado}
+      onChangeText={trocarNick}
+      onBlur={() => {
+        if (nick) {
+          const erro = validarNick(nick, { criacao: painel === "criar" });
+          setErros((atual) => ({ ...atual, nick: erro ?? undefined }));
+        }
+      }}
+      onSubmitEditing={() =>
+        painel === "recuperar"
+          ? codigoRef.current?.focus()
+          : senhaRef.current?.focus()
+      }
+    />
+  );
+
+  const campoCodigo = (label: string, proximo?: () => void) => (
+    <CampoConta
+      label={label}
+      value={codigoInput}
+      inputRef={codigoRef}
+      maxLength={24}
+      autoCapitalize="characters"
+      autoCorrect={false}
+      autoComplete="off"
+      returnKeyType={proximo ? "next" : "done"}
+      placeholder="XXXX-XXXX-XXXX-XXXX"
+      ajuda="16 caracteres, em 4 blocos. Pode colar com ou sem os traços."
+      erro={erros.codigo}
+      editable={!ocupado}
+      onChangeText={trocarCodigoInput}
+      onSubmitEditing={proximo}
+    />
+  );
+
+  const campoSenhaAtual = (proximo?: () => void) => (
+    <CampoConta
+      label="Senha atual"
+      senha
+      mostrarSenha={mostrarSenha}
+      onAlternarSenha={() => setMostrarSenha((valor) => !valor)}
+      inputRef={senhaRef}
+      value={senha}
+      maxLength={SENHA_MAXIMA}
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="current-password"
+      textContentType="password"
+      returnKeyType={proximo ? "next" : "done"}
+      placeholder="Digite sua senha atual"
+      erro={erros.senha}
+      editable={!ocupado}
+      onChangeText={trocarSenha}
+      onSubmitEditing={proximo}
+    />
+  );
+
+  const camposNovaSenha = (nickReferencia: string) => (
+    <>
+      <CampoConta
+        label="Nova senha"
+        senha
+        mostrarSenha={mostrarNovaSenha}
+        onAlternarSenha={() => setMostrarNovaSenha((valor) => !valor)}
+        inputRef={novaSenhaRef}
+        value={novaSenha}
+        maxLength={SENHA_MAXIMA}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="next"
+        placeholder="Digite a nova senha"
+        erro={erros.novaSenha}
+        editable={!ocupado}
+        onChangeText={trocarNovaSenha}
+        onSubmitEditing={() => confirmacaoRef.current?.focus()}
+      />
+      <MedidorForcaSenha senha={novaSenha} nick={nickReferencia} />
+      <CampoConta
+        label="Repita a nova senha"
+        senha
+        mostrarSenha={mostrarConfirmacao}
+        onAlternarSenha={() => setMostrarConfirmacao((valor) => !valor)}
+        inputRef={confirmacaoRef}
+        value={confirmacao}
+        maxLength={SENHA_MAXIMA}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="new-password"
+        textContentType="newPassword"
+        returnKeyType="done"
+        placeholder="Digite a nova senha de novo"
+        erro={erros.confirmacao}
+        editable={!ocupado}
+        onChangeText={trocarConfirmacao}
+        onSubmitEditing={() =>
+          painel === "recuperar"
+            ? void recuperarConta()
+            : void trocarSenhaConta()
+        }
+      />
+    </>
+  );
 
   return (
     <>
@@ -559,10 +989,12 @@ export default function ContaPerfil() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
-              Conta NoPonto
+              {sessao ? `@${sessao.nick}` : "Conta NoPonto"}
             </Text>
             <Text style={secundario}>
-              Opcional · só nick e senha, sem e-mail
+              {sessao
+                ? textoSyncFavoritos(estadoSync, sessao.nick)
+                : "Opcional · só nick e senha, sem e-mail"}
             </Text>
           </View>
         </View>
@@ -592,63 +1024,94 @@ export default function ContaPerfil() {
               {erroLeitura}
             </Text>
             <View style={{ flexDirection: "row" }}>
-              <BotaoConta
-                variante="secundario"
-                onPress={() => void restaurar()}
-              >
+              <BotaoConta variante="secundario" onPress={() => void restaurar()}>
                 Tentar novamente
               </BotaoConta>
             </View>
           </View>
         ) : sessao ? (
           <>
-            <View style={{ gap: 4 }}>
-              <Text style={[texto, { fontSize: 17, fontWeight: "800" }]}>
-                Você entrou como @{sessao.nick}
+            {dataCriacao(sessao.criadoEm) || naoConfirmada ? (
+              <Text style={secundario}>
+                {dataCriacao(sessao.criadoEm)
+                  ? `Conta criada em ${dataCriacao(sessao.criadoEm)}. `
+                  : ""}
+                {naoConfirmada
+                  ? "Não foi possível confirmar a sessão agora; você continua conectado neste aparelho."
+                  : ""}
               </Text>
-              {dataCriacao(sessao.criadoEm) ? (
-                <Text style={secundario}>
-                  Conta criada em {dataCriacao(sessao.criadoEm)}.
-                </Text>
-              ) : null}
-              {naoConfirmada ? (
-                <Text style={secundario}>
-                  Não foi possível confirmar a sessão agora. Você continua
-                  conectado neste aparelho.
-                </Text>
-              ) : null}
-            </View>
-            <AvisoDadosLocais />
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <BotaoConta
-                variante="secundario"
-                onPress={() => abrirPainel("sair")}
+            ) : null}
+            <View style={{ gap: 8 }}>
+              <InfoCompacta
+                icone={<Heart size={17} color={cores.textoDestaque} />}
               >
-                Sair
-              </BotaoConta>
-              <BotaoConta
-                variante="perigo"
-                onPress={() => abrirPainel("apagar")}
+                Favoritos sincronizados: entre na conta em outro aparelho para
+                recuperar suas linhas.
+              </InfoCompacta>
+              <InfoCompacta
+                icone={<Activity size={17} color={cores.textoDestaque} />}
+              >
+                Métricas pessoais continuam só neste aparelho por enquanto.
+              </InfoCompacta>
+            </View>
+            <View style={{ gap: 8 }}>
+              <LinhaAcaoConta
+                icone={<KeyRound size={22} color={cores.textoDestaque} />}
+                titulo="Código de recuperação"
+                apoio="Gerar um novo código para voltar se esquecer a senha"
+                onPress={() => {
+                  setApagarSemCodigo(false);
+                  abrirPainel("regenerar");
+                }}
+              />
+              <LinhaAcaoConta
+                icone={<Lock size={22} color={cores.textoDestaque} />}
+                titulo="Trocar senha"
+                apoio="Encerra as sessões dos outros aparelhos"
+                onPress={() => abrirPainel("trocarSenha")}
+              />
+              <LinhaAcaoConta
+                icone={<LogOut size={22} color={cores.textoDestaque} />}
+                titulo="Sair"
+                apoio="Favoritos continuam neste aparelho e na conta"
+                onPress={() => abrirPainel("sair")}
+              />
+            </View>
+            <PressablePadrao
+              accessibilityRole="button"
+              accessibilityLabel="Apagar conta"
+              onPress={() => abrirPainel("apagar")}
+              android_ripple={{ color: "rgba(180,35,50,.14)", borderless: true }}
+              style={{
+                alignSelf: "center",
+                minHeight: 40,
+                paddingHorizontal: 14,
+                justifyContent: "center",
+              }}
+            >
+              <Text
+                style={{
+                  color: escuro ? "#FCA5A5" : "#B42332",
+                  fontSize: 14,
+                  fontWeight: "700",
+                }}
               >
                 Apagar conta
-              </BotaoConta>
-            </View>
+              </Text>
+            </PressablePadrao>
           </>
         ) : (
           <>
             <Text style={secundario}>
-              Você pode usar o NoPonto sem conta. Criar uma conta só guarda seu
-              nick e sua senha para você entrar neste e em outros aparelhos.
+              Entre para recuperar seus favoritos em outro aparelho. Sem conta,
+              favoritos e métricas ficam só aqui e se perdem ao trocar de
+              celular.
             </Text>
-            <AvisoDadosLocais />
             <View style={{ flexDirection: "row", gap: 10 }}>
               <BotaoConta onPress={() => abrirPainel("criar")}>
                 Criar conta
               </BotaoConta>
-              <BotaoConta
-                variante="secundario"
-                onPress={() => abrirPainel("entrar")}
-              >
+              <BotaoConta variante="secundario" onPress={() => abrirPainel("entrar")}>
                 Entrar
               </BotaoConta>
             </View>
@@ -662,47 +1125,70 @@ export default function ContaPerfil() {
           onFechar={fecharPainel}
           rodape={
             <View style={{ gap: 8 }}>
-              {painel === "criar" || painel === "entrar" ? (
+              {painel === "codigo" ? (
                 <View style={{ flexDirection: "row" }}>
                   <BotaoConta
-                    ocupado={ocupado}
-                    onPress={() => void enviarConta()}
+                    disabled={!confirmouCodigo}
+                    onPress={fecharPainel}
                   >
-                    {ocupado
-                      ? painel === "criar"
-                        ? "Criando conta…"
-                        : "Entrando…"
-                      : painel === "criar"
-                        ? "Criar conta"
-                        : "Entrar"}
-                  </BotaoConta>
-                </View>
-              ) : painel === "sair" ? (
-                <View style={{ flexDirection: "row" }}>
-                  <BotaoConta ocupado={ocupado} onPress={() => void sair()}>
-                    {ocupado ? "Saindo…" : "Sair da conta"}
+                    {codigoGerado?.voltarParaApagar
+                      ? "Guardei, continuar"
+                      : "Pronto, guardei o código"}
                   </BotaoConta>
                 </View>
               ) : (
-                <View style={{ flexDirection: "row" }}>
-                  <BotaoConta
-                    variante="perigo"
-                    ocupado={ocupado}
-                    onPress={() => void apagarConta()}
-                  >
-                    {ocupado ? "Apagando conta…" : "Apagar minha conta"}
-                  </BotaoConta>
-                </View>
+                <>
+                  <View style={{ flexDirection: "row" }}>
+                    {painel === "criar" || painel === "entrar" ? (
+                      <BotaoConta ocupado={ocupado} onPress={() => void enviarConta()}>
+                        {ocupado
+                          ? painel === "criar"
+                            ? "Criando conta…"
+                            : "Entrando…"
+                          : painel === "criar"
+                            ? "Criar conta"
+                            : "Entrar"}
+                      </BotaoConta>
+                    ) : painel === "recuperar" ? (
+                      <BotaoConta ocupado={ocupado} onPress={() => void recuperarConta()}>
+                        {ocupado ? "Recuperando…" : "Recuperar e trocar a senha"}
+                      </BotaoConta>
+                    ) : painel === "regenerar" ? (
+                      <BotaoConta
+                        ocupado={ocupado}
+                        onPress={() => void regenerarCodigo(apagarSemCodigo)}
+                      >
+                        {ocupado ? "Gerando código…" : "Gerar código"}
+                      </BotaoConta>
+                    ) : painel === "trocarSenha" ? (
+                      <BotaoConta ocupado={ocupado} onPress={() => void trocarSenhaConta()}>
+                        {ocupado ? "Trocando senha…" : "Trocar senha"}
+                      </BotaoConta>
+                    ) : painel === "sair" ? (
+                      <BotaoConta ocupado={ocupado} onPress={() => void sair()}>
+                        {ocupado ? "Saindo…" : "Sair da conta"}
+                      </BotaoConta>
+                    ) : (
+                      <BotaoConta
+                        variante="perigo"
+                        ocupado={ocupado}
+                        onPress={() => void apagarConta()}
+                      >
+                        {ocupado ? "Apagando conta…" : "Apagar minha conta"}
+                      </BotaoConta>
+                    )}
+                  </View>
+                  <View style={{ flexDirection: "row" }}>
+                    <BotaoConta
+                      variante="secundario"
+                      disabled={ocupado}
+                      onPress={fecharPainel}
+                    >
+                      Cancelar
+                    </BotaoConta>
+                  </View>
+                </>
               )}
-              <View style={{ flexDirection: "row" }}>
-                <BotaoConta
-                  variante="secundario"
-                  disabled={ocupado}
-                  onPress={fecharPainel}
-                >
-                  Cancelar
-                </BotaoConta>
-              </View>
             </View>
           }
         >
@@ -722,39 +1208,11 @@ export default function ContaPerfil() {
                 )}
                 <Text style={[secundario, { flex: 1 }]}>
                   {painel === "criar"
-                    ? "Escolha um nick que você não se importe de mostrar. Não pedimos e-mail, nome ou telefone."
+                    ? "Escolha um nick que você não se importe de mostrar. Não pedimos e-mail, nome ou telefone. Ao criar, você recebe um código de recuperação para guardar."
                     : "Use o nick e a senha da sua conta. Não pedimos e-mail."}
                 </Text>
               </View>
-              <CampoConta
-                label="Nick"
-                prefixo="@"
-                value={nick}
-                // Um caractere a mais para colar "@nick" sem perder o fim.
-                maxLength={NICK_MAXIMO + 1}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="username"
-                textContentType="username"
-                returnKeyType="next"
-                placeholder="seu_nick"
-                ajuda="De 3 a 20 caracteres: letras sem acento, números e _."
-                erro={erros.nick}
-                editable={!ocupado}
-                onChangeText={trocarNick}
-                onBlur={() => {
-                  if (nick) {
-                    const erro = validarNick(nick, {
-                      criacao: painel === "criar",
-                    });
-                    setErros((atual) => ({
-                      ...atual,
-                      nick: erro ?? undefined,
-                    }));
-                  }
-                }}
-                onSubmitEditing={() => senhaRef.current?.focus()}
-              />
+              {campoNick}
               <CampoConta
                 label="Senha"
                 senha
@@ -768,26 +1226,17 @@ export default function ContaPerfil() {
                 autoComplete={
                   painel === "criar" ? "new-password" : "current-password"
                 }
-                textContentType={
-                  painel === "criar" ? "newPassword" : "password"
-                }
+                textContentType={painel === "criar" ? "newPassword" : "password"}
                 returnKeyType={painel === "criar" ? "next" : "done"}
                 placeholder="Digite sua senha"
+                ajuda={
+                  painel === "criar"
+                    ? "Pelo menos 10 caracteres. Uma frase que só você sabe funciona bem."
+                    : undefined
+                }
                 erro={erros.senha}
                 editable={!ocupado}
                 onChangeText={trocarSenha}
-                onBlur={() => {
-                  if (senha) {
-                    const erro = validarSenha(senha, {
-                      criacao: painel === "criar",
-                      nick,
-                    });
-                    setErros((atual) => ({
-                      ...atual,
-                      senha: erro ?? undefined,
-                    }));
-                  }
-                }}
                 onSubmitEditing={() => {
                   if (painel === "criar") confirmacaoRef.current?.focus();
                   else void enviarConta();
@@ -818,11 +1267,174 @@ export default function ContaPerfil() {
                     onSubmitEditing={() => void enviarConta()}
                   />
                   <Text style={secundario}>
-                    Guarde bem a senha. Nesta etapa ainda não há recuperação: se
-                    você esquecer, não conseguimos devolver o acesso à conta.
+                    Sem e-mail, o código de recuperação é o único jeito de
+                    voltar se você esquecer a senha. Guarde o código fora do
+                    celular.
                   </Text>
                 </>
-              ) : null}
+              ) : (
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Esqueci minha senha"
+                  onPress={() => abrirPainel("recuperar")}
+                  android_ripple={{
+                    color: "rgba(127,127,127,.14)",
+                    borderless: true,
+                  }}
+                  style={{
+                    alignSelf: "flex-start",
+                    minHeight: 44,
+                    paddingHorizontal: 6,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: cores.textoDestaque,
+                      fontSize: 15,
+                      fontWeight: "800",
+                    }}
+                  >
+                    Esqueci minha senha
+                  </Text>
+                </PressablePadrao>
+              )}
+            </>
+          ) : painel === "recuperar" ? (
+            <>
+              <Text style={secundario}>
+                Digite seu nick, o código de recuperação que você guardou e uma
+                nova senha. O código usado deixa de valer e você recebe um
+                novo para guardar.
+              </Text>
+              {campoNick}
+              {campoCodigo("Código de recuperação", () =>
+                novaSenhaRef.current?.focus(),
+              )}
+              {camposNovaSenha(nick)}
+            </>
+          ) : painel === "codigo" && codigoGerado ? (
+            <>
+              <Text style={secundario}>
+                {codigoGerado.origem === "criar"
+                  ? "Sua conta foi criada. Este código aparece uma única vez e é o único jeito de recuperar a conta se você esquecer a senha."
+                  : codigoGerado.origem === "recuperar"
+                    ? "Senha trocada. Este é seu novo código de recuperação; o anterior não vale mais. Ele aparece uma única vez."
+                    : "Este é seu novo código de recuperação; o anterior não vale mais. Ele aparece uma única vez."}
+              </Text>
+              <View
+                style={{
+                  borderRadius: 16,
+                  borderWidth: 1.5,
+                  borderStyle: "dashed",
+                  borderColor: cores.textoDestaque,
+                  backgroundColor: escuro
+                    ? "rgba(255,193,7,.08)"
+                    : "#FFF7D6",
+                  paddingVertical: 18,
+                  paddingHorizontal: 12,
+                  alignItems: "center",
+                }}
+              >
+                <Text
+                  selectable
+                  accessibilityLabel={`Código de recuperação ${codigoGerado.codigo}`}
+                  style={{
+                    color: cores.textoPrimario,
+                    fontSize: 21,
+                    fontWeight: "800",
+                    letterSpacing: 1,
+                    textAlign: "center",
+                    fontFamily: "monospace",
+                  }}
+                >
+                  {codigoGerado.codigo}
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <BotaoConta variante="secundario" onPress={copiarCodigo}>
+                  Copiar código
+                </BotaoConta>
+                <BotaoConta variante="secundario" onPress={compartilharCodigo}>
+                  Compartilhar
+                </BotaoConta>
+              </View>
+              {!!avisoCodigo && (
+                <View
+                  accessibilityLiveRegion="polite"
+                  style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
+                >
+                  <Copy size={17} color={cores.sucesso} />
+                  <Text style={[secundario, { flex: 1 }]}>{avisoCodigo}</Text>
+                </View>
+              )}
+              <Text style={secundario}>
+                Guarde fora do celular, por exemplo em um gerenciador de senhas
+                ou anotado em casa. Quem tiver este código pode recuperar sua
+                conta, então não compartilhe com outras pessoas.
+              </Text>
+              <PressablePadrao
+                accessibilityRole="checkbox"
+                accessibilityLabel="Guardei meu código de recuperação"
+                accessibilityState={{ checked: confirmouCodigo }}
+                onPress={() => {
+                  setConfirmouCodigo((valor) => !valor);
+                  setErroFormulario("");
+                }}
+                android_ripple={{ color: "rgba(127,127,127,.14)" }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 12,
+                  minHeight: 54,
+                  borderRadius: 14,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  backgroundColor: cores.fundoInput,
+                  borderWidth: 1,
+                  borderColor: confirmouCodigo
+                    ? cores.textoDestaque
+                    : cores.bordaSuave,
+                }}
+              >
+                <View
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 8,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: confirmouCodigo ? "#FFC107" : "transparent",
+                    borderWidth: confirmouCodigo ? 0 : 1.5,
+                    borderColor: cores.textoSecundario,
+                  }}
+                >
+                  {confirmouCodigo ? (
+                    <Check size={18} color="#302600" />
+                  ) : null}
+                </View>
+                <Text style={[texto, { flex: 1, fontWeight: "700" }]}>
+                  Guardei meu código de recuperação
+                </Text>
+              </PressablePadrao>
+            </>
+          ) : painel === "regenerar" ? (
+            <>
+              <Text style={secundario}>
+                {apagarSemCodigo
+                  ? "Sua conta ainda não tem código de recuperação. Gere um agora com sua senha atual, guarde o código e depois volte para apagar a conta com a senha e o código."
+                  : "Gere um novo código de recuperação com sua senha atual. Se sua conta ainda não tem código, este será o primeiro. Se já tem, o código anterior deixa de valer."}
+              </Text>
+              {campoSenhaAtual(() => void regenerarCodigo(apagarSemCodigo))}
+            </>
+          ) : painel === "trocarSenha" ? (
+            <>
+              <Text style={secundario}>
+                Digite a senha atual e a nova senha. As sessões dos outros
+                aparelhos serão encerradas; este aparelho continua conectado.
+              </Text>
+              {campoSenhaAtual(() => novaSenhaRef.current?.focus())}
+              {camposNovaSenha(sessao?.nick ?? "")}
             </>
           ) : painel === "sair" ? (
             <>
@@ -831,9 +1443,9 @@ export default function ContaPerfil() {
                 Sair de @{sessao?.nick}?
               </Text>
               <Text style={secundario}>
-                A conta continua existindo e você pode entrar de novo com nick e
-                senha. Favoritos, métricas e perfil local deste aparelho não são
-                apagados ao sair.
+                A conta continua existindo e você pode entrar de novo com nick
+                e senha. Os favoritos continuam neste aparelho e sincronizados
+                na conta; métricas e perfil local também não são apagados.
               </Text>
             </>
           ) : (
@@ -852,32 +1464,71 @@ export default function ContaPerfil() {
                 <TriangleAlert size={22} color={cores.perigo} />
                 <Text style={[secundario, { flex: 1 }]}>
                   Apagar a conta é definitivo. Você perde o acesso a @
-                  {sessao?.nick} e não dá para desfazer.
+                  {sessao?.nick}, os favoritos sincronizados e não dá para
+                  desfazer.
                 </Text>
               </View>
               <Text style={secundario}>
-                Favoritos, métricas e perfil local guardados só neste aparelho
-                continuam aqui. Para confirmar, digite a senha atual da conta.
+                Para confirmar, digite a senha atual e o código de
+                recuperação. Favoritos e métricas guardados só neste aparelho
+                continuam aqui.
               </Text>
-              <CampoConta
-                label="Senha atual"
-                senha
-                mostrarSenha={mostrarSenha}
-                onAlternarSenha={() => setMostrarSenha((valor) => !valor)}
-                inputRef={senhaRef}
-                value={senha}
-                maxLength={SENHA_MAXIMA}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="current-password"
-                textContentType="password"
-                returnKeyType="done"
-                placeholder="Digite sua senha atual"
-                erro={erros.senha}
-                editable={!ocupado}
-                onChangeText={trocarSenha}
-                onSubmitEditing={() => void apagarConta()}
-              />
+              {campoSenhaAtual(() => codigoRef.current?.focus())}
+              {campoCodigo("Código de recuperação", () => void apagarConta())}
+              {apagarSemCodigo ? (
+                <View
+                  style={{
+                    gap: 10,
+                    borderRadius: 14,
+                    padding: 12,
+                    backgroundColor: escuro
+                      ? "rgba(255,193,7,.10)"
+                      : "#FFF7D6",
+                    borderWidth: 1,
+                    borderColor: escuro ? "rgba(255,193,7,.28)" : "#F2D675",
+                  }}
+                >
+                  <Text style={secundario}>
+                    Sua conta ainda não tem código de recuperação. Gere um
+                    código primeiro, guarde e depois volte para apagar com a
+                    senha e o código.
+                  </Text>
+                  <View style={{ flexDirection: "row" }}>
+                    <BotaoConta onPress={() => abrirPainel("regenerar")}>
+                      Gerar código primeiro
+                    </BotaoConta>
+                  </View>
+                </View>
+              ) : (
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Ainda não tenho código de recuperação"
+                  onPress={() => {
+                    setApagarSemCodigo(true);
+                    abrirPainel("regenerar");
+                  }}
+                  android_ripple={{
+                    color: "rgba(127,127,127,.14)",
+                    borderless: true,
+                  }}
+                  style={{
+                    alignSelf: "flex-start",
+                    minHeight: 44,
+                    paddingHorizontal: 6,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: cores.textoDestaque,
+                      fontSize: 15,
+                      fontWeight: "800",
+                    }}
+                  >
+                    Ainda não tenho código
+                  </Text>
+                </PressablePadrao>
+              )}
             </>
           )}
 
@@ -898,9 +1549,7 @@ export default function ContaPerfil() {
             </View>
           )}
           {painel === "apagar" ? (
-            <View
-              style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
-            >
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
               <Trash2 size={18} color={cores.perigo} />
               <Text style={[secundario, { flex: 1, fontSize: 13 }]}>
                 Só apague se tiver certeza. O NoPonto continua funcionando sem
