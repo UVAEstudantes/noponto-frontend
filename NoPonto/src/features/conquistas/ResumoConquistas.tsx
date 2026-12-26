@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
+import { Animated, AppState, Easing, Image, Modal, Text, View } from "react-native";
 import { Trophy } from "lucide-react-native";
 import {
   BotaoDemo,
@@ -72,9 +72,22 @@ export function useEstadoConquistas(): EstadoConquistas {
 export function CelebracaoConquistasHost() {
   const [, setVersao] = useState(0);
   useEffect(() => {
-    const desassinar = assinarCelebracoes(() => setVersao((v) => v + 1));
-    void carregarEstadoConquistas().then(() => setVersao((v) => v + 1));
-    return desassinar;
+    const atualizar = () => setVersao((v) => v + 1);
+    const desassinar = assinarCelebracoes(atualizar);
+    const desassinarEstado = assinarEstadoConquistas(atualizar);
+    const carregar = () =>
+      void carregarEstadoConquistas().then(atualizar).catch(() => {});
+    carregar();
+    // Voltar ao app tambem reapresenta pendentes: nada fica preso
+    // atras da abertura ou de outra janela.
+    const sub = AppState.addEventListener("change", (estadoApp) => {
+      if (estadoApp === "active") carregar();
+    });
+    return () => {
+      desassinar();
+      desassinarEstado();
+      sub.remove();
+    };
   }, []);
   return (
     <CelebracaoConquista
@@ -130,29 +143,54 @@ export function TagNivel({
 // Arte da insignia: imagem circular da conquista dentro do contorno
 // pin unico, cuja cor muda por raridade. Oculta anima degrade na
 // borda (quadros de cor em crossfade), salvo movimento reduzido.
+// Ciclo unico compartilhado por todas as bordas ocultas: uma so
+// animacao nativa para a grade inteira, em vez de uma por insignia.
+const cicloOculto = new Animated.Value(0);
+let cicloOcultoRodando = false;
+function garantirCicloOculto() {
+  if (cicloOcultoRodando) return;
+  cicloOcultoRodando = true;
+  Animated.loop(
+    Animated.timing(cicloOculto, {
+      toValue: 1,
+      duration: 3600,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    }),
+  ).start();
+}
+
 export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
   trofeu: Trofeu; tamanho?: number; conquistado?: boolean;
 }) {
   const { cores } = useVisualDemo();
   const reduzido = useMovimentoReduzido();
   const raridade = raridadeTrofeu(trofeu);
-  const ciclo = React.useRef(new Animated.Value(0)).current;
+  const oculta = raridade === "oculto";
   useEffect(() => {
-    if (raridade !== "oculto" || reduzido) return;
-    const anim = Animated.loop(Animated.timing(ciclo, {
-      toValue: 4, duration: 3200, easing: Easing.linear, useNativeDriver: true,
-    }));
-    anim.start();
-    return () => anim.stop();
-  }, [raridade, reduzido, ciclo]);
+    if (oculta && !reduzido) garantirCicloOculto();
+  }, [oculta, reduzido]);
   const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
   const lado = tamanho * 0.644;
+  const misteriosa = oculta && !conquistado;
+  const contorno = (uri: string, opacidade?: Animated.AnimatedInterpolation<number>) => (
+    <Animated.Image source={{ uri }} accessibilityIgnoresInvertColors
+      style={{ position: "absolute", width: tamanho, height: tamanho, opacity: opacidade }}
+      resizeMode="contain" />
+  );
   return (
-    <View style={{ width: tamanho, height: tamanho, opacity: conquistado ? 1 : 0.45 }}>
+    <View style={{
+      width: tamanho, height: tamanho, opacity: conquistado ? 1 : 0.72,
+      // Relevo 3D leve: sombra projetada da peca inteira, sem custo
+      // de animacao. O brilho vem das camadas do contorno abaixo.
+      shadowColor: "#000", shadowOpacity: 0.28, shadowRadius: tamanho * 0.06,
+      shadowOffset: { width: 0, height: tamanho * 0.045 }, elevation: 5,
+    }}>
       {imagem ? (
         <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
           style={{ position: "absolute", width: lado, height: lado,
-            left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2 }}
+            left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+            opacity: misteriosa ? 0.16 : 1 }}
           resizeMode="cover" />
       ) : (
         <View style={{ position: "absolute", width: lado, height: lado,
@@ -161,18 +199,33 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
           <Trophy size={tamanho * 0.3} color="#B48200" />
         </View>
       )}
-      {raridade === "oculto" && !reduzido ? [0,1,2,3].map((i) => (
-        <Animated.Image key={i} source={{ uri: imagensInsignias[`contorno_oculto_${i}`] }}
-          accessibilityIgnoresInvertColors
-          style={{ position: "absolute", width: tamanho, height: tamanho,
-            opacity: ciclo.interpolate({ inputRange: [i, i + 0.5, i + 1], outputRange: [1, 0, 1], extrapolate: "clamp" }) }}
-          resizeMode="contain" />
-      )) : (
-        <Image source={{ uri: imagensInsignias[`contorno_${raridade}`] }}
-          accessibilityIgnoresInvertColors
-          style={{ position: "absolute", width: tamanho, height: tamanho }}
-          resizeMode="contain" />
-      )}
+      {misteriosa ? (
+        <View style={{ position: "absolute", width: lado, height: lado,
+          left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+          backgroundColor: "rgba(24,8,48,.45)", alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ color: "#fff", fontSize: tamanho * 0.24, fontWeight: "900" }}>?</Text>
+        </View>
+      ) : null}
+      {/* Borda com relevo: sombra interna deslocada, contorno da
+          raridade e um filete de brilho no topo. Oculta cruza so
+          duas cores do degrade, no ciclo compartilhado. */}
+      <View style={{ position: "absolute", width: tamanho, height: tamanho,
+        top: tamanho * 0.022, opacity: 0.35 }}>
+        {contorno(imagensInsignias[`contorno_${raridade}`] ?? imagensInsignias.contorno_oculto_0)}
+      </View>
+      {oculta && !reduzido ? (
+        <>
+          {contorno(imagensInsignias.contorno_oculto_0,
+            cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.15, 1] }))}
+          {contorno(imagensInsignias.contorno_oculto_2,
+            cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.15, 1, 0.15] }))}
+        </>
+      ) : contorno(imagensInsignias[`contorno_${raridade}`] ?? imagensInsignias.contorno_oculto_0)}
+      <View pointerEvents="none" style={{ position: "absolute",
+        left: tamanho * 0.3, top: tamanho * 0.055, width: tamanho * 0.4,
+        height: tamanho * 0.09, borderRadius: 999,
+        backgroundColor: "rgba(255,255,255,.5)", opacity: 0.55,
+        transform: [{ rotate: "-14deg" }] }} />
     </View>
   );
 }
@@ -330,10 +383,7 @@ export function CelebracaoConquista({
     outputRange: ["-160deg", "0deg"],
   });
   return (
-    <View
-      accessibilityViewIsModal
-      style={[StyleSheet.absoluteFill, { zIndex: 999, elevation: 999 }]}
-    >
+    <Modal transparent animationType="fade" visible onRequestClose={aoFechar}>
       <View
         style={{
           flex: 1,
@@ -446,6 +496,6 @@ export function CelebracaoConquista({
           </View>
         </Animated.View>
       </View>
-    </View>
+    </Modal>
   );
 }

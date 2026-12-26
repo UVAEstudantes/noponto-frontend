@@ -49,6 +49,8 @@ export function fecharCelebracaoAtual(): void {
     await salvarEstadoConquistas({
       ...estado,
       celebrar: estado.celebrar.slice(1),
+      // Fechou uma celebracao de verdade: a re-semeadura unica para.
+      celebracaoVista: true,
     });
     avisarCelebracao();
   }).catch(() => {});

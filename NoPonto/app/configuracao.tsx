@@ -1333,7 +1333,7 @@ const Configuracao = () => {
             void Share.share({
               title: "NoPonto",
               message:
-                "Uso o NoPonto para saber onde está meu transporte no Rio: ônibus, BRT, VLT, trem, metrô e barcas, com Radar de espera. Vale conhecer!",
+                "Uso o NoPonto para saber onde está meu transporte no Rio: ônibus, BRT, VLT, trem, metrô e barcas, com Radar de espera. Vale conhecer! https://uvaestudantes.github.io/noponto-website/",
             }).then((resultado) => {
               if (resultado.action === Share.sharedAction) {
                 void registrarAcaoConquista({ tipo: "compartilhar" });
