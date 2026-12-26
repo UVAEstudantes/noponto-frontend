@@ -562,7 +562,7 @@ export default function RadarAvisosPorVoz({ tutorialScrollRef }: { tutorialScrol
           {tutorial.chapter === 5 && <TutorialOverlay host="confirmation" docked />}
           <TutorialTarget kind="radar" enabled={tutorial.chapter === 5 && tutorial.radarHost === "confirmation"} style={{ flexShrink: 1, width: "100%", maxWidth: 420, alignSelf: "center",
             borderRadius: 24, backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.borda }}>
-            <ScrollView style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: 22, gap: 14 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, flexShrink: 1 }} contentContainerStyle={{ padding: 22, gap: 14 }}>
             <View style={{ width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center",
               backgroundColor: "rgba(255,193,7,0.16)" }}>
               <Volume2 size={23} color="#FFC107" />

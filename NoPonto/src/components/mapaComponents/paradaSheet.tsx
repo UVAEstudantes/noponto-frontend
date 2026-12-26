@@ -9,8 +9,11 @@ import {renderRadarVehicleCard} from './radarVehicleCardView';
 import {terminalRadarVehicles,type TerminalPresence} from '@/src/services/terminalTracking';
 import { useTema } from "@/src/hooks/useTema";
 import { Parada } from "@/src/types/transporte";
-import { Bell, ChevronDown, ChevronRight, ChevronUp, Clock3,
-  Map, MapPin, RefreshCw, WifiOff } from "lucide-react-native";
+import { Bell, Check, ChevronDown, ChevronRight, ChevronUp, Clock3,
+  Flag, Map, MapPin, RefreshCw, WifiOff, X } from "lucide-react-native";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import Segmentado from "@/src/components/ui/Segmentado";
+import AvaliacoesSecao from "@/src/components/AvaliacoesSecao";
 import BotaoFechar from "@/src/components/ui/BotaoFechar";
 import { FormularioReporte } from "../FormularioReporte";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
@@ -29,7 +32,9 @@ import Animated, {
 import {
   alturaComRubberBand,
   alturaDoDestino,
+  correspondeFiltroLinha,
   decidirDestinoFolha,
+  type FiltroLinhaFolha,
 } from "./folhaParadaFisica";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { StatusConsultaParada } from "@/src/hooks/useConsultaEventosParada";
@@ -279,6 +284,19 @@ const ParadaSheet = ({
   })).filter(v => v.rotulo);
   const [selecao, setSelecao] = useState<{ parada: string; sentido: string } | null>(null);
   const [reporteAberto, setReporteAberto] = useState(false);
+  // Aba da folha expandida: proximos e o principal; infos traz nota,
+  // avaliacoes e comentarios da parada.
+  const [abaFolha, setAbaFolha] = useState<"proximos" | "infos">("proximos");
+  // Chip de linha no topo filtra os proximos; tocar de novo limpa.
+  // O filtro guarda a parada para nao vazar para outra folha, e
+  // atualizar a lista nao mexe nele.
+  const [filtroLinha, setFiltroLinha] = useState<
+    (FiltroLinhaFolha & { paradaId: string }) | null
+  >(null);
+  useEffect(() => {
+    setAbaFolha("proximos");
+    setFiltroLinha(null);
+  }, [parada?.paradaId]);
   const sentido = selecao && selecao.parada === parada?.paradaId && sentidos.some(v => v.sentidoId === selecao.sentido)
     ? selecao.sentido : (opcoesSentido.length ? opcoesSentido : sentidos).at(0)?.sentidoId;
   const [refreshBusy, setRefreshBusy] = useState(false);
@@ -490,7 +508,22 @@ const ParadaSheet = ({
     l.codigo.trim().toLocaleUpperCase('pt-BR') || l.linhaId, l,
   ])).values()];
   const hasLinhas = linhasUnicas.length > 0;
-  const hasChegadas = passengerRows.length > 0;
+  const filtroAtivo =
+    filtroLinha && filtroLinha.paradaId === parada?.paradaId
+      ? filtroLinha
+      : null;
+  const passengerRowsFiltradas = filtroAtivo
+    ? passengerRows.filter((row) =>
+        row.kind === "physical"
+          ? correspondeFiltroLinha(filtroAtivo, [
+              { linhaId: row.vehicle.lineId, codigo: row.vehicle.code },
+            ])
+          : correspondeFiltroLinha(filtroAtivo, [
+              { linhaId: row.arrival.linhaId, codigo: row.arrival.codigo },
+            ]),
+      )
+    : passengerRows;
+  const hasChegadas = passengerRowsFiltradas.length > 0;
   const atualizadoLabel = textoFrescorConsulta(
     statusConsulta, atualizadoEm ?? null, physicalNow, semConexao,
   );
@@ -670,32 +703,74 @@ const ParadaSheet = ({
                   }}
                 >
                   {linhasUnicas.map((l) => {
-                    const fundo = misturar(l.cor, cores.fundoCard, 0.12);
-                    const borda = misturar(l.cor, cores.fundoCard, 0.35);
+                    const selecionado =
+                      filtroAtivo?.linhaId === l.linhaId &&
+                      filtroAtivo?.codigo === l.codigo;
+                    const fundo = selecionado
+                      ? "#FFC107"
+                      : misturar(l.cor, cores.fundoCard, 0.12);
+                    const borda = selecionado
+                      ? "#B48200"
+                      : misturar(l.cor, cores.fundoCard, 0.35);
                     const identidadeChip = apresentarIdentidadeLinha({ codigo: l.codigo, nome: l.nomeExibicao });
                     return (
-                      <View
+                      <PressablePadrao
                         key={l.linhaId}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          selecionado
+                            ? `Mostrar próximos de todas as linhas`
+                            : `Mostrar só próximos da linha ${identidadeChip.titulo}`
+                        }
+                        accessibilityState={{ selected: selecionado }}
+                        onPress={() => {
+                          setFiltroLinha(
+                            selecionado || !parada
+                              ? null
+                              : {
+                                  paradaId: parada.paradaId,
+                                  linhaId: l.linhaId,
+                                  codigo: l.codigo,
+                                },
+                          );
+                          setVisibleResults(10);
+                          if (!expandido) onToggleExpandir();
+                          setAbaFolha("proximos");
+                        }}
+                        android_ripple={{ color: "rgba(127,127,127,.16)" }}
                         style={{
+                          minHeight: 36,
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 5,
                           paddingHorizontal: 12,
                           paddingVertical: 6,
                           borderRadius: 999,
                           backgroundColor: fundo,
-                          borderWidth: 1,
+                          borderWidth: selecionado ? 1.5 : 1,
                           borderColor: borda,
+                          shadowColor: "#000",
+                          shadowOpacity: selecionado ? 0.16 : 0,
+                          shadowRadius: 4,
+                          shadowOffset: { width: 0, height: 2 },
+                          elevation: selecionado ? 3 : 0,
                         }}
                       >
+                        {selecionado ? (
+                          <Check size={14} color="#302600" />
+                        ) : null}
                         <Text
                           style={{
                             fontSize: 12,
-                            fontWeight: "700",
-                            color: l.cor,
+                            fontWeight: selecionado ? "800" : "700",
+                            color: selecionado ? "#302600" : l.cor,
                           }}
                         >
                           {identidadeChip.titulo}
                           {identidadeChip.turistica ? " · Turística" : ""}
                         </Text>
-                      </View>
+                        {selecionado ? <X size={14} color="#302600" /> : null}
+                      </PressablePadrao>
                     );
                   })}
             </ScrollView>
@@ -761,6 +836,18 @@ const ParadaSheet = ({
               detailsStyle,
             ]}
           >
+            <View style={{ marginBottom: 10 }}>
+              <Segmentado
+                rotuloGrupo="Próximos veículos ou informações da parada"
+                opcoes={[
+                  { valor: "proximos", rotulo: tituloProximosVeiculos(modalTitulo) },
+                  { valor: "infos", rotulo: "Infos da parada" },
+                ]}
+                valor={abaFolha}
+                aoEscolher={setAbaFolha}
+              />
+            </View>
+            {abaFolha === "proximos" && (
             <View
               style={{
                 flexDirection: "row",
@@ -807,8 +894,57 @@ const ParadaSheet = ({
                 </Pressable>
               )}
             </View>
+            )}
+            {abaFolha === "proximos" && filtroAtivo && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  marginBottom: 8,
+                }}
+              >
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={{
+                    flex: 1,
+                    fontSize: 12,
+                    fontWeight: "700",
+                    color: cores.textoPrimario,
+                  }}
+                >
+                  Mostrando só a linha {filtroAtivo.codigo}
+                </Text>
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Limpar filtro de linha"
+                  onPress={() => setFiltroLinha(null)}
+                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                  style={{
+                    minHeight: 36,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    borderRadius: 999,
+                    backgroundColor: cores.fundoSecundario,
+                    paddingHorizontal: 12,
+                  }}
+                >
+                  <X size={14} color={cores.textoPrimario} />
+                  <Text
+                    style={{
+                      fontSize: 12,
+                      fontWeight: "700",
+                      color: cores.textoPrimario,
+                    }}
+                  >
+                    Limpar
+                  </Text>
+                </PressablePadrao>
+              </View>
+            )}
 
-            {ferroviaria && opcoesSentido.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
+            {abaFolha === "proximos" && ferroviaria && opcoesSentido.length > 1 && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingVertical: 6 }}>
               {opcoesSentido.map(v => <Pressable key={v.sentidoId} accessibilityRole="button"
                 accessibilityState={{ selected: sentido === v.sentidoId }}
                 onPress={() => { setSelecao({ parada: parada!.paradaId, sentido: v.sentidoId }); setVisibleResults(10); }}
@@ -816,9 +952,9 @@ const ParadaSheet = ({
                 <Text style={{ color: cores.textoPrimario }}>{v.rotulo}</Text>
               </Pressable>)}
             </View>}
-            {ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
+            {abaFolha === "proximos" && ferroviaria && (refreshBusy || refreshMessage) && <Text accessibilityLiveRegion="polite" style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 16, flexShrink: 1, marginBottom: 8 }}>
               {refreshBusy ? 'Atualizando trens…' : refreshMessage}</Text>}
-            {!contextoIndisponivel && (
+            {abaFolha === "proximos" && !contextoIndisponivel && (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 8 }}>
                 {semConexao && <WifiOff size={12} color={cores.perigo} />}
                 <Text
@@ -833,7 +969,7 @@ const ParadaSheet = ({
               </View>
             )}
 
-            {nativeProbeEnabled && onStartNativeProbe && (
+            {abaFolha === "proximos" && nativeProbeEnabled && onStartNativeProbe && (
               <Pressable
                 onPress={onStartNativeProbe}
                 disabled={!nativeProbeReady || nativeProbeStarting || nativeProbeActive}
@@ -852,6 +988,8 @@ const ParadaSheet = ({
 
             <ScrollView
               showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
               contentContainerStyle={{ paddingBottom: navSpacer }}
               // O pan da folha vive no cabecalho; aqui o gesto e o scroll
               // nativo, entao puxar no topo atualiza sem mover a folha.
@@ -865,8 +1003,45 @@ const ParadaSheet = ({
                 />
               ) : undefined}
             >
-              {contextoIndisponivel ? null : hasChegadas ? (
-                  passengerRows.slice(0,visibleResults).map((row)=>{
+              {abaFolha === "infos" && parada ? (
+                <View style={{ gap: 12 }}>
+                  <View
+                    style={{
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: cores.bordaSuave,
+                      backgroundColor: cores.fundoCard,
+                      padding: 14,
+                      gap: 6,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 15,
+                        fontWeight: "800",
+                        color: cores.textoPrimario,
+                      }}
+                    >
+                      {parada.nome}
+                    </Text>
+                    <Text
+                      style={{ fontSize: 13, color: cores.textoSecundario, lineHeight: 18 }}
+                    >
+                      {hasLinhas
+                        ? `Linhas nesta parada: ${linhasUnicas.map((l) => l.codigo).join(", ")}.`
+                        : "Nenhuma linha assinada nesta parada."}
+                    </Text>
+                  </View>
+                  <AvaliacoesSecao
+                    key={`parada-${parada.paradaId}`}
+                    tipoAlvo="parada"
+                    alvoId={parada.paradaId}
+                    rotuloAlvo="esta parada"
+                    modal={modalTitulo ?? undefined}
+                  />
+                </View>
+              ) : contextoIndisponivel ? null : hasChegadas ? (
+                  passengerRowsFiltradas.slice(0,visibleResults).map((row)=>{
                   if(row.kind==='physical')return renderTerminalPresenceSection([row.vehicle],physicalNow,cores,onTerminalVehicle,{sheet:true,dark:temaAtual==='escuro',lineColors:Object.fromEntries(linhas.map(l=>[l.linhaId,l.cor])),expandedKey:physicalExpandedKey,infoKey:physicalInfoKey,onToggleInfo:key=>setPhysicalInfoKey(current=>current===key?null:key),forecasts:row.relatedArrivals?.flatMap(a=>a.horarioPrevistoLocal?[a.horarioPrevistoLocal]:a.etaSeg!=null?[formatEta(a.etaSeg)]:[]),onToggle:key=>setPhysicalExpandedKey(current=>current===key?null:key)});
                   const c=row.arrival;
                   const statusLabel = formatStatus(c.status);
@@ -994,22 +1169,87 @@ const ParadaSheet = ({
                   });
                 })
               ) : statusConsulta === "sucesso" ? (
-                <Text
-                  style={{
-                    fontSize: 12,
-                    color: cores.textoSecundario,
-                    marginTop: 4,
-                  }}
-                >
-                  Nenhum próximo veículo previsto nesta seleção.
-                </Text>
+                <View style={{ gap: 10, marginTop: 4 }}>
+                  <Text
+                    style={{
+                      fontSize: 13,
+                      color: cores.textoSecundario,
+                      lineHeight: 18,
+                    }}
+                  >
+                    {filtroAtivo
+                      ? `Nenhum próximo da linha ${filtroAtivo.codigo} agora.`
+                      : "Nenhum próximo veículo previsto nesta seleção."}
+                  </Text>
+                  {filtroAtivo && (
+                    <PressablePadrao
+                      accessibilityRole="button"
+                      accessibilityLabel="Mostrar próximos de todas as linhas"
+                      onPress={() => setFiltroLinha(null)}
+                      android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                      style={{
+                        minHeight: 44,
+                        alignSelf: "flex-start",
+                        justifyContent: "center",
+                        borderRadius: 999,
+                        backgroundColor: cores.fundoSecundario,
+                        paddingHorizontal: 16,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 13,
+                          fontWeight: "700",
+                          color: cores.textoPrimario,
+                        }}
+                      >
+                        Ver todas as linhas
+                      </Text>
+                    </PressablePadrao>
+                  )}
+                </View>
               ) : statusConsulta === "carregando" ? (
                 <ChegadasSkeleton cores={cores} />
               ) : null}
-                  {passengerRows.length>visibleResults&&<Pressable accessibilityRole="button" accessibilityLabel="Mostrar mais veículos" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
-              {!!parada && <Pressable accessibilityRole="button" accessibilityLabel="Algo errado nesta parada? Avisar o NoPonto" onPress={() => setReporteAberto(true)} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}>
-                <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: "600" }}>Algo errado nesta parada? Avisar</Text>
-              </Pressable>}
+                  {abaFolha === "proximos" && passengerRowsFiltradas.length>visibleResults&&<Pressable accessibilityRole="button" accessibilityLabel="Mostrar mais veículos" onPress={()=>setVisibleResults(n=>n+20)} style={{minHeight:44,justifyContent:"center",alignItems:"center"}}><Text style={{color:cores.iconePrimario,fontWeight:"700"}}>Mostrar mais</Text></Pressable>}
+              {!!parada && (
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Algo errado nesta parada? Avisar o NoPonto"
+                  onPress={() => setReporteAberto(true)}
+                  android_ripple={{ color: "rgba(127,127,127,.14)" }}
+                  style={{
+                    marginTop: 16,
+                    minHeight: 56,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 10,
+                    borderRadius: 16,
+                    borderWidth: 1,
+                    borderColor: cores.bordaSuave,
+                    backgroundColor: cores.fundoCard,
+                    paddingHorizontal: 14,
+                    paddingVertical: 10,
+                  }}
+                >
+                  <Flag size={18} color={cores.textoSecundario} />
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        fontWeight: "700",
+                        color: cores.textoPrimario,
+                      }}
+                    >
+                      Algo errado nesta parada?
+                    </Text>
+                    <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
+                      Avise o NoPonto e ajude a corrigir.
+                    </Text>
+                  </View>
+                  <ChevronRight size={17} color={cores.textoSecundario} />
+                </PressablePadrao>
+              )}
             </ScrollView>
           </Animated.View>
         )}
