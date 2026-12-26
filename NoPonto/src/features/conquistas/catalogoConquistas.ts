@@ -19,6 +19,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Você entrou. Agora é só não perder o bonde.",
     comoPegar: "Criar sua conta no NoPonto.",
     xp: 10,
+    imagem: "primeiroEmbarque",
   },
   {
     id: "linha-do-coracao",
@@ -26,6 +27,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Aquela linha que você defende em qualquer conversa.",
     comoPegar: "Favoritar sua primeira linha.",
     xp: 20,
+    imagem: "linhaCoracao",
   },
   {
     id: "radar-ligado",
@@ -33,6 +35,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Quem avisa amigo é. O Radar avisa você.",
     comoPegar: "Criar e ativar seu primeiro Radar programado.",
     xp: 40,
+    imagem: "radarLigado",
   },
   {
     id: "primeira-parada",
@@ -40,6 +43,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Primeira opinião registrada. O ponto agradece.",
     comoPegar: "Avaliar uma linha ou parada.",
     xp: 30,
+    imagem: "primeiraParada",
   },
   {
     id: "de-busao",
@@ -55,6 +59,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Passou voando enquanto o trânsito olhava.",
     comoPegar: "Avaliar uma linha de BRT.",
     xp: 60,
+    imagem: "brt",
   },
   {
     id: "nos-trilhos",
@@ -70,6 +75,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Devagar e sempre, cortando o Centro.",
     comoPegar: "Avaliar uma linha de VLT.",
     xp: 60,
+    imagem: "vlt",
   },
   {
     id: "debaixo-da-terra",
@@ -77,6 +83,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Sem sinal, sem problema. Você sabe o caminho.",
     comoPegar: "Avaliar uma linha de metrô.",
     xp: 60,
+    imagem: "metro",
   },
   {
     id: "do-outro-lado-da-baia",
@@ -92,6 +99,7 @@ export const trofeus: Trofeu[] = [
     descricao: "Seis modais, uma cidade só. Você conhece todos.",
     comoPegar: "Avaliar pelo menos um alvo de cada modal.",
     xp: 250,
+    imagem: "todosCaminhos",
   },
   {
     id: "vigilante",
@@ -117,6 +125,7 @@ export const trofeus: Trofeu[] = [
     comoPegar: "Avaliar uma linha de número repetido.",
     xp: 50,
     oculto: true,
+    imagem: "numeroSorte",
   },
   {
     id: "teimoso-do-ponto",
@@ -125,6 +134,7 @@ export const trofeus: Trofeu[] = [
     comoPegar: "Abrir a mesma parada em 7 dias diferentes.",
     xp: 80,
     oculto: true,
+    imagem: "teimosoPonto",
   },
 ];
 

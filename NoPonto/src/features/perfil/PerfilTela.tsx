@@ -14,6 +14,11 @@ import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import { FavoritaPerfil } from "./ConteudoPerfil";
 import ContaPerfil from "./ContaPerfil";
 import PerfilPublicoConta from "./PerfilPublicoConta";
+import {
+  BarraNivel,
+  DestaqueConquistas,
+  useEstadoConquistas,
+} from "@/src/features/conquistas/ResumoConquistas";
 
 // Tela Perfil: resumo e edicao do perfil publico/privado, conta,
 // linhas favoritas reais e opiniao abrindo o formulario de reporte
@@ -25,6 +30,7 @@ export default function PerfilTela() {
   const [reporteAberto, setReporteAberto] = useState(false);
   const favoritos = useFavoritos();
   const tutorial = useTutorial();
+  const conquistas = useEstadoConquistas();
   const scrollRef = useRef<ScrollView>(null);
   return (
     <SafeAreaView
@@ -62,6 +68,8 @@ export default function PerfilTela() {
           <Text style={secundario}>
             Troféus, XP e nível da sua jornada pela cidade.
           </Text>
+          <BarraNivel estado={conquistas} />
+          <DestaqueConquistas estado={conquistas} />
           <BotaoDemo onPress={() => router.push("/conquistas")}>
             Ver conquistas
           </BotaoDemo>

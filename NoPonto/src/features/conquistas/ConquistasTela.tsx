@@ -30,6 +30,7 @@ import {
   type EstadoConquistas,
 } from "./estadoConquistas";
 import { imagensInsignias } from "./imagensInsignias";
+import { CelebracaoConquista } from "./ResumoConquistas";
 
 type Aba = "conquistados" | "proximos" | "ocultos";
 
@@ -199,6 +200,7 @@ export default function ConquistasTela() {
   const [aba, setAba] = useState<Aba>("conquistados");
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [celebrando, setCelebrando] = useState<Trofeu | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -248,11 +250,12 @@ export default function ConquistasTela() {
         ? estado.destaque.filter((id) => id !== trofeu.id)
         : estado.destaque,
     });
-    setAviso(
-      tem
-        ? `${trofeu.nome} removido neste aparelho.`
-        : `${trofeu.nome} registrado neste aparelho. +${trofeu.xp} XP`,
-    );
+    if (tem) {
+      setAviso(`${trofeu.nome} removido neste aparelho.`);
+    } else {
+      setAviso(null);
+      setCelebrando(trofeu);
+    }
   };
 
   const alternarDestaque = (trofeu: Trofeu) => {
@@ -563,6 +566,10 @@ export default function ConquistasTela() {
           </View>
         ) : null}
       </ScrollView>
+      <CelebracaoConquista
+        trofeu={celebrando}
+        aoFechar={() => setCelebrando(null)}
+      />
     </SafeAreaView>
   );
 }

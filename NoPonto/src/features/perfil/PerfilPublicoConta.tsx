@@ -33,6 +33,12 @@ import {
   type PerfilPublicoConta as PerfilPublico,
 } from "@/src/services/perfilPublico";
 import { hapticConfirmacao } from "@/src/utils/haptics";
+import {
+  BarraNivel,
+  DestaqueConquistas,
+  TagNivel,
+  useEstadoConquistas,
+} from "@/src/features/conquistas/ResumoConquistas";
 
 // Personalizar perfil: no Perfil fica o card de resumo (avatar,
 // nome, publico/privado e o que aparece para outras pessoas); o
@@ -238,6 +244,7 @@ export default function PerfilPublicoConta() {
   const [salvando, setSalvando] = useState(false);
   const [leitura, setLeitura] = useState(0);
   const lock = useRef(false);
+  const conquistas = useEstadoConquistas();
 
   useEffect(() => {
     let ativo = true;
@@ -375,6 +382,7 @@ export default function PerfilPublicoConta() {
             >
               {salvo.nomePerfil ? `@${salvo.nomePerfil}` : "Seu perfil"}
             </Text>
+            <TagNivel estado={conquistas} />
             <View
               style={{
                 flexDirection: "row",
@@ -423,6 +431,8 @@ export default function PerfilPublicoConta() {
             </Text>
           </View>
         </View>
+        <BarraNivel estado={conquistas} />
+        <DestaqueConquistas estado={conquistas} />
         {!!erro && !rascunho && (
           <View style={{ gap: 8 }}>
             <Text
