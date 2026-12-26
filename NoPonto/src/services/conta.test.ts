@@ -543,3 +543,18 @@ test("disponibilidade e troca de nome usam o contrato e erro genérico", async (
     nomeExibicao: "ana_no_rio",
   });
 });
+
+test("limite de tentativas mostra espera longa em h/min, não em minutos", async () => {
+  const api = criarContaApi(
+    async () =>
+      resposta(429, { erro: "limite_conta", retryAfterSeconds: 1409 * 60 }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(api.entrar("ana", "senha longa", "inst-1"), (erro: unknown) => {
+    assert.ok(erro instanceof ErroConta);
+    assert.match(erro.message, /Muitas tentativas em pouco tempo/);
+    assert.match(erro.message, /Aguarde cerca de 23h29 e tente de novo/);
+    assert.doesNotMatch(erro.message, /1409/);
+    return true;
+  });
+});

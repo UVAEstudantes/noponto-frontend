@@ -1,6 +1,7 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
 import { lerFavoritos, type LinhaFavorita } from "./favoritos";
+import { formatarTempoEspera } from "./tempoEspera";
 
 // Cliente da conta opcional. Fica separado do api.ts genérico porque o
 // contrato usa o campo `erro`, DELETE com corpo e mensagens próprias;
@@ -167,7 +168,11 @@ export function textoEsperaConta(segundos?: number): string {
     return `Aguarde ${valor} ${valor === 1 ? "segundo" : "segundos"} e tente de novo.`;
   }
   const minutos = Math.ceil(segundos / 60);
-  return `Aguarde cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e tente de novo.`;
+  if (minutos < 60) {
+    return `Aguarde cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e tente de novo.`;
+  }
+  // Espera longa em h/min (23h29), nunca "1409 minutos".
+  return `Aguarde cerca de ${formatarTempoEspera(segundos)} e tente de novo.`;
 }
 
 function mensagemDoCodigo(codigo: string | undefined, status: number): string {

@@ -1,5 +1,6 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
+import { formatarTempoEspera } from "./tempoEspera";
 
 // Avaliações de linha e de parada/estação. Contrato do backend:
 //   GET    /avaliacoes?tipoAlvo=linha|parada&alvoId=<id>&modal=<opcional>
@@ -555,12 +556,23 @@ export function criarAvaliacoesApi(
         : typeof registro?.codigo === "string"
           ? registro.codigo
           : undefined;
+    const esperaSegundos = Number(
+      registro?.retryAfterSeconds ??
+        response.headers.get("retry-after") ??
+        NaN,
+    );
+    const mensagemLimite =
+      Number.isFinite(esperaSegundos) && esperaSegundos > 0
+        ? `Muitas tentativas em pouco tempo. Aguarde cerca de ${formatarTempoEspera(esperaSegundos)} e tente de novo.`
+        : MENSAGENS_CODIGO.limite_avaliacoes;
     const mensagem =
-      (codigo && MENSAGENS_CODIGO[codigo]) ||
+      (response.status === 429
+        ? mensagemLimite
+        : codigo && MENSAGENS_CODIGO[codigo]) ||
       (response.status === 401
         ? "Entre na sua conta no Perfil para avaliar."
         : response.status === 429
-          ? MENSAGENS_CODIGO.limite_avaliacoes
+          ? mensagemLimite
           : response.status >= 500
             ? "O servidor do NoPonto está indisponível agora. Tente de novo em instantes."
             : "Não foi possível concluir agora. Tente de novo em instantes.");
