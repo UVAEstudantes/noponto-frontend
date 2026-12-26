@@ -1,10 +1,12 @@
 import React from "react";
 import { Text, View } from "react-native";
+import { Star } from "lucide-react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 
 export function AvatarIniciais({
   perfil,
@@ -35,6 +37,18 @@ export function AvatarIniciais({
   );
 }
 
+const ROTULO_MODAL: Record<string, string> = {
+  onibus: "Ônibus",
+  brt: "BRT",
+  trem: "Trem",
+  metro: "Metrô",
+  vlt: "VLT",
+  barca: "Barca",
+};
+
+// Linha favorita no Perfil (proprio e publico de outra pessoa):
+// icone do modal na cor dele, codigo em pilula, nome deslizando se
+// cortar e estrela marcando o favorito.
 export function FavoritaPerfil({
   codigo,
   nome,
@@ -44,38 +58,82 @@ export function FavoritaPerfil({
   nome: string;
   modal: string;
 }) {
-  const { cores, texto, secundario } = useVisualDemo();
-  const Icon = identidadeModalMapa(modal).Icon;
+  const { cores, texto, secundario, escuro } = useVisualDemo();
+  const identidadeModal = identidadeModalMapa(modal);
+  const Icon = identidadeModal.Icon;
   const identidade = apresentarIdentidadeLinha({ codigo, nome, modal });
+  const rotuloModal = ROTULO_MODAL[modal] ?? modal;
   return (
     <View
+      accessibilityLabel={`Linha ${identidade.titulo}, ${rotuloModal}, favorita`}
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        paddingVertical: 10,
-        borderBottomWidth: 1,
+        gap: 12,
+        minHeight: 68,
+        borderRadius: 16,
+        borderWidth: 1,
         borderColor: cores.bordaSuave,
+        backgroundColor: cores.fundoInput,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
       }}
     >
-      <Icon size={21} color={cores.textoPrimario} />
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-          <Text numberOfLines={1} style={[texto, { fontWeight: "800", flexShrink: 1 }]}>{identidade.titulo}</Text>
-          {identidade.turistica && <SeloTuristica />}
-        </View>
-        {!!identidade.subtitulo && <Text style={secundario}>{identidade.subtitulo}</Text>}
-        <Text style={secundario}>
-          {(
-            {
-              onibus: "Ônibus",
-              brt: "BRT",
-              trem: "Trem",
-              metro: "Metrô",
-            } as Record<string, string>
-          )[modal] ?? modal}
-        </Text>
+      <View
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 14,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: escuro
+            ? "rgba(255,255,255,.07)"
+            : "rgba(0,0,0,.05)",
+          borderWidth: 1,
+          borderColor: identidadeModal.cor,
+        }}
+      >
+        <Icon size={23} color={identidadeModal.texto} />
       </View>
+      <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          <View
+            style={{
+              borderRadius: 999,
+              paddingHorizontal: 9,
+              paddingVertical: 3,
+              backgroundColor: identidadeModal.cor,
+            }}
+          >
+            <Text
+              style={{
+                color: identidadeModal.sobreCor,
+                fontSize: 13,
+                fontWeight: "800",
+                lineHeight: 16,
+              }}
+            >
+              {codigo}
+            </Text>
+          </View>
+          {identidade.turistica ? <SeloTuristica /> : null}
+          <Text style={[secundario, { fontSize: 12, fontWeight: "700" }]}>
+            {rotuloModal}
+          </Text>
+        </View>
+        {!!nome && (
+          <TextoDeslizante
+            texto={nome}
+            style={[texto, { fontWeight: "700", fontSize: 14 }]}
+          />
+        )}
+        {!!identidade.subtitulo && identidade.subtitulo !== nome ? (
+          <Text numberOfLines={1} style={[secundario, { fontSize: 12 }]}>
+            {identidade.subtitulo}
+          </Text>
+        ) : null}
+      </View>
+      <Star size={19} color="#B48200" fill="#FFC107" strokeWidth={1.8} />
     </View>
   );
 }

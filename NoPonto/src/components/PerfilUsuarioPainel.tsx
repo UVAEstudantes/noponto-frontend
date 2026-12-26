@@ -1,16 +1,32 @@
 import React, { useEffect, useState } from "react";
-import { Linking, Text, View } from "react-native";
-import { Flag, Instagram, Lock, MessageCircle } from "lucide-react-native";
+import {
+  Linking,
+  Modal,
+  ScrollView,
+  StatusBar,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  CalendarDays,
+  ChevronLeft,
+  Flag,
+  Instagram,
+  Lock,
+  MessageCircle,
+  Star,
+} from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
 import DenunciaPainel from "@/src/components/DenunciaPainel";
 import {
   BotaoDemo,
-  PainelDemo,
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
+import { FavoritaPerfil } from "@/src/features/perfil/ConteudoPerfil";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import {
   ErroPerfilPublico,
@@ -18,11 +34,13 @@ import {
   type PerfilUsuario,
 } from "@/src/services/perfilPublico";
 
-// Perfil de outra pessoa, aberto ao tocar no avatar ou no @ do
-// comentário. Privado mostra só avatar, @ e o aviso de privacidade.
-// Público mostra apenas informações seguras: Instagram (se a pessoa
-// colocou), desde quando usa e quantas avaliações fez. Login,
-// localização e favoritos nunca aparecem aqui.
+// Perfil de outra pessoa em tela propria, aberto ao tocar no avatar
+// ou no @ do comentario. Privado mostra so avatar, @ e o aviso de
+// privacidade. Publico mostra apenas informacoes seguras: Instagram
+// (se a pessoa colocou), desde quando usa, quantas avaliacoes fez e
+// as linhas favoritas, se ela ligou a chave de favoritos publicos.
+// Login e localizacao nunca aparecem aqui. O proprio perfil nao
+// mostra o botao de denunciar.
 
 function membroDesdeTexto(valor?: string): string | null {
   if (!valor) return null;
@@ -52,11 +70,13 @@ export default function PerfilUsuarioPainel({
   };
   onFechar: () => void;
 }) {
-  const { cores, texto, secundario, escuro } = useVisualDemo();
+  const { cores, texto, secundario, card, escuro } = useVisualDemo();
+  const insets = useSafeAreaInsets();
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [erro, setErro] = useState("");
   const [leitura, setLeitura] = useState(0);
   const [denunciando, setDenunciando] = useState(false);
+  const [meuNome, setMeuNome] = useState<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -65,6 +85,7 @@ export default function PerfilUsuarioPainel({
       const { sessao } = await contaSessaoAparelho
         .restaurar()
         .catch(() => ({ sessao: null }));
+      if (ativo) setMeuNome(sessao?.nomeExibicao ?? null);
       try {
         const resultado = await perfilPublicoApi.perfilDe(
           nomeExibicao,
@@ -95,199 +116,282 @@ export default function PerfilUsuarioPainel({
     );
   }
 
+  const normalizar = (nome: string) =>
+    nome.replace(/^@+/, "").toLocaleLowerCase("pt-BR");
+  const ehMeuPerfil =
+    !!meuNome && normalizar(meuNome) === normalizar(nomeExibicao);
+
   // No privado/indisponível vale o avatar já visto no comentário; a
   // resposta 404 não traz avatar nenhum para mostrar.
   const avatar = perfil?.publico ? perfil : (avatarInicial ?? perfil);
   const desde = membroDesdeTexto(perfil?.membroDesde);
+  const favoritos = perfil?.publico ? (perfil.favoritos ?? []) : [];
 
   return (
-    <PainelDemo
-      titulo="Perfil"
-      onFechar={onFechar}
-      rodape={
-        <View style={{ gap: 8 }}>
-          <BotaoDemo secundario onPress={() => setDenunciando(true)}>
-            Denunciar perfil
-          </BotaoDemo>
-          <BotaoDemo secundario onPress={onFechar}>
-            Voltar
-          </BotaoDemo>
-        </View>
-      }
+    <Modal
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onFechar}
     >
-      <View style={{ alignItems: "center", gap: 10 }}>
-        <AvatarUsuario
-          nome={nomeExibicao}
-          avatarTipo={avatar?.avatarTipo ?? "iniciais"}
-          avatarCor={avatar?.avatarCor ?? "#14634C"}
-          avatarOpcao={avatar?.avatarOpcao ?? "onibus"}
-          tamanho={88}
-        />
-        <Text
-          accessibilityRole="header"
-          style={[texto, { fontSize: 23, fontWeight: "800" }]}
+      <StatusBar barStyle={escuro ? "light-content" : "dark-content"} />
+      <SafeAreaView
+        edges={["top", "left", "right"]}
+        style={{ flex: 1, backgroundColor: cores.fundoApp }}
+      >
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            paddingHorizontal: 10,
+            paddingVertical: 8,
+          }}
         >
-          @{perfil?.nomeExibicao ?? nomeExibicao}
-        </Text>
-        {perfil?.publico &&
-        perfil.nomePerfil &&
-        perfil.nomePerfil !== perfil.nomeExibicao ? (
-          <Text style={secundario}>{perfil.nomePerfil}</Text>
-        ) : null}
-        {perfil ? (
-          <View
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            onPress={onFechar}
+            hitSlop={6}
+            android_ripple={{
+              color: "rgba(127,127,127,.16)",
+              borderless: true,
+            }}
             style={{
-              flexDirection: "row",
+              width: 44,
+              height: 44,
+              borderRadius: 22,
               alignItems: "center",
-              gap: 6,
-              borderRadius: 999,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              backgroundColor: perfil.publico
-                ? escuro
-                  ? "rgba(21,152,117,.18)"
-                  : "#E2F4EC"
-                : cores.fundoInput,
-              borderWidth: 1,
-              borderColor: cores.bordaSuave,
+              justifyContent: "center",
             }}
           >
-            {perfil.publico ? null : (
-              <Lock size={14} color={cores.textoSecundario} />
-            )}
-            <Text
-              style={{
-                color: cores.textoPrimario,
-                fontSize: 13,
-                fontWeight: "700",
-              }}
-            >
-              {perfil.publico ? "Perfil público" : "Perfil privado ou indisponível"}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {!perfil && !erro ? (
-        <View accessibilityLabel="Carregando perfil" style={{ gap: 10 }}>
-          <Skeleton style={{ width: "62%", height: 15, borderRadius: 6, alignSelf: "center" }} />
-          <Skeleton style={{ width: "84%", height: 13, borderRadius: 6, alignSelf: "center" }} />
-          <Text style={[secundario, { textAlign: "center" }]}>
-            Carregando perfil…
-          </Text>
-        </View>
-      ) : erro ? (
-        <View style={{ gap: 10 }}>
+            <ChevronLeft size={27} color={cores.textoPrimario} />
+          </PressablePadrao>
           <Text
-            accessibilityRole="alert"
-            style={{ color: cores.perigo, lineHeight: 21, textAlign: "center" }}
+            accessibilityRole="header"
+            style={[texto, { fontSize: 20, fontWeight: "800" }]}
           >
-            {erro}
+            Perfil
           </Text>
-          <BotaoDemo secundario onPress={() => setLeitura((v) => v + 1)}>
-            Tentar novamente
-          </BotaoDemo>
         </View>
-      ) : perfil && !perfil.publico ? (
-        <Text style={[secundario, { textAlign: "center", lineHeight: 22 }]}>
-          Este perfil é privado ou não está disponível. Você vê só o
-          avatar e o nome que a pessoa usa nos comentários; o resto
-          fica só para ela.
-        </Text>
-      ) : perfil ? (
-        <View style={{ gap: 12 }}>
-          {perfil.instagram ? (
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{
+            padding: 18,
+            paddingTop: 6,
+            paddingBottom: insets.bottom + 28,
+            gap: 16,
+          }}
+        >
+          <View style={[card, { alignItems: "center", gap: 10, paddingVertical: 24 }]}>
+            <AvatarUsuario
+              nome={nomeExibicao}
+              avatarTipo={avatar?.avatarTipo ?? "iniciais"}
+              avatarCor={avatar?.avatarCor ?? "#14634C"}
+              avatarOpcao={avatar?.avatarOpcao ?? "onibus"}
+              tamanho={96}
+            />
+            <Text
+              accessibilityRole="header"
+              style={[texto, { fontSize: 24, fontWeight: "800", textAlign: "center" }]}
+            >
+              @{perfil?.nomeExibicao ?? nomeExibicao}
+            </Text>
+            {perfil?.publico &&
+            perfil.nomePerfil &&
+            perfil.nomePerfil !== perfil.nomeExibicao ? (
+              <Text style={secundario}>{perfil.nomePerfil}</Text>
+            ) : null}
+            {perfil ? (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  backgroundColor: perfil.publico
+                    ? escuro
+                      ? "rgba(21,152,117,.18)"
+                      : "#E2F4EC"
+                    : cores.fundoInput,
+                  borderWidth: 1,
+                  borderColor: cores.bordaSuave,
+                }}
+              >
+                {perfil.publico ? null : (
+                  <Lock size={14} color={cores.textoSecundario} />
+                )}
+                <Text
+                  style={{
+                    color: cores.textoPrimario,
+                    fontSize: 13,
+                    fontWeight: "700",
+                  }}
+                >
+                  {perfil.publico
+                    ? "Perfil público"
+                    : "Perfil privado ou indisponível"}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {!perfil && !erro ? (
+            <View style={card} accessibilityLabel="Carregando perfil">
+              <Skeleton style={{ width: "62%", height: 15, borderRadius: 6 }} />
+              <Skeleton style={{ width: "84%", height: 13, borderRadius: 6 }} />
+              <Text style={secundario}>Carregando perfil…</Text>
+            </View>
+          ) : erro ? (
+            <View style={card}>
+              <Text
+                accessibilityRole="alert"
+                style={{ color: cores.perigo, lineHeight: 21 }}
+              >
+                {erro}
+              </Text>
+              <BotaoDemo secundario onPress={() => setLeitura((v) => v + 1)}>
+                Tentar novamente
+              </BotaoDemo>
+            </View>
+          ) : perfil && !perfil.publico ? (
+            <View style={card}>
+              <Text style={[secundario, { lineHeight: 22 }]}>
+                Este perfil é privado ou não está disponível. Você vê só o
+                avatar e o nome que a pessoa usa nos comentários; o resto
+                fica só para ela.
+              </Text>
+            </View>
+          ) : perfil ? (
+            <>
+              {perfil.instagram ? (
+                <PressablePadrao
+                  accessibilityRole="link"
+                  accessibilityLabel={`Instagram de @${perfil.nomeExibicao}: @${perfil.instagram}`}
+                  onPress={() => {
+                    void Linking.openURL(
+                      `https://instagram.com/${perfil.instagram}`,
+                    ).catch(() =>
+                      mostrarToast({
+                        tipo: "erro",
+                        titulo: "Não foi possível abrir o Instagram",
+                      }),
+                    );
+                  }}
+                  android_ripple={{ color: "rgba(127,127,127,.14)" }}
+                  style={[
+                    card,
+                    {
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                      minHeight: 64,
+                    },
+                  ]}
+                >
+                  <Instagram size={24} color={cores.textoDestaque} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[texto, { fontWeight: "800", fontSize: 16 }]}>
+                      @{perfil.instagram}
+                    </Text>
+                    <Text style={[secundario, { fontSize: 13 }]}>Instagram</Text>
+                  </View>
+                </PressablePadrao>
+              ) : null}
+              <View style={{ flexDirection: "row", gap: 12 }}>
+                {perfil.totalAvaliacoes !== undefined ? (
+                  <View style={[card, { flex: 1, gap: 5 }]}>
+                    <MessageCircle size={21} color={cores.textoDestaque} />
+                    <Text style={[texto, { fontSize: 24, fontWeight: "800" }]}>
+                      {perfil.totalAvaliacoes}
+                    </Text>
+                    <Text style={[secundario, { fontSize: 13 }]}>
+                      {perfil.totalAvaliacoes === 1
+                        ? "avaliação no NoPonto"
+                        : "avaliações no NoPonto"}
+                    </Text>
+                  </View>
+                ) : null}
+                {desde ? (
+                  <View style={[card, { flex: 1, gap: 5 }]}>
+                    <CalendarDays size={21} color={cores.textoDestaque} />
+                    <Text style={[texto, { fontSize: 17, fontWeight: "800" }]}>
+                      {desde}
+                    </Text>
+                    <Text style={[secundario, { fontSize: 13 }]}>
+                      usando o NoPonto desde
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              {favoritos.length > 0 ? (
+                <View style={card}>
+                  <View
+                    style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+                  >
+                    <Star size={20} color="#B48200" fill="#FFC107" />
+                    <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
+                      Linhas favoritas
+                    </Text>
+                  </View>
+                  <View style={{ gap: 10 }}>
+                    {favoritos.map((favorita, indice) => (
+                      <FavoritaPerfil
+                        key={`${favorita.modal}-${favorita.codigo}-${indice}`}
+                        codigo={favorita.codigo}
+                        nome={favorita.nome}
+                        modal={favorita.modal}
+                      />
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+              {!perfil.instagram &&
+              perfil.totalAvaliacoes === undefined &&
+              !desde &&
+              favoritos.length === 0 ? (
+                <View style={card}>
+                  <Text style={secundario}>
+                    Essa pessoa ainda não colocou informações públicas aqui.
+                  </Text>
+                </View>
+              ) : null}
+            </>
+          ) : null}
+
+          {!ehMeuPerfil ? (
             <PressablePadrao
-              accessibilityRole="link"
-              accessibilityLabel={`Instagram de @${perfil.nomeExibicao}: @${perfil.instagram}`}
-              onPress={() => {
-                void Linking.openURL(
-                  `https://instagram.com/${perfil.instagram}`,
-                ).catch(() =>
-                  mostrarToast({
-                    tipo: "erro",
-                    titulo: "Não foi possível abrir o Instagram",
-                  }),
-                );
-              }}
-              android_ripple={{ color: "rgba(127,127,127,.14)" }}
+              accessibilityRole="button"
+              accessibilityLabel={`Denunciar perfil @${nomeExibicao}`}
+              onPress={() => setDenunciando(true)}
+              android_ripple={{ color: "rgba(180,35,50,.12)" }}
               style={{
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 12,
-                minHeight: 56,
+                justifyContent: "center",
+                gap: 8,
+                minHeight: 50,
                 borderRadius: 14,
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                backgroundColor: cores.fundoInput,
                 borderWidth: 1,
-                borderColor: cores.bordaSuave,
+                borderColor: cores.borda,
+                backgroundColor: cores.fundoCard,
               }}
             >
-              <Instagram size={22} color={cores.textoDestaque} />
-              <View style={{ flex: 1 }}>
-                <Text style={[texto, { fontWeight: "700" }]}>
-                  @{perfil.instagram}
-                </Text>
-                <Text style={[secundario, { fontSize: 13 }]}>Instagram</Text>
-              </View>
+              <Flag size={18} color={cores.textoSecundario} />
+              <Text
+                style={{
+                  color: cores.textoPrimario,
+                  fontSize: 15,
+                  fontWeight: "700",
+                }}
+              >
+                Denunciar perfil
+              </Text>
             </PressablePadrao>
           ) : null}
-          <View style={{ flexDirection: "row", gap: 10 }}>
-            {perfil.totalAvaliacoes !== undefined ? (
-              <View
-                style={{
-                  flex: 1,
-                  borderRadius: 14,
-                  padding: 14,
-                  gap: 4,
-                  backgroundColor: cores.fundoInput,
-                  borderWidth: 1,
-                  borderColor: cores.bordaSuave,
-                }}
-              >
-                <MessageCircle size={20} color={cores.textoDestaque} />
-                <Text style={[texto, { fontSize: 22, fontWeight: "800" }]}>
-                  {perfil.totalAvaliacoes}
-                </Text>
-                <Text style={[secundario, { fontSize: 13 }]}>
-                  {perfil.totalAvaliacoes === 1
-                    ? "avaliação no NoPonto"
-                    : "avaliações no NoPonto"}
-                </Text>
-              </View>
-            ) : null}
-            {desde ? (
-              <View
-                style={{
-                  flex: 1,
-                  borderRadius: 14,
-                  padding: 14,
-                  gap: 4,
-                  backgroundColor: cores.fundoInput,
-                  borderWidth: 1,
-                  borderColor: cores.bordaSuave,
-                }}
-              >
-                <Flag size={20} color={cores.textoDestaque} />
-                <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
-                  {desde}
-                </Text>
-                <Text style={[secundario, { fontSize: 13 }]}>
-                  usando o NoPonto desde
-                </Text>
-              </View>
-            ) : null}
-          </View>
-          {!perfil.instagram &&
-          perfil.totalAvaliacoes === undefined &&
-          !desde ? (
-            <Text style={[secundario, { textAlign: "center" }]}>
-              Essa pessoa ainda não colocou informações públicas aqui.
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
-    </PainelDemo>
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
   );
 }
