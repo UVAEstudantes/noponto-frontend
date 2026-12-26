@@ -1,10 +1,17 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { router } from "expo-router";
-import { Eye, Instagram, Lock } from "lucide-react-native";
+import {
+  CircleHelp,
+  Eye,
+  Instagram,
+  Lock,
+  Pencil,
+  Star,
+} from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
 import {
   BotaoDemo,
+  PainelDemo,
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
@@ -27,27 +34,66 @@ import {
 } from "@/src/services/perfilPublico";
 import { hapticConfirmacao } from "@/src/utils/haptics";
 
-// Editor do perfil que outras pessoas veem. Nasce privado; público
-// exige nome de perfil. Instagram é opcional e só aparece no perfil
-// público. A prévia é o mesmo avatar do comentário, nos dois temas.
+// Personalizar perfil: no Perfil fica o card de resumo (avatar,
+// nome, publico/privado e o que aparece para outras pessoas); o
+// botao Editar perfil abre o editor com todas as opcoes. Nasce
+// privado; publico exige nome de perfil. Instagram e favoritos so
+// aparecem com o perfil publico (favoritos ainda pedem a chave
+// propria). A previa e o mesmo avatar do comentario, nos dois temas.
 
 function CampoPerfil({
   label,
   ajuda,
+  ajudaNoInterrogacao = false,
   erro,
   prefixo,
   ...props
 }: React.ComponentProps<typeof TextInput> & {
   label: string;
   ajuda?: string;
+  // Texto de ajuda atras do "?" ao lado do rotulo, em vez de texto
+  // solto embaixo do campo.
+  ajudaNoInterrogacao?: boolean;
   erro?: string;
   prefixo?: string;
 }) {
   const { cores, texto, secundario } = useVisualDemo();
   const [focado, setFocado] = useState(false);
+  const [ajudaAberta, setAjudaAberta] = useState(false);
   return (
     <View style={{ gap: 6 }}>
-      <Text style={[texto, { fontWeight: "700" }]}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Text style={[texto, { fontWeight: "700", lineHeight: 20 }]}>
+          {label}
+        </Text>
+        {ajuda && ajudaNoInterrogacao ? (
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel={`Ajuda sobre ${label}`}
+            accessibilityState={{ expanded: ajudaAberta }}
+            onPress={() => setAjudaAberta((atual) => !atual)}
+            hitSlop={8}
+            android_ripple={{ color: "rgba(127,127,127,.16)", borderless: true }}
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: 14,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <CircleHelp
+              size={18}
+              color={ajudaAberta ? cores.textoDestaque : cores.textoSecundario}
+            />
+          </PressablePadrao>
+        ) : null}
+      </View>
+      {ajuda && ajudaNoInterrogacao && ajudaAberta ? (
+        <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+          {ajuda}
+        </Text>
+      ) : null}
       <View
         style={{
           minHeight: 54,
@@ -71,6 +117,7 @@ function CampoPerfil({
             style={{
               color: cores.textoSecundario,
               fontSize: 16,
+              lineHeight: 21,
               fontWeight: "700",
             }}
           >
@@ -98,6 +145,7 @@ function CampoPerfil({
               paddingHorizontal: prefixo ? 4 : 14,
               paddingVertical: 12,
               fontSize: 16,
+              lineHeight: 21,
             },
           ]}
         />
@@ -109,7 +157,7 @@ function CampoPerfil({
         >
           {erro}
         </Text>
-      ) : ajuda ? (
+      ) : ajuda && !ajudaNoInterrogacao ? (
         <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
           {ajuda}
         </Text>
@@ -118,12 +166,74 @@ function CampoPerfil({
   );
 }
 
+function LinhaChave({
+  icone,
+  titulo,
+  apoio,
+  valor,
+  desabilitado = false,
+  aoAlternar,
+}: {
+  icone: React.ReactNode;
+  titulo: string;
+  apoio: string;
+  valor: boolean;
+  desabilitado?: boolean;
+  aoAlternar: () => void;
+}) {
+  const { cores, texto, secundario, escuro } = useVisualDemo();
+  return (
+    <PressablePadrao
+      accessibilityRole="switch"
+      accessibilityLabel={titulo}
+      accessibilityState={{ checked: valor, disabled: desabilitado }}
+      disabled={desabilitado}
+      onPress={aoAlternar}
+      android_ripple={{ color: "rgba(127,127,127,.14)" }}
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 12,
+        minHeight: 62,
+        borderRadius: 14,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        backgroundColor:
+          valor && !desabilitado
+            ? escuro
+              ? "rgba(255,193,7,.12)"
+              : "#FFF7D6"
+            : cores.fundoInput,
+        borderWidth: 1,
+        borderColor:
+          valor && !desabilitado
+            ? escuro
+              ? "rgba(255,193,7,.35)"
+              : "#F2D675"
+            : cores.bordaSuave,
+        opacity: desabilitado ? 0.55 : 1,
+      }}
+    >
+      {icone}
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>
+          {titulo}
+        </Text>
+        <Text style={[secundario, { fontSize: 13, lineHeight: 17 }]}>
+          {apoio}
+        </Text>
+      </View>
+      <Interruptor valor={valor} rotulo={titulo} somenteVisual />
+    </PressablePadrao>
+  );
+}
+
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
   const [carregando, setCarregando] = useState(true);
-  const [perfil, setPerfil] = useState<PerfilPublico>(PERFIL_PUBLICO_PADRAO);
   const [salvo, setSalvo] = useState<PerfilPublico>(PERFIL_PUBLICO_PADRAO);
+  const [rascunho, setRascunho] = useState<PerfilPublico | null>(null);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [leitura, setLeitura] = useState(0);
@@ -147,12 +257,10 @@ export default function PerfilPublicoConta() {
       try {
         const remoto = await perfilPublicoApi.obter(atual.token);
         if (!ativo) return;
-        const comNome = {
+        setSalvo({
           ...remoto,
           nomePerfil: remoto.nomePerfil || atual.nomeExibicao || "",
-        };
-        setPerfil(comNome);
-        setSalvo(comNome);
+        });
       } catch (falha) {
         if (ativo) {
           setErro(
@@ -170,14 +278,23 @@ export default function PerfilPublicoConta() {
     };
   }, [leitura]);
 
-  const alterado = JSON.stringify(perfil) !== JSON.stringify(salvo);
+  const perfil = rascunho ?? salvo;
+  const alterado =
+    rascunho !== null &&
+    JSON.stringify(rascunho) !== JSON.stringify(salvo);
+  const atualizar = (mudanca: Partial<PerfilPublico>) =>
+    setRascunho((atual) => (atual ? { ...atual, ...mudanca } : atual));
 
   const salvar = async () => {
-    if (!sessao || lock.current) return;
-    const invalido = validarPerfilPublico(perfil);
+    if (!sessao || !rascunho || lock.current) return;
+    const invalido = validarPerfilPublico(rascunho);
     if (invalido) {
       setErro(invalido);
-      mostrarToast({ tipo: "erro", titulo: "Confira seu perfil", descricao: invalido });
+      mostrarToast({
+        tipo: "erro",
+        titulo: "Confira seu perfil",
+        descricao: invalido,
+      });
       return;
     }
     lock.current = true;
@@ -185,9 +302,9 @@ export default function PerfilPublicoConta() {
     setErro("");
     Keyboard.dismiss();
     try {
-      const confirmado = await perfilPublicoApi.salvar(sessao.token, perfil);
-      setPerfil(confirmado);
+      const confirmado = await perfilPublicoApi.salvar(sessao.token, rascunho);
       setSalvo(confirmado);
+      setRascunho(null);
       mostrarToast({
         tipo: "sucesso",
         titulo: confirmado.publico
@@ -204,7 +321,11 @@ export default function PerfilPublicoConta() {
           ? falha.message
           : "Não foi possível salvar seu perfil agora. Tente de novo em instantes.";
       setErro(mensagem);
-      mostrarToast({ tipo: "erro", titulo: "Perfil não salvo", descricao: mensagem });
+      mostrarToast({
+        tipo: "erro",
+        titulo: "Perfil não salvo",
+        descricao: mensagem,
+      });
     } finally {
       lock.current = false;
       setSalvando(false);
@@ -230,246 +351,392 @@ export default function PerfilPublicoConta() {
         <Text style={secundario}>
           Com uma conta você escolhe avatar, nome de perfil e se ele é
           público ou privado. Sem conta, nada seu aparece para outras
-          pessoas.
+          pessoas. Crie a conta ou entre no card Conta, logo abaixo.
         </Text>
-        <BotaoDemo onPress={() => router.navigate("/configuracao")}>
-          Criar conta ou entrar
-        </BotaoDemo>
       </View>
     );
   }
 
   return (
-    <View style={card}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <AvatarUsuario
-          nome={perfil.nomePerfil || sessao.nomeExibicao || "voce"}
-          avatarTipo={perfil.avatarTipo}
-          avatarCor={perfil.avatarCor}
-          avatarOpcao={perfil.avatarOpcao}
-          tamanho={72}
-        />
-        <View style={{ flex: 1, gap: 3 }}>
-          <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
-            {perfil.nomePerfil ? `@${perfil.nomePerfil}` : "Seu perfil"}
-          </Text>
-          <Text style={secundario}>
-            {perfil.publico
-              ? "Público: outras pessoas veem avatar, nome e o que você colocar aqui."
-              : "Privado: outras pessoas veem só avatar e nome nos comentários."}
-          </Text>
-        </View>
-      </View>
-
-      <PressablePadrao
-        accessibilityRole="switch"
-        accessibilityLabel="Perfil público"
-        accessibilityHint={
-          perfil.publico
-            ? "Toque para deixar privado"
-            : "Toque para deixar público. Precisa de um nome de perfil."
-        }
-        accessibilityState={{ checked: perfil.publico }}
-        onPress={() =>
-          setPerfil((atual) => ({ ...atual, publico: !atual.publico }))
-        }
-        android_ripple={{ color: "rgba(127,127,127,.14)" }}
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-          minHeight: 60,
-          borderRadius: 14,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          backgroundColor: perfil.publico
-            ? escuro
-              ? "rgba(255,193,7,.12)"
-              : "#FFF7D6"
-            : cores.fundoInput,
-          borderWidth: 1,
-          borderColor: perfil.publico
-            ? escuro
-              ? "rgba(255,193,7,.35)"
-              : "#F2D675"
-            : cores.bordaSuave,
-        }}
-      >
-        {perfil.publico ? (
-          <Eye size={23} color={cores.textoDestaque} />
-        ) : (
-          <Lock size={23} color={cores.textoSecundario} />
-        )}
-        <View style={{ flex: 1, gap: 1 }}>
-          <Text style={[texto, { fontWeight: "800" }]}>
-            {perfil.publico ? "Perfil público" : "Perfil privado"}
-          </Text>
-          <Text style={[secundario, { fontSize: 13, lineHeight: 17 }]}>
-            {perfil.publico
-              ? "Quem tocar no seu @ vê suas informações públicas."
-              : "Padrão do NoPonto. Ligue só se quiser aparecer."}
-          </Text>
-        </View>
-        <Interruptor
-          valor={perfil.publico}
-          rotulo="Perfil público"
-          somenteVisual
-        />
-      </PressablePadrao>
-
-      <CampoPerfil
-        label={perfil.publico ? "Nome de perfil (obrigatório)" : "Nome de perfil"}
-        prefixo="@"
-        value={perfil.nomePerfil}
-        maxLength={41}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        returnKeyType="next"
-        placeholder="como_voce_aparece"
-        ajuda="É o nome do seu perfil público, de 2 a 40 caracteres. Diferente do seu login, que continua privado."
-        editable={!salvando}
-        onChangeText={(nomePerfil) =>
-          setPerfil((atual) => ({
-            ...atual,
-            nomePerfil: nomePerfil.replace(/^@+/, ""),
-          }))
-        }
-      />
-      <CampoPerfil
-        label="Instagram (opcional)"
-        prefixo="@"
-        value={perfil.instagram}
-        maxLength={31}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete="off"
-        returnKeyType="done"
-        placeholder="seu.instagram"
-        ajuda="Só aparece se o perfil estiver público. Deixe vazio para não mostrar."
-        editable={!salvando}
-        onChangeText={(instagram) =>
-          setPerfil((atual) => ({
-            ...atual,
-            instagram: normalizarInstagram(instagram),
-          }))
-        }
-        onSubmitEditing={() => void salvar()}
-      />
-      {perfil.instagram ? (
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-          <Instagram size={17} color={cores.textoDestaque} />
-          <Text style={[secundario, { fontSize: 13 }]}>
-            No perfil público aparece como @{perfil.instagram}.
-          </Text>
-        </View>
-      ) : null}
-
-      <Text style={[texto, { fontWeight: "800" }]}>Avatar</Text>
-      <Segmentado
-        rotuloGrupo="Tipo de avatar"
-        opcoes={[
-          { valor: "iniciais", rotulo: "Iniciais" },
-          { valor: "opcao", rotulo: "Imagem NoPonto" },
-        ]}
-        valor={perfil.avatarTipo}
-        aoEscolher={(avatarTipo) =>
-          setPerfil((atual) => ({ ...atual, avatarTipo }))
-        }
-      />
-      {perfil.avatarTipo === "opcao" ? (
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel="Imagem do avatar"
-          style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}
-        >
-          {OPCOES_AVATAR.map((opcao) => {
-            const escolhida = perfil.avatarOpcao === opcao.id;
-            return (
-              <PressablePadrao
-                key={opcao.id}
-                accessibilityRole="radio"
-                accessibilityLabel={opcao.rotulo}
-                accessibilityState={{ selected: escolhida }}
-                onPress={() =>
-                  setPerfil((atual) => ({ ...atual, avatarOpcao: opcao.id }))
-                }
-                android_ripple={{ color: "rgba(127,127,127,.16)", borderless: true }}
+    <>
+      <View style={card}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <AvatarUsuario
+            nome={salvo.nomePerfil || sessao.nomeExibicao || "voce"}
+            avatarTipo={salvo.avatarTipo}
+            avatarCor={salvo.avatarCor}
+            avatarOpcao={salvo.avatarOpcao}
+            tamanho={72}
+          />
+          <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+            <Text
+              style={[texto, { fontSize: 20, fontWeight: "800", lineHeight: 25 }]}
+              numberOfLines={1}
+            >
+              {salvo.nomePerfil ? `@${salvo.nomePerfil}` : "Seu perfil"}
+            </Text>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 6,
+                alignSelf: "flex-start",
+                borderRadius: 999,
+                paddingHorizontal: 10,
+                paddingVertical: 4,
+                backgroundColor: salvo.publico
+                  ? escuro
+                    ? "rgba(21,152,117,.18)"
+                    : "#E2F4EC"
+                  : cores.fundoInput,
+                borderWidth: 1,
+                borderColor: cores.bordaSuave,
+              }}
+            >
+              {salvo.publico ? (
+                <Eye size={13} color={cores.textoDestaque} />
+              ) : (
+                <Lock size={13} color={cores.textoSecundario} />
+              )}
+              <Text
                 style={{
-                  borderRadius: 999,
-                  padding: 3,
-                  borderWidth: escolhida ? 3 : 1,
-                  borderColor: escolhida ? cores.textoDestaque : cores.bordaSuave,
+                  color: cores.textoPrimario,
+                  fontSize: 12,
+                  lineHeight: 16,
+                  fontWeight: "700",
                 }}
               >
-                <AvatarUsuario
-                  nome={perfil.nomePerfil || "voce"}
-                  avatarTipo="opcao"
-                  avatarCor={perfil.avatarCor}
-                  avatarOpcao={opcao.id}
-                  tamanho={56}
-                />
-              </PressablePadrao>
-            );
-          })}
+                {salvo.publico ? "Perfil público" : "Perfil privado"}
+              </Text>
+            </View>
+            <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+              {salvo.publico
+                ? [
+                    salvo.instagram ? `@${salvo.instagram}` : null,
+                    salvo.mostrarFavoritosPublico
+                      ? "favoritos visíveis"
+                      : "favoritos ocultos",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")
+                : "Outras pessoas veem só avatar e nome nos comentários."}
+            </Text>
+          </View>
         </View>
-      ) : null}
-      <Text style={[texto, { fontWeight: "700" }]}>Cor de fundo do avatar</Text>
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel="Cor de fundo do avatar"
-        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
-      >
-        {CORES_AVATAR.map((cor, indice) => (
-          <PressablePadrao
-            key={cor}
-            accessibilityRole="radio"
-            accessibilityLabel={`Cor do avatar ${indice + 1}`}
-            accessibilityState={{ selected: perfil.avatarCor === cor }}
-            onPress={() => setPerfil((atual) => ({ ...atual, avatarCor: cor }))}
-            android_ripple={{ color: "#FFFFFF50", borderless: true }}
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: cor,
-              borderWidth: perfil.avatarCor === cor ? 3 : 0,
-              borderColor: cores.textoPrimario,
-            }}
-          >
-            <CheckSelecao
-              selecionado={perfil.avatarCor === cor}
-              tamanho={20}
-              mostrarVazio={false}
-            />
-          </PressablePadrao>
-        ))}
-      </View>
-
-      {!!erro && (
-        <View style={{ gap: 8 }}>
-          <Text accessibilityRole="alert" style={{ color: cores.perigo, lineHeight: 21 }}>
-            {erro}
-          </Text>
-          {!alterado ? (
+        {!!erro && !rascunho && (
+          <View style={{ gap: 8 }}>
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, lineHeight: 21 }}
+            >
+              {erro}
+            </Text>
             <BotaoDemo secundario onPress={() => setLeitura((v) => v + 1)}>
               Tentar carregar de novo
             </BotaoDemo>
+          </View>
+        )}
+        <PressablePadrao
+          accessibilityRole="button"
+          accessibilityLabel="Editar perfil"
+          onPress={() => {
+            setErro("");
+            setRascunho({ ...salvo });
+          }}
+          android_ripple={{ color: "rgba(127,127,127,.18)" }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            minHeight: 50,
+            borderRadius: 14,
+            backgroundColor: "#FFC107",
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+          }}
+        >
+          <Pencil size={18} color="#302600" />
+          <Text
+            style={{
+              color: "#302600",
+              fontSize: 15,
+              lineHeight: 20,
+              fontWeight: "800",
+            }}
+          >
+            Editar perfil
+          </Text>
+        </PressablePadrao>
+      </View>
+
+      {rascunho && (
+        <PainelDemo
+          titulo="Editar perfil"
+          amplo
+          onFechar={() => {
+            if (!lock.current) setRascunho(null);
+          }}
+          rodape={
+            <View style={{ gap: 8 }}>
+              <BotaoDemo
+                disabled={salvando || !alterado}
+                onPress={() => void salvar()}
+              >
+                {salvando
+                  ? "Salvando…"
+                  : alterado
+                    ? "Salvar perfil"
+                    : "Perfil salvo"}
+              </BotaoDemo>
+              <BotaoDemo
+                secundario
+                disabled={salvando}
+                onPress={() => setRascunho(null)}
+              >
+                Cancelar
+              </BotaoDemo>
+            </View>
+          }
+        >
+          <View style={{ alignItems: "center", gap: 8 }}>
+            <AvatarUsuario
+              nome={perfil.nomePerfil || sessao.nomeExibicao || "voce"}
+              avatarTipo={perfil.avatarTipo}
+              avatarCor={perfil.avatarCor}
+              avatarOpcao={perfil.avatarOpcao}
+              tamanho={84}
+            />
+            <Text style={[secundario, { fontSize: 13 }]}>
+              É assim que você aparece nos comentários e no perfil.
+            </Text>
+          </View>
+
+          <LinhaChave
+            icone={
+              perfil.publico ? (
+                <Eye size={23} color={cores.textoDestaque} />
+              ) : (
+                <Lock size={23} color={cores.textoSecundario} />
+              )
+            }
+            titulo={perfil.publico ? "Perfil público" : "Perfil privado"}
+            apoio={
+              perfil.publico
+                ? "Quem tocar no seu @ vê suas informações públicas."
+                : "Padrão do NoPonto. Ligue só se quiser aparecer."
+            }
+            valor={perfil.publico}
+            aoAlternar={() => atualizar({ publico: !perfil.publico })}
+          />
+          <LinhaChave
+            icone={
+              <Star
+                size={23}
+                color={
+                  perfil.mostrarFavoritosPublico && perfil.publico
+                    ? cores.textoDestaque
+                    : cores.textoSecundario
+                }
+              />
+            }
+            titulo="Mostrar favoritos no perfil público"
+            apoio={
+              perfil.publico
+                ? "Suas linhas favoritas aparecem para quem abrir seu perfil."
+                : "Ligue o perfil público para mostrar suas linhas favoritas."
+            }
+            valor={perfil.mostrarFavoritosPublico}
+            desabilitado={!perfil.publico}
+            aoAlternar={() =>
+              atualizar({
+                mostrarFavoritosPublico: !perfil.mostrarFavoritosPublico,
+              })
+            }
+          />
+
+          <CampoPerfil
+            label={perfil.publico ? "Nome de perfil (obrigatório)" : "Nome de perfil"}
+            prefixo="@"
+            value={perfil.nomePerfil}
+            maxLength={41}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            returnKeyType="next"
+            placeholder="como_voce_aparece"
+            ajuda="É o nome do seu perfil público, de 2 a 40 caracteres: letras, números, espaço, ponto, hífen e _. Diferente do seu login, que continua privado e nunca aparece para outras pessoas."
+            ajudaNoInterrogacao
+            editable={!salvando}
+            onChangeText={(nomePerfil) =>
+              atualizar({ nomePerfil: nomePerfil.replace(/^@+/, "") })
+            }
+          />
+          <CampoPerfil
+            label="Instagram (opcional)"
+            prefixo="@"
+            value={perfil.instagram}
+            maxLength={31}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            returnKeyType="done"
+            placeholder="seu.instagram"
+            ajuda="Só aparece se o perfil estiver público. Deixe vazio para não mostrar."
+            editable={!salvando}
+            onChangeText={(instagram) =>
+              atualizar({ instagram: normalizarInstagram(instagram) })
+            }
+            onSubmitEditing={() => void salvar()}
+          />
+          {perfil.instagram ? (
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+              <Instagram size={17} color={cores.textoDestaque} />
+              <Text style={[secundario, { fontSize: 13 }]}>
+                No perfil público aparece como @{perfil.instagram}.
+              </Text>
+            </View>
           ) : null}
-        </View>
+
+          <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>
+            Avatar
+          </Text>
+          <Segmentado
+            rotuloGrupo="Tipo de avatar"
+            opcoes={[
+              { valor: "iniciais", rotulo: "Iniciais" },
+              { valor: "opcao", rotulo: "Imagem NoPonto" },
+            ]}
+            valor={perfil.avatarTipo}
+            aoEscolher={(avatarTipo) => atualizar({ avatarTipo })}
+          />
+          {perfil.avatarTipo === "opcao" ? (
+            <View
+              accessibilityRole="radiogroup"
+              accessibilityLabel="Imagem do avatar"
+              style={{ flexDirection: "row", flexWrap: "wrap" }}
+            >
+              {OPCOES_AVATAR.map((opcao) => {
+                const escolhida = perfil.avatarOpcao === opcao.id;
+                return (
+                  <View
+                    key={opcao.id}
+                    style={{
+                      width: "20%",
+                      alignItems: "center",
+                      paddingVertical: 4,
+                      paddingHorizontal: 2,
+                    }}
+                  >
+                    <PressablePadrao
+                      accessibilityRole="radio"
+                      accessibilityLabel={opcao.rotulo}
+                      accessibilityState={{ selected: escolhida }}
+                      onPress={() => atualizar({ avatarOpcao: opcao.id })}
+                      android_ripple={{
+                        color: "rgba(127,127,127,.16)",
+                        borderless: true,
+                      }}
+                      style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: 32,
+                        alignItems: "center",
+                        justifyContent: "center",
+                        // Borda sempre com a mesma espessura: trocar so
+                        // a cor nao desloca os circulos da grade.
+                        borderWidth: 3,
+                        borderColor: escolhida
+                          ? cores.textoDestaque
+                          : "transparent",
+                      }}
+                    >
+                      <AvatarUsuario
+                        nome={perfil.nomePerfil || "voce"}
+                        avatarTipo="opcao"
+                        avatarCor={perfil.avatarCor}
+                        avatarOpcao={opcao.id}
+                        tamanho={56}
+                      />
+                    </PressablePadrao>
+                    <Text
+                      numberOfLines={2}
+                      style={[
+                        secundario,
+                        {
+                          fontSize: 11,
+                          lineHeight: 14,
+                          textAlign: "center",
+                          fontWeight: escolhida ? "800" : "600",
+                          color: escolhida
+                            ? cores.textoPrimario
+                            : cores.textoSecundario,
+                        },
+                      ]}
+                    >
+                      {opcao.rotulo}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <>
+              <Text style={[texto, { fontWeight: "700", lineHeight: 20 }]}>
+                Cor de fundo do avatar
+              </Text>
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel="Cor de fundo do avatar"
+                style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+              >
+                {CORES_AVATAR.map((cor, indice) => (
+                  <PressablePadrao
+                    key={cor}
+                    accessibilityRole="radio"
+                    accessibilityLabel={`Cor do avatar ${indice + 1}`}
+                    accessibilityState={{ selected: perfil.avatarCor === cor }}
+                    onPress={() => atualizar({ avatarCor: cor })}
+                    android_ripple={{ color: "#FFFFFF50", borderless: true }}
+                    style={{
+                      width: 48,
+                      height: 48,
+                      borderRadius: 24,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: cor,
+                      borderWidth: 3,
+                      borderColor:
+                        perfil.avatarCor === cor
+                          ? cores.textoPrimario
+                          : "transparent",
+                    }}
+                  >
+                    <CheckSelecao
+                      selecionado={perfil.avatarCor === cor}
+                      tamanho={20}
+                      mostrarVazio={false}
+                    />
+                  </PressablePadrao>
+                ))}
+              </View>
+              <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+                A cor vale para o avatar de iniciais. Com imagem NoPonto,
+                quem aparece é a imagem escolhida.
+              </Text>
+            </>
+          )}
+
+          {!!erro && (
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, lineHeight: 21 }}
+            >
+              {erro}
+            </Text>
+          )}
+        </PainelDemo>
       )}
-      <BotaoDemo
-        disabled={salvando || !alterado}
-        onPress={() => void salvar()}
-      >
-        {salvando
-          ? "Salvando…"
-          : alterado
-            ? "Salvar perfil"
-            : "Perfil salvo"}
-      </BotaoDemo>
-    </View>
+    </>
   );
 }

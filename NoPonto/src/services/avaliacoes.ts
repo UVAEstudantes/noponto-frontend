@@ -457,29 +457,25 @@ export function interpretarPaginaAvaliacoes(
   };
 }
 
-// Mês e ano bastam para o comentário público; o dia exato não aparece.
+// Mês e ano bastam para o comentário público; o dia exato não
+// aparece, venha a data em ISO, "2026-12", "12/2026" ou "25/12/2026".
 export function mesAnoAvaliacao(criadoEm?: string): string | null {
   if (!criadoEm) return null;
-  const anoMes = /^(\d{4})-(\d{2})$/.exec(criadoEm.trim());
-  if (anoMes) {
-    const data = new Date(Number(anoMes[1]), Number(anoMes[2]) - 1, 1);
-    if (!Number.isNaN(data.getTime())) {
-      return data.toLocaleDateString("pt-BR", {
-        month: "long",
-        year: "numeric",
-      });
-    }
-  }
-  if (!/^\d{4}-\d{2}-\d{2}/.test(criadoEm.trim())) {
-    // Já veio como texto de mês/ano do servidor.
-    return criadoEm.trim();
-  }
-  const data = new Date(criadoEm);
-  if (Number.isNaN(data.getTime())) return null;
-  return data.toLocaleDateString("pt-BR", {
-    month: "long",
-    year: "numeric",
-  });
+  const bruto = criadoEm.trim();
+  const formatar = (ano: number, mes: number): string | null => {
+    if (mes < 1 || mes > 12 || ano < 2000 || ano > 2100) return null;
+    return new Date(ano, mes - 1, 15).toLocaleDateString("pt-BR", {
+      month: "long",
+      year: "numeric",
+    });
+  };
+  const iso = /^(\d{4})-(\d{2})(?:-\d{2})?/.exec(bruto);
+  if (iso) return formatar(Number(iso[1]), Number(iso[2]));
+  const barras = /^(?:\d{1,2}\/)?(\d{1,2})\/(\d{4})$/.exec(bruto);
+  if (barras) return formatar(Number(barras[2]), Number(barras[1]));
+  // Já veio como texto de mês/ano do servidor ("dezembro de 2026").
+  if (/^[\p{L}]+ de \d{4}$/u.test(bruto)) return bruto.toLowerCase();
+  return null;
 }
 
 type TransporteAvaliacoes = (url: string, init: RequestInit) => Promise<Response>;

@@ -588,7 +588,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       {/* A margem fica no ScrollView, nao so no conteudo: assim os
           chips sao cortados na margem da tela ao rolar, sem ir ate
           a ponta. O padding do conteudo sai para nao dobrar a margem. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 0 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 0 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
         {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: base.length }, ...grupos].map((opcao) => {
           const ativa = grupo === opcao.grupo;
           const Icone = opcao.grupo === "transporte"

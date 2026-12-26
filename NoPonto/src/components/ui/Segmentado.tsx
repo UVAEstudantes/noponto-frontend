@@ -121,10 +121,18 @@ const styles = StyleSheet.create({
   },
   segmentadoOpcao: {
     flex: 1,
-    minHeight: 40,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 4,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
   },
-  textoSegmentado: { fontSize: 13 },
+  // lineHeight folgado: sem ele o Android corta o topo do texto
+  // (Iniciais/Imagem no seletor de avatar) no tema claro e no escuro.
+  textoSegmentado: {
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+    includeFontPadding: false,
+  },
 });

@@ -131,6 +131,7 @@ function ColunaRoleta({ rotulo, valores, inicial, selecionado, destaque, corText
       <Text style={{ height: ALTURA_ROTULO - 8, textAlign: 'center', fontSize: 12, fontWeight: '700', color: corRotulo }}>{rotulo}</Text>
       <ScrollView
         ref={referencia}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         snapToInterval={ALTURA_ITEM}
         decelerationRate="fast"

@@ -10,6 +10,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
+import GradeOpcoes from './ui/GradeOpcoes';
 import Segmentado from './ui/Segmentado';
 import EstrelasNota from './ui/EstrelasNota';
 import Interruptor from './ui/Interruptor';
@@ -86,57 +87,9 @@ const ICONES_CATEGORIA: Record<string, typeof Clock> = {
   outro: CircleHelp,
 };
 
-// Categoria em grade de tiles com icone, no mesmo desenho dos cards de
-// tipo: selecionado acende no amarelo com selo de check, os demais
-// ficam quietos. Nada de balao solto na tela.
-function TileCategoria({ rotulo, valor, selecionado, aoEscolher, cores }: {
-  rotulo: string;
-  valor: string;
-  selecionado: boolean;
-  aoEscolher: () => void;
-  cores: ReturnType<typeof useTema>['cores'];
-}) {
-  const Icone = ICONES_CATEGORIA[valor] ?? CircleHelp;
-  // Sem animacao de entrada: tile aparece pronto ao trocar de tipo.
-  // A entrada escalonada piscava porque o movimento reduzido resolve
-  // async em cada tile e reiniciava a animacao em tempos diferentes.
-  return (
-    <View style={{ flexBasis: '47%', flexGrow: 1 }}>
-      <PressablePadrao
-        accessibilityRole="radio"
-        accessibilityState={{ selected: selecionado }}
-        accessibilityLabel={rotulo}
-        onPress={() => { hapticTick(); aoEscolher(); }}
-        style={({ pressed }) => [styles.tileCategoria, {
-          backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
-          borderColor: selecionado ? cores.fundoPrimario : cores.borda,
-          transform: [{ scale: pressed ? 0.96 : 1 }],
-        }]}
-      >
-        <View style={[styles.iconeCategoria, {
-          backgroundColor: selecionado ? 'rgba(0,0,0,0.10)' : cores.fundoCard,
-        }]}>
-          <Icone size={17} color={selecionado ? cores.textoSobrePrimario : cores.textoDestaque} strokeWidth={2} />
-        </View>
-        <Text
-          numberOfLines={2}
-          style={[styles.textoCategoria, {
-            color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
-          }]}
-        >
-          {rotulo}
-        </Text>
-        {selecionado && (
-          <View style={styles.seloCategoria}>
-            <Check size={11} color={cores.fundoPrimario} strokeWidth={3.5} />
-          </View>
-        )}
-      </PressablePadrao>
-    </View>
-  );
-}
-
-function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
+// Categoria em grade de tiles com icone: mesma grade compartilhada
+// da denuncia, selecionado acende no amarelo com selo de check.
+function GradeCategorias({ opcoes, valor, aoEscolher, rotuloGrupo }: {
   opcoes: { valor: string; rotulo: string }[];
   valor?: string;
   aoEscolher: (valor: string) => void;
@@ -144,18 +97,15 @@ function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
   rotuloGrupo: string;
 }) {
   return (
-    <View style={styles.gradeCategorias} accessibilityLabel={rotuloGrupo}>
-      {opcoes.map(opcao => (
-        <TileCategoria
-          key={opcao.valor}
-          rotulo={opcao.rotulo}
-          valor={opcao.valor}
-          selecionado={valor === opcao.valor}
-          aoEscolher={() => aoEscolher(opcao.valor)}
-          cores={cores}
-        />
-      ))}
-    </View>
+    <GradeOpcoes
+      opcoes={opcoes.map(opcao => ({
+        ...opcao,
+        Icone: ICONES_CATEGORIA[opcao.valor] ?? CircleHelp,
+      }))}
+      valor={valor}
+      aoEscolher={aoEscolher}
+      rotuloGrupo={rotuloGrupo}
+    />
   );
 }
 

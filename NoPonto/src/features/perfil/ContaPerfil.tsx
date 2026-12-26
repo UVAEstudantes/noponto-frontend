@@ -27,7 +27,6 @@ import {
   TriangleAlert,
   UserRoundPlus,
 } from "lucide-react-native";
-import { router } from "expo-router";
 import { PainelDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
@@ -49,6 +48,7 @@ import type { EstadoFavoritosSync } from "@/src/services/favoritosSync";
 import { hapticConfirmacao } from "@/src/utils/haptics";
 
 type PainelConta =
+  | "opcoes"
   | "criar"
   | "pendenteAprovacao"
   | "nomeExibicao"
@@ -1009,7 +1009,9 @@ export default function ContaPerfil({
   };
 
   const tituloPainel =
-    painel === "pendenteAprovacao"
+    painel === "opcoes"
+      ? "Configurações da conta"
+      : painel === "pendenteAprovacao"
       ? "Solicitação enviada"
       : painel === "criar"
         ? "Criar conta"
@@ -1031,6 +1033,103 @@ export default function ContaPerfil({
                       ? "Sair da conta?"
                       : "Apagar conta";
 
+  // Opcoes da conta: mesmas linhas no card das Configuracoes e na
+  // folha propria aberta pelo Perfil, sem trocar de aba.
+  const listaOpcoesConta = sessao ? (
+    <>
+      <View style={{ gap: 8 }}>
+        <InfoCompacta
+          icone={<Heart size={17} color={cores.textoDestaque} />}
+        >
+          Favoritos sincronizados: entre na conta em outro aparelho para
+          recuperar suas linhas.
+        </InfoCompacta>
+        <InfoCompacta
+          icone={<Activity size={17} color={cores.textoDestaque} />}
+        >
+          Métricas pessoais continuam só neste aparelho por enquanto.
+        </InfoCompacta>
+      </View>
+      {!sessao.nomeExibicao ? (
+        <View
+          style={{
+            gap: 10,
+            borderRadius: 14,
+            padding: 12,
+            backgroundColor: escuro
+              ? "rgba(255,193,7,.10)"
+              : "#FFF7D6",
+            borderWidth: 1,
+            borderColor: escuro ? "rgba(255,193,7,.28)" : "#F2D675",
+          }}
+        >
+          <Text style={secundario}>
+            Você ainda não tem um nome de exibição. Ele é o nome
+            público que outras pessoas veem, por exemplo em
+            avaliações. Seu login continua privado. Você pode
+            definir agora ou continuar usando o NoPonto normalmente.
+          </Text>
+          <View style={{ flexDirection: "row" }}>
+            <BotaoConta onPress={() => abrirPainel("nomeExibicao")}>
+              Definir nome de exibição
+            </BotaoConta>
+          </View>
+        </View>
+      ) : null}
+      <View style={{ gap: 8 }}>
+        <LinhaAcaoConta
+          icone={<UserRoundPlus size={22} color={cores.textoDestaque} />}
+          titulo="Nome de exibição"
+          apoio={
+            sessao.nomeExibicao
+              ? `Você aparece como @${sessao.nomeExibicao}. Toque para alterar.`
+              : "Definir o nome público que outras pessoas veem"
+          }
+          onPress={() => abrirPainel("nomeExibicao")}
+        />
+        <LinhaAcaoConta
+          icone={<Lock size={22} color={cores.textoDestaque} />}
+          titulo="Trocar senha"
+          apoio="Pede senha atual e código de segurança; gera um código novo"
+          onPress={() => abrirPainel("trocarSenha")}
+        />
+        <LinhaAcaoConta
+          icone={<KeyRound size={22} color={cores.textoDestaque} />}
+          titulo="Código de segurança"
+          apoio="Criar um código novo com sua senha atual; o antigo deixa de valer"
+          onPress={() => abrirPainel("regenerar")}
+        />
+        <LinhaAcaoConta
+          icone={<LogOut size={22} color={cores.textoDestaque} />}
+          titulo="Sair"
+          apoio="Favoritos continuam neste aparelho e na conta"
+          onPress={() => abrirPainel("sair")}
+        />
+      </View>
+      <PressablePadrao
+        accessibilityRole="button"
+        accessibilityLabel="Apagar conta"
+        onPress={() => abrirPainel("apagar")}
+        android_ripple={{ color: "rgba(180,35,50,.14)", borderless: true }}
+        style={{
+          alignSelf: "center",
+          minHeight: 40,
+          paddingHorizontal: 14,
+          justifyContent: "center",
+        }}
+      >
+        <Text
+          style={{
+            color: escuro ? "#FCA5A5" : "#B42332",
+            fontSize: 14,
+            fontWeight: "700",
+          }}
+        >
+          Apagar conta
+        </Text>
+      </PressablePadrao>
+    </>
+  ) : null;
   const campoNick = (
     <CampoConta
       label="Login"
@@ -1264,13 +1363,13 @@ export default function ContaPerfil({
         ) : sessao && local === "perfil" ? (
           <>
             <Text style={secundario}>
-              Login, senha, código de segurança, sair e apagar a conta
-              ficam nas Configurações.
+              Nome de exibição, senha, código de segurança, sair e
+              apagar a conta, sem sair do Perfil.
             </Text>
             <View style={{ flexDirection: "row" }}>
               <BotaoConta
                 variante="secundario"
-                onPress={() => router.navigate("/configuracao")}
+                onPress={() => abrirPainel("opcoes")}
               >
                 Configurações da conta
               </BotaoConta>
@@ -1288,97 +1387,7 @@ export default function ContaPerfil({
                   : ""}
               </Text>
             ) : null}
-            <View style={{ gap: 8 }}>
-              <InfoCompacta
-                icone={<Heart size={17} color={cores.textoDestaque} />}
-              >
-                Favoritos sincronizados: entre na conta em outro aparelho para
-                recuperar suas linhas.
-              </InfoCompacta>
-              <InfoCompacta
-                icone={<Activity size={17} color={cores.textoDestaque} />}
-              >
-                Métricas pessoais continuam só neste aparelho por enquanto.
-              </InfoCompacta>
-            </View>
-            {!sessao.nomeExibicao ? (
-              <View
-                style={{
-                  gap: 10,
-                  borderRadius: 14,
-                  padding: 12,
-                  backgroundColor: escuro
-                    ? "rgba(255,193,7,.10)"
-                    : "#FFF7D6",
-                  borderWidth: 1,
-                  borderColor: escuro ? "rgba(255,193,7,.28)" : "#F2D675",
-                }}
-              >
-                <Text style={secundario}>
-                  Você ainda não tem um nome de exibição. Ele é o nome
-                  público que outras pessoas veem, por exemplo em
-                  avaliações. Seu login continua privado. Você pode
-                  definir agora ou continuar usando o NoPonto normalmente.
-                </Text>
-                <View style={{ flexDirection: "row" }}>
-                  <BotaoConta onPress={() => abrirPainel("nomeExibicao")}>
-                    Definir nome de exibição
-                  </BotaoConta>
-                </View>
-              </View>
-            ) : null}
-            <View style={{ gap: 8 }}>
-              <LinhaAcaoConta
-                icone={<UserRoundPlus size={22} color={cores.textoDestaque} />}
-                titulo="Nome de exibição"
-                apoio={
-                  sessao.nomeExibicao
-                    ? `Você aparece como @${sessao.nomeExibicao}. Toque para alterar.`
-                    : "Definir o nome público que outras pessoas veem"
-                }
-                onPress={() => abrirPainel("nomeExibicao")}
-              />
-              <LinhaAcaoConta
-                icone={<Lock size={22} color={cores.textoDestaque} />}
-                titulo="Trocar senha"
-                apoio="Pede senha atual e código de segurança; gera um código novo"
-                onPress={() => abrirPainel("trocarSenha")}
-              />
-              <LinhaAcaoConta
-                icone={<KeyRound size={22} color={cores.textoDestaque} />}
-                titulo="Código de segurança"
-                apoio="Criar um código novo com sua senha atual; o antigo deixa de valer"
-                onPress={() => abrirPainel("regenerar")}
-              />
-              <LinhaAcaoConta
-                icone={<LogOut size={22} color={cores.textoDestaque} />}
-                titulo="Sair"
-                apoio="Favoritos continuam neste aparelho e na conta"
-                onPress={() => abrirPainel("sair")}
-              />
-            </View>
-            <PressablePadrao
-              accessibilityRole="button"
-              accessibilityLabel="Apagar conta"
-              onPress={() => abrirPainel("apagar")}
-              android_ripple={{ color: "rgba(180,35,50,.14)", borderless: true }}
-              style={{
-                alignSelf: "center",
-                minHeight: 40,
-                paddingHorizontal: 14,
-                justifyContent: "center",
-              }}
-            >
-              <Text
-                style={{
-                  color: escuro ? "#FCA5A5" : "#B42332",
-                  fontSize: 14,
-                  fontWeight: "700",
-                }}
-              >
-                Apagar conta
-              </Text>
-            </PressablePadrao>
+            {listaOpcoesConta}
           </>
         ) : (
           <>
@@ -1387,22 +1396,14 @@ export default function ContaPerfil({
               favoritos e métricas ficam só aqui e se perdem ao trocar de
               celular.
             </Text>
-            {local === "perfil" ? (
-              <View style={{ flexDirection: "row" }}>
-                <BotaoConta onPress={() => router.navigate("/configuracao")}>
-                  Criar conta ou entrar
-                </BotaoConta>
-              </View>
-            ) : (
-              <View style={{ flexDirection: "row", gap: 10 }}>
+            <View style={{ flexDirection: "row", gap: 10 }}>
                 <BotaoConta onPress={() => abrirPainel("criar")}>
                   Criar conta
                 </BotaoConta>
                 <BotaoConta variante="secundario" onPress={() => abrirPainel("entrar")}>
                   Entrar
                 </BotaoConta>
-              </View>
-            )}
+            </View>
           </>
         )}
       </View>
@@ -1413,7 +1414,13 @@ export default function ContaPerfil({
           onFechar={fecharPainel}
           rodape={
             <View style={{ gap: 8 }}>
-              {painel === "pendenteAprovacao" ? (
+              {painel === "opcoes" ? (
+                <View style={{ flexDirection: "row" }}>
+                  <BotaoConta variante="secundario" onPress={fecharPainel}>
+                    Voltar
+                  </BotaoConta>
+                </View>
+              ) : painel === "pendenteAprovacao" ? (
                 <>
                   <View style={{ flexDirection: "row" }}>
                     <BotaoConta onPress={fecharPainel}>Entendi</BotaoConta>
@@ -1509,7 +1516,16 @@ export default function ContaPerfil({
             </View>
           }
         >
-          {painel === "pendenteAprovacao" ? (
+          {painel === "opcoes" && sessao ? (
+            <>
+              <Text style={secundario}>
+                Você está conectado como{" "}
+                {sessao.nomeExibicao ? `@${sessao.nomeExibicao}` : "sua conta"}.
+                O login {sessao.nick} continua privado.
+              </Text>
+              {listaOpcoesConta}
+            </>
+          ) : painel === "pendenteAprovacao" ? (
             <>
               <View
                 style={{

@@ -39,6 +39,7 @@ export default function SelectModalLinhas({ opcoes, selecionadoId, onSelecionar 
     <ScrollView
       ref={rolagemRef}
       horizontal
+      keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       style={{ marginHorizontal: 8, marginVertical: 8, borderRadius: 15, backgroundColor: cores.fundoSecundario }}
       contentContainerStyle={{ padding: 4, gap: 4, flexDirection: "row" }}

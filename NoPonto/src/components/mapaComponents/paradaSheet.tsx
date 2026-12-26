@@ -695,6 +695,7 @@ const ParadaSheet = ({
               {hasLinhas ? (
                 <ScrollView
                   horizontal
+                  keyboardShouldPersistTaps="handled"
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={{
                     paddingHorizontal: 16,
