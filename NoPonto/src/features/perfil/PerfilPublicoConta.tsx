@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Image, Keyboard, Text, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Keyboard,
+  Platform,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   CircleHelp,
@@ -8,6 +16,7 @@ import {
   Instagram,
   Lock,
   Pencil,
+  Share2,
   Star,
 } from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
@@ -43,6 +52,29 @@ import {
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
+import {
+  progressoNivel,
+  raridadeTrofeu,
+  trofeus,
+  xpDosConquistados,
+} from "@/src/features/conquistas/catalogoConquistas";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
+import {
+  BANNERS_PERFIL,
+  CabecalhoPerfilBanner,
+  type BannerPerfilId,
+} from "./ConteudoPerfil";
+import {
+  CartaoPerfilCompartilhavel,
+  compartilharPerfil,
+  type DadosPerfilCompartilhavel,
+} from "./compartilharPerfil";
+
+// O banner mora no ConteudoPerfil (compartilhado com o perfil
+// publico de outra pessoa); reexportado aqui para quem ja importava
+// desta tela nao quebrar.
+export { BANNERS_PERFIL } from "./ConteudoPerfil";
+export type { BannerPerfilId } from "./ConteudoPerfil";
 
 // Personalizar perfil: no Perfil fica o card de resumo (avatar,
 // nome, publico/privado e o que aparece para outras pessoas); o
@@ -238,29 +270,10 @@ function LinhaChave({
   );
 }
 
-// Banner do card do perfil: 5 artes reaproveitando as insignias,
-// so atras da parte do nome/nivel. Escolha salva neste aparelho.
-export const BANNERS_PERFIL = [
-  { id: "baia", rotulo: "Baía", imagem: "barcas" },
-  { id: "ceu", rotulo: "Céu de nota 5", imagem: "ceuNota5" },
-  { id: "busao", rotulo: "Busão", imagem: "onibus" },
-  { id: "trilhos", rotulo: "Trilhos", imagem: "trem" },
-  { id: "farol", rotulo: "Farol", imagem: "vigilante" },
-] as const;
-export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
+// Banner do card do perfil: artes e desenho em ConteudoPerfil
+// (CabecalhoPerfilBanner), atras do nome/nivel. A escolha fica
+// salva neste aparelho.
 const CHAVE_BANNER = "@noponto/banner-perfil-v1";
-
-function FundoBanner({ banner, escuro }: { banner: BannerPerfilId; escuro: boolean }) {
-  const opcao = BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
-  return (
-    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 18, overflow: "hidden" }}>
-      <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
-        style={{ width: "100%", height: "100%", opacity: escuro ? 0.5 : 0.62 }} resizeMode="cover" />
-      <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0,
-        backgroundColor: escuro ? "rgba(10,14,20,.55)" : "rgba(255,255,255,.48)" }} />
-    </View>
-  );
-}
 
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
@@ -274,6 +287,9 @@ export default function PerfilPublicoConta() {
   const lock = useRef(false);
   const conquistas = useEstadoConquistas();
   const [banner, setBanner] = useState<BannerPerfilId>("baia");
+  const [compartilhando, setCompartilhando] = useState(false);
+  const lockCompartilhar = useRef(false);
+  const svgCompartilharRef = useRef<any>(null);
   useEffect(() => {
     void AsyncStorage.getItem(CHAVE_BANNER).then((valor) => {
       if (BANNERS_PERFIL.some((b) => b.id === valor)) setBanner(valor as BannerPerfilId);
@@ -394,6 +410,86 @@ export default function PerfilPublicoConta() {
     }
   };
 
+  // Dados do card compartilhável: só o que já aparece no perfil
+  // (@ salvo, avatar, banner deste aparelho, nível e destaque das
+  // conquistas). Login, Instagram e favoritos não entram na
+  // imagem nem na mensagem, mesmo com o perfil público.
+  const xpCompartilhar = xpDosConquistados(conquistas.conquistados);
+  const nivelCompartilhar = progressoNivel(xpCompartilhar);
+  const bannerCompartilhar =
+    BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  const opcaoAvatarCompartilhar = OPCOES_AVATAR.find(
+    (opcao) => opcao.id === salvo.avatarOpcao,
+  ) as unknown as
+    | { imagem?: unknown; imagemUri?: unknown; uri?: unknown }
+    | undefined;
+  const imagemOpcaoAvatar = [
+    opcaoAvatarCompartilhar?.imagem,
+    opcaoAvatarCompartilhar?.imagemUri,
+    opcaoAvatarCompartilhar?.uri,
+  ].find((v): v is string => typeof v === "string" && !!v);
+  const dadosCompartilhar: DadosPerfilCompartilhavel = {
+    nomePerfil: salvo.nomePerfil,
+    avatarTipo: salvo.avatarTipo,
+    avatarCor: salvo.avatarCor,
+    avatarOpcao: salvo.avatarOpcao,
+    avatarImagem: imagemOpcaoAvatar ?? null,
+    bannerImagem: imagensInsignias[bannerCompartilhar.imagem],
+    nivel: nivelCompartilhar.atual.nivel,
+    tituloNivel: nivelCompartilhar.atual.titulo,
+    xp: xpCompartilhar,
+    fracaoNivel: nivelCompartilhar.fracao,
+    textoProximoNivel: nivelCompartilhar.proximo
+      ? `Faltam ${nivelCompartilhar.proximo.xpMinimo - xpCompartilhar} XP para o nível ${nivelCompartilhar.proximo.nivel}, ${nivelCompartilhar.proximo.titulo}.`
+      : "Nível máximo. A cidade inteira conhece você.",
+    totalConquistas: conquistas.conquistados.length,
+    destaques: conquistas.destaque
+      .map((id) => trofeus.find((t) => t.id === id))
+      .filter((t): t is (typeof trofeus)[number] => !!t)
+      .map((trofeu) => ({
+        nome: trofeu.nome,
+        xp: trofeu.xp,
+        imagem: trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined,
+        contorno:
+          imagensInsignias[`contorno_${raridadeTrofeu(trofeu)}`] ??
+          imagensInsignias.contorno_oculto_0,
+      })),
+    escuro,
+    cores,
+  };
+
+  const aoCompartilharPerfil = async () => {
+    if (lockCompartilhar.current) return;
+    lockCompartilhar.current = true;
+    setCompartilhando(true);
+    try {
+      const resultado = await compartilharPerfil(
+        dadosCompartilhar,
+        svgCompartilharRef,
+      );
+      if (resultado.compartilhado) {
+        void registrarAcaoConquista({ tipo: "compartilhar" });
+        if (resultado.imagemFalhou) {
+          mostrarToast({
+            tipo: "neutro",
+            titulo: "Compartilhado sem a imagem",
+            descricao:
+              "A imagem do perfil não pôde ser gerada agora, então foi só o texto com o link do NoPonto.",
+          });
+        }
+      }
+    } catch {
+      mostrarToast({
+        tipo: "erro",
+        titulo: "Não foi possível compartilhar",
+        descricao: "Tente de novo em instantes.",
+      });
+    } finally {
+      lockCompartilhar.current = false;
+      setCompartilhando(false);
+    }
+  };
+
   if (carregando) {
     return (
       <View style={card} accessibilityLabel="Carregando seu perfil público">
@@ -422,9 +518,23 @@ export default function PerfilPublicoConta() {
   return (
     <>
       <View style={card}>
-        <View style={{ position: "relative", borderRadius: 18, padding: 12, margin: -6 }}>
-          <FundoBanner banner={banner} escuro={escuro} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        {/* Banner sangrando ate as bordas do card (padding 16, raio
+            20): nada de retangulo flutuando com margem torta dentro
+            do card. O paddingRight da linha reserva a direita para
+            a arte do banner nao ficar atras do nome. */}
+        <CabecalhoPerfilBanner
+          banner={banner}
+          style={{
+            marginTop: -16,
+            marginHorizontal: -16,
+            borderTopLeftRadius: 19,
+            borderTopRightRadius: 19,
+            borderBottomLeftRadius: 0,
+            borderBottomRightRadius: 0,
+          }}
+        >
+        <View style={{ gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 64 }}>
           <AvatarUsuario
             nome={salvo.nomePerfil || sessao.nomeExibicao || "voce"}
             avatarTipo={salvo.avatarTipo}
@@ -474,21 +584,25 @@ export default function PerfilPublicoConta() {
                 {salvo.publico ? "Perfil público" : "Perfil privado"}
               </Text>
             </View>
-            <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
-              {salvo.publico
-                ? [
-                    salvo.instagram ? `@${salvo.instagram}` : null,
-                    salvo.mostrarFavoritosPublico
-                      ? "favoritos visíveis"
-                      : "favoritos ocultos",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : "Outras pessoas veem só avatar e nome nos comentários."}
-            </Text>
           </View>
         </View>
+        {/* Apoio embaixo da linha, sem passar por cima da arte. */}
+        <Text
+          style={[secundario, { fontSize: 13, lineHeight: 18, maxWidth: "68%" }]}
+        >
+          {salvo.publico
+            ? [
+                salvo.instagram ? `@${salvo.instagram}` : null,
+                salvo.mostrarFavoritosPublico
+                  ? "favoritos visíveis"
+                  : "favoritos ocultos",
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "Outras pessoas veem só avatar e nome nos comentários."}
+        </Text>
         </View>
+        </CabecalhoPerfilBanner>
         <BarraNivel estado={conquistas} />
         <DestaqueConquistas estado={conquistas} />
         {!!erro && !rascunho && (
@@ -536,6 +650,69 @@ export default function PerfilPublicoConta() {
             Editar perfil
           </Text>
         </PressablePadrao>
+        <PressablePadrao
+          accessibilityRole="button"
+          accessibilityLabel="Compartilhar perfil"
+          accessibilityHint={
+            Platform.OS === "android"
+              ? "Compartilha seu nome de perfil, nível e conquistas com o link do NoPonto"
+              : "Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
+          }
+          accessibilityState={{ disabled: compartilhando }}
+          disabled={compartilhando}
+          onPress={() => void aoCompartilharPerfil()}
+          android_ripple={{ color: "rgba(127,127,127,.18)" }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            minHeight: 50,
+            borderRadius: 14,
+            borderWidth: 1,
+            borderColor: cores.borda,
+            backgroundColor: cores.fundoCard,
+            paddingHorizontal: 14,
+            paddingVertical: 12,
+            opacity: compartilhando ? 0.65 : 1,
+          }}
+        >
+          {compartilhando ? (
+            <ActivityIndicator size="small" color={cores.textoDestaque} />
+          ) : (
+            <Share2 size={18} color={cores.textoDestaque} />
+          )}
+          <Text
+            style={{
+              color: cores.textoPrimario,
+              fontSize: 15,
+              lineHeight: 20,
+              fontWeight: "800",
+            }}
+          >
+            {compartilhando ? "Gerando seu card…" : "Compartilhar perfil"}
+          </Text>
+        </PressablePadrao>
+        <Text
+          style={[
+            secundario,
+            { fontSize: 12, lineHeight: 16, textAlign: "center" },
+          ]}
+        >
+          {Platform.OS === "android"
+            ? salvo.nomePerfil
+              ? "Manda seu @, nível e conquistas com o link do NoPonto."
+              : "Manda seu nível e conquistas com o link do NoPonto."
+            : salvo.nomePerfil
+              ? "Imagem com seu @, nível e conquistas + link do NoPonto."
+              : "Imagem com seu nível e conquistas + link do NoPonto."}
+        </Text>
+        {/* Card em SVG fora da tela, so para gerar o PNG do
+            compartilhamento (ver compartilharPerfil.tsx). */}
+        <CartaoPerfilCompartilhavel
+          dados={dadosCompartilhar}
+          svgRef={svgCompartilharRef}
+        />
       </View>
 
       {rascunho && (
@@ -812,9 +989,12 @@ export default function PerfilPublicoConta() {
                   onPress={() => escolherBanner(opcao.id)}
                   android_ripple={{ color: "rgba(127,127,127,.16)" }}
                   style={{ width: "31%", borderRadius: 14, overflow: "hidden",
-                    borderWidth: 3, borderColor: escolhida ? "#FFC107" : "transparent" }}>
+                    borderWidth: 3, borderColor: escolhida ? "#FFC107" : "transparent",
+                    backgroundColor: escuro ? "#17212D" : "#FFF3CF" }}>
+                  {/* Previa no mesmo enquadramento do banner: cena
+                      circular inteira, sem corte nem ampliacao. */}
                   <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
-                    style={{ width: "100%", height: 54 }} resizeMode="cover" />
+                    style={{ width: "100%", height: 68 }} resizeMode="contain" />
                   <Text style={[secundario, { fontSize: 11, textAlign: "center", paddingVertical: 4,
                     fontWeight: escolhida ? "800" : "600" }]}>{opcao.rotulo}</Text>
                 </PressablePadrao>

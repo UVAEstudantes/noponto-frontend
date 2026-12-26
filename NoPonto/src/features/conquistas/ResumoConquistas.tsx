@@ -89,10 +89,14 @@ export function CelebracaoConquistasHost() {
       sub.remove();
     };
   }, []);
+  const trofeu = celebracaoAtual();
   return (
     <CelebracaoConquista
-      trofeu={celebracaoAtual()}
-      aoFechar={fecharCelebracaoAtual}
+      trofeu={trofeu}
+      // Fecha so o trofeu exibido: toque duplo nao drena o proximo.
+      aoFechar={() => {
+        if (trofeu) fecharCelebracaoAtual(trofeu.id);
+      }}
     />
   );
 }
@@ -302,7 +306,7 @@ export function DestaqueConquistas({
             <View
               key={trofeu.id}
               accessibilityLabel={`Conquista em destaque: ${trofeu.nome}`}
-              style={{ alignItems: "center", gap: 4, width: tamanho + 8 }}
+              style={{ alignItems: "center", gap: 4, flex: 1, minWidth: 0 }}
             >
               {imagem ? (
                 <InsigniaArte trofeu={trofeu} tamanho={tamanho} />
@@ -323,8 +327,17 @@ export function DestaqueConquistas({
                 </View>
               )}
               <Text
-                numberOfLines={1}
-                style={[secundario, { fontSize: 11, textAlign: "center" }]}
+                numberOfLines={2}
+                style={[
+                  secundario,
+                  {
+                    fontSize: 11,
+                    lineHeight: 14,
+                    minHeight: 28,
+                    textAlign: "center",
+                    alignSelf: "stretch",
+                  },
+                ]}
               >
                 {trofeu.nome}
               </Text>
@@ -362,19 +375,76 @@ export function CelebracaoConquista({
   const { cores, texto, secundario } = useVisualDemo();
   const movimentoReduzido = useMovimentoReduzido();
   const entrada = React.useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!trofeu) return;
+  // Apresentacao confirmada pelo onShow do Modal. Sem isso, um Modal
+  // que nasce com outra janela na frente pode nunca ser apresentado
+  // (visible continua true e nada tenta de novo): a fila ficava
+  // pendente atras de tudo e a pessoa nao via celebracao nenhuma.
+  // Se o onShow nao vem, remontar o Modal (key nova) tenta
+  // apresentar de novo ate conseguir; a fila so anda no botao.
+  const [tentativa, setTentativa] = useState(0);
+  const apresentadoRef = React.useRef(false);
+  const trofeuId = trofeu?.id ?? null;
+  const animouRef = React.useRef(false);
+  const iniciarEntrada = useCallback(() => {
+    animouRef.current = !movimentoReduzido;
     entrada.setValue(movimentoReduzido ? 1 : 0);
     if (movimentoReduzido) return;
-    const animacao = Animated.timing(entrada, {
+    Animated.timing(entrada, {
       toValue: 1,
       duration: 750,
       easing: Easing.out(Easing.back(1.4)),
       useNativeDriver: true,
+    }).start();
+  }, [entrada, movimentoReduzido]);
+  const entradaIniciadaRef = React.useRef(false);
+  useEffect(() => {
+    apresentadoRef.current = false;
+    entradaIniciadaRef.current = false;
+    animouRef.current = false;
+    setTentativa(0);
+  }, [trofeuId]);
+  // O movimento reduzido comeca como true e resolve depois: se a
+  // janela ja apresentou estatica e o aparelho nao pede reducao,
+  // roda a entrada uma vez em vez de ficar sem animacao.
+  useEffect(() => {
+    if (
+      trofeuId &&
+      apresentadoRef.current &&
+      !movimentoReduzido &&
+      !animouRef.current
+    ) {
+      iniciarEntrada();
+    }
+  }, [trofeuId, movimentoReduzido, iniciarEntrada]);
+  useEffect(() => {
+    if (!trofeuId) return;
+    // Tenta rapido no comeco e espacado depois, enquanto a
+    // celebracao estiver pendente e nao apresentada: quando a
+    // janela da frente fechar, a proxima tentativa apresenta.
+    const timer = setTimeout(
+      () => {
+        if (apresentadoRef.current) return;
+        if (!entradaIniciadaRef.current) {
+          entradaIniciadaRef.current = true;
+          iniciarEntrada();
+        }
+        setTentativa((t) => t + 1);
+      },
+      tentativa < 4 ? 900 : 2500,
+    );
+    return () => clearTimeout(timer);
+  }, [trofeuId, tentativa, iniciarEntrada]);
+  // Voltar ao app com a celebracao ainda nao apresentada tambem
+  // forca uma nova tentativa, sem esperar o proximo ciclo.
+  useEffect(() => {
+    if (!trofeuId) return;
+    const sub = AppState.addEventListener("change", (estadoApp) => {
+      if (estadoApp === "active" && !apresentadoRef.current) {
+        setTentativa((t) => t + 1);
+      }
     });
-    animacao.start();
-    return () => animacao.stop();
-  }, [trofeu, movimentoReduzido, entrada]);
+    return () => sub.remove();
+  }, [trofeuId]);
   if (!trofeu) return null;
   const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
   const faixa = faixaCelebracao(trofeu);
@@ -383,7 +453,26 @@ export function CelebracaoConquista({
     outputRange: ["-160deg", "0deg"],
   });
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={aoFechar}>
+    <Modal
+      // Key por trofeu e tentativa: avancar a fila ou tentar de novo
+      // remonta o Modal, em vez de trocar o conteudo de um Modal que
+      // talvez nunca tenha sido apresentado.
+      key={`${trofeu.id}:${tentativa}`}
+      transparent
+      animationType="fade"
+      visible
+      presentationStyle="overFullScreen"
+      statusBarTranslucent
+      hardwareAccelerated
+      onShow={() => {
+        // Apresentou de verdade: para de tentar e roda a entrada
+        // agora, nao atras da janela que estava na frente.
+        apresentadoRef.current = true;
+        entradaIniciadaRef.current = true;
+        iniciarEntrada();
+      }}
+      onRequestClose={aoFechar}
+    >
       <View
         style={{
           flex: 1,

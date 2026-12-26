@@ -1,12 +1,144 @@
 import React from "react";
-import { Text, View } from "react-native";
+import {
+  Image,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
+import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+
+// Banner do cabecalho do perfil, compartilhado pelo perfil proprio
+// e pelo perfil publico de outra pessoa: as 5 artes reaproveitam as
+// insignias, que sao circulares, com fundo transparente e so
+// 192x192 px. Esticar uma arte dessas pela largura toda do card
+// (cover em ~330 dp) amplia a imagem umas 4-5x na tela do aparelho
+// e ainda corta o topo e a base da cena; somando opacidade e um
+// veu branco/preto por cima, o resultado era o banner lavado e com
+// cara de desfocado. Aqui a arte fica num circulo de 136 dp
+// ancorado na direita, sem opacidade nem veu: amplia bem menos,
+// a cena aparece inteira e o nome/nivel ficam sobre o fundo solido
+// do tema, legiveis nos dois temas. Quem nao tem banner salvo
+// (perfil de outra pessoa) cai no padrao "baia".
+export const BANNERS_PERFIL = [
+  { id: "baia", rotulo: "Baía", imagem: "barcas" },
+  { id: "ceu", rotulo: "Céu de nota 5", imagem: "ceuNota5" },
+  { id: "busao", rotulo: "Busão", imagem: "onibus" },
+  { id: "trilhos", rotulo: "Trilhos", imagem: "trem" },
+  { id: "farol", rotulo: "Farol", imagem: "vigilante" },
+] as const;
+export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
+
+const LADO_ARTE_BANNER = 136;
+
+export function FundoBannerPerfil({
+  banner = "baia",
+}: {
+  banner?: BannerPerfilId;
+}) {
+  const { escuro } = useVisualDemo();
+  const opcao =
+    BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        overflow: "hidden",
+        backgroundColor: escuro ? "#17212D" : "#FFF3CF",
+      }}
+    >
+      {/* Mancha suave atras do texto, so para o fundo nao ficar chapado. */}
+      <View
+        style={{
+          position: "absolute",
+          left: -72,
+          top: -96,
+          width: 196,
+          height: 196,
+          borderRadius: 98,
+          backgroundColor: escuro
+            ? "rgba(255,193,7,.13)"
+            : "rgba(255,193,7,.38)",
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          right: -24,
+          top: "50%",
+          marginTop: -LADO_ARTE_BANNER / 2,
+          width: LADO_ARTE_BANNER,
+          height: LADO_ARTE_BANNER,
+          borderRadius: LADO_ARTE_BANNER / 2,
+          borderWidth: 3,
+          borderColor: escuro ? "rgba(255,193,7,.85)" : "#E8A90C",
+          backgroundColor: escuro ? "#101820" : "#FFFDF4",
+          overflow: "hidden",
+        }}
+      >
+        {/* Quadro quadrado igual a arte: cover nao corta nada da cena. */}
+        <Image
+          source={{ uri: imagensInsignias[opcao.imagem] }}
+          accessibilityIgnoresInvertColors
+          accessible={false}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="cover"
+        />
+      </View>
+    </View>
+  );
+}
+
+// Cabecalho com o banner atras do conteudo (avatar, nome, nivel):
+// altura minima para a arte respirar, cantos arredondados e linha
+// dourada embaixo separando do resto do card. O `style` de quem
+// chama pode sangrar ate as bordas do card (margens negativas
+// iguais ao padding do card) e zerar os raios de baixo.
+export function CabecalhoPerfilBanner({
+  banner = "baia",
+  style,
+  children,
+}: {
+  banner?: BannerPerfilId;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  return (
+    <View
+      style={[
+        {
+          position: "relative",
+          overflow: "hidden",
+          minHeight: 160,
+          justifyContent: "center",
+          paddingHorizontal: 16,
+          paddingVertical: 18,
+          borderRadius: 18,
+          borderBottomWidth: 3,
+          borderBottomColor: "#FFC107",
+        },
+        style,
+      ]}
+    >
+      <FundoBannerPerfil banner={banner} />
+      <View style={{ position: "relative", zIndex: 1 }}>{children}</View>
+    </View>
+  );
+}
 
 export function AvatarIniciais({
   perfil,
