@@ -8,6 +8,7 @@ import Svg, {
   G,
   Image as SvgImage,
   Line,
+  Path,
   Rect,
   Text as SvgText,
 } from "react-native-svg";
@@ -177,14 +178,14 @@ export function CartaoPerfilCompartilhavel({
     : resolverCorBannerPerfil(dados.corBanner).claro;
   const fundoBanner = paletaBanner.fundo;
   const fundoTrilha = cores.fundoInput ?? cores.bordaSuave;
-  const corLink = cores.textoDestaque ?? (escuro ? DOURADO : "#9A6B00");
   const nomeExibido = dados.nomePerfil
     ? `@${truncar(dados.nomePerfil, 29)}`
     : "Seu perfil no NoPonto";
   const fonteNome =
-    nomeExibido.length <= 14 ? 68 : nomeExibido.length <= 20 ? 56 : nomeExibido.length <= 27 ? 46 : 40;
+    nomeExibido.length <= 14 ? 50 : nomeExibido.length <= 20 ? 45 : nomeExibido.length <= 27 ? 38 : 33;
   const rotuloNivel = `Nível ${dados.nivel} · ${dados.tituloNivel}`;
-  const larguraPilulaNivel = Math.min(640, 84 + rotuloNivel.length * 19);
+  const larguraPilulaNivel = Math.min(425, 88 + rotuloNivel.length * 14);
+  const linkCurto = LINK_NOPONTO.replace(/^https:\/\//, "").replace(/\/$/, "");
   const imagemAvatar = resolverImagemAvatar(dados);
   const destaques = dados.destaques.slice(0, 3);
   const centrosDestaque =
@@ -192,7 +193,7 @@ export function CartaoPerfilCompartilhavel({
       ? [540]
       : destaques.length === 2
         ? [360, 720]
-        : [225, 540, 855];
+        : [240, 540, 840];
   const fracao = Math.min(1, Math.max(0, dados.fracaoNivel));
 
   return (
@@ -204,302 +205,235 @@ export function CartaoPerfilCompartilhavel({
     >
       <Svg ref={svgRef} width={360} height={450} viewBox={`0 0 ${LARGURA} ${ALTURA}`}>
         <Defs>
+          <ClipPath id="clipCartao">
+            <Rect x={56} y={48} width={968} height={1254} rx={64} />
+          </ClipPath>
           <ClipPath id="clipBanner">
-            <Circle cx={858} cy={205} r={172} />
+            <Circle cx={905} cy={300} r={228} />
           </ClipPath>
           <ClipPath id="clipAvatar">
-            <Circle cx={190} cy={530} r={112} />
+            <Circle cx={205} cy={245} r={104} />
           </ClipPath>
           {destaques.map((_, i) => (
             <ClipPath key={i} id={`clipDestaque${i}`}>
               <Circle
                 cx={centrosDestaque[i]}
-                cy={885 + 220 * 0.438}
-                r={(220 * 0.644) / 2}
+                cy={790 + 250 * 0.438}
+                r={(250 * 0.644) / 2}
               />
             </ClipPath>
           ))}
         </Defs>
 
-        <Rect x={0} y={0} width={LARGURA} height={ALTURA} fill={cores.fundoCard} />
-
-        {/* Banner escolhido, no mesmo enquadramento do card: cena
-            circular inteira a direita, fundo na cor escolhida. */}
-        <Rect x={0} y={0} width={LARGURA} height={410} fill={fundoBanner} />
-        <Circle cx={70} cy={20} r={260} fill={paletaBanner.mancha} />
-        <Circle cx={560} cy={390} r={120} fill={paletaBanner.mancha} />
-        <Circle cx={858} cy={205} r={178} fill={paletaBanner.fundoArte} />
-        {dados.bannerImagem ? (
-          <SvgImage
-            href={dados.bannerImagem}
-            x={858 - 172}
-            y={205 - 172}
-            width={344}
-            height={344}
-            preserveAspectRatio="xMidYMid slice"
-            clipPath="url(#clipBanner)"
+        {/* Fundo neutro e card arredondado, como a previa aprovada:
+            topo na cor do banner, meio branco e rodape suave. */}
+        <Rect x={0} y={0} width={LARGURA} height={ALTURA} fill={escuro ? "#0B0F14" : "#EFF1F4"} />
+        <Rect x={64} y={60} width={968} height={1254} rx={64} fill="#000000" opacity={0.08} />
+        <G clipPath="url(#clipCartao)">
+          <Rect x={56} y={48} width={968} height={1254} fill={cores.fundoCard} />
+          <Rect x={56} y={48} width={968} height={632} fill={fundoBanner} />
+          <Circle cx={130} cy={30} r={300} fill={paletaBanner.mancha} />
+          <Path
+            d="M56 612 Q420 700 1024 590 L1024 680 L56 680 Z"
+            fill={fundoBanner}
           />
-        ) : (
-          <SvgText x={858} y={262} fontSize={150} fontWeight="900" fill={DOURADO} textAnchor="middle">
-            ★
-          </SvgText>
-        )}
-        <Circle
-          cx={858}
-          cy={205}
-          r={178}
-          fill="none"
-          stroke={paletaBanner.bordaArte}
-          strokeWidth={8}
-        />
 
-        {/* Marca: logo oficial do projeto (mesma do rodape do
-            app, na versao do tema) + nome do app. Nada de pin
-            desenhado a mao. */}
-        <G>
+          {/* Cena do banner em circulo grande a direita, cortada
+              pela borda do card. */}
+          <Circle cx={905} cy={300} r={238} fill="#FFFFFF" />
+          <Circle cx={905} cy={300} r={228} fill={paletaBanner.fundoArte} />
+          {dados.bannerImagem ? (
+            <SvgImage
+              href={dados.bannerImagem}
+              x={905 - 228}
+              y={300 - 228}
+              width={456}
+              height={456}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath="url(#clipBanner)"
+            />
+          ) : (
+            <SvgText x={905} y={352} fontSize={150} fontWeight="900" fill={DOURADO} textAnchor="middle">
+              ★
+            </SvgText>
+          )}
+          <Circle cx={905} cy={300} r={232} fill="none" stroke={paletaBanner.bordaArte} strokeWidth={7} />
+
+          {/* Foto escolhida, @ em uma linha e tag de nivel. */}
+          <Circle cx={205} cy={245} r={114} fill="#FFFFFF" />
+          {imagemAvatar ? (
+            <>
+              <Circle cx={205} cy={245} r={104} fill={fundoBanner} />
+              <SvgImage
+                href={imagemAvatar}
+                x={205 - 104}
+                y={245 - 104}
+                width={208}
+                height={208}
+                preserveAspectRatio="xMidYMid slice"
+                clipPath="url(#clipAvatar)"
+              />
+            </>
+          ) : (
+            <>
+              <Circle cx={205} cy={245} r={104} fill={corValida(dados.avatarCor)} />
+              <SvgText x={205} y={276} fontSize={80} fontWeight="800" fill="#FFFFFF" textAnchor="middle">
+                {iniciaisPerfil(dados.nomePerfil)}
+              </SvgText>
+            </>
+          )}
+          <SvgText x={345} y={232} fontSize={fonteNome} fontWeight="900" fill={cores.textoPrimario}>
+            {nomeExibido}
+          </SvgText>
+          <Rect x={345} y={258} width={larguraPilulaNivel} height={58} rx={29} fill={DOURADO} />
+          <Path
+            d="M386 274 l4.2 8.6 9.5 1.4 -6.9 6.7 1.6 9.4 -8.4 -4.5 -8.4 4.5 1.6 -9.4 -6.9 -6.7 9.5 -1.4 Z"
+            fill={SOBRE_DOURADO}
+          />
+          <SvgText x={408} y={296} fontSize={27} fontWeight="800" fill={SOBRE_DOURADO}>
+            {rotuloNivel}
+          </SvgText>
+
+          {/* XP grande, barra e quanto falta, ainda no topo. */}
+          <Circle cx={122} cy={478} r={31} fill={DOURADO} />
+          <Path d="M130 456 L108 486 L121 486 L114 504 L140 472 L126 472 Z" fill="#FFFFFF" />
+          <SvgText x={172} y={502} fontSize={72} fontWeight="900" fill={cores.textoPrimario}>
+            {`${dados.xp} XP`}
+          </SvgText>
+          <Rect x={96} y={535} width={888} height={26} rx={13} fill={fundoTrilha} />
+          {fracao > 0 ? (
+            <Rect x={96} y={535} width={Math.max(26, 888 * fracao)} height={26} rx={13} fill={DOURADO} />
+          ) : null}
+          {dados.textoProximoNivel ? (
+            <SvgText x={96} y={612} fontSize={31} fill={cores.textoSecundario}>
+              {truncar(dados.textoProximoNivel, 52)}
+            </SvgText>
+          ) : null}
+
+          {destaques.length > 0 ? (
+            <>
+              <SvgText x={96} y={752} fontSize={45} fontWeight="900" fill={cores.textoPrimario}>
+                Conquistas em destaque
+              </SvgText>
+              {destaques.map((destaque, i) => {
+                const cx = centrosDestaque[i];
+                const topo = 790;
+                const tamanho = 250;
+                const lado = tamanho * 0.644;
+                const palavras = truncar(destaque.nome, 30).split(" ");
+                const linhasNome =
+                  destaque.nome.length <= 13 || palavras.length === 1
+                    ? [truncar(destaque.nome, 18)]
+                    : [
+                        palavras.slice(0, Math.ceil(palavras.length / 2)).join(" "),
+                        palavras.slice(Math.ceil(palavras.length / 2)).join(" "),
+                      ];
+                return (
+                  <G key={`${destaque.nome}-${i}`}>
+                    <Circle cx={cx} cy={topo + tamanho * 0.438} r={lado / 2} fill={fundoBanner} />
+                    <SvgText
+                      x={cx}
+                      y={topo + tamanho * 0.438 + 36}
+                      fontSize={96}
+                      fontWeight="900"
+                      fill={DOURADO}
+                      textAnchor="middle"
+                    >
+                      ★
+                    </SvgText>
+                    {destaque.imagem ? (
+                      <SvgImage
+                        href={destaque.imagem}
+                        x={cx - lado / 2}
+                        y={topo + tamanho * 0.116}
+                        width={lado}
+                        height={lado}
+                        preserveAspectRatio="xMidYMid slice"
+                        clipPath={`url(#clipDestaque${i})`}
+                      />
+                    ) : null}
+                    {destaque.contorno ? (
+                      <SvgImage
+                        href={destaque.contorno}
+                        x={cx - tamanho / 2}
+                        y={topo}
+                        width={tamanho}
+                        height={tamanho}
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    ) : (
+                      <Circle
+                        cx={cx}
+                        cy={topo + tamanho * 0.438}
+                        r={lado / 2 + 8}
+                        fill="none"
+                        stroke={DOURADO}
+                        strokeWidth={8}
+                      />
+                    )}
+                    {linhasNome.map((linha, j) => (
+                      <SvgText
+                        key={linha}
+                        x={cx}
+                        y={1082 + j * 42}
+                        fontSize={35}
+                        fill={cores.textoPrimario}
+                        textAnchor="middle"
+                      >
+                        {linha}
+                      </SvgText>
+                    ))}
+                  </G>
+                );
+              })}
+            </>
+          ) : (
+            <>
+              <SvgText x={540} y={820} fontSize={44} fontWeight="900" fill={cores.textoPrimario} textAnchor="middle">
+                Começando a jornada pelo Rio
+              </SvgText>
+              <SvgText x={540} y={876} fontSize={31} fill={cores.textoSecundario} textAnchor="middle">
+                Ônibus, BRT, VLT, trem, metrô e barcas — sem perder o ponto.
+              </SvgText>
+              <Line x1={190} y1={970} x2={890} y2={970} stroke={cores.bordaSuave} strokeWidth={6} strokeDasharray="2 18" strokeLinecap="round" />
+              {CORES_MODAIS.map((cor, i) => (
+                <Circle key={cor} cx={230 + i * 124} cy={970} r={26} fill={cor} />
+              ))}
+              <SvgText x={540} y={1070} fontSize={31} fontWeight="700" fill={cores.textoSecundario} textAnchor="middle">
+                {dados.totalConquistas === 0
+                  ? "As primeiras conquistas estão a caminho."
+                  : dados.totalConquistas === 1
+                    ? "1 conquista desbloqueada até aqui."
+                    : `${dados.totalConquistas} conquistas desbloqueadas até aqui.`}
+              </SvgText>
+            </>
+          )}
+
+          {/* Rodape: logo oficial do projeto e link em pilula. */}
+          <Path d="M56 1185 Q420 1125 1024 1195 L1024 1302 L56 1302 Z" fill={fundoBanner} />
           <SvgImage
             href={
               escuro
                 ? require("../../../assets/images/iconDarkMode.png")
                 : require("../../../assets/images/iconLigthMode.png")
             }
-            x={52}
-            y={44}
-            width={96}
-            height={96}
+            x={92}
+            y={1196}
+            width={74}
+            height={74}
             preserveAspectRatio="xMidYMid meet"
           />
-          <SvgText x={152} y={104} fontSize={60} fontWeight="900" fill={cores.textoPrimario}>
+          <SvgText x={176} y={1248} fontSize={48} fontWeight="900" fill={cores.textoPrimario}>
             NoPonto
           </SvgText>
-          <SvgText x={154} y={150} fontSize={30} fill={cores.textoSecundario}>
-            transporte público do Rio
+          <Rect x={445} y={1198} width={535} height={66} rx={33} fill={cores.fundoCard} opacity={0.82} />
+          <Circle cx={482} cy={1231} r={12} fill="none" stroke={cores.textoPrimario} strokeWidth={3} />
+          <Path d="M470 1231 H494 M482 1219 C474 1228 474 1234 482 1243 C490 1234 490 1228 482 1219" fill="none" stroke={cores.textoPrimario} strokeWidth={2.5} />
+          <SvgText x={740} y={1240} fontSize={23} fontWeight="700" fill={cores.textoPrimario} textAnchor="middle">
+            {linkCurto}
           </SvgText>
         </G>
-        <Rect x={0} y={410} width={LARGURA} height={8} fill={DOURADO} />
-
-        {/* Avatar sobre a emenda do banner, nome/@ e tag de nivel. */}
-        <Circle cx={190} cy={530} r={126} fill={cores.fundoCard} />
-        {imagemAvatar ? (
-          <>
-            <Circle cx={190} cy={530} r={112} fill={fundoBanner} />
-            <SvgImage
-              href={imagemAvatar}
-              x={190 - 112}
-              y={530 - 112}
-              width={224}
-              height={224}
-              preserveAspectRatio="xMidYMid slice"
-              clipPath="url(#clipAvatar)"
-            />
-          </>
-        ) : (
-          <>
-            <Circle cx={190} cy={530} r={112} fill={corValida(dados.avatarCor)} />
-            <SvgText
-              x={190}
-              y={562}
-              fontSize={86}
-              fontWeight="800"
-              fill="#FFFFFF"
-              textAnchor="middle"
-            >
-              {iniciaisPerfil(dados.nomePerfil)}
-            </SvgText>
-          </>
-        )}
-        <Circle cx={190} cy={530} r={118} fill="none" stroke={DOURADO} strokeWidth={7} />
-
-        <SvgText x={345} y={512} fontSize={fonteNome} fontWeight="900" fill={cores.textoPrimario}>
-          {nomeExibido}
-        </SvgText>
-        <Rect x={345} y={540} width={larguraPilulaNivel} height={64} rx={32} fill={DOURADO} />
-        <SvgText x={373} y={584} fontSize={34} fontWeight="800" fill={SOBRE_DOURADO}>
-          {`★ ${rotuloNivel}`}
-        </SvgText>
-
-        {/* Barra de XP, igual a do perfil. */}
-        <SvgText x={90} y={688} fontSize={37} fontWeight="800" fill={cores.textoPrimario}>
-          {rotuloNivel}
-        </SvgText>
-        <SvgText x={990} y={688} fontSize={37} fontWeight="800" fill={cores.textoPrimario} textAnchor="end">
-          {`${dados.xp} XP`}
-        </SvgText>
-        <Rect x={90} y={710} width={900} height={30} rx={15} fill={fundoTrilha} />
-        {fracao > 0 ? (
-          <Rect x={90} y={710} width={Math.max(30, 900 * fracao)} height={30} rx={15} fill={DOURADO} />
-        ) : null}
-        {dados.textoProximoNivel ? (
-          <SvgText x={90} y={782} fontSize={30} fill={cores.textoSecundario}>
-            {truncar(dados.textoProximoNivel, 56)}
-          </SvgText>
-        ) : null}
-
-        <Line x1={90} y1={818} x2={990} y2={818} stroke={cores.bordaSuave} strokeWidth={3} />
-
-        {destaques.length > 0 ? (
-          <>
-            <SvgText x={90} y={874} fontSize={41} fontWeight="900" fill={cores.textoPrimario}>
-              Conquistas em destaque
-            </SvgText>
-            <SvgText x={990} y={874} fontSize={29} fill={cores.textoSecundario} textAnchor="end">
-              {dados.totalConquistas === 1
-                ? "1 no total"
-                : `${dados.totalConquistas} no total`}
-            </SvgText>
-            {destaques.map((destaque, i) => {
-              const cx = centrosDestaque[i];
-              const topo = 885;
-              const tamanho = 220;
-              const lado = tamanho * 0.644;
-              return (
-                <G key={`${destaque.nome}-${i}`}>
-                  <Circle
-                    cx={cx}
-                    cy={topo + tamanho * 0.438}
-                    r={lado / 2}
-                    fill={fundoBanner}
-                  />
-                  <SvgText
-                    x={cx}
-                    y={topo + tamanho * 0.438 + 34}
-                    fontSize={92}
-                    fontWeight="900"
-                    fill={DOURADO}
-                    textAnchor="middle"
-                  >
-                    ★
-                  </SvgText>
-                  {destaque.imagem ? (
-                    <SvgImage
-                      href={destaque.imagem}
-                      x={cx - lado / 2}
-                      y={topo + tamanho * 0.116}
-                      width={lado}
-                      height={lado}
-                      preserveAspectRatio="xMidYMid slice"
-                      clipPath={`url(#clipDestaque${i})`}
-                    />
-                  ) : null}
-                  {destaque.contorno ? (
-                    <SvgImage
-                      href={destaque.contorno}
-                      x={cx - tamanho / 2}
-                      y={topo}
-                      width={tamanho}
-                      height={tamanho}
-                      preserveAspectRatio="xMidYMid meet"
-                    />
-                  ) : (
-                    <Circle
-                      cx={cx}
-                      cy={topo + tamanho * 0.438}
-                      r={lado / 2 + 8}
-                      fill="none"
-                      stroke={DOURADO}
-                      strokeWidth={8}
-                    />
-                  )}
-                  <SvgText
-                    x={cx}
-                    y={1152}
-                    fontSize={30}
-                    fontWeight="800"
-                    fill={cores.textoPrimario}
-                    textAnchor="middle"
-                  >
-                    {truncar(destaque.nome, 17)}
-                  </SvgText>
-                  {destaque.xp ? (
-                    <SvgText
-                      x={cx}
-                      y={1190}
-                      fontSize={27}
-                      fill={cores.textoSecundario}
-                      textAnchor="middle"
-                    >
-                      {`+${destaque.xp} XP`}
-                    </SvgText>
-                  ) : null}
-                </G>
-              );
-            })}
-          </>
-        ) : (
-          <>
-            <SvgText
-              x={540}
-              y={920}
-              fontSize={42}
-              fontWeight="900"
-              fill={cores.textoPrimario}
-              textAnchor="middle"
-            >
-              Começando a jornada pelo Rio
-            </SvgText>
-            <SvgText
-              x={540}
-              y={972}
-              fontSize={30}
-              fill={cores.textoSecundario}
-              textAnchor="middle"
-            >
-              Ônibus, BRT, VLT, trem, metrô e barcas — sem perder o ponto.
-            </SvgText>
-            <Line
-              x1={190}
-              y1={1052}
-              x2={890}
-              y2={1052}
-              stroke={cores.bordaSuave}
-              strokeWidth={6}
-              strokeDasharray="2 18"
-              strokeLinecap="round"
-            />
-            {CORES_MODAIS.map((cor, i) => (
-              <Circle key={cor} cx={230 + i * 124} cy={1052} r={26} fill={cor} />
-            ))}
-            <SvgText
-              x={540}
-              y={1148}
-              fontSize={30}
-              fontWeight="700"
-              fill={cores.textoSecundario}
-              textAnchor="middle"
-            >
-              {dados.totalConquistas === 0
-                ? "As primeiras conquistas estão a caminho."
-                : dados.totalConquistas === 1
-                  ? "1 conquista desbloqueada até aqui."
-                  : `${dados.totalConquistas} conquistas desbloqueadas até aqui.`}
-            </SvgText>
-          </>
-        )}
-
-        {/* Rodape com o link, para quem receber a imagem solta. */}
-        <Rect x={0} y={1218} width={LARGURA} height={132} fill={fundoBanner} />
-        <Rect x={0} y={1218} width={LARGURA} height={6} fill={DOURADO} />
-        <SvgText x={90} y={1274} fontSize={35} fontWeight="900" fill={cores.textoPrimario}>
-          Conheça o NoPonto
-        </SvgText>
-        <SvgText x={90} y={1320} fontSize={29} fontWeight="700" fill={corLink}>
-          {LINK_NOPONTO}
-        </SvgText>
-        {CORES_MODAIS.map((cor, i) => (
-          <Circle key={cor} cx={838 + i * 30} cy={1272} r={11} fill={cor} />
-        ))}
-
-        <Rect
-          x={14}
-          y={14}
-          width={LARGURA - 28}
-          height={ALTURA - 28}
-          rx={44}
-          fill="none"
-          stroke={DOURADO}
-          strokeOpacity={0.55}
-          strokeWidth={4}
-        />
+        <Rect x={56} y={48} width={968} height={1254} rx={64} fill="none" stroke={cores.bordaSuave} strokeWidth={2} />
       </Svg>
     </View>
   );
