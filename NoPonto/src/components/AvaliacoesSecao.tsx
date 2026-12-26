@@ -8,7 +8,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { router } from "expo-router";
-import { Check, CircleHelp, Plus, Star, X } from "lucide-react-native";
+import { CircleHelp, Plus, Star, X } from "lucide-react-native";
 import EstrelasNota from "@/src/components/ui/EstrelasNota";
 import Segmentado from "@/src/components/ui/Segmentado";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
@@ -176,6 +176,73 @@ function ChipEscolha({
   );
 }
 
+// Etiqueta da avaliacao: chip compacto e suave. Escolhida ganha
+// fundo amarelo claro, borda ambar e texto forte, sem check e sem
+// sombra; a leitura vem do contraste do fundo nos dois temas.
+function ChipEtiqueta({
+  rotulo,
+  escolhida,
+  bloqueada = false,
+  personalizada = false,
+  onPress,
+}: {
+  rotulo: string;
+  escolhida: boolean;
+  bloqueada?: boolean;
+  personalizada?: boolean;
+  onPress: () => void;
+}) {
+  const { cores, escuro } = useVisualDemo();
+  return (
+    <PressablePadrao
+      accessibilityRole="checkbox"
+      accessibilityLabel={
+        personalizada && escolhida
+          ? `Etiqueta ${rotulo}, escolhida. Toque para tirar.`
+          : rotulo
+      }
+      accessibilityState={{ checked: escolhida, disabled: bloqueada }}
+      onPress={onPress}
+      android_ripple={{ color: "rgba(127,127,127,.14)" }}
+      hitSlop={4}
+      style={{
+        minHeight: 36,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 5,
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: escolhida
+          ? escuro
+            ? "rgba(255,193,7,.55)"
+            : "#D9A400"
+          : cores.borda,
+        backgroundColor: escolhida
+          ? escuro
+            ? "rgba(255,193,7,.18)"
+            : "#FFF3C4"
+          : cores.fundoInput,
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        opacity: bloqueada ? 0.45 : 1,
+      }}
+    >
+      <Text
+        style={{
+          color: cores.textoPrimario,
+          fontSize: 13,
+          fontWeight: escolhida ? "800" : "600",
+        }}
+      >
+        {rotulo}
+      </Text>
+      {personalizada && escolhida ? (
+        <X size={13} color={cores.textoSecundario} strokeWidth={2.4} />
+      ) : null}
+    </PressablePadrao>
+  );
+}
+
 export default function AvaliacoesSecao({
   tipoAlvo,
   alvoId,
@@ -211,6 +278,7 @@ export default function AvaliacoesSecao({
   const [notaFiltro, setNotaFiltro] = useState<number | null>(null);
   const [ajudaMediaAberta, setAjudaMediaAberta] = useState(false);
   const [etiquetaPersonalizada, setEtiquetaPersonalizada] = useState("");
+  const [etiquetaEditando, setEtiquetaEditando] = useState(false);
   const [erroEtiqueta, setErroEtiqueta] = useState("");
   const ordenacaoRef = useRef<OrdenacaoAvaliacoes>("recentes");
   const notaFiltroRef = useRef<number | null>(null);
@@ -301,6 +369,7 @@ export default function AvaliacoesSecao({
     setComentario(minha?.comentario ?? "");
     setErroFormulario("");
     setEtiquetaPersonalizada("");
+    setEtiquetaEditando(false);
     setErroEtiqueta("");
     setConfirmandoApagar(false);
     setFormularioAberto(true);
@@ -362,6 +431,7 @@ export default function AvaliacoesSecao({
     }
     setEtiquetas((atuais) => [...atuais, nova]);
     setEtiquetaPersonalizada("");
+    setEtiquetaEditando(false);
     setErroEtiqueta("");
     hapticConfirmacao();
   };
@@ -929,59 +999,20 @@ export default function AvaliacoesSecao({
                 },
               ]}
             >
-              {etiquetas.length} de {MAXIMO_ETIQUETAS}
+              {etiquetas.length}/{MAXIMO_ETIQUETAS}
             </Text>
           </View>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {etiquetasDoAlvo(tipoAlvo).map((etiqueta) => {
               const escolhida = etiquetas.includes(etiqueta.valor);
-              const bloqueada =
-                !escolhida && etiquetas.length >= MAXIMO_ETIQUETAS;
               return (
-                <PressablePadrao
+                <ChipEtiqueta
                   key={etiqueta.valor}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={etiqueta.rotulo}
-                  accessibilityState={{ checked: escolhida }}
+                  rotulo={etiqueta.rotulo}
+                  escolhida={escolhida}
+                  bloqueada={!escolhida && etiquetas.length >= MAXIMO_ETIQUETAS}
                   onPress={() => alternarEtiqueta(etiqueta.valor)}
-                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
-                  style={{
-                    minHeight: 44,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    borderRadius: 999,
-                    borderWidth: 1.5,
-                    // Escolhida e amarelo cheio com check: a selecao
-                    // aparece na hora, nos dois temas, sem depender de
-                    // um fundo clarinho quase invisivel.
-                    borderColor: escolhida ? "#B48200" : cores.borda,
-                    backgroundColor: escolhida
-                      ? "#FFC107"
-                      : escuro
-                        ? cores.fundoInput
-                        : "#FFFFFF",
-                    paddingHorizontal: 14,
-                    paddingVertical: 9,
-                    opacity: bloqueada ? 0.45 : 1,
-                    shadowColor: "#000",
-                    shadowOpacity: escolhida ? 0.16 : 0,
-                    shadowRadius: 5,
-                    shadowOffset: { width: 0, height: 2 },
-                    elevation: escolhida ? 3 : 0,
-                  }}
-                >
-                  {escolhida ? <Check size={16} color="#302600" /> : null}
-                  <Text
-                    style={{
-                      color: escolhida ? "#302600" : cores.textoPrimario,
-                      fontSize: 14,
-                      fontWeight: escolhida ? "800" : "700",
-                    }}
-                  >
-                    {etiqueta.rotulo}
-                  </Text>
-                </PressablePadrao>
+                />
               );
             })}
             {etiquetas
@@ -992,114 +1023,157 @@ export default function AvaliacoesSecao({
                   ),
               )
               .map((item) => (
-                <PressablePadrao
+                <ChipEtiqueta
                   key={item}
-                  accessibilityRole="checkbox"
-                  accessibilityLabel={`Etiqueta ${item}, escolhida. Toque para tirar.`}
-                  accessibilityState={{ checked: true }}
+                  rotulo={item}
+                  escolhida
+                  personalizada
                   onPress={() => alternarEtiqueta(item)}
-                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
-                  style={{
-                    minHeight: 44,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 6,
-                    borderRadius: 999,
-                    borderWidth: 1.5,
-                    borderColor: "#B48200",
-                    backgroundColor: "#FFC107",
-                    paddingHorizontal: 14,
-                    paddingVertical: 9,
-                    shadowColor: "#000",
-                    shadowOpacity: 0.16,
-                    shadowRadius: 5,
-                    shadowOffset: { width: 0, height: 2 },
-                    elevation: 3,
-                  }}
-                >
-                  <Check size={16} color="#302600" />
-                  <Text
-                    style={{
-                      color: "#302600",
-                      fontSize: 14,
-                      fontWeight: "800",
-                    }}
-                  >
-                    {item}
-                  </Text>
-                  <X size={15} color="#302600" />
-                </PressablePadrao>
+                />
               ))}
-          </View>
-          <View style={{ gap: 6 }}>
-            <View style={{ flexDirection: "row", gap: 8 }}>
-              <TextInput
-                accessibilityLabel="Etiqueta personalizada, até 2 palavras"
-                value={etiquetaPersonalizada}
-                onChangeText={(valor) => {
-                  setEtiquetaPersonalizada(valor);
-                  setErroEtiqueta("");
-                }}
-                maxLength={ETIQUETA_PERSONALIZADA_MAXIMO}
-                placeholder="Sua etiqueta (até 2 palavras)"
-                placeholderTextColor={cores.textoSecundario}
-                editable={!salvando}
-                returnKeyType="done"
-                onSubmitEditing={adicionarEtiquetaPersonalizada}
-                style={[
-                  texto,
-                  {
-                    flex: 1,
-                    minHeight: 48,
-                    borderRadius: 999,
-                    borderWidth: 1.5,
-                    borderColor: erroEtiqueta ? cores.perigo : cores.borda,
-                    backgroundColor: cores.fundoInput,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    fontSize: 14,
-                  },
-                ]}
-              />
-              <PressablePadrao
-                accessibilityRole="button"
-                accessibilityLabel="Adicionar etiqueta personalizada"
-                disabled={salvando}
-                onPress={adicionarEtiquetaPersonalizada}
-                android_ripple={{ color: "rgba(127,127,127,.18)" }}
+            {etiquetaEditando ? (
+              <View
                 style={{
-                  minHeight: 48,
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 5,
-                  borderRadius: 999,
-                  borderWidth: 1.5,
-                  borderColor: cores.borda,
-                  backgroundColor: cores.fundoCard,
-                  paddingHorizontal: 16,
+                  gap: 6,
+                  flexGrow: 1,
+                  minWidth: 210,
                 }}
               >
-                <Plus size={17} color={cores.textoPrimario} />
-                <Text
+                <TextInput
+                  accessibilityLabel="Etiqueta personalizada, até 2 palavras"
+                  value={etiquetaPersonalizada}
+                  onChangeText={(valor) => {
+                    setEtiquetaPersonalizada(valor);
+                    setErroEtiqueta("");
+                  }}
+                  maxLength={ETIQUETA_PERSONALIZADA_MAXIMO}
+                  placeholder="Sua etiqueta (até 2 palavras)"
+                  placeholderTextColor={cores.textoSecundario}
+                  editable={!salvando}
+                  autoFocus
+                  returnKeyType="done"
+                  onSubmitEditing={adicionarEtiquetaPersonalizada}
+                  style={[
+                    texto,
+                    {
+                      flex: 1,
+                      minHeight: 36,
+                      borderRadius: 999,
+                      borderWidth: 1,
+                      borderColor: erroEtiqueta
+                        ? cores.perigo
+                        : escuro
+                          ? "rgba(255,193,7,.55)"
+                          : "#D9A400",
+                      backgroundColor: cores.fundoInput,
+                      paddingHorizontal: 12,
+                      paddingVertical: 7,
+                      fontSize: 13,
+                    },
+                  ]}
+                />
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Adicionar etiqueta personalizada"
+                  disabled={salvando}
+                  onPress={adicionarEtiquetaPersonalizada}
+                  android_ripple={{ color: "rgba(127,127,127,.18)" }}
+                  hitSlop={4}
                   style={{
-                    color: cores.textoPrimario,
-                    fontSize: 14,
-                    fontWeight: "800",
+                    minHeight: 36,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 999,
+                    backgroundColor: "#FFC107",
+                    paddingHorizontal: 12,
                   }}
                 >
-                  Adicionar
+                  <Text
+                    style={{ color: "#302600", fontSize: 13, fontWeight: "800" }}
+                  >
+                    Adicionar
+                  </Text>
+                </PressablePadrao>
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancelar etiqueta personalizada"
+                  onPress={() => {
+                    setEtiquetaEditando(false);
+                    setEtiquetaPersonalizada("");
+                    setErroEtiqueta("");
+                  }}
+                  android_ripple={{
+                    color: "rgba(127,127,127,.16)",
+                    borderless: true,
+                  }}
+                  hitSlop={6}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 999,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <X size={16} color={cores.textoSecundario} />
+                </PressablePadrao>
+              </View>
+            ) : (
+              <PressablePadrao
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar sua etiqueta"
+                accessibilityState={{
+                  disabled: etiquetas.length >= MAXIMO_ETIQUETAS,
+                }}
+                onPress={() => {
+                  if (etiquetas.length >= MAXIMO_ETIQUETAS) {
+                    setErroEtiqueta(
+                      `Você já escolheu ${MAXIMO_ETIQUETAS} etiquetas. Toque em uma escolhida para tirar e liberar espaço.`,
+                    );
+                    return;
+                  }
+                  setErroEtiqueta("");
+                  setEtiquetaEditando(true);
+                }}
+                android_ripple={{ color: "rgba(127,127,127,.14)" }}
+                hitSlop={4}
+                style={{
+                  minHeight: 36,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderStyle: "dashed",
+                  borderColor: cores.borda,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  opacity: etiquetas.length >= MAXIMO_ETIQUETAS ? 0.45 : 1,
+                }}
+              >
+                <Plus size={14} color={cores.textoSecundario} strokeWidth={2.4} />
+                <Text
+                  style={{
+                    color: cores.textoSecundario,
+                    fontSize: 13,
+                    fontWeight: "700",
+                  }}
+                >
+                  Sua etiqueta
                 </Text>
               </PressablePadrao>
-            </View>
-            {!!erroEtiqueta && (
-              <Text
-                accessibilityRole="alert"
-                style={{ color: cores.perigo, fontSize: 13, lineHeight: 18 }}
-              >
-                {erroEtiqueta}
-              </Text>
             )}
           </View>
+          {!!erroEtiqueta && (
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, fontSize: 13, lineHeight: 18 }}
+            >
+              {erroEtiqueta}
+            </Text>
+          )}
           <View style={{ gap: 6 }}>
             <TextInput
               accessibilityLabel="Comentário da avaliação"
