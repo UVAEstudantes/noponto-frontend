@@ -9,11 +9,16 @@ export const MAX_DESTAQUE = 3;
 export type EstadoConquistas = {
   conquistados: string[];
   destaque: string[];
+  // Pendentes de celebrar, persistidos junto com a concessao: se o
+  // app fechar ou outra janela estiver na frente, a celebracao
+  // aparece na proxima abertura em vez de se perder.
+  celebrar: string[];
 };
 
 export const estadoVazio: EstadoConquistas = {
   conquistados: [],
   destaque: [],
+  celebrar: [],
 };
 
 const idsValidos = new Set(trofeus.map((t) => t.id));
@@ -30,7 +35,14 @@ export function normalizarEstado(value: unknown): EstadoConquistas {
         MAX_DESTAQUE,
       )
     : [];
-  return { conquistados, destaque };
+  // Migracao unica: estado antigo sem o campo celebrar semeia os ja
+  // conquistados, porque parte deles foi ganha antes de existir a
+  // celebracao global e nunca foi vista. Depois disso o campo existe
+  // (mesmo vazio) e nada re-celebra.
+  const celebrar = Array.isArray(v.celebrar)
+    ? [...new Set(v.celebrar.filter((id) => conquistados.includes(id)))]
+    : [...conquistados];
+  return { conquistados, destaque, celebrar };
 }
 
 // Loja compartilhada do estado: quem salva (tela de conquistas,

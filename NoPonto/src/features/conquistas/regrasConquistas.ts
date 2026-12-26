@@ -6,6 +6,9 @@ export type AcaoConquista =
   | { tipo: "favoritar" }
   | { tipo: "radar" }
   | { tipo: "botao-mapa" }
+  | { tipo: "compartilhar" }
+  | { tipo: "tema" }
+  | { tipo: "tutorial" }
   | { tipo: "oculta"; id: string }
   | {
       tipo: "avaliar";
@@ -15,6 +18,10 @@ export type AcaoConquista =
       nota?: number;
       // Codigo exibido da linha ("838", "888"), para o numero da sorte.
       codigoLinha?: string | null;
+      alvoId?: string | null;
+      tipoAlvo?: string | null;
+      nova?: boolean;
+      publicada?: boolean;
     };
 
 const TROFEU_POR_MODAL: Record<string, string> = {
@@ -66,6 +73,9 @@ export function trofeusDaAcao(
       break;
     case "botao-mapa":
       conceder("dedo-no-ponto");
+      break;
+    case "compartilhar":
+      conceder("passa-pra-frente");
       break;
     case "oculta":
       conceder(acao.id);

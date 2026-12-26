@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Animated, Easing, Image, Modal, Text, View } from "react-native";
+import { Animated, Easing, Image, StyleSheet, Text, View } from "react-native";
 import { Trophy } from "lucide-react-native";
 import {
   BotaoDemo,
@@ -9,6 +9,7 @@ import {
 } from "@/src/components/demo/InterfaceDemo";
 import {
   faixaCelebracao,
+  raridadeTrofeu,
   progressoNivel,
   trofeus,
   xpDosConquistados,
@@ -70,10 +71,11 @@ export function useEstadoConquistas(): EstadoConquistas {
 // (favoritar no mapa, avaliar em Linhas, conta no Perfil...).
 export function CelebracaoConquistasHost() {
   const [, setVersao] = useState(0);
-  useEffect(
-    () => assinarCelebracoes(() => setVersao((v) => v + 1)),
-    [],
-  );
+  useEffect(() => {
+    const desassinar = assinarCelebracoes(() => setVersao((v) => v + 1));
+    void carregarEstadoConquistas().then(() => setVersao((v) => v + 1));
+    return desassinar;
+  }, []);
   return (
     <CelebracaoConquista
       trofeu={celebracaoAtual()}
@@ -120,6 +122,57 @@ export function TagNivel({
       >
         Nível {nivel.atual.nivel} · {nivel.atual.titulo}
       </Text>
+    </View>
+  );
+}
+
+
+// Arte da insignia: imagem circular da conquista dentro do contorno
+// pin unico, cuja cor muda por raridade. Oculta anima degrade na
+// borda (quadros de cor em crossfade), salvo movimento reduzido.
+export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
+  trofeu: Trofeu; tamanho?: number; conquistado?: boolean;
+}) {
+  const { cores } = useVisualDemo();
+  const reduzido = useMovimentoReduzido();
+  const raridade = raridadeTrofeu(trofeu);
+  const ciclo = React.useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (raridade !== "oculto" || reduzido) return;
+    const anim = Animated.loop(Animated.timing(ciclo, {
+      toValue: 4, duration: 3200, easing: Easing.linear, useNativeDriver: true,
+    }));
+    anim.start();
+    return () => anim.stop();
+  }, [raridade, reduzido, ciclo]);
+  const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const lado = tamanho * 0.644;
+  return (
+    <View style={{ width: tamanho, height: tamanho, opacity: conquistado ? 1 : 0.45 }}>
+      {imagem ? (
+        <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
+          style={{ position: "absolute", width: lado, height: lado,
+            left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2 }}
+          resizeMode="cover" />
+      ) : (
+        <View style={{ position: "absolute", width: lado, height: lado,
+          left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+          backgroundColor: cores.fundoCard, alignItems: "center", justifyContent: "center" }}>
+          <Trophy size={tamanho * 0.3} color="#B48200" />
+        </View>
+      )}
+      {raridade === "oculto" && !reduzido ? [0,1,2,3].map((i) => (
+        <Animated.Image key={i} source={{ uri: imagensInsignias[`contorno_oculto_${i}`] }}
+          accessibilityIgnoresInvertColors
+          style={{ position: "absolute", width: tamanho, height: tamanho,
+            opacity: ciclo.interpolate({ inputRange: [i, i + 0.5, i + 1], outputRange: [1, 0, 1], extrapolate: "clamp" }) }}
+          resizeMode="contain" />
+      )) : (
+        <Image source={{ uri: imagensInsignias[`contorno_${raridade}`] }}
+          accessibilityIgnoresInvertColors
+          style={{ position: "absolute", width: tamanho, height: tamanho }}
+          resizeMode="contain" />
+      )}
     </View>
   );
 }
@@ -199,15 +252,7 @@ export function DestaqueConquistas({
               style={{ alignItems: "center", gap: 4, width: tamanho + 8 }}
             >
               {imagem ? (
-                <Image
-                  source={{ uri: imagem }}
-                  accessibilityIgnoresInvertColors
-                  style={{
-                    width: tamanho,
-                    height: tamanho,
-                  }}
-                  resizeMode="contain"
-                />
+                <InsigniaArte trofeu={trofeu} tamanho={tamanho} />
               ) : (
                 <View
                   style={{
@@ -285,7 +330,10 @@ export function CelebracaoConquista({
     outputRange: ["-160deg", "0deg"],
   });
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={aoFechar}>
+    <View
+      accessibilityViewIsModal
+      style={[StyleSheet.absoluteFill, { zIndex: 999, elevation: 999 }]}
+    >
       <View
         style={{
           flex: 1,
@@ -370,16 +418,7 @@ export function CelebracaoConquista({
                 transform: [{ perspective: 800 }, { rotateY: giro }],
               }}
             >
-              {imagem ? (
-                <Image
-                  source={{ uri: imagem }}
-                  accessibilityIgnoresInvertColors
-                  style={{ width: 150, height: 150 }}
-                  resizeMode="contain"
-                />
-              ) : (
-                <Trophy size={72} color={faixa.cor} />
-              )}
+              <InsigniaArte trofeu={trofeu} tamanho={150} />
             </Animated.View>
           </View>
           <Text
@@ -407,6 +446,6 @@ export function CelebracaoConquista({
           </View>
         </Animated.View>
       </View>
-    </Modal>
+    </View>
   );
 }

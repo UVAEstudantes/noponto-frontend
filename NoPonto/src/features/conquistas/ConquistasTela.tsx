@@ -32,7 +32,7 @@ import {
   type EstadoConquistas,
 } from "./estadoConquistas";
 import { reconciliarConquistas } from "./acoesConquistas";
-import { imagensInsignias } from "./imagensInsignias";
+import { InsigniaArte } from "./ResumoConquistas";
 
 type Aba = "conquistados" | "proximos" | "ocultos";
 
@@ -80,7 +80,7 @@ function Insignia({
     inputRange: [0, 0.5, 1],
     outputRange: ["180deg", "270deg", "360deg"],
   });
-  const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const imagem = trofeu.imagem;
   const nomeVisivel =
     trofeu.oculto && !conquistado ? "Troféu oculto" : trofeu.nome;
 
@@ -109,16 +109,7 @@ function Insignia({
     >
       {face(
         imagem ? (
-          <Image
-            source={{ uri: imagem }}
-            accessibilityIgnoresInvertColors
-            style={{
-              width: tamanho,
-              height: tamanho,
-              opacity: conquistado ? 1 : 0.45,
-            }}
-            resizeMode="contain"
-          />
+          <InsigniaArte trofeu={trofeu} tamanho={tamanho} conquistado={conquistado} />
         ) : (
           <View
             style={{
@@ -455,10 +446,10 @@ export default function ConquistasTela() {
                   style={[
                     card,
                     {
-                      // Detalhe dentro do proprio card: expandido ele
-                      // ocupa a largura inteira da grade, em vez de
-                      // abrir um card solto no fim da tela.
-                      width: expandido ? "100%" : "48%",
+                      // Detalhe dentro do proprio card, na mesma
+                      // posicao da grade: so a altura expande, a
+                      // largura continua a da coluna.
+                      width: "48%",
                       alignItems: "center",
                       borderColor: expandido
                         ? "#FFC107"

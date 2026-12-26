@@ -1,3 +1,4 @@
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import { acceptsTutorialEvent } from "./tutorialMapContract";
 import type {
   TutorialMapEvent,
@@ -456,7 +457,7 @@ function useController() {
     setStep((current) => (current === "stopDetails" ? "stop" : current));
   }, []);
   const complete = useCallback(() => {
-      if (step === "chapter7Done") save({presentationFinished: true, ...([1,2,3,4,5,6,7].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})});
+      if (step === "chapter7Done") { void registrarAcaoConquista({ tipo: "tutorial" }); save({presentationFinished: true, ...([1,2,3,4,5,6,7].every(id => progressRef.current.chapters?.includes(id)) ? {journeyFinished: true} : {})}); }
       if (pathnameRef.current !== "/") router.navigate("/");
       setFilterTarget(null);
       setPendingStep(null);
