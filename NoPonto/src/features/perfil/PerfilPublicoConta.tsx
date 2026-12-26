@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
-  Platform,
   Text,
   TextInput,
   View,
@@ -62,7 +61,14 @@ import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquista
 import {
   BANNERS_PERFIL,
   CabecalhoPerfilBanner,
+  CHAVE_BANNER_PERFIL,
+  CHAVE_COR_BANNER_PERFIL,
+  CORES_BANNER_PERFIL,
+  ehBannerPerfilId,
+  ehCorBannerPerfilId,
+  resolverCorBannerPerfil,
   type BannerPerfilId,
+  type CorBannerPerfilId,
 } from "./ConteudoPerfil";
 import {
   CartaoPerfilCompartilhavel,
@@ -73,8 +79,11 @@ import {
 // O banner mora no ConteudoPerfil (compartilhado com o perfil
 // publico de outra pessoa); reexportado aqui para quem ja importava
 // desta tela nao quebrar.
-export { BANNERS_PERFIL } from "./ConteudoPerfil";
-export type { BannerPerfilId } from "./ConteudoPerfil";
+export { BANNERS_PERFIL, CORES_BANNER_PERFIL } from "./ConteudoPerfil";
+export type {
+  BannerPerfilId,
+  CorBannerPerfilId,
+} from "./ConteudoPerfil";
 
 // Personalizar perfil: no Perfil fica o card de resumo (avatar,
 // nome, publico/privado e o que aparece para outras pessoas); o
@@ -270,10 +279,12 @@ function LinhaChave({
   );
 }
 
-// Banner do card do perfil: artes e desenho em ConteudoPerfil
-// (CabecalhoPerfilBanner), atras do nome/nivel. A escolha fica
-// salva neste aparelho.
-const CHAVE_BANNER = "@noponto/banner-perfil-v1";
+// Banner do card do perfil: artes, cores e desenho em
+// ConteudoPerfil (CabecalhoPerfilBanner), atras do nome/nivel.
+// Arte e cor ficam salvas neste aparelho, cada uma na sua chave
+// (CHAVE_BANNER_PERFIL e CHAVE_COR_BANNER_PERFIL, definidas no
+// ConteudoPerfil para o card publico ler as mesmas); ainda nao
+// vao para o servidor, entao outra pessoa ve o padrao.
 
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
@@ -287,17 +298,25 @@ export default function PerfilPublicoConta() {
   const lock = useRef(false);
   const conquistas = useEstadoConquistas();
   const [banner, setBanner] = useState<BannerPerfilId>("baia");
+  const [corBanner, setCorBanner] = useState<CorBannerPerfilId>("dourado");
   const [compartilhando, setCompartilhando] = useState(false);
   const lockCompartilhar = useRef(false);
   const svgCompartilharRef = useRef<any>(null);
   useEffect(() => {
-    void AsyncStorage.getItem(CHAVE_BANNER).then((valor) => {
-      if (BANNERS_PERFIL.some((b) => b.id === valor)) setBanner(valor as BannerPerfilId);
+    void AsyncStorage.getItem(CHAVE_BANNER_PERFIL).then((valor) => {
+      if (ehBannerPerfilId(valor)) setBanner(valor);
+    }).catch(() => {});
+    void AsyncStorage.getItem(CHAVE_COR_BANNER_PERFIL).then((valor) => {
+      if (ehCorBannerPerfilId(valor)) setCorBanner(valor);
     }).catch(() => {});
   }, []);
   const escolherBanner = (id: BannerPerfilId) => {
     setBanner(id);
-    void AsyncStorage.setItem(CHAVE_BANNER, id).catch(() => {});
+    void AsyncStorage.setItem(CHAVE_BANNER_PERFIL, id).catch(() => {});
+  };
+  const escolherCorBanner = (id: CorBannerPerfilId) => {
+    setCorBanner(id);
+    void AsyncStorage.setItem(CHAVE_COR_BANNER_PERFIL, id).catch(() => {});
   };
 
   useEffect(() => {
@@ -435,6 +454,7 @@ export default function PerfilPublicoConta() {
     avatarOpcao: salvo.avatarOpcao,
     avatarImagem: imagemOpcaoAvatar ?? null,
     bannerImagem: imagensInsignias[bannerCompartilhar.imagem],
+    corBanner,
     nivel: nivelCompartilhar.atual.nivel,
     tituloNivel: nivelCompartilhar.atual.titulo,
     xp: xpCompartilhar,
@@ -524,6 +544,7 @@ export default function PerfilPublicoConta() {
             a arte do banner nao ficar atras do nome. */}
         <CabecalhoPerfilBanner
           banner={banner}
+          cor={corBanner}
           style={{
             marginTop: -16,
             marginHorizontal: -16,
@@ -653,11 +674,7 @@ export default function PerfilPublicoConta() {
         <PressablePadrao
           accessibilityRole="button"
           accessibilityLabel="Compartilhar perfil"
-          accessibilityHint={
-            Platform.OS === "android"
-              ? "Compartilha seu nome de perfil, nível e conquistas com o link do NoPonto"
-              : "Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
-          }
+          accessibilityHint="Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
           accessibilityState={{ disabled: compartilhando }}
           disabled={compartilhando}
           onPress={() => void aoCompartilharPerfil()}
@@ -699,13 +716,9 @@ export default function PerfilPublicoConta() {
             { fontSize: 12, lineHeight: 16, textAlign: "center" },
           ]}
         >
-          {Platform.OS === "android"
-            ? salvo.nomePerfil
-              ? "Manda seu @, nível e conquistas com o link do NoPonto."
-              : "Manda seu nível e conquistas com o link do NoPonto."
-            : salvo.nomePerfil
-              ? "Imagem com seu @, nível e conquistas + link do NoPonto."
-              : "Imagem com seu nível e conquistas + link do NoPonto."}
+          {salvo.nomePerfil
+            ? "Imagem com seu @, nível e conquistas + link do NoPonto."
+            : "Imagem com seu nível e conquistas + link do NoPonto."}
         </Text>
         {/* Card em SVG fora da tela, so para gerar o PNG do
             compartilhamento (ver compartilharPerfil.tsx). */}
@@ -976,12 +989,19 @@ export default function PerfilPublicoConta() {
             Banner do perfil
           </Text>
           <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
-            Aparece atrás do seu nome e nível no card do perfil.
+            Aparece atrás do seu nome e nível no card do perfil. A
+            arte e a cor ficam salvas neste aparelho; por enquanto,
+            outras pessoas veem o banner padrão.
           </Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="Banner do perfil"
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {BANNERS_PERFIL.map((opcao) => {
               const escolhida = banner === opcao.id;
+              // Previa ja na cor escolhida, no par do tema atual:
+              // trocar a cor abaixo repinta estas previas na hora.
+              const paletaPrevia = escuro
+                ? resolverCorBannerPerfil(corBanner).escuro
+                : resolverCorBannerPerfil(corBanner).claro;
               return (
                 <PressablePadrao key={opcao.id} accessibilityRole="radio"
                   accessibilityLabel={`Banner ${opcao.rotulo}`}
@@ -989,14 +1009,85 @@ export default function PerfilPublicoConta() {
                   onPress={() => escolherBanner(opcao.id)}
                   android_ripple={{ color: "rgba(127,127,127,.16)" }}
                   style={{ width: "31%", borderRadius: 14, overflow: "hidden",
-                    borderWidth: 3, borderColor: escolhida ? "#FFC107" : "transparent",
-                    backgroundColor: escuro ? "#17212D" : "#FFF3CF" }}>
+                    borderWidth: 3, borderColor: escolhida ? paletaPrevia.bordaArte : "transparent",
+                    backgroundColor: paletaPrevia.fundo }}>
                   {/* Previa no mesmo enquadramento do banner: cena
                       circular inteira, sem corte nem ampliacao. */}
                   <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
                     style={{ width: "100%", height: 68 }} resizeMode="contain" />
                   <Text style={[secundario, { fontSize: 11, textAlign: "center", paddingVertical: 4,
                     fontWeight: escolhida ? "800" : "600" }]}>{opcao.rotulo}</Text>
+                </PressablePadrao>
+              );
+            })}
+          </View>
+
+          <Text style={[texto, { fontWeight: "700", lineHeight: 20 }]}>
+            Cor do banner
+          </Text>
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Cor do banner"
+            style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+          >
+            {CORES_BANNER_PERFIL.map((opcao) => {
+              const escolhida = corBanner === opcao.id;
+              const paleta = escuro ? opcao.escuro : opcao.claro;
+              return (
+                <PressablePadrao
+                  key={opcao.id}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`Cor do banner ${opcao.rotulo}`}
+                  accessibilityState={{ selected: escolhida }}
+                  onPress={() => escolherCorBanner(opcao.id)}
+                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                  style={{
+                    width: "31%",
+                    borderRadius: 14,
+                    alignItems: "center",
+                    gap: 6,
+                    paddingVertical: 10,
+                    paddingHorizontal: 4,
+                    // Fundo do swatch e o fundo real do banner no
+                    // tema atual; a borda marca a escolha sem
+                    // deslocar a grade (espessura sempre igual).
+                    backgroundColor: paleta.fundo,
+                    borderWidth: 3,
+                    borderColor: escolhida
+                      ? paleta.bordaArte
+                      : cores.bordaSuave,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 18,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: opcao.amostra,
+                      borderWidth: 2,
+                      borderColor: paleta.bordaArte,
+                    }}
+                  >
+                    <CheckSelecao
+                      selecionado={escolhida}
+                      tamanho={18}
+                      mostrarVazio={false}
+                    />
+                  </View>
+                  <Text
+                    numberOfLines={2}
+                    style={{
+                      color: cores.textoPrimario,
+                      fontSize: 12,
+                      lineHeight: 15,
+                      textAlign: "center",
+                      fontWeight: escolhida ? "800" : "600",
+                    }}
+                  >
+                    {opcao.rotulo}
+                  </Text>
                 </PressablePadrao>
               );
             })}

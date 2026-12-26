@@ -1,7 +1,6 @@
 import React from "react";
 import { Platform, Share, View } from "react-native";
 import * as FileSystem from "expo-file-system";
-import * as IntentLauncher from "expo-intent-launcher";
 import Svg, {
   Circle,
   ClipPath,
@@ -15,22 +14,36 @@ import Svg, {
 } from "react-native-svg";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 import { iniciaisPerfil } from "./perfilLocal";
+import {
+  resolverCorBannerPerfil,
+  type CorBannerPerfilId,
+} from "./ConteudoPerfil";
 
-// Compartilhar perfil com imagem, sem dependencia nova: o card e
-// desenhado em SVG (react-native-svg, ja no app), rasterizado com
-// toDataURL, gravado no cache com expo-file-system e entregue ao
-// compartilhamento nativo. So entra o que ja e publico no perfil:
-// @, avatar escolhido, banner, nivel/titulo, XP, conquistas em
-// destaque e o link do NoPonto. Login, e-mail, Instagram e
-// favoritos ficam fora, mesmo com o perfil publico.
+// Compartilhar perfil com imagem: o card e desenhado em SVG
+// (react-native-svg, ja no app), rasterizado com toDataURL e
+// gravado no cache com expo-file-system. So entra o que ja e
+// publico no perfil: @, avatar escolhido, banner e cor dele,
+// nivel/titulo, XP, conquistas em destaque e o link do NoPonto
+// (texto e link ja vao desenhados na imagem). Login, e-mail,
+// Instagram e favoritos ficam fora, mesmo com o perfil publico.
 //
-// Limite honesto da plataforma: o Share nativo do React Native so
-// anexa arquivo (url) no iOS. No Android ele manda so titulo e
-// mensagem -- e se a url do arquivo for passada, ela e colada no
-// texto, expondo o caminho interno. Por isso no Android a imagem
-// e gerada mas nao anexada: vai texto + link, e a tela avisa isso
-// no subtitulo do botao. Anexar imagem no Android pede
-// expo-sharing (dependencia nova, lockfile e APK novo).
+// Entrega por plataforma: no iOS o Share nativo do React Native
+// anexa o arquivo pela url. No Android ele nao anexa arquivo (e
+// colaria o caminho interno no texto), e o intent ACTION_SEND
+// montado a mao via expo-intent-launcher tambem nao funcionava:
+// o extra STREAM ia como string, nao como Uri parcelavel com
+// permissao de leitura, e os apps de destino ignoravam o anexo
+// (so chegava o texto). Quem anexa de verdade no Android e o
+// expo-sharing, que monta o intent com content URI e a flag de
+// leitura. Ele e modulo nativo: entra no package.json e so
+// funciona em APK novo que o inclua. Por isso o import e
+// dinamico, dentro de try/catch (ver carregarExpoSharing): uma
+// OTA com este JS rodando num APK antigo, sem o modulo nativo,
+// nao quebra na abertura nem ao compartilhar -- cai para texto +
+// link e quem chama avisa que foi sem a imagem. Atencao: a
+// dependencia precisa estar no bundle da OTA (require de pacote
+// ausente do node_modules nem compila); o que o try/catch cobre
+// e o nativo ausente no aparelho, nao o pacote ausente do build.
 
 export const LINK_NOPONTO =
   "https://uvaestudantes.github.io/noponto-website/";
@@ -59,6 +72,8 @@ export type DadosPerfilCompartilhavel = {
   // iniciais.
   avatarImagem?: string | null;
   bannerImagem?: string;
+  // Cor do banner escolhida em Editar perfil; sem ela, dourado.
+  corBanner?: CorBannerPerfilId;
   nivel: number;
   tituloNivel: string;
   xp: number;
@@ -147,7 +162,13 @@ export function CartaoPerfilCompartilhavel({
   svgRef: { current: any };
 }) {
   const { cores, escuro } = dados;
-  const fundoBanner = escuro ? "#17212D" : "#FFF3CF";
+  // Mesma paleta do banner na tela, no par do tema atual: a
+  // imagem sai com a cor que a pessoa escolheu, legivel no
+  // claro e no escuro.
+  const paletaBanner = escuro
+    ? resolverCorBannerPerfil(dados.corBanner).escuro
+    : resolverCorBannerPerfil(dados.corBanner).claro;
+  const fundoBanner = paletaBanner.fundo;
   const fundoTrilha = cores.fundoInput ?? cores.bordaSuave;
   const corLink = cores.textoDestaque ?? (escuro ? DOURADO : "#9A6B00");
   const nomeExibido = dados.nomePerfil
@@ -196,11 +217,11 @@ export function CartaoPerfilCompartilhavel({
         <Rect x={0} y={0} width={LARGURA} height={ALTURA} fill={cores.fundoCard} />
 
         {/* Banner escolhido, no mesmo enquadramento do card: cena
-            circular inteira a direita, fundo solido do tema. */}
+            circular inteira a direita, fundo na cor escolhida. */}
         <Rect x={0} y={0} width={LARGURA} height={410} fill={fundoBanner} />
-        <Circle cx={70} cy={20} r={260} fill={DOURADO} opacity={escuro ? 0.14 : 0.35} />
-        <Circle cx={560} cy={390} r={120} fill={DOURADO} opacity={escuro ? 0.1 : 0.22} />
-        <Circle cx={858} cy={205} r={178} fill={escuro ? "#101820" : "#FFFDF4"} />
+        <Circle cx={70} cy={20} r={260} fill={paletaBanner.mancha} />
+        <Circle cx={560} cy={390} r={120} fill={paletaBanner.mancha} />
+        <Circle cx={858} cy={205} r={178} fill={paletaBanner.fundoArte} />
         {dados.bannerImagem ? (
           <SvgImage
             href={dados.bannerImagem}
@@ -221,14 +242,14 @@ export function CartaoPerfilCompartilhavel({
           cy={205}
           r={178}
           fill="none"
-          stroke={escuro ? "rgba(255,193,7,.85)" : "#E8A90C"}
+          stroke={paletaBanner.bordaArte}
           strokeWidth={8}
         />
 
         {/* Marca: pin dourado + nome do app. */}
         <G>
           <Path d="M96 142 L64 92 A38 38 0 1 1 128 92 Z" fill={DOURADO} />
-          <Circle cx={96} cy={88} r={17} fill={escuro ? "#17212D" : "#FFFFFF"} />
+          <Circle cx={96} cy={88} r={17} fill={escuro ? fundoBanner : "#FFFFFF"} />
           <SvgText x={152} y={104} fontSize={60} fontWeight="900" fill={cores.textoPrimario}>
             NoPonto
           </SvgText>
@@ -542,12 +563,37 @@ async function gravarPngNoCache(base64: string): Promise<string> {
 export type ResultadoCompartilharPerfil = {
   compartilhado: boolean;
   comImagem: boolean;
-  // A imagem nao pode ser gerada/gravada e o compartilhamento foi
-  // so de texto e link: quem chama avisa a pessoa, sem fingir que
-  // a imagem foi junto. No Android isso fica false porque o texto
-  // e o comportamento esperado e ja avisado na tela.
+  // A imagem nao foi junto (nao gerou/gravou, ou o APK e antigo e
+  // nao tem o expo-sharing nativo) e o compartilhamento foi so de
+  // texto e link: quem chama avisa a pessoa, sem fingir que a
+  // imagem foi junto.
   imagemFalhou: boolean;
 };
+
+type ModuloExpoSharing = {
+  isAvailableAsync?: () => Promise<boolean>;
+  shareAsync: (
+    url: string,
+    opcoes?: { mimeType?: string; dialogTitle?: string },
+  ) => Promise<void>;
+};
+
+// Require dinamico de proposito, nao import no topo: o
+// expo-sharing e modulo nativo e um import estatico quebraria a
+// abertura do app numa OTA rodando em APK antigo sem ele. Aqui a
+// falha de carregar (nativo ausente) vira null e quem chama cai
+// para texto + link. O pacote precisa estar no package.json para
+// o Metro resolver o require no bundle; o que falta no APK
+// antigo e so a parte nativa.
+function carregarExpoSharing(): ModuloExpoSharing | null {
+  try {
+    // @ts-ignore -- modulo opcional em tempo de execucao (ver acima)
+    const modulo = require("expo-sharing") as ModuloExpoSharing; // eslint-disable-line @typescript-eslint/no-require-imports
+    return typeof modulo?.shareAsync === "function" ? modulo : null;
+  } catch {
+    return null;
+  }
+}
 
 export async function compartilharPerfil(
   dados: DadosPerfilCompartilhavel,
@@ -563,29 +609,36 @@ export async function compartilharPerfil(
     imagemFalhou = true;
   }
 
-  // Android: Share nativo nao anexa arquivo, entao a imagem vai
-  // pelo intent ACTION_SEND com content URI e permissao de leitura
-  // (expo-intent-launcher e expo-file-system ja estao no app).
+  // Android: a imagem vai pelo expo-sharing, que anexa o PNG de
+  // verdade (content URI + permissao de leitura). Sem caption: @,
+  // nivel, conquistas e link ja estao desenhados na imagem, e
+  // varios apps de destino descartam texto acompanhando imagem.
+  // Se o modulo nativo nao existir neste APK (OTA em versao
+  // antiga) ou recusar, cai para o texto + link abaixo, com
+  // imagemFalhou para a tela avisar.
   if (uriImagem && Platform.OS === "android") {
-    try {
-      const fs: any = FileSystem as any;
-      const contentUri =
-        typeof fs.getContentUriAsync === "function"
-          ? await fs.getContentUriAsync(uriImagem)
-          : uriImagem;
-      await IntentLauncher.startActivityAsync("android.intent.action.SEND", {
-        type: "image/png",
-        flags: 1,
-        extra: {
-          "android.intent.extra.STREAM": contentUri,
-          "android.intent.extra.TEXT": message,
-          "android.intent.extra.SUBJECT": title,
-        },
-      });
-      return { compartilhado: true, comImagem: true, imagemFalhou: false };
-    } catch {
-      imagemFalhou = true;
+    const Sharing = carregarExpoSharing();
+    if (Sharing) {
+      try {
+        const disponivel =
+          typeof Sharing.isAvailableAsync === "function"
+            ? await Sharing.isAvailableAsync()
+            : true;
+        if (disponivel) {
+          await Sharing.shareAsync(uriImagem, {
+            mimeType: "image/png",
+            dialogTitle: title,
+          });
+          // shareAsync nao distingue concluir de cancelar no
+          // Android; a folha abriu com a imagem, entao conta como
+          // compartilhado (igual ao comportamento anterior).
+          return { compartilhado: true, comImagem: true, imagemFalhou: false };
+        }
+      } catch {
+        // Cai para texto + link abaixo.
+      }
     }
+    imagemFalhou = true;
   }
   const anexarImagem = !!uriImagem && Platform.OS !== "android";
   try {
