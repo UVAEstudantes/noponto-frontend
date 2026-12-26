@@ -840,7 +840,7 @@ const ParadaSheet = ({
               <Segmentado
                 rotuloGrupo="Próximos veículos ou informações da parada"
                 opcoes={[
-                  { valor: "proximos", rotulo: tituloProximosVeiculos(modalTitulo) },
+                  { valor: "proximos", rotulo: "Próximos" },
                   { valor: "infos", rotulo: "Infos da parada" },
                 ]}
                 valor={abaFolha}

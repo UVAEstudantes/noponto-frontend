@@ -6,7 +6,9 @@ import {
   ErroAvaliacao,
   interpretarPaginaAvaliacoes,
   mesAnoAvaliacao,
+  normalizarEtiquetaPersonalizada,
   validarAvaliacao,
+  validarEtiquetaPersonalizada,
 } from "./avaliacoes";
 
 function resposta(status: number, corpo: unknown): Response {
@@ -30,7 +32,7 @@ test("resumo esconde média, distribuição e etiquetas com menos de cinco", () 
           nomeExibicao: "ana_no_rio",
           nick: "login_privado",
           nota: 5,
-          etiquetas: ["pontual", "etiqueta_inventada"],
+          etiquetas: ["pontual", "três palavras aqui"],
           comentario: "Passou no horário.",
           mesAno: "2026-12",
         },
@@ -61,7 +63,8 @@ test("resumo mostra média, distribuição e etiquetas a partir de cinco", () =>
       etiquetas: [
         { etiqueta: "lotada", total: 2 },
         { etiqueta: "pontual", total: 5 },
-        { etiqueta: "inventada", total: 9 },
+        { etiqueta: "bem ventilada", total: 9 },
+        { etiqueta: "três palavras aqui", total: 7 },
       ],
       comentarios: [],
       pagina: 1,
@@ -79,13 +82,14 @@ test("resumo mostra média, distribuição e etiquetas a partir de cinco", () =>
     { nota: 1, total: 0 },
   ]);
   assert.deepEqual(pagina.resumo.etiquetas, [
+    { etiqueta: "bem ventilada", total: 9 },
     { etiqueta: "pontual", total: 5 },
     { etiqueta: "lotada", total: 2 },
   ]);
   assert.equal(pagina.temMais, true);
 });
 
-test("etiquetas fechadas mudam por tipo de alvo e param em três", () => {
+test("etiquetas sugeridas mudam por tipo de alvo e param em três no total", () => {
   assert.deepEqual(
     etiquetasDoAlvo("linha").map((item) => item.valor),
     [
@@ -188,7 +192,7 @@ test("API lista público, busca a minha e salva/apaga na rota da conta", async (
       `${new URL(url).pathname}?${new URL(url).searchParams.toString()}`,
     ]),
     [
-      ["GET", "/avaliacoes?tipoAlvo=linha&alvoId=linha-838&modal=onibus&pagina=1&tamanho=10"],
+      ["GET", "/avaliacoes?tipoAlvo=linha&alvoId=linha-838&modal=onibus&pagina=1&tamanho=10&ordenacao=recentes"],
       ["GET", "/conta/avaliacoes/minha?tipoAlvo=linha&alvoId=linha-838&modal=onibus"],
       ["PUT", "/conta/avaliacoes?"],
       ["DELETE", "/conta/avaliacoes?tipoAlvo=parada&alvoId=parada-1"],
@@ -239,4 +243,46 @@ test("sem nome de exibição e offline têm mensagens claras", async () => {
     assert.match(erro.message, /Sem conexão/);
     return true;
   });
+});
+
+test("etiqueta personalizada tem até 2 palavras e conta no limite de três", () => {
+  assert.equal(normalizarEtiquetaPersonalizada("  bem   ventilada "), "bem ventilada");
+  assert.equal(normalizarEtiquetaPersonalizada("três palavras aqui"), null);
+  assert.match(validarEtiquetaPersonalizada("três palavras aqui") ?? "", /2 palavras/);
+  assert.equal(validarAvaliacao(5, "", ["pontual", "bem ventilada"]), null);
+  assert.match(
+    validarAvaliacao(5, "", ["pontual", "lotada", "bem ventilada", "segura"]) ?? "",
+    /máximo 3/,
+  );
+});
+
+test("listar manda ordenação e filtro de nota na query", async () => {
+  const urls: string[] = [];
+  const api = criarAvaliacoesApi(
+    async (url) => {
+      urls.push(url);
+      return resposta(200, {
+        totalAvaliacoes: 0,
+        media: null,
+        distribuicao: null,
+        etiquetas: null,
+        comentarios: [],
+        pagina: 1,
+        tamanho: 10,
+        totalComentarios: 0,
+      });
+    },
+    () => "https://api.exemplo.test",
+  );
+  await api.listar("parada", "parada-1", 1, undefined, undefined, {
+    ordenacao: "nota_maior",
+    nota: 5,
+  });
+  await api.listar("parada", "parada-1", 2, undefined, undefined, {
+    ordenacao: "antigas",
+    nota: null,
+  });
+  assert.match(urls[0], /ordenacao=nota_maior&nota=5/);
+  assert.match(urls[1], /ordenacao=antigas/);
+  assert.doesNotMatch(urls[1], /&nota=/);
 });

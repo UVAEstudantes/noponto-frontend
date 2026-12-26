@@ -132,6 +132,11 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
     nomeExibicao: "ana",
     instalacaoId: "inst-1",
   });
+  assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
+    senhaAtual: "nova senha longa",
+    codigoSeguranca: "ABCD-2345-6789-EFGH",
+    novaSenha: "outra senha longa",
+  });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
     senhaAtual: "senha longa",
     codigoRecuperacao: "ABCD-2345-6789-EFGH",
@@ -370,7 +375,7 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
       codigoRecuperacao: "WXYZ-2345-6789-ABCD",
     }),
     resposta(200, { codigoRecuperacao: "EFGH-2345-6789-JKLM" }),
-    resposta(204, null),
+    resposta(200, { codigoSeguranca: "WXYZ-2345-6789-ABCD" }),
     resposta(200, { versao: 3, favoritos: [favorita] }),
     resposta(200, { versao: 4, favoritos: [favorita] }),
     resposta(409, {
@@ -399,8 +404,17 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
     "EFGH-2345-6789-JKLM",
   );
   assert.deepEqual(
-    await api.trocarSenha("token-recuperado", "nova senha longa", "outra senha longa"),
-    { token: undefined, expiraEm: undefined },
+    await api.trocarSenha(
+      "token-recuperado",
+      "nova senha longa",
+      "ABCD-2345-6789-EFGH",
+      "outra senha longa",
+    ),
+    {
+      token: undefined,
+      expiraEm: undefined,
+      codigoSeguranca: "WXYZ-2345-6789-ABCD",
+    },
   );
   assert.equal((await api.obterFavoritos("token-recuperado")).versao, 3);
   assert.equal(
