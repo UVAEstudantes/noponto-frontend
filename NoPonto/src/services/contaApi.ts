@@ -16,6 +16,8 @@ export type SessaoContaResposta = {
   // Só vem na criação e na recuperação, uma única vez. Nunca é
   // guardado no aparelho junto da sessão.
   codigoRecuperacao?: string;
+  // Nome atual do contrato para o codigo de seguranca gerado.
+  codigoSeguranca?: string;
 };
 
 export type FavoritosContaResposta = {
@@ -102,8 +104,14 @@ export type ContaApi = {
   trocarSenha: (
     token: string,
     senhaAtual: string,
+    codigoSeguranca: string,
     novaSenha: string,
-  ) => Promise<{ token?: string; expiraEm?: string }>;
+  ) => Promise<{
+    token?: string;
+    expiraEm?: string;
+    // Codigo novo gerado na troca, mostrado uma unica vez.
+    codigoSeguranca?: string;
+  }>;
   obterFavoritos: (token: string) => Promise<FavoritosContaResposta>;
   enviarFavoritos: (
     token: string,
@@ -143,7 +151,7 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   recuperacao_invalida:
     "Não foi possível recuperar com esses dados. Confira o login e o código e tente de novo.",
   codigo_necessario:
-    "Sua conta ainda não tem código de recuperação. Gere um código com sua senha atual e depois apague a conta com a senha e o código.",
+    "Sua conta ainda não tem código de segurança. Crie o primeiro código com sua senha atual e depois continue.",
   versao_desatualizada:
     "Os favoritos mudaram em outro aparelho. Sincronizando de novo.",
   favoritos_desatualizados:
@@ -258,10 +266,12 @@ function sessaoValida(valor: unknown): SessaoContaResposta {
         ? corpo.expiraEm
         : undefined,
     codigoRecuperacao:
-      typeof corpo.codigoRecuperacao === "string" &&
-      corpo.codigoRecuperacao.trim()
-        ? corpo.codigoRecuperacao.trim()
-        : undefined,
+      typeof corpo.codigoSeguranca === "string" && corpo.codigoSeguranca.trim()
+        ? corpo.codigoSeguranca.trim()
+        : typeof corpo.codigoRecuperacao === "string" &&
+            corpo.codigoRecuperacao.trim()
+          ? corpo.codigoRecuperacao.trim()
+          : undefined,
   };
 }
 
@@ -283,9 +293,11 @@ function favoritosValidos(valor: unknown): FavoritosContaResposta | null {
 function codigoRecuperacaoValido(valor: unknown): string {
   const corpo = objeto(valor);
   const codigo =
-    typeof corpo?.codigoRecuperacao === "string"
-      ? corpo.codigoRecuperacao.trim()
-      : "";
+    typeof corpo?.codigoSeguranca === "string" && corpo.codigoSeguranca.trim()
+      ? corpo.codigoSeguranca.trim()
+      : typeof corpo?.codigoRecuperacao === "string"
+        ? corpo.codigoRecuperacao.trim()
+        : "";
   if (!codigo) {
     throw new ErroConta(
       "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
@@ -485,11 +497,11 @@ export function criarContaApi(
         }),
       );
     },
-    async trocarSenha(token, senhaAtual, novaSenha) {
+    async trocarSenha(token, senhaAtual, codigoSeguranca, novaSenha) {
       const corpo = objeto(
         await chamar("POST", "/conta/trocar-senha", {
           token,
-          corpo: { senhaAtual, novaSenha },
+          corpo: { senhaAtual, codigoSeguranca, novaSenha },
         }),
       );
       // O contrato não promete token novo; se vier, a sessão local
@@ -503,6 +515,14 @@ export function criarContaApi(
           typeof corpo?.expiraEm === "string" && corpo.expiraEm
             ? corpo.expiraEm
             : undefined,
+        codigoSeguranca:
+          typeof corpo?.codigoSeguranca === "string" &&
+          corpo.codigoSeguranca.trim()
+            ? corpo.codigoSeguranca.trim()
+            : typeof corpo?.codigoRecuperacao === "string" &&
+                corpo.codigoRecuperacao.trim()
+              ? corpo.codigoRecuperacao.trim()
+              : undefined,
       };
     },
     async obterFavoritos(token) {

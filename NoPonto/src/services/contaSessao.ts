@@ -69,8 +69,9 @@ export type ContaSessao = {
   trocarSenha: (
     sessao: SessaoConta,
     senhaAtual: string,
+    codigoSeguranca: string,
     novaSenha: string,
-  ) => Promise<SessaoConta>;
+  ) => Promise<{ sessao: SessaoConta; codigoSeguranca?: string }>;
   sair: (sessao: SessaoConta) => Promise<{ revogouNoServidor: boolean }>;
   apagarConta: (
     sessao: SessaoConta,
@@ -168,7 +169,7 @@ export function criarContaSessao(deps: {
       await deps.api.sair(sessao.token).catch(() => {});
       throw new ErroConta(
         acao === "criar"
-          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar, use o login e a senha que você acabou de criar e gere um código de recuperação no Perfil."
+          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use o login e a senha que você acabou de criar."
           : acao === "recuperar"
             ? "Sua senha foi trocada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use a nova senha."
             : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
@@ -247,20 +248,23 @@ export function criarContaSessao(deps: {
     regenerarCodigoRecuperacao: (sessao, senhaAtual) =>
       deps.api.regenerarCodigoRecuperacao(sessao.token, senhaAtual),
 
-    async trocarSenha(sessao, senhaAtual, novaSenha) {
+    async trocarSenha(sessao, senhaAtual, codigoSeguranca, novaSenha) {
       const resposta = await deps.api.trocarSenha(
         sessao.token,
         senhaAtual,
+        normalizarCodigoRecuperacao(codigoSeguranca),
         novaSenha,
       );
-      if (!resposta.token) return sessao;
+      if (!resposta.token) {
+        return { sessao, codigoSeguranca: resposta.codigoSeguranca };
+      }
       const atualizada: SessaoConta = {
         ...sessao,
         token: resposta.token,
         expiraEm: resposta.expiraEm ?? sessao.expiraEm,
       };
       await guardar(atualizada).catch(() => {});
-      return atualizada;
+      return { sessao: atualizada, codigoSeguranca: resposta.codigoSeguranca };
     },
 
     async sair(sessao) {

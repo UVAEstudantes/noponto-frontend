@@ -105,6 +105,8 @@ export default function PerfilTela() {
     >
       <ScrollView
         ref={scrollRef}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         contentContainerStyle={{
           padding: 18,
           paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
