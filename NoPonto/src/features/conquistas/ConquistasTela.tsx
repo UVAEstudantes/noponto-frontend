@@ -82,7 +82,7 @@ function Insignia({
   });
   const imagem = trofeu.imagem;
   const nomeVisivel =
-    trofeu.oculto && !conquistado ? "Troféu oculto" : trofeu.nome;
+    trofeu.nome;
 
   const face = (conteudo: React.ReactNode, rotacao: Animated.AnimatedInterpolation<string>) => (
     <Animated.View
@@ -446,10 +446,10 @@ export default function ConquistasTela() {
                   style={[
                     card,
                     {
-                      // Detalhe dentro do proprio card, na mesma
-                      // posicao da grade: so a altura expande, a
-                      // largura continua a da coluna.
-                      width: "48%",
+                      // Detalhe expande em largura e um pouco em
+                      // altura: a linha de duas vira uma so, com o
+                      // card ocupando a largura inteira.
+                      width: expandido ? "100%" : "48%",
                       alignItems: "center",
                       borderColor: expandido
                         ? "#FFC107"
@@ -465,13 +465,13 @@ export default function ConquistasTela() {
                       { fontWeight: "800", textAlign: "center", fontSize: 14 },
                     ]}
                   >
-                    {oculto ? "???" : trofeu.nome}
+                    {trofeu.nome}
                   </Text>
                   <Text
                     style={[secundario, { fontSize: 12, textAlign: "center" }]}
                   >
                     {oculto
-                      ? "Troféu oculto"
+                      ? "Troféu oculto · ??? XP"
                       : `${trofeu.xp} XP · raridade ainda medindo`}
                   </Text>
                   <BotaoDemo
@@ -491,7 +491,7 @@ export default function ConquistasTela() {
                         ]}
                       >
                         {oculto
-                          ? "Um troféu escondido. Descubra jogando, sem pressa."
+                          ? "Tem algo escondido aqui. O nome é só uma pista, o resto você descobre usando o app."
                           : trofeu.descricao}
                       </Text>
                       {!oculto ? (

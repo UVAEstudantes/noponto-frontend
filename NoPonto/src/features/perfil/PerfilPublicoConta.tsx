@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Keyboard, Text, TextInput, View } from "react-native";
+import { Image, Keyboard, Text, TextInput, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   CircleHelp,
   Eye,
@@ -41,6 +42,7 @@ import {
   TagNivel,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
+import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 
 // Personalizar perfil: no Perfil fica o card de resumo (avatar,
 // nome, publico/privado e o que aparece para outras pessoas); o
@@ -236,6 +238,30 @@ function LinhaChave({
   );
 }
 
+// Banner do card do perfil: 5 artes reaproveitando as insignias,
+// so atras da parte do nome/nivel. Escolha salva neste aparelho.
+export const BANNERS_PERFIL = [
+  { id: "baia", rotulo: "Baía", imagem: "barcas" },
+  { id: "ceu", rotulo: "Céu de nota 5", imagem: "ceuNota5" },
+  { id: "busao", rotulo: "Busão", imagem: "onibus" },
+  { id: "trilhos", rotulo: "Trilhos", imagem: "trem" },
+  { id: "farol", rotulo: "Farol", imagem: "vigilante" },
+] as const;
+export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
+const CHAVE_BANNER = "@noponto/banner-perfil-v1";
+
+function FundoBanner({ banner, escuro }: { banner: BannerPerfilId; escuro: boolean }) {
+  const opcao = BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderRadius: 18, overflow: "hidden" }}>
+      <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
+        style={{ width: "100%", height: "100%", opacity: escuro ? 0.5 : 0.62 }} resizeMode="cover" />
+      <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0,
+        backgroundColor: escuro ? "rgba(10,14,20,.55)" : "rgba(255,255,255,.48)" }} />
+    </View>
+  );
+}
+
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
@@ -247,6 +273,16 @@ export default function PerfilPublicoConta() {
   const [leitura, setLeitura] = useState(0);
   const lock = useRef(false);
   const conquistas = useEstadoConquistas();
+  const [banner, setBanner] = useState<BannerPerfilId>("baia");
+  useEffect(() => {
+    void AsyncStorage.getItem(CHAVE_BANNER).then((valor) => {
+      if (BANNERS_PERFIL.some((b) => b.id === valor)) setBanner(valor as BannerPerfilId);
+    }).catch(() => {});
+  }, []);
+  const escolherBanner = (id: BannerPerfilId) => {
+    setBanner(id);
+    void AsyncStorage.setItem(CHAVE_BANNER, id).catch(() => {});
+  };
 
   useEffect(() => {
     let ativo = true;
@@ -386,6 +422,8 @@ export default function PerfilPublicoConta() {
   return (
     <>
       <View style={card}>
+        <View style={{ position: "relative", borderRadius: 18, padding: 12, margin: -6 }}>
+          <FundoBanner banner={banner} escuro={escuro} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           <AvatarUsuario
             nome={salvo.nomePerfil || sessao.nomeExibicao || "voce"}
@@ -449,6 +487,7 @@ export default function PerfilPublicoConta() {
                 : "Outras pessoas veem só avatar e nome nos comentários."}
             </Text>
           </View>
+        </View>
         </View>
         <BarraNivel estado={conquistas} />
         <DestaqueConquistas estado={conquistas} />
@@ -755,6 +794,33 @@ export default function PerfilPublicoConta() {
               </Text>
             </>
           )}
+
+          <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>
+            Banner do perfil
+          </Text>
+          <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+            Aparece atrás do seu nome e nível no card do perfil.
+          </Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Banner do perfil"
+            style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {BANNERS_PERFIL.map((opcao) => {
+              const escolhida = banner === opcao.id;
+              return (
+                <PressablePadrao key={opcao.id} accessibilityRole="radio"
+                  accessibilityLabel={`Banner ${opcao.rotulo}`}
+                  accessibilityState={{ selected: escolhida }}
+                  onPress={() => escolherBanner(opcao.id)}
+                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                  style={{ width: "31%", borderRadius: 14, overflow: "hidden",
+                    borderWidth: 3, borderColor: escolhida ? "#FFC107" : "transparent" }}>
+                  <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
+                    style={{ width: "100%", height: 54 }} resizeMode="cover" />
+                  <Text style={[secundario, { fontSize: 11, textAlign: "center", paddingVertical: 4,
+                    fontWeight: escolhida ? "800" : "600" }]}>{opcao.rotulo}</Text>
+                </PressablePadrao>
+              );
+            })}
+          </View>
 
           {!!erro && (
             <Text

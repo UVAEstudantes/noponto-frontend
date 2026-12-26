@@ -13,6 +13,11 @@ export type EstadoConquistas = {
   // app fechar ou outra janela estiver na frente, a celebracao
   // aparece na proxima abertura em vez de se perder.
   celebrar: string[];
+  // A fila de celebracao ja foi vista nesta versao do app. Sem esta
+  // marca, estado salvo com a fila vazia (ex.: a celebracao ficou
+  // atras de outra janela e nunca apareceu) semeia os conquistados
+  // mais uma vez, para a pessoa ver de verdade.
+  celebracaoVista?: boolean;
 };
 
 export const estadoVazio: EstadoConquistas = {
@@ -39,10 +44,18 @@ export function normalizarEstado(value: unknown): EstadoConquistas {
   // conquistados, porque parte deles foi ganha antes de existir a
   // celebracao global e nunca foi vista. Depois disso o campo existe
   // (mesmo vazio) e nada re-celebra.
-  const celebrar = Array.isArray(v.celebrar)
-    ? [...new Set(v.celebrar.filter((id) => conquistados.includes(id)))]
-    : [...conquistados];
-  return { conquistados, destaque, celebrar };
+  const filaSalva = Array.isArray(v.celebrar)
+    ? v.celebrar.filter((id) => conquistados.includes(id))
+    : [];
+  const celebrar = v.celebracaoVista
+    ? [...new Set(filaSalva)]
+    : [...new Set([...filaSalva, ...conquistados])];
+  return {
+    conquistados,
+    destaque,
+    celebrar,
+    celebracaoVista: v.celebracaoVista === true,
+  };
 }
 
 // Loja compartilhada do estado: quem salva (tela de conquistas,
