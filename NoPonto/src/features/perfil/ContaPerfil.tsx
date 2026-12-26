@@ -1520,8 +1520,10 @@ export default function ContaPerfil({
               >
                 <Clock3 size={24} color={cores.textoDestaque} />
                 <Text style={[secundario, { flex: 1 }]}>
-                  O NoPonto ainda está em beta e libera 8 contas novas por
-                  dia. O limite de hoje já foi atingido.
+                  O NoPonto ainda está em beta e libera até 3 contas
+                  novas por dia neste aparelho. Esse limite é só deste
+                  aparelho, não um limite geral para todo mundo, e o de
+                  hoje já foi atingido aqui.
                 </Text>
               </View>
               <Text style={secundario}>
