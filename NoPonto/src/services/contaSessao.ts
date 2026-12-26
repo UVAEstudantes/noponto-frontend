@@ -41,13 +41,23 @@ export type ResultadoAutenticacao = {
   codigoRecuperacao?: string;
 };
 
+// Cadastro acima do limite do beta vira solicitação de aprovação:
+// não há token, nada é guardado no aparelho e a tela só avisa.
+export type ResultadoCriacaoConta =
+  | ({ pendenteAprovacao: false } & ResultadoAutenticacao)
+  | {
+      pendenteAprovacao: true;
+      nick: string;
+      nomeExibicao: string | null;
+    };
+
 export type ContaSessao = {
   restaurar: () => Promise<ResultadoRestaurarSessao>;
   criar: (
     nick: string,
     senha: string,
     nomeExibicao: string,
-  ) => Promise<ResultadoAutenticacao>;
+  ) => Promise<ResultadoCriacaoConta>;
   disponibilidade: (pedido: {
     nick?: string;
     nomeExibicao?: string;
@@ -69,8 +79,9 @@ export type ContaSessao = {
   trocarSenha: (
     sessao: SessaoConta,
     senhaAtual: string,
+    codigoRecuperacao: string,
     novaSenha: string,
-  ) => Promise<SessaoConta>;
+  ) => Promise<{ sessao: SessaoConta; codigoRecuperacao?: string }>;
   sair: (sessao: SessaoConta) => Promise<{ revogouNoServidor: boolean }>;
   apagarConta: (
     sessao: SessaoConta,
@@ -130,51 +141,85 @@ export function criarContaSessao(deps: {
     await deps.armazenamento.gravar(JSON.stringify(sessao));
   }
 
-  async function autenticar(
-    acao: "criar" | "entrar" | "recuperar",
-    nick: string,
-    senha: string,
-    codigoRecuperacao?: string,
-    nomeExibicao?: string,
-  ): Promise<ResultadoAutenticacao> {
-    const instalacaoId = await deps.obterInstalacaoId();
-    const resposta =
-      acao === "criar"
-        ? await deps.api.criar(
-            normalizarNick(nick),
-            senha,
-            normalizarNomeExibicao(nomeExibicao ?? ""),
-            instalacaoId,
-          )
-        : acao === "recuperar"
-          ? await deps.api.recuperar(
-              normalizarNick(nick),
-              normalizarCodigoRecuperacao(codigoRecuperacao ?? ""),
-              senha,
-              instalacaoId,
-            )
-          : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
-    const sessao: SessaoConta = {
-      nick: resposta.nick,
-      nomeExibicao: resposta.nomeExibicao ?? null,
-      token: resposta.token,
-      expiraEm: resposta.expiraEm,
-    };
+  async function guardarOuRevogar(
+    sessao: SessaoConta,
+    mensagemFalha: string,
+  ): Promise<void> {
     try {
       await guardar(sessao);
     } catch {
       // A conta pode já existir no servidor. Revoga o token que não
       // deu para guardar e orienta entrar de novo, sem fingir sucesso.
       await deps.api.sair(sessao.token).catch(() => {});
-      throw new ErroConta(
-        acao === "criar"
-          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar, use o login e a senha que você acabou de criar e gere um código de recuperação no Perfil."
-          : acao === "recuperar"
-            ? "Sua senha foi trocada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use a nova senha."
-            : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
-        { codigo: "sessao_nao_guardada" },
-      );
+      throw new ErroConta(mensagemFalha, { codigo: "sessao_nao_guardada" });
     }
+  }
+
+  async function criarConta(
+    nick: string,
+    senha: string,
+    nomeExibicao: string,
+  ): Promise<ResultadoCriacaoConta> {
+    const resposta = await deps.api.criar(
+      normalizarNick(nick),
+      senha,
+      normalizarNomeExibicao(nomeExibicao),
+      await deps.obterInstalacaoId(),
+    );
+    // Limite do beta atingido: solicitação enviada para aprovação,
+    // sem token e sem sessão guardada neste aparelho.
+    if (resposta.pendenteAprovacao) {
+      return {
+        pendenteAprovacao: true,
+        nick: resposta.nick,
+        nomeExibicao: resposta.nomeExibicao,
+      };
+    }
+    const sessao: SessaoConta = {
+      nick: resposta.nick,
+      nomeExibicao: resposta.nomeExibicao ?? null,
+      token: resposta.token,
+      expiraEm: resposta.expiraEm,
+    };
+    await guardarOuRevogar(
+      sessao,
+      "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use o login e a senha que você acabou de criar.",
+    );
+    return {
+      pendenteAprovacao: false,
+      sessao,
+      codigoRecuperacao: resposta.codigoRecuperacao,
+    };
+  }
+
+  async function autenticar(
+    acao: "entrar" | "recuperar",
+    nick: string,
+    senha: string,
+    codigoRecuperacao?: string,
+  ): Promise<ResultadoAutenticacao> {
+    const instalacaoId = await deps.obterInstalacaoId();
+    const resposta =
+      acao === "recuperar"
+        ? await deps.api.recuperar(
+            normalizarNick(nick),
+            normalizarCodigoRecuperacao(codigoRecuperacao ?? ""),
+            senha,
+            instalacaoId,
+          )
+        : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
+    const sessao: SessaoConta = {
+      nick: resposta.nick,
+      nomeExibicao: resposta.nomeExibicao ?? null,
+      token: resposta.token,
+      expiraEm: resposta.expiraEm,
+    };
+    await guardarOuRevogar(
+      sessao,
+      acao === "recuperar"
+        ? "Sua senha foi trocada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use a nova senha."
+        : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
+    );
     return { sessao, codigoRecuperacao: resposta.codigoRecuperacao };
   }
 
@@ -218,7 +263,7 @@ export function criarContaSessao(deps: {
     },
 
     criar: (nick, senha, nomeExibicao) =>
-      autenticar("criar", nick, senha, undefined, nomeExibicao),
+      criarConta(nick, senha, nomeExibicao),
 
     disponibilidade: async (pedido) =>
       deps.api.disponibilidade(
@@ -247,20 +292,23 @@ export function criarContaSessao(deps: {
     regenerarCodigoRecuperacao: (sessao, senhaAtual) =>
       deps.api.regenerarCodigoRecuperacao(sessao.token, senhaAtual),
 
-    async trocarSenha(sessao, senhaAtual, novaSenha) {
+    async trocarSenha(sessao, senhaAtual, codigoRecuperacao, novaSenha) {
       const resposta = await deps.api.trocarSenha(
         sessao.token,
         senhaAtual,
+        normalizarCodigoRecuperacao(codigoRecuperacao),
         novaSenha,
       );
-      if (!resposta.token) return sessao;
+      if (!resposta.token) {
+        return { sessao, codigoRecuperacao: resposta.codigoRecuperacao };
+      }
       const atualizada: SessaoConta = {
         ...sessao,
         token: resposta.token,
         expiraEm: resposta.expiraEm ?? sessao.expiraEm,
       };
       await guardar(atualizada).catch(() => {});
-      return atualizada;
+      return { sessao: atualizada, codigoRecuperacao: resposta.codigoRecuperacao };
     },
 
     async sair(sessao) {

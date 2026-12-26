@@ -1,13 +1,18 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
+import { formatarTempoEspera } from "./tempoEspera";
 
 // Avaliações de linha e de parada/estação. Contrato do backend:
 //   GET    /avaliacoes?tipoAlvo=linha|parada&alvoId=<id>&modal=<opcional>
-//          &pagina=1&tamanho=10   (público)
+//          &pagina=1&tamanho=10&ordenacao=recentes|antigas|nota_maior|
+//          nota_menor&nota=1..5 (filtro opcional)   (público)
 //          -> { totalAvaliacoes, media, distribuicao, etiquetas,
 //               comentarios: [{ nomeExibicao, nota, etiquetas,
 //                               comentario, mesAno }],
 //               pagina, tamanho, totalComentarios }
+//          A lista traz TODAS as avaliacoes visiveis, inclusive as
+//          sem comentario (so nota, ou nota e etiquetas): comentario
+//          vazio nao esconde a avaliacao da lista nem da contagem.
 //          Com menos de 5 avaliações media/distribuicao/etiquetas vêm
 //          null e os comentários continuam aparecendo; a regra também
 //          é aplicada aqui, mesmo se o servidor mandar os números.
@@ -25,9 +30,11 @@ export const COMENTARIO_MAXIMO = 280;
 export const MINIMO_PARA_RESUMO = 5;
 export const TAMANHO_PAGINA_AVALIACOES = 10;
 
-// Etiquetas fechadas por tipo de alvo, no máximo 3 por avaliação: a
-// tela só oferece estas e o envio só aceita estas.
+// Etiquetas sugeridas por tipo de alvo, no máximo 3 por avaliação
+// no total: a pessoa pode trocar qualquer uma por uma etiqueta
+// própria de até 2 palavras.
 export const MAXIMO_ETIQUETAS = 3;
+export const ETIQUETA_PERSONALIZADA_MAXIMO = 28;
 
 export const ETIQUETAS_LINHA = [
   { valor: "pontual", rotulo: "Pontual" },
@@ -51,9 +58,54 @@ export const ETIQUETAS_PARADA = [
   { valor: "informacao_clara", rotulo: "Informação clara" },
 ] as const;
 
-export type EtiquetaAvaliacao =
+export type EtiquetaSugerida =
   | (typeof ETIQUETAS_LINHA)[number]["valor"]
   | (typeof ETIQUETAS_PARADA)[number]["valor"];
+// Sugerida ou texto próprio de até 2 palavras.
+export type EtiquetaAvaliacao = string;
+
+export type OrdenacaoAvaliacoes =
+  | "recentes"
+  | "antigas"
+  | "nota_maior"
+  | "nota_menor";
+
+export const ORDENACOES_AVALIACOES: {
+  valor: OrdenacaoAvaliacoes;
+  rotulo: string;
+}[] = [
+  { valor: "recentes", rotulo: "Mais recentes" },
+  { valor: "antigas", rotulo: "Mais antigas" },
+  { valor: "nota_maior", rotulo: "Maior nota" },
+  { valor: "nota_menor", rotulo: "Menor nota" },
+];
+
+// Normaliza a etiqueta própria: espaços únicos, sem pontas, até 2
+// palavras. Devolve null quando não serve como etiqueta.
+export function normalizarEtiquetaPersonalizada(
+  valor: string,
+): string | null {
+  const limpa = valor.trim().replace(/\s+/g, " ");
+  if (!limpa || limpa.length > ETIQUETA_PERSONALIZADA_MAXIMO) return null;
+  if (limpa.split(" ").length > 2) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N} -]*$/u.test(limpa)) return null;
+  return limpa;
+}
+
+export function validarEtiquetaPersonalizada(valor: string): string | null {
+  const limpa = valor.trim().replace(/\s+/g, " ");
+  if (!limpa) return "Escreva a etiqueta antes de adicionar.";
+  if (limpa.split(" ").length > 2) {
+    return "A etiqueta pode ter no máximo 2 palavras.";
+  }
+  if (limpa.length > ETIQUETA_PERSONALIZADA_MAXIMO) {
+    return `A etiqueta pode ter no máximo ${ETIQUETA_PERSONALIZADA_MAXIMO} caracteres.`;
+  }
+  if (!normalizarEtiquetaPersonalizada(limpa)) {
+    return "Use só letras, números, espaço e hífen na etiqueta.";
+  }
+  return null;
+}
 
 export function etiquetasDoAlvo(tipoAlvo: TipoAlvoAvaliacao) {
   return tipoAlvo === "linha" ? ETIQUETAS_LINHA : ETIQUETAS_PARADA;
@@ -124,6 +176,11 @@ export function validarAvaliacao(
   if (etiquetas.length > MAXIMO_ETIQUETAS) {
     return `Escolha no máximo ${MAXIMO_ETIQUETAS} etiquetas.`;
   }
+  for (const etiqueta of etiquetas) {
+    if (ETIQUETAS_VALIDAS.has(etiqueta)) continue;
+    const invalida = validarEtiquetaPersonalizada(etiqueta);
+    if (invalida) return invalida;
+  }
   if (!Number.isInteger(nota) || nota < 1 || nota > 5) {
     return "Escolha uma nota de 1 a 5 estrelas.";
   }
@@ -144,17 +201,25 @@ function etiquetasValidas(
   tipoAlvo?: TipoAlvoAvaliacao,
 ): EtiquetaAvaliacao[] {
   if (!Array.isArray(valor)) return [];
-  const validas = tipoAlvo
+  const sugeridas = tipoAlvo
     ? new Set<string>(etiquetasDoAlvo(tipoAlvo).map((item) => item.valor))
     : ETIQUETAS_VALIDAS;
   const vistas = new Set<string>();
   const resultado: EtiquetaAvaliacao[] = [];
   for (const item of valor) {
-    if (typeof item === "string" && validas.has(item) && !vistas.has(item)) {
-      vistas.add(item);
-      resultado.push(item as EtiquetaAvaliacao);
-      if (resultado.length >= MAXIMO_ETIQUETAS) break;
-    }
+    if (typeof item !== "string") continue;
+    // Sugerida do outro alvo não entra; texto próprio válido entra.
+    const etiqueta = sugeridas.has(item)
+      ? item
+      : ETIQUETAS_VALIDAS.has(item)
+        ? null
+        : normalizarEtiquetaPersonalizada(item);
+    if (!etiqueta) continue;
+    const chave = etiqueta.toLocaleLowerCase("pt-BR");
+    if (vistas.has(chave)) continue;
+    vistas.add(chave);
+    resultado.push(etiqueta);
+    if (resultado.length >= MAXIMO_ETIQUETAS) break;
   }
   return resultado;
 }
@@ -169,8 +234,12 @@ function avaliacaoValida(
   const corpo = objeto(valor);
   if (!corpo) return null;
   const nomeExibicao =
-    typeof corpo.nomeExibicao === "string" ? corpo.nomeExibicao.trim() : "";
-  const nota = Number(corpo.nota);
+    typeof corpo.nomeExibicao === "string" && corpo.nomeExibicao.trim()
+      ? corpo.nomeExibicao.trim()
+      : typeof corpo.nome === "string"
+        ? corpo.nome.trim()
+        : "";
+  const nota = Number(corpo.nota ?? corpo.estrelas);
   if (
     (nomeObrigatorio && !nomeExibicao) ||
     !Number.isInteger(nota) ||
@@ -183,11 +252,14 @@ function avaliacaoValida(
     id: typeof corpo.id === "string" ? corpo.id : "",
     nomeExibicao,
     nota,
-    etiquetas: etiquetasValidas(corpo.etiquetas, tipoAlvo),
+    etiquetas: etiquetasValidas(corpo.etiquetas ?? corpo.tags, tipoAlvo),
+    // Sem comentario continua sendo avaliacao: texto vazio, item na lista.
     comentario:
       typeof corpo.comentario === "string"
         ? corpo.comentario.trim().slice(0, COMENTARIO_MAXIMO)
-        : "",
+        : typeof corpo.texto === "string"
+          ? corpo.texto.trim().slice(0, COMENTARIO_MAXIMO)
+          : "",
     criadoEm:
       typeof corpo.criadoEm === "string" && corpo.criadoEm
         ? corpo.criadoEm
@@ -207,22 +279,28 @@ function etiquetasResumoValidas(
   valor: unknown,
   tipoAlvo?: TipoAlvoAvaliacao,
 ): ResumoAvaliacoes["etiquetas"] {
-  const validas = tipoAlvo
+  const sugeridas = tipoAlvo
     ? new Set<string>(etiquetasDoAlvo(tipoAlvo).map((item) => item.valor))
     : ETIQUETAS_VALIDAS;
   const resultado: ResumoAvaliacoes["etiquetas"] = [];
-  const registrar = (etiqueta: string, totalBruto: unknown) => {
+  const registrar = (bruta: string, totalBruto: unknown) => {
     const total = Number(totalBruto);
+    const etiqueta = sugeridas.has(bruta)
+      ? bruta
+      : ETIQUETAS_VALIDAS.has(bruta)
+        ? null
+        : normalizarEtiquetaPersonalizada(bruta);
     if (
-      validas.has(etiqueta) &&
+      etiqueta &&
       Number.isFinite(total) &&
       total > 0 &&
-      !resultado.some((item) => item.etiqueta === etiqueta)
+      !resultado.some(
+        (item) =>
+          item.etiqueta.toLocaleLowerCase("pt-BR") ===
+          etiqueta.toLocaleLowerCase("pt-BR"),
+      )
     ) {
-      resultado.push({
-        etiqueta: etiqueta as EtiquetaAvaliacao,
-        total: Math.floor(total),
-      });
+      resultado.push({ etiqueta, total: Math.floor(total) });
     }
   };
   if (Array.isArray(valor)) {
@@ -302,11 +380,16 @@ export function interpretarPaginaAvaliacoes(
       : 0;
   const mostrarResumo = total >= MINIMO_PARA_RESUMO;
   const mediaBruta = Number(corpo.media);
-  const comentarios = Array.isArray(corpo.comentarios)
-    ? corpo.comentarios
-        .map((item) => avaliacaoValida(item, true, tipoAlvo))
-        .filter((item): item is AvaliacaoPublica => !!item)
-    : [];
+  const listaBruta = Array.isArray(corpo.avaliacoes)
+    ? corpo.avaliacoes
+    : Array.isArray(corpo.comentarios)
+      ? corpo.comentarios
+      : Array.isArray(corpo.itens)
+        ? corpo.itens
+        : [];
+  const comentarios = listaBruta
+    .map((item) => avaliacaoValida(item, true, tipoAlvo))
+    .filter((item): item is AvaliacaoPublica => !!item);
   const paginaBruta = Number(corpo.pagina);
   const pagina =
     Number.isInteger(paginaBruta) && paginaBruta > 0
@@ -317,11 +400,18 @@ export function interpretarPaginaAvaliacoes(
     Number.isInteger(tamanhoBruto) && tamanhoBruto > 0
       ? tamanhoBruto
       : TAMANHO_PAGINA_AVALIACOES;
-  const totalComentariosBruto = Number(corpo.totalComentarios);
+  const totalComentariosBruto = Number(
+    corpo.totalComentarios ?? corpo.totalLista,
+  );
   const totalComentarios =
     Number.isFinite(totalComentariosBruto) && totalComentariosBruto >= 0
       ? Math.floor(totalComentariosBruto)
       : comentarios.length;
+  // Com a lista de avaliacoes (com ou sem comentario), a paginacao
+  // segue o total de avaliacoes; no formato antigo, o de comentarios.
+  const totalLista = Array.isArray(corpo.avaliacoes)
+    ? Math.max(total, totalComentarios)
+    : totalComentarios;
   return {
     resumo: {
       total,
@@ -339,7 +429,7 @@ export function interpretarPaginaAvaliacoes(
     comentarios,
     minhaAvaliacao: null,
     pagina,
-    temMais: pagina * tamanho < totalComentarios,
+    temMais: pagina * tamanho < totalLista,
   };
 }
 
@@ -377,6 +467,7 @@ export type AvaliacoesApi = {
     pagina: number,
     token?: string,
     modal?: string,
+    opcoes?: { ordenacao?: OrdenacaoAvaliacoes; nota?: number | null },
   ) => Promise<PaginaAvaliacoes>;
   salvar: (
     token: string,
@@ -408,7 +499,8 @@ const MENSAGENS_CODIGO: Record<string, string> = {
     "As avaliações estão bloqueadas para a sua conta no momento.",
   nota_invalida: "Escolha uma nota de 1 a 5 estrelas.",
   comentario_longo: `O comentário pode ter no máximo ${COMENTARIO_MAXIMO} caracteres.`,
-  etiqueta_invalida: "Escolha apenas as etiquetas da lista.",
+  etiqueta_invalida:
+    "Confira as etiquetas: no máximo 3, e a própria com até 2 palavras.",
   limite_avaliacoes: "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.",
 };
 
@@ -464,12 +556,23 @@ export function criarAvaliacoesApi(
         : typeof registro?.codigo === "string"
           ? registro.codigo
           : undefined;
+    const esperaSegundos = Number(
+      registro?.retryAfterSeconds ??
+        response.headers.get("retry-after") ??
+        NaN,
+    );
+    const mensagemLimite =
+      Number.isFinite(esperaSegundos) && esperaSegundos > 0
+        ? `Muitas tentativas em pouco tempo. Aguarde cerca de ${formatarTempoEspera(esperaSegundos)} e tente de novo.`
+        : MENSAGENS_CODIGO.limite_avaliacoes;
     const mensagem =
-      (codigo && MENSAGENS_CODIGO[codigo]) ||
+      (response.status === 429
+        ? mensagemLimite
+        : codigo && MENSAGENS_CODIGO[codigo]) ||
       (response.status === 401
         ? "Entre na sua conta no Perfil para avaliar."
         : response.status === 429
-          ? MENSAGENS_CODIGO.limite_avaliacoes
+          ? mensagemLimite
           : response.status >= 500
             ? "O servidor do NoPonto está indisponível agora. Tente de novo em instantes."
             : "Não foi possível concluir agora. Tente de novo em instantes.");
@@ -485,10 +588,23 @@ export function criarAvaliacoesApi(
     (modal ? `&modal=${encodeURIComponent(modal)}` : "");
 
   return {
-    async listar(tipoAlvo, alvoId, pagina, token, modal) {
+    async listar(tipoAlvo, alvoId, pagina, token, modal, opcoes) {
+      const ordenacao = ORDENACOES_AVALIACOES.some(
+        (item) => item.valor === opcoes?.ordenacao,
+      )
+        ? opcoes?.ordenacao
+        : "recentes";
+      const notaFiltro =
+        opcoes?.nota != null &&
+        Number.isInteger(opcoes.nota) &&
+        opcoes.nota >= 1 &&
+        opcoes.nota <= 5
+          ? opcoes.nota
+          : null;
       const corpo = await chamar(
         "GET",
-        `/avaliacoes?${consulta(tipoAlvo, alvoId, modal)}&pagina=${pagina}&tamanho=${TAMANHO_PAGINA_AVALIACOES}`,
+        `/avaliacoes?${consulta(tipoAlvo, alvoId, modal)}&pagina=${pagina}&tamanho=${TAMANHO_PAGINA_AVALIACOES}&ordenacao=${ordenacao}` +
+          (notaFiltro ? `&nota=${notaFiltro}` : ""),
       );
       const resultado = interpretarPaginaAvaliacoes(corpo, pagina, tipoAlvo);
       if (token) {

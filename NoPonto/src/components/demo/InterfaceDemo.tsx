@@ -82,7 +82,10 @@ export function BotaoDemo({
       accessibilityLabel={label}
       disabled={disabled}
       accessibilityState={{ disabled }}
-      onPress={onPress}
+      onPress={() => {
+        Keyboard.dismiss();
+        onPress();
+      }}
       android_ripple={{ color: "rgba(127,127,127,.18)" }}
       style={{
         minHeight: 48,
@@ -202,7 +205,18 @@ export function PainelDemo({
           justifyContent: "flex-start",
         }}
       >
+        {/* Tocar fora do painel fecha so o teclado: nao executa acao
+            nenhuma e nao fecha o painel. */}
+        <PressablePadrao
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          semRipple
+          semEscala
+          onPress={() => Keyboard.dismiss()}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+        />
         <KeyboardAvoidingView
+          pointerEvents="box-none"
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={{
             flex: alturaComTeclado === undefined ? 1 : 0,

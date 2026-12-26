@@ -100,7 +100,7 @@ export default function LinhasDaParada({ paradaId, nome, onFocarLinha }: {
             <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 20, fontWeight: "800" }}>Linhas nesta parada</Text>
             <Text style={{ color: temaAtual === "escuro" ? "#B8C2CC" : "#596575", fontSize: 14, lineHeight: 21, marginTop: 5 }}>{nome ?? "Parada"}{linhas !== null && !erro ? ` · ${grupos.length} ${grupos.length === 1 ? "linha" : "linhas"}` : ""}</Text>
           </View><BotaoFechar rotulo="Fechar" onPress={() => setAbertaId(null)} /></View>
-          <ScrollView nestedScrollEnabled style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 36 }}>
+          <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 36 }}>
             {erro ? <EstadoErro titulo="Não foi possível consultar as linhas" descricao="Confira sua conexão e tente de novo." aoTentarNovamente={() => setTentativa(v => v + 1)} />
               : linhas === null ? <View accessibilityLabel="Carregando linhas da parada" style={{ paddingVertical: 6 }}>
                 {[0,1,2].map(i => <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>

@@ -1,6 +1,7 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
 import { lerFavoritos, type LinhaFavorita } from "./favoritos";
+import { formatarTempoEspera } from "./tempoEspera";
 
 // Cliente da conta opcional. Fica separado do api.ts genérico porque o
 // contrato usa o campo `erro`, DELETE com corpo e mensagens próprias;
@@ -13,10 +14,26 @@ export type SessaoContaResposta = {
   nomeExibicao?: string | null;
   token: string;
   expiraEm?: string;
-  // Só vem na criação e na recuperação, uma única vez. Nunca é
-  // guardado no aparelho junto da sessão.
+  // Só vem preenchido quando um código novo nasce: na criação, na
+  // recuperação e no primeiro login depois da aprovação (ou de conta
+  // antiga ainda sem código), uma única vez. Nunca é guardado no
+  // aparelho junto da sessão.
   codigoRecuperacao?: string;
 };
+
+// Cadastro acima do limite do beta (8 contas novas por dia) não
+// cria sessão: a conta entra como solicitação e aguarda aprovação.
+// A resposta vem marcada como pendente_aprovacao e sem token.
+export type CriacaoContaResposta =
+  | ({ pendenteAprovacao: false } & SessaoContaResposta)
+  | {
+      pendenteAprovacao: true;
+      nick: string;
+      nomeExibicao: string | null;
+    };
+
+export const MENSAGEM_CONTA_PENDENTE_APROVACAO =
+  "Sua conta ainda está aguardando aprovação. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.";
 
 export type FavoritosContaResposta = {
   versao: number;
@@ -66,7 +83,7 @@ export type ContaApi = {
     senha: string,
     nomeExibicao: string,
     instalacaoId: string,
-  ) => Promise<SessaoContaResposta>;
+  ) => Promise<CriacaoContaResposta>;
   // Só diz se está livre, sem revelar se o conflito é com o login ou
   // com o nome de exibição de alguém.
   disponibilidade: (
@@ -102,8 +119,14 @@ export type ContaApi = {
   trocarSenha: (
     token: string,
     senhaAtual: string,
+    codigoRecuperacao: string,
     novaSenha: string,
-  ) => Promise<{ token?: string; expiraEm?: string }>;
+  ) => Promise<{
+    token?: string;
+    expiraEm?: string;
+    // Código novo gerado na troca, mostrado uma única vez.
+    codigoRecuperacao?: string;
+  }>;
   obterFavoritos: (token: string) => Promise<FavoritosContaResposta>;
   enviarFavoritos: (
     token: string,
@@ -133,6 +156,9 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   senha_igual_nick: "A senha não pode ser igual ao login.",
   credenciais_invalidas:
     "Login ou senha incorretos. Confira os dois e tente de novo.",
+  // Conta criada acima do limite do beta, ainda sem aprovação:
+  // entrar só funciona depois que a solicitação for aprovada.
+  pendente_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
   senha_incorreta: "Senha atual incorreta. Confira e tente de novo.",
   limite_conta: "Muitas tentativas em pouco tempo.",
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
@@ -143,7 +169,7 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   recuperacao_invalida:
     "Não foi possível recuperar com esses dados. Confira o login e o código e tente de novo.",
   codigo_necessario:
-    "Sua conta ainda não tem código de recuperação. Gere um código com sua senha atual e depois apague a conta com a senha e o código.",
+    "Sua conta ainda não tem código de segurança. Crie o primeiro código com sua senha atual e depois continue.",
   versao_desatualizada:
     "Os favoritos mudaram em outro aparelho. Sincronizando de novo.",
   favoritos_desatualizados:
@@ -159,7 +185,11 @@ export function textoEsperaConta(segundos?: number): string {
     return `Aguarde ${valor} ${valor === 1 ? "segundo" : "segundos"} e tente de novo.`;
   }
   const minutos = Math.ceil(segundos / 60);
-  return `Aguarde cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e tente de novo.`;
+  if (minutos < 60) {
+    return `Aguarde cerca de ${minutos} ${minutos === 1 ? "minuto" : "minutos"} e tente de novo.`;
+  }
+  // Espera longa em h/min (23h29), nunca "1409 minutos".
+  return `Aguarde cerca de ${formatarTempoEspera(segundos)} e tente de novo.`;
 }
 
 function mensagemDoCodigo(codigo: string | undefined, status: number): string {
@@ -230,6 +260,33 @@ function objeto(valor: unknown): Record<string, unknown> | null {
   return valor && typeof valor === "object" && !Array.isArray(valor)
     ? (valor as Record<string, unknown>)
     : null;
+}
+
+// Contrato da pendência: cadastro acima do limite responde 202 com
+// status pendente_aprovacao e sem token; login de conta ainda
+// pendente responde 403 com erro e status pendente_aprovacao.
+function pendenteAprovacao(valor: unknown): boolean {
+  const corpo = objeto(valor);
+  if (!corpo) return false;
+  return (
+    corpo.status === "pendente_aprovacao" ||
+    corpo.erro === "pendente_aprovacao"
+  );
+}
+
+function textoDoCorpo(
+  corpo: Record<string, unknown> | null,
+  campo: string,
+): string | null {
+  const valor = corpo?.[campo];
+  return typeof valor === "string" && valor.trim() ? valor.trim() : null;
+}
+
+function erroPendenteAprovacao(): ErroConta {
+  return new ErroConta(MENSAGEM_CONTA_PENDENTE_APROVACAO, {
+    status: 403,
+    codigo: "pendente_aprovacao",
+  });
 }
 
 function sessaoValida(valor: unknown): SessaoContaResposta {
@@ -381,12 +438,21 @@ export function criarContaApi(
 
   return {
     async criar(nick, senha, nomeExibicao, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/criar", {
-          corpo: { nick, senha, nomeExibicao, instalacaoId },
-          nomeGenerico: true,
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/criar", {
+        corpo: { nick, senha, nomeExibicao, instalacaoId },
+        nomeGenerico: true,
+      });
+      // Limite do beta atingido: solicitação enviada, sem token e
+      // sem sessão. A tela avisa e a pessoa tenta entrar depois.
+      if (pendenteAprovacao(bruto)) {
+        const corpo = objeto(bruto);
+        return {
+          pendenteAprovacao: true,
+          nick: textoDoCorpo(corpo, "nick") ?? nick,
+          nomeExibicao: textoDoCorpo(corpo, "nomeExibicao") ?? nomeExibicao,
+        };
+      }
+      return { ...sessaoValida(bruto), pendenteAprovacao: false };
     },
     async disponibilidade(pedido, instalacaoId) {
       const corpo = objeto(
@@ -424,11 +490,13 @@ export function criarContaApi(
       return salvo;
     },
     async entrar(nick, senha, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/entrar", {
-          corpo: { nick, senha, instalacaoId },
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/entrar", {
+        corpo: { nick, senha, instalacaoId },
+      });
+      // Conta ainda aguardando aprovação não entra, mesmo que a
+      // resposta venha sem erro HTTP: o aviso precisa ser claro.
+      if (pendenteAprovacao(bruto)) throw erroPendenteAprovacao();
+      return sessaoValida(bruto);
     },
     async eu(token) {
       const corpo = objeto(await chamar("GET", "/conta/eu", { token }));
@@ -466,16 +534,16 @@ export function criarContaApi(
       });
     },
     async recuperar(nick, codigoRecuperacao, novaSenha, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/recuperar", {
-          corpo: {
-            nick,
-            codigoRecuperacao,
-            novaSenha,
-            ...(instalacaoId ? { instalacaoId } : {}),
-          },
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/recuperar", {
+        corpo: {
+          nick,
+          codigoRecuperacao,
+          novaSenha,
+          ...(instalacaoId ? { instalacaoId } : {}),
+        },
+      });
+      if (pendenteAprovacao(bruto)) throw erroPendenteAprovacao();
+      return sessaoValida(bruto);
     },
     async regenerarCodigoRecuperacao(token, senhaAtual) {
       return codigoRecuperacaoValido(
@@ -485,11 +553,11 @@ export function criarContaApi(
         }),
       );
     },
-    async trocarSenha(token, senhaAtual, novaSenha) {
+    async trocarSenha(token, senhaAtual, codigoRecuperacao, novaSenha) {
       const corpo = objeto(
         await chamar("POST", "/conta/trocar-senha", {
           token,
-          corpo: { senhaAtual, novaSenha },
+          corpo: { senhaAtual, codigoRecuperacao, novaSenha },
         }),
       );
       // O contrato não promete token novo; se vier, a sessão local
@@ -502,6 +570,11 @@ export function criarContaApi(
         expiraEm:
           typeof corpo?.expiraEm === "string" && corpo.expiraEm
             ? corpo.expiraEm
+            : undefined,
+        codigoRecuperacao:
+          typeof corpo?.codigoRecuperacao === "string" &&
+          corpo.codigoRecuperacao.trim()
+            ? corpo.codigoRecuperacao.trim()
             : undefined,
       };
     },

@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   Text,
   TextInput,
   View,
   type ViewStyle,
 } from "react-native";
 import { router } from "expo-router";
-import { Star } from "lucide-react-native";
+import { Check, CircleHelp, Plus, Star, X } from "lucide-react-native";
+import EstrelasNota from "@/src/components/ui/EstrelasNota";
+import Segmentado from "@/src/components/ui/Segmentado";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
@@ -15,14 +18,19 @@ import {
   avaliacoesApi,
   COMENTARIO_MAXIMO,
   ErroAvaliacao,
+  ETIQUETA_PERSONALIZADA_MAXIMO,
   etiquetasDoAlvo,
   MAXIMO_ETIQUETAS,
   mesAnoAvaliacao,
   MINIMO_PARA_RESUMO,
+  normalizarEtiquetaPersonalizada,
+  ORDENACOES_AVALIACOES,
   rotuloEtiqueta,
   validarAvaliacao,
+  validarEtiquetaPersonalizada,
   type AvaliacaoPublica,
   type EtiquetaAvaliacao,
+  type OrdenacaoAvaliacoes,
   type PaginaAvaliacoes,
   type TipoAlvoAvaliacao,
 } from "@/src/services/avaliacoes";
@@ -33,55 +41,6 @@ import { hapticConfirmacao } from "@/src/utils/haptics";
 // Seção de avaliações reutilizada na tela da linha e na folha da
 // parada/estação. Quem avalia aparece só pelo nome de exibição; o
 // login nunca é pedido nem mostrado aqui.
-
-function Estrelas({
-  nota,
-  tamanho = 16,
-  onEscolher,
-}: {
-  nota: number;
-  tamanho?: number;
-  onEscolher?: (nota: number) => void;
-}) {
-  const { cores } = useVisualDemo();
-  return (
-    <View
-      style={{ flexDirection: "row", gap: onEscolher ? 2 : 1 }}
-      accessibilityRole={onEscolher ? undefined : "text"}
-      accessibilityLabel={onEscolher ? undefined : `Nota ${nota} de 5`}
-    >
-      {[1, 2, 3, 4, 5].map((valor) => {
-        const estrela = (
-          <Star
-            size={tamanho}
-            color={valor <= nota ? "#E6A700" : cores.textoSecundario}
-            fill={valor <= nota ? "#FFC107" : "transparent"}
-          />
-        );
-        if (!onEscolher) return <View key={valor}>{estrela}</View>;
-        return (
-          <PressablePadrao
-            key={valor}
-            accessibilityRole="button"
-            accessibilityLabel={`${valor} ${valor === 1 ? "estrela" : "estrelas"}`}
-            accessibilityState={{ selected: nota === valor }}
-            onPress={() => onEscolher(valor)}
-            android_ripple={{ color: "rgba(127,127,127,.16)", borderless: true }}
-            style={{
-              width: 46,
-              height: 46,
-              borderRadius: 23,
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            {estrela}
-          </PressablePadrao>
-        );
-      })}
-    </View>
-  );
-}
 
 function BotaoAvaliacao({
   children,
@@ -119,7 +78,11 @@ function BotaoAvaliacao({
       accessibilityLabel={children}
       accessibilityState={{ disabled: disabled || ocupado, busy: ocupado }}
       disabled={disabled || ocupado}
-      onPress={onPress}
+      onPress={() => {
+        // Executa e fecha o teclado junto (comentario, filtros).
+        Keyboard.dismiss();
+        onPress();
+      }}
       android_ripple={{ color: "rgba(127,127,127,.18)" }}
       style={{
         flex: 1,
@@ -147,6 +110,67 @@ function BotaoAvaliacao({
         }}
       >
         {children}
+      </Text>
+    </PressablePadrao>
+  );
+}
+
+function ChipEscolha({
+  rotulo,
+  selecionado,
+  onPress,
+  estrela = false,
+}: {
+  rotulo: string;
+  selecionado: boolean;
+  onPress: () => void;
+  estrela?: boolean;
+}) {
+  const { cores, escuro } = useVisualDemo();
+  return (
+    <PressablePadrao
+      accessibilityRole="radio"
+      accessibilityLabel={rotulo}
+      accessibilityState={{ selected: selecionado }}
+      onPress={onPress}
+      android_ripple={{ color: "rgba(127,127,127,.16)" }}
+      style={{
+        minHeight: 38,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 4,
+        borderRadius: 999,
+        borderWidth: 1.5,
+        borderColor: selecionado ? "#B48200" : cores.borda,
+        backgroundColor: selecionado
+          ? "#FFC107"
+          : escuro
+            ? cores.fundoInput
+            : "#FFFFFF",
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        shadowColor: "#000",
+        shadowOpacity: selecionado ? 0.14 : 0,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 2 },
+        elevation: selecionado ? 2 : 0,
+      }}
+    >
+      {estrela ? (
+        <Star
+          size={14}
+          color={selecionado ? "#302600" : "#B48200"}
+          fill={selecionado ? "#302600" : "#FFC107"}
+        />
+      ) : null}
+      <Text
+        style={{
+          color: selecionado ? "#302600" : cores.textoPrimario,
+          fontSize: 13,
+          fontWeight: selecionado ? "800" : "700",
+        }}
+      >
+        {rotulo}
       </Text>
     </PressablePadrao>
   );
@@ -183,6 +207,13 @@ export default function AvaliacoesSecao({
   const [erroFormulario, setErroFormulario] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [confirmandoApagar, setConfirmandoApagar] = useState(false);
+  const [ordenacao, setOrdenacao] = useState<OrdenacaoAvaliacoes>("recentes");
+  const [notaFiltro, setNotaFiltro] = useState<number | null>(null);
+  const [ajudaMediaAberta, setAjudaMediaAberta] = useState(false);
+  const [etiquetaPersonalizada, setEtiquetaPersonalizada] = useState("");
+  const [erroEtiqueta, setErroEtiqueta] = useState("");
+  const ordenacaoRef = useRef<OrdenacaoAvaliacoes>("recentes");
+  const notaFiltroRef = useRef<number | null>(null);
   const lock = useRef(false);
   const geracao = useRef(0);
 
@@ -199,6 +230,7 @@ export default function AvaliacoesSecao({
           pagina,
           tokenAtual,
           modal,
+          { ordenacao: ordenacaoRef.current, nota: notaFiltroRef.current },
         );
         if (geracao.current !== minhaGeracao) return;
         setDados(resultado);
@@ -238,6 +270,11 @@ export default function AvaliacoesSecao({
     setFormularioAberto(false);
     setConfirmandoApagar(false);
     setFeedback("");
+    setOrdenacao("recentes");
+    ordenacaoRef.current = "recentes";
+    setNotaFiltro(null);
+    notaFiltroRef.current = null;
+    setAjudaMediaAberta(false);
     void (async () => {
       let token: string | undefined;
       try {
@@ -263,16 +300,70 @@ export default function AvaliacoesSecao({
     setEtiquetas(minha?.etiquetas ?? []);
     setComentario(minha?.comentario ?? "");
     setErroFormulario("");
+    setEtiquetaPersonalizada("");
+    setErroEtiqueta("");
     setConfirmandoApagar(false);
     setFormularioAberto(true);
   };
 
+  const trocarOrdenacao = (nova: OrdenacaoAvaliacoes) => {
+    if (nova === ordenacaoRef.current) return;
+    ordenacaoRef.current = nova;
+    setOrdenacao(nova);
+    void carregar(1, sessao?.token);
+  };
+
+  const trocarNotaFiltro = (nova: number | null) => {
+    if (nova === notaFiltroRef.current) return;
+    notaFiltroRef.current = nova;
+    setNotaFiltro(nova);
+    void carregar(1, sessao?.token);
+  };
+
   const alternarEtiqueta = (etiqueta: EtiquetaAvaliacao) => {
-    setEtiquetas((atuais) =>
-      atuais.includes(etiqueta)
-        ? atuais.filter((item) => item !== etiqueta)
-        : [...atuais, etiqueta],
+    setErroEtiqueta("");
+    setEtiquetas((atuais) => {
+      if (atuais.includes(etiqueta)) {
+        return atuais.filter((item) => item !== etiqueta);
+      }
+      if (atuais.length >= MAXIMO_ETIQUETAS) {
+        setErroEtiqueta(
+          `Você já escolheu ${MAXIMO_ETIQUETAS} etiquetas. Toque em uma escolhida para tirar e liberar espaço.`,
+        );
+        return atuais;
+      }
+      return [...atuais, etiqueta];
+    });
+  };
+
+  const adicionarEtiquetaPersonalizada = () => {
+    Keyboard.dismiss();
+    const invalida = validarEtiquetaPersonalizada(etiquetaPersonalizada);
+    if (invalida) {
+      setErroEtiqueta(invalida);
+      return;
+    }
+    const nova = normalizarEtiquetaPersonalizada(etiquetaPersonalizada)!;
+    const jaTem = etiquetas.some(
+      (item) =>
+        item.toLocaleLowerCase("pt-BR") === nova.toLocaleLowerCase("pt-BR") ||
+        rotuloEtiqueta(item).toLocaleLowerCase("pt-BR") ===
+          nova.toLocaleLowerCase("pt-BR"),
     );
+    if (jaTem) {
+      setErroEtiqueta("Essa etiqueta já está escolhida.");
+      return;
+    }
+    if (etiquetas.length >= MAXIMO_ETIQUETAS) {
+      setErroEtiqueta(
+        `Você já escolheu ${MAXIMO_ETIQUETAS} etiquetas. Toque em uma escolhida para tirar e liberar espaço.`,
+      );
+      return;
+    }
+    setEtiquetas((atuais) => [...atuais, nova]);
+    setEtiquetaPersonalizada("");
+    setErroEtiqueta("");
+    hapticConfirmacao();
   };
 
   const salvar = async () => {
@@ -341,6 +432,39 @@ export default function AvaliacoesSecao({
   };
 
   const resumo = dados?.resumo;
+  // A propria avaliacao aparece na lista mesmo sem comentario e
+  // mesmo se a lista publica nao trouxer o item: nome, estrelas,
+  // etiquetas e mes/ano, marcada como sua. Se ja estiver na lista
+  // (mesmo nome de exibicao), nao duplica.
+  const comentariosExibidos = (() => {
+    const nome = sessao?.nomeExibicao;
+    if (
+      !minha ||
+      minha.oculta ||
+      !nome ||
+      (notaFiltro !== null && minha.nota !== notaFiltro) ||
+      comentarios.some(
+        (item) =>
+          item.nomeExibicao.toLocaleLowerCase("pt-BR") ===
+          nome.toLocaleLowerCase("pt-BR"),
+      )
+    ) {
+      return comentarios;
+    }
+    const propria: AvaliacaoPublica = {
+      ...minha,
+      nomeExibicao: nome,
+      minha: true,
+    };
+    if (ordenacao === "antigas") return [...comentarios, propria];
+    if (ordenacao === "nota_maior" || ordenacao === "nota_menor") {
+      const ordenados = [...comentarios, propria].sort((a, b) =>
+        ordenacao === "nota_maior" ? b.nota - a.nota : a.nota - b.nota,
+      );
+      return ordenados;
+    }
+    return [propria, ...comentarios];
+  })();
   return (
     <View style={[card, style]}>
       <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
@@ -388,13 +512,59 @@ export default function AvaliacoesSecao({
               primeira.
             </Text>
           ) : resumo.media === null ? (
-            <Text style={secundario}>
-              Ainda há poucas avaliações para mostrar a média. São{" "}
-              {resumo.total}{" "}
-              {resumo.total === 1 ? "avaliação" : "avaliações"} até agora; a
-              média e as etiquetas mais citadas aparecem a partir de{" "}
-              {MINIMO_PARA_RESUMO} avaliações.
-            </Text>
+            <View style={{ gap: 6 }}>
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Text style={[secundario, { flex: 1 }]}>
+                  {resumo.total}{" "}
+                  {resumo.total === 1 ? "avaliação" : "avaliações"} até
+                  agora. Ainda há poucas para mostrar a média.
+                </Text>
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Por que a média ainda não aparece?"
+                  accessibilityState={{ expanded: ajudaMediaAberta }}
+                  onPress={() => setAjudaMediaAberta((valor) => !valor)}
+                  android_ripple={{
+                    color: "rgba(127,127,127,.16)",
+                    borderless: true,
+                  }}
+                  hitSlop={8}
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <CircleHelp size={20} color={cores.textoSecundario} />
+                </PressablePadrao>
+              </View>
+              {ajudaMediaAberta && (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={[
+                    secundario,
+                    {
+                      fontSize: 13,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: cores.bordaSuave,
+                      backgroundColor: cores.fundoInput,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                    },
+                  ]}
+                >
+                  A média e as etiquetas mais citadas só aparecem a partir
+                  de {MINIMO_PARA_RESUMO} avaliações, para uma ou duas
+                  notas não representarem {rotuloAlvo} inteiro. Os
+                  comentários já aparecem abaixo.
+                </Text>
+              )}
+            </View>
           ) : (
             <View style={{ gap: 8 }}>
               <View
@@ -407,7 +577,7 @@ export default function AvaliacoesSecao({
                   })}
                 </Text>
                 <View style={{ gap: 2 }}>
-                  <Estrelas nota={Math.round(resumo.media)} tamanho={18} />
+                  <EstrelasNota nota={Math.round(resumo.media)} tamanho={18} />
                   <Text style={[secundario, { fontSize: 13 }]}>
                     {resumo.total} avaliações
                   </Text>
@@ -416,12 +586,32 @@ export default function AvaliacoesSecao({
               {resumo.distribuicao && (
                 <View style={{ gap: 3 }}>
                   {resumo.distribuicao.map((item) => (
-                    <View
+                    <PressablePadrao
                       key={item.nota}
+                      accessibilityRole="radio"
+                      accessibilityLabel={`Filtrar avaliações de ${item.nota} ${item.nota === 1 ? "estrela" : "estrelas"}`}
+                      accessibilityState={{
+                        selected: notaFiltro === item.nota,
+                      }}
+                      onPress={() =>
+                        trocarNotaFiltro(
+                          notaFiltro === item.nota ? null : item.nota,
+                        )
+                      }
+                      android_ripple={{ color: "rgba(127,127,127,.14)" }}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 8,
+                        minHeight: 30,
+                        borderRadius: 8,
+                        paddingHorizontal: 6,
+                        backgroundColor:
+                          notaFiltro === item.nota
+                            ? escuro
+                              ? "rgba(255,193,7,.16)"
+                              : "#FFF3C4"
+                            : "transparent",
                       }}
                     >
                       <Text style={[secundario, { fontSize: 12, width: 52 }]}>
@@ -452,7 +642,7 @@ export default function AvaliacoesSecao({
                       <Text style={[secundario, { fontSize: 12, width: 28, textAlign: "right" }]}>
                         {item.total}
                       </Text>
-                    </View>
+                    </PressablePadrao>
                   ))}
                 </View>
               )}
@@ -480,9 +670,84 @@ export default function AvaliacoesSecao({
             </View>
           )}
 
-          {comentarios.length > 0 && (
+          {resumo.total > 0 && (
+            <View style={{ gap: 8 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+              >
+                <Text
+                  style={[texto, { fontSize: 14, fontWeight: "800", flex: 1 }]}
+                >
+                  Avaliações
+                </Text>
+                {carregando && (
+                  <ActivityIndicator size="small" color={cores.textoDestaque} />
+                )}
+              </View>
+              <Text style={[secundario, { fontSize: 12, fontWeight: "700" }]}>
+                Ordenar por
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {ORDENACOES_AVALIACOES.map((item) => (
+                  <ChipEscolha
+                    key={item.valor}
+                    rotulo={item.rotulo}
+                    selecionado={ordenacao === item.valor}
+                    onPress={() => trocarOrdenacao(item.valor)}
+                  />
+                ))}
+              </View>
+              <Text style={[secundario, { fontSize: 12, fontWeight: "700" }]}>
+                Filtrar por nota
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                <ChipEscolha
+                  rotulo="Todas"
+                  selecionado={notaFiltro === null}
+                  onPress={() => trocarNotaFiltro(null)}
+                />
+                {[5, 4, 3, 2, 1].map((valor) => (
+                  <ChipEscolha
+                    key={valor}
+                    rotulo={String(valor)}
+                    estrela
+                    selecionado={notaFiltro === valor}
+                    onPress={() =>
+                      trocarNotaFiltro(notaFiltro === valor ? null : valor)
+                    }
+                  />
+                ))}
+              </View>
+            </View>
+          )}
+
+          {resumo.total > 0 && comentariosExibidos.length === 0 && !carregando && (
+            <View style={{ gap: 10 }}>
+              <Text style={secundario}>
+                {notaFiltro
+                  ? `Nenhuma avaliação de ${notaFiltro} ${notaFiltro === 1 ? "estrela" : "estrelas"} por aqui ainda.`
+                  : "Nenhuma avaliação para mostrar agora."}
+              </Text>
+              {notaFiltro !== null && (
+                <View style={{ flexDirection: "row" }}>
+                  <BotaoAvaliacao
+                    variante="secundario"
+                    onPress={() => trocarNotaFiltro(null)}
+                  >
+                    Limpar filtro de nota
+                  </BotaoAvaliacao>
+                </View>
+              )}
+            </View>
+          )}
+
+          {comentariosExibidos.length > 0 && (
             <View style={{ gap: 14 }}>
-              {comentarios.map((item, indice) => (
+              {comentariosExibidos.map((item, indice) => (
                 <View
                   key={item.id || `${item.nomeExibicao}-${indice}`}
                   style={{
@@ -520,11 +785,38 @@ export default function AvaliacoesSecao({
                       </Text>
                     ) : null}
                   </View>
-                  <Estrelas nota={item.nota} />
+                  <EstrelasNota nota={item.nota} tamanho={16} />
                   {item.etiquetas.length > 0 && (
-                    <Text style={[secundario, { fontSize: 13 }]}>
-                      {item.etiquetas.map(rotuloEtiqueta).join(" · ")}
-                    </Text>
+                    <View
+                      style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+                    >
+                      {item.etiquetas.map((etiqueta) => (
+                        <View
+                          key={etiqueta}
+                          style={{
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: escuro
+                              ? "rgba(255,193,7,.35)"
+                              : "#E3B505",
+                            backgroundColor: escuro
+                              ? "rgba(255,193,7,.12)"
+                              : "#FFF7D6",
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                          }}
+                        >
+                          <Text
+                            style={[
+                              texto,
+                              { fontSize: 12, fontWeight: "700" },
+                            ]}
+                          >
+                            {rotuloEtiqueta(etiqueta)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   )}
                   {!!item.comentario && (
                     <Text style={[texto, { lineHeight: 21 }]}>
@@ -612,11 +904,35 @@ export default function AvaliacoesSecao({
             Você aparece como @{sessao?.nomeExibicao}. Escolha a nota e, se
             quiser, etiquetas e um comentário curto.
           </Text>
-          <Estrelas nota={nota} tamanho={30} onEscolher={setNota} />
-          <Text style={[secundario, { fontSize: 13 }]}>
-            Escolha até {MAXIMO_ETIQUETAS} etiquetas.
-          </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          <EstrelasNota nota={nota} tamanho={32} onEscolher={setNota} />
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <Text style={[secundario, { fontSize: 13, flex: 1 }]}>
+              Etiquetas (opcional)
+            </Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                secundario,
+                {
+                  fontSize: 12,
+                  fontWeight: "800",
+                  color:
+                    etiquetas.length >= MAXIMO_ETIQUETAS
+                      ? cores.textoDestaque
+                      : cores.textoSecundario,
+                },
+              ]}
+            >
+              {etiquetas.length} de {MAXIMO_ETIQUETAS}
+            </Text>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
             {etiquetasDoAlvo(tipoAlvo).map((etiqueta) => {
               const escolhida = etiquetas.includes(etiqueta.valor);
               const bloqueada =
@@ -626,37 +942,163 @@ export default function AvaliacoesSecao({
                   key={etiqueta.valor}
                   accessibilityRole="checkbox"
                   accessibilityLabel={etiqueta.rotulo}
-                  accessibilityState={{
-                    checked: escolhida,
-                    disabled: bloqueada,
-                  }}
-                  disabled={bloqueada}
+                  accessibilityState={{ checked: escolhida }}
                   onPress={() => alternarEtiqueta(etiqueta.valor)}
                   android_ripple={{ color: "rgba(127,127,127,.16)" }}
                   style={{
-                    minHeight: 40,
-                    justifyContent: "center",
+                    minHeight: 44,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
                     borderRadius: 999,
-                    borderWidth: 1,
-                    borderColor: escolhida
-                      ? cores.textoDestaque
-                      : cores.bordaSuave,
+                    borderWidth: 1.5,
+                    // Escolhida e amarelo cheio com check: a selecao
+                    // aparece na hora, nos dois temas, sem depender de
+                    // um fundo clarinho quase invisivel.
+                    borderColor: escolhida ? "#B48200" : cores.borda,
                     backgroundColor: escolhida
-                      ? escuro
-                        ? "rgba(255,193,7,.16)"
-                        : "#FFF3C4"
-                      : cores.fundoInput,
-                    paddingHorizontal: 12,
-                    paddingVertical: 7,
+                      ? "#FFC107"
+                      : escuro
+                        ? cores.fundoInput
+                        : "#FFFFFF",
+                    paddingHorizontal: 14,
+                    paddingVertical: 9,
                     opacity: bloqueada ? 0.45 : 1,
+                    shadowColor: "#000",
+                    shadowOpacity: escolhida ? 0.16 : 0,
+                    shadowRadius: 5,
+                    shadowOffset: { width: 0, height: 2 },
+                    elevation: escolhida ? 3 : 0,
                   }}
                 >
-                  <Text style={[texto, { fontSize: 13, fontWeight: "700" }]}>
+                  {escolhida ? <Check size={16} color="#302600" /> : null}
+                  <Text
+                    style={{
+                      color: escolhida ? "#302600" : cores.textoPrimario,
+                      fontSize: 14,
+                      fontWeight: escolhida ? "800" : "700",
+                    }}
+                  >
                     {etiqueta.rotulo}
                   </Text>
                 </PressablePadrao>
               );
             })}
+            {etiquetas
+              .filter(
+                (item) =>
+                  !etiquetasDoAlvo(tipoAlvo).some(
+                    (sugerida) => sugerida.valor === item,
+                  ),
+              )
+              .map((item) => (
+                <PressablePadrao
+                  key={item}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={`Etiqueta ${item}, escolhida. Toque para tirar.`}
+                  accessibilityState={{ checked: true }}
+                  onPress={() => alternarEtiqueta(item)}
+                  android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                  style={{
+                    minHeight: 44,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: 999,
+                    borderWidth: 1.5,
+                    borderColor: "#B48200",
+                    backgroundColor: "#FFC107",
+                    paddingHorizontal: 14,
+                    paddingVertical: 9,
+                    shadowColor: "#000",
+                    shadowOpacity: 0.16,
+                    shadowRadius: 5,
+                    shadowOffset: { width: 0, height: 2 },
+                    elevation: 3,
+                  }}
+                >
+                  <Check size={16} color="#302600" />
+                  <Text
+                    style={{
+                      color: "#302600",
+                      fontSize: 14,
+                      fontWeight: "800",
+                    }}
+                  >
+                    {item}
+                  </Text>
+                  <X size={15} color="#302600" />
+                </PressablePadrao>
+              ))}
+          </View>
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <TextInput
+                accessibilityLabel="Etiqueta personalizada, até 2 palavras"
+                value={etiquetaPersonalizada}
+                onChangeText={(valor) => {
+                  setEtiquetaPersonalizada(valor);
+                  setErroEtiqueta("");
+                }}
+                maxLength={ETIQUETA_PERSONALIZADA_MAXIMO}
+                placeholder="Sua etiqueta (até 2 palavras)"
+                placeholderTextColor={cores.textoSecundario}
+                editable={!salvando}
+                returnKeyType="done"
+                onSubmitEditing={adicionarEtiquetaPersonalizada}
+                style={[
+                  texto,
+                  {
+                    flex: 1,
+                    minHeight: 48,
+                    borderRadius: 999,
+                    borderWidth: 1.5,
+                    borderColor: erroEtiqueta ? cores.perigo : cores.borda,
+                    backgroundColor: cores.fundoInput,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    fontSize: 14,
+                  },
+                ]}
+              />
+              <PressablePadrao
+                accessibilityRole="button"
+                accessibilityLabel="Adicionar etiqueta personalizada"
+                disabled={salvando}
+                onPress={adicionarEtiquetaPersonalizada}
+                android_ripple={{ color: "rgba(127,127,127,.18)" }}
+                style={{
+                  minHeight: 48,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 5,
+                  borderRadius: 999,
+                  borderWidth: 1.5,
+                  borderColor: cores.borda,
+                  backgroundColor: cores.fundoCard,
+                  paddingHorizontal: 16,
+                }}
+              >
+                <Plus size={17} color={cores.textoPrimario} />
+                <Text
+                  style={{
+                    color: cores.textoPrimario,
+                    fontSize: 14,
+                    fontWeight: "800",
+                  }}
+                >
+                  Adicionar
+                </Text>
+              </PressablePadrao>
+            </View>
+            {!!erroEtiqueta && (
+              <Text
+                accessibilityRole="alert"
+                style={{ color: cores.perigo, fontSize: 13, lineHeight: 18 }}
+              >
+                {erroEtiqueta}
+              </Text>
+            )}
           </View>
           <View style={{ gap: 6 }}>
             <TextInput
@@ -797,59 +1239,18 @@ export function AvaliacoesLinhaParada({
   paradaAtual?: { paradaId: string; nome: string } | null;
   style?: ViewStyle;
 }) {
-  const { cores, texto, secundario, card } = useVisualDemo();
+  const { texto, secundario, card } = useVisualDemo();
   const [aba, setAba] = useState<"linha" | "parada">("linha");
   const abas = (
-    <View
-      accessibilityRole="tablist"
-      style={{
-        flexDirection: "row",
-        borderRadius: 999,
-        borderWidth: 1,
-        borderColor: cores.bordaSuave,
-        backgroundColor: cores.fundoInput,
-        padding: 3,
-        gap: 3,
-      }}
-    >
-      {(
-        [
-          { valor: "linha", rotulo: "Linha" },
-          { valor: "parada", rotulo: "Parada atual" },
-        ] as const
-      ).map((item) => {
-        const ativa = aba === item.valor;
-        return (
-          <PressablePadrao
-            key={item.valor}
-            accessibilityRole="tab"
-            accessibilityLabel={`Avaliações: ${item.rotulo}`}
-            accessibilityState={{ selected: ativa }}
-            onPress={() => setAba(item.valor)}
-            android_ripple={{ color: "rgba(127,127,127,.16)" }}
-            style={{
-              flex: 1,
-              minHeight: 40,
-              borderRadius: 999,
-              alignItems: "center",
-              justifyContent: "center",
-              paddingHorizontal: 10,
-              backgroundColor: ativa ? "#FFC107" : "transparent",
-            }}
-          >
-            <Text
-              style={{
-                color: ativa ? "#302600" : cores.textoPrimario,
-                fontSize: 14,
-                fontWeight: "800",
-              }}
-            >
-              {item.rotulo}
-            </Text>
-          </PressablePadrao>
-        );
-      })}
-    </View>
+    <Segmentado
+      rotuloGrupo="Avaliações da linha ou da parada atual"
+      opcoes={[
+        { valor: "linha", rotulo: "Linha" },
+        { valor: "parada", rotulo: "Parada atual" },
+      ]}
+      valor={aba}
+      aoEscolher={setAba}
+    />
   );
 
   if (aba === "parada" && !paradaAtual?.paradaId) {
