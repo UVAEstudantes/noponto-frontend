@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Animated,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Text,
@@ -10,7 +11,8 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Check, ChevronLeft, Lock, Star, Trophy } from "lucide-react-native";
+import { BlurView } from "expo-blur";
+import { Check, ChevronLeft, Lock, Star, Trophy, X } from "lucide-react-native";
 import {
   BotaoDemo,
   useMovimentoReduzido,
@@ -56,14 +58,18 @@ type ItemGrade = {
 
 // Insignia em formato pin: tocar gira e mostra o verso com XP e
 // raridade. Sem imagem no catalogo, entra a silhueta do pin.
+// Na grade ela nao e interativa (interativa=false): o toque no card
+// abre o modal de detalhes, onde a insignia volta a girar.
 function Insignia({
   trofeu,
   conquistado,
   tamanho = 92,
+  interativa = true,
 }: {
   trofeu: Trofeu;
   conquistado: boolean;
   tamanho?: number;
+  interativa?: boolean;
 }) {
   const { cores } = useVisualDemo();
   const reduzido = useMovimentoReduzido();
@@ -112,13 +118,8 @@ function Insignia({
     </Animated.View>
   );
 
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${nomeVisivel}. Toque para girar a insígnia.`}
-      onPress={alternar}
-      style={{ width: tamanho, height: tamanho }}
-    >
+  const faces = (
+    <>
       {face(
         imagem ? (
           <InsigniaArte trofeu={trofeu} tamanho={tamanho} conquistado={conquistado} />
@@ -176,7 +177,7 @@ function Insignia({
               textAlign: "center",
             }}
           >
-            {trofeu.xp} XP
+            {trofeu.oculto && !conquistado ? "??? XP" : `${trofeu.xp} XP`}
           </Text>
           <Text
             style={{
@@ -190,18 +191,44 @@ function Insignia({
         </View>,
         costas,
       )}
+    </>
+  );
+
+  if (!interativa) {
+    return (
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{ width: tamanho, height: tamanho }}
+      >
+        {faces}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${nomeVisivel}. Toque para girar a insígnia.`}
+      onPress={alternar}
+      style={{ width: tamanho, height: tamanho }}
+    >
+      {faces}
     </Pressable>
   );
 }
 
 export default function ConquistasTela() {
-  const { cores, texto, secundario, card } = useVisualDemo();
+  const { cores, texto, secundario, card, escuro } = useVisualDemo();
+  const reduzido = useMovimentoReduzido();
   const insets = useSafeAreaInsets();
   const [estado, setEstado] = useState<EstadoConquistas>(
     estadoConquistasAtual,
   );
   const [aba, setAba] = useState<Aba>("conquistados");
-  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  // Item aberto no modal de detalhes (null = fechado). Guarda o item,
+  // nao so a chave: o conteudo e recalculado do estado a cada render,
+  // entao destaque/progresso atualizam dentro do modal aberto.
+  const [selecionado, setSelecionado] = useState<ItemGrade | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
 
   useEffect(() => {
@@ -435,80 +462,64 @@ export default function ConquistasTela() {
     </View>
   );
 
-  const botaoDetalhes = (item: ItemGrade, expandido: boolean) => (
-    <View style={{ marginTop: "auto", alignSelf: "stretch" }}>
-      <BotaoDemo
-        secundario
-        onPress={() => setSelecionadoId(expandido ? null : item.chave)}
-      >
-        {expandido ? "Fechar detalhes" : "Detalhes"}
-      </BotaoDemo>
-    </View>
-  );
-
-  const estiloCardGrade = (expandido: boolean) => [
-    card,
-    {
-      flex: 1,
-      alignItems: "center" as const,
-      borderColor: expandido ? "#FFC107" : cores.bordaSuave,
-      borderWidth: expandido ? 2 : 1,
-    },
-  ];
-
+  // Card da grade: so insignia e nome, altura fixa igual para todos
+  // (insignia 92 + nome em ate 2 linhas + padding/gap do card). Nada
+  // de XP, progresso ou texto longo aqui: isso vive no modal, entao
+  // nome grande nao estica mais o card nem quebra a linha.
+  // Tocar no card inteiro abre os detalhes por cima da tela.
+  const ALTURA_CARD_GRADE = 172;
   const renderCard = (item: ItemGrade) => {
-    const expandido = selecionadoId === item.chave;
-    if (item.familia) {
-      const familia = item.familia;
-      const resumo = resumoFamilia(familia);
-      return (
-        <View key={item.chave} style={estiloCardGrade(expandido)}>
-          <Insignia
-            trofeu={resumo.representante}
-            conquistado={resumo.conquistados.length > 0}
-          />
-          <Text
-            style={[texto, { fontWeight: "800", textAlign: "center", fontSize: 14 }]}
-          >
-            {familia.nome}
-          </Text>
-          <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
-            {resumo.nivelTexto}
-          </Text>
-          {barraProgresso(
-            resumo.fracao,
-            `Progresso de ${familia.nome}: ${Math.round(resumo.fracao * 100)} por cento`,
-          )}
-          <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
-            {resumo.progressoTexto}
-          </Text>
-          {resumo.conquistados.length > 0 ? (
-            <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
-              {resumo.xpConquistado} XP já conquistados aqui
-            </Text>
-          ) : null}
-          {botaoDetalhes(item, expandido)}
-        </View>
-      );
-    }
-    const trofeu = item.trofeu!;
-    const conquistado = conquistadosSet.has(trofeu.id);
-    const oculto = trofeu.oculto && !conquistado;
+    const familia = item.familia;
+    const resumo = familia ? resumoFamilia(familia) : null;
+    const trofeu = familia ? resumo!.representante : item.trofeu!;
+    const nome = familia ? familia.nome : trofeu.nome;
+    const conquistado = familia
+      ? resumo!.conquistados.length > 0
+      : conquistadosSet.has(trofeu.id);
+    const oculto = !conquistado && !!(familia ? familia.oculto : trofeu.oculto);
+    const rotuloAcessivel = familia
+      ? `${nome}. ${resumo!.nivelTexto}. Toque para ver os detalhes.`
+      : oculto
+        ? `${nome}. Troféu oculto. Toque para ver os detalhes.`
+        : `${nome}. ${conquistado ? "Conquistado" : "Ainda não conquistado"}, ${trofeu.xp} XP. Toque para ver os detalhes.`;
     return (
-      <View key={item.chave} style={estiloCardGrade(expandido)}>
-        <Insignia trofeu={trofeu} conquistado={conquistado} />
+      <Pressable
+        key={item.chave}
+        accessibilityRole="button"
+        accessibilityLabel={rotuloAcessivel}
+        android_ripple={{ color: "rgba(127,127,127,.18)" }}
+        onPress={() => {
+          setAviso(null);
+          setSelecionado(item);
+        }}
+        style={[
+          card,
+          {
+            flex: 1,
+            height: ALTURA_CARD_GRADE,
+            alignItems: "center",
+            justifyContent: "flex-start",
+          },
+        ]}
+      >
+        <Insignia trofeu={trofeu} conquistado={conquistado} interativa={false} />
         <Text
-          style={[texto, { fontWeight: "800", textAlign: "center", fontSize: 14 }]}
+          numberOfLines={2}
+          style={[
+            texto,
+            {
+              fontWeight: "800",
+              textAlign: "center",
+              fontSize: 14,
+              lineHeight: 18,
+              minHeight: 36,
+              alignSelf: "stretch",
+            },
+          ]}
         >
-          {trofeu.nome}
+          {nome}
         </Text>
-        <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
-          {oculto
-            ? "Troféu oculto · ??? XP"
-            : `${trofeu.xp} XP · raridade ainda medindo`}
-        </Text>
-        {botaoDetalhes(item, expandido)}
-      </View>
+      </Pressable>
     );
   };
 
@@ -538,22 +549,28 @@ export default function ConquistasTela() {
     </PressablePadrao>
   );
 
-  // Detalhe em largura total, logo abaixo da linha de dois do card:
-  // o par continua junto e nenhum card pequeno fica órfão na linha.
-  const renderDetalhe = (item: ItemGrade) => {
+  // Conteudo completo do modal de detalhes: tudo que saiu da grade
+  // (nivel, barra, quanto falta, degraus/anos, XP, descricao, como
+  // pegar e destaque) mora aqui, sem apertar os cards da lista.
+  // O titulo e o botao fechar ficam no cabecalho fixo do modal.
+  const renderConteudoModal = (item: ItemGrade) => {
     if (item.familia) {
       const familia = item.familia;
       const resumo = resumoFamilia(familia);
       const feriadoOculto =
         familia.tipo === "feriado" && resumo.conquistados.length === 0;
       return (
-        <View
-          key={`detalhe-${item.chave}`}
-          style={[card, { borderColor: "#FFC107", borderWidth: 2, gap: 10 }]}
-        >
-          <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
-            {familia.nome}
-          </Text>
+        <>
+          <View style={{ alignItems: "center", gap: 6 }}>
+            <Insignia
+              trofeu={resumo.representante}
+              conquistado={resumo.conquistados.length > 0}
+              tamanho={110}
+            />
+            <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
+              Toque na insígnia para girar e ver XP e raridade.
+            </Text>
+          </View>
           <Text style={[secundario, { lineHeight: 20 }]}>
             {feriadoOculto
               ? `${familia.descricao} Tem algo escondido aqui: o nome é só uma pista, o resto você descobre usando o app.`
@@ -567,6 +584,11 @@ export default function ConquistasTela() {
             `Progresso de ${familia.nome}: ${Math.round(resumo.fracao * 100)} por cento`,
           )}
           <Text style={secundario}>{resumo.progressoTexto}</Text>
+          {resumo.conquistados.length > 0 ? (
+            <Text style={secundario}>
+              {resumo.xpConquistado} XP já conquistados aqui
+            </Text>
+          ) : null}
           {familia.tipo === "escada" && !resumo.acabou ? (
             <Text style={secundario}>
               Progresso: {resumo.contagem}{" "}
@@ -693,7 +715,7 @@ export default function ConquistasTela() {
               );
             })
           )}
-        </View>
+        </>
       );
     }
 
@@ -701,12 +723,17 @@ export default function ConquistasTela() {
     const conquistado = conquistadosSet.has(trofeu.id);
     const oculto = trofeu.oculto && !conquistado;
     return (
-      <View
-        key={`detalhe-${item.chave}`}
-        style={[card, { borderColor: "#FFC107", borderWidth: 2, gap: 10 }]}
-      >
-        <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
-          {trofeu.nome}
+      <>
+        <View style={{ alignItems: "center", gap: 6 }}>
+          <Insignia trofeu={trofeu} conquistado={conquistado} tamanho={110} />
+          <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
+            Toque na insígnia para girar e ver XP e raridade.
+          </Text>
+        </View>
+        <Text style={[secundario, { textAlign: "center" }]}>
+          {oculto
+            ? "Troféu oculto · ??? XP"
+            : `${trofeu.xp} XP · raridade ainda medindo${conquistado ? " · conquistado" : ""}`}
         </Text>
         <Text style={[secundario, { lineHeight: 20 }]}>
           {oculto
@@ -736,12 +763,12 @@ export default function ConquistasTela() {
             </Text>
           </View>
         )}
-      </View>
+      </>
     );
   };
 
-  // Linhas de dois: o detalhe aberto ocupa a linha seguinte inteira,
-  // logo abaixo do par, sem empurrar o vizinho para uma linha sozinho.
+  // Linhas de dois cards basicos; o detalhe nao entra mais na lista,
+  // abre por cima no modal, entao a grade nunca muda de altura.
   const linhas: ItemGrade[][] = [];
   for (let i = 0; i < itens.length; i += 2) {
     linhas.push(itens.slice(i, i + 2));
@@ -877,8 +904,9 @@ export default function ConquistasTela() {
             })}
           </View>
           <Text style={secundario}>
-            Toque numa insígnia para girar. Selecione um troféu conquistado
-            para colocar no destaque, até {MAX_DESTAQUE}.
+            Toque numa insígnia do destaque para girar. Na grade, toque
+            num card para ver os detalhes e colocar no destaque, até{" "}
+            {MAX_DESTAQUE}.
           </Text>
         </View>
 
@@ -900,7 +928,7 @@ export default function ConquistasTela() {
                 accessibilityState={{ selected: ativa }}
                 onPress={() => {
                   setAba(a.id);
-                  setSelecionadoId(null);
+                  setSelecionado(null);
                 }}
                 style={{
                   flex: 1,
@@ -927,7 +955,7 @@ export default function ConquistasTela() {
           })}
         </View>
 
-        {aviso ? (
+        {aviso && !selecionado ? (
           <Text accessibilityLiveRegion="polite" style={secundario}>
             {aviso}
           </Text>
@@ -944,26 +972,140 @@ export default function ConquistasTela() {
         ) : (
           <View style={{ gap: 12 }}>
             {linhas.map((linha, indice) => (
-              <View key={indice} style={{ gap: 12 }}>
-                <View
-                  style={{
-                    flexDirection: "row",
-                    gap: 12,
-                    alignItems: "stretch",
-                  }}
-                >
-                  {linha.map((item) => renderCard(item))}
-                  {linha.length === 1 ? <View style={{ flex: 1 }} /> : null}
-                </View>
-                {linha
-                  .filter((item) => item.chave === selecionadoId)
-                  .map((item) => renderDetalhe(item))}
+              <View
+                key={indice}
+                style={{
+                  flexDirection: "row",
+                  gap: 12,
+                  alignItems: "stretch",
+                }}
+              >
+                {linha.map((item) => renderCard(item))}
+                {linha.length === 1 ? <View style={{ flex: 1 }} /> : null}
               </View>
             ))}
           </View>
         )}
 
       </ScrollView>
+
+      {/* Detalhes por cima da tela: fundo desfocado e escurecido, card
+          central rolavel. Fecha tocando fora, no X ou no voltar do
+          Android (onRequestClose). */}
+      <Modal
+        visible={selecionado !== null}
+        transparent
+        animationType={reduzido ? "none" : "fade"}
+        statusBarTranslucent
+        onRequestClose={() => setSelecionado(null)}
+      >
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            paddingHorizontal: 18,
+            paddingTop: insets.top + 18,
+            paddingBottom: insets.bottom + 18,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Fechar detalhes"
+            onPress={() => setSelecionado(null)}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+          >
+            <BlurView
+              intensity={escuro ? 40 : 55}
+              tint={escuro ? "dark" : "light"}
+              style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+            />
+            {/* Fallback/ reforco: mesmo onde o blur nao pega (Android
+                antigo), o fundo fica escurecido e sem foco. */}
+            <View
+              pointerEvents="none"
+              style={{
+                position: "absolute",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: escuro
+                  ? "rgba(0,0,0,.55)"
+                  : "rgba(0,0,0,.38)",
+              }}
+            />
+          </Pressable>
+
+          {selecionado ? (
+            <View
+              accessibilityViewIsModal
+              style={{
+                width: "100%",
+                maxWidth: 520,
+                alignSelf: "center",
+                maxHeight: "100%",
+                backgroundColor: cores.fundoPainel,
+                borderRadius: 24,
+                borderWidth: 2,
+                borderColor: "#FFC107",
+                overflow: "hidden",
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingLeft: 18,
+                  paddingRight: 6,
+                  paddingVertical: 8,
+                  borderBottomWidth: 1,
+                  borderColor: cores.bordaSuave,
+                }}
+              >
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={2}
+                  style={[
+                    texto,
+                    { fontSize: 19, fontWeight: "800", flex: 1, lineHeight: 24 },
+                  ]}
+                >
+                  {selecionado.familia
+                    ? selecionado.familia.nome
+                    : selecionado.trofeu!.nome}
+                </Text>
+                <PressablePadrao
+                  accessibilityRole="button"
+                  accessibilityLabel="Fechar detalhes"
+                  onPress={() => setSelecionado(null)}
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 999,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: cores.fundoSecundario,
+                  }}
+                >
+                  <X size={22} color={cores.textoPrimario} />
+                </PressablePadrao>
+              </View>
+              <ScrollView
+                style={{ flexShrink: 1 }}
+                contentContainerStyle={{ padding: 18, gap: 12 }}
+              >
+                {aviso ? (
+                  <Text accessibilityLiveRegion="polite" style={secundario}>
+                    {aviso}
+                  </Text>
+                ) : null}
+                {renderConteudoModal(selecionado)}
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

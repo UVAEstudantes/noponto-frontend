@@ -36,16 +36,160 @@ export const BANNERS_PERFIL = [
 ] as const;
 export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
 
+// Cor do fundo do banner, escolhida junto da arte em Editar
+// perfil. Cada cor tem par claro/escuro proprio (fundo, mancha
+// atras do texto e borda/fundo do circulo da arte) para o nome e
+// o nivel continuarem legiveis nos dois temas: no claro o fundo e
+// pastel e o texto do tema e escuro; no escuro o fundo e profundo
+// e o texto do tema e claro. A primeira e o dourado que ja era o
+// padrao, entao quem nunca escolheu nao ve mudanca.
+export const CORES_BANNER_PERFIL = [
+  {
+    id: "dourado",
+    rotulo: "Dourado",
+    amostra: "#FFC107",
+    claro: {
+      fundo: "#FFF3CF",
+      mancha: "rgba(255,193,7,.38)",
+      bordaArte: "#E8A90C",
+      fundoArte: "#FFFDF4",
+    },
+    escuro: {
+      fundo: "#17212D",
+      mancha: "rgba(255,193,7,.13)",
+      bordaArte: "rgba(255,193,7,.85)",
+      fundoArte: "#101820",
+    },
+  },
+  {
+    id: "azul",
+    rotulo: "Azul da baía",
+    amostra: "#2563EB",
+    claro: {
+      fundo: "#DCEEFF",
+      mancha: "rgba(37,99,235,.20)",
+      bordaArte: "#2563EB",
+      fundoArte: "#F4F9FF",
+    },
+    escuro: {
+      fundo: "#101E33",
+      mancha: "rgba(96,165,250,.18)",
+      bordaArte: "rgba(96,165,250,.9)",
+      fundoArte: "#0B1626",
+    },
+  },
+  {
+    id: "verde",
+    rotulo: "Verde serra",
+    amostra: "#159875",
+    claro: {
+      fundo: "#DDF2E4",
+      mancha: "rgba(21,152,117,.22)",
+      bordaArte: "#159875",
+      fundoArte: "#F3FBF6",
+    },
+    escuro: {
+      fundo: "#10241E",
+      mancha: "rgba(52,199,154,.16)",
+      bordaArte: "rgba(52,199,154,.9)",
+      fundoArte: "#0A1A15",
+    },
+  },
+  {
+    id: "turquesa",
+    rotulo: "Turquesa",
+    amostra: "#0D9488",
+    claro: {
+      fundo: "#D8F4F2",
+      mancha: "rgba(13,148,136,.20)",
+      bordaArte: "#0D9488",
+      fundoArte: "#F2FCFB",
+    },
+    escuro: {
+      fundo: "#0F2526",
+      mancha: "rgba(45,212,191,.16)",
+      bordaArte: "rgba(45,212,191,.9)",
+      fundoArte: "#0A1B1C",
+    },
+  },
+  {
+    id: "roxo",
+    rotulo: "Roxo do entardecer",
+    amostra: "#7C3AED",
+    claro: {
+      fundo: "#EAE3FF",
+      mancha: "rgba(124,58,237,.18)",
+      bordaArte: "#7C3AED",
+      fundoArte: "#F8F5FF",
+    },
+    escuro: {
+      fundo: "#1E1833",
+      mancha: "rgba(167,139,250,.20)",
+      bordaArte: "rgba(167,139,250,.9)",
+      fundoArte: "#150F26",
+    },
+  },
+  {
+    id: "coral",
+    rotulo: "Coral",
+    amostra: "#E85D3F",
+    claro: {
+      fundo: "#FFE3D9",
+      mancha: "rgba(232,93,63,.20)",
+      bordaArte: "#D94F30",
+      fundoArte: "#FFF7F3",
+    },
+    escuro: {
+      fundo: "#2B1A16",
+      mancha: "rgba(255,138,101,.18)",
+      bordaArte: "rgba(255,138,101,.9)",
+      fundoArte: "#1E120E",
+    },
+  },
+] as const;
+export type CorBannerPerfilId = (typeof CORES_BANNER_PERFIL)[number]["id"];
+export type PaletaBannerPerfil =
+  (typeof CORES_BANNER_PERFIL)[number]["claro"];
+
+export function resolverCorBannerPerfil(
+  cor?: CorBannerPerfilId | null,
+): (typeof CORES_BANNER_PERFIL)[number] {
+  return CORES_BANNER_PERFIL.find((c) => c.id === cor) ?? CORES_BANNER_PERFIL[0];
+}
+
+export function ehBannerPerfilId(valor: unknown): valor is BannerPerfilId {
+  return BANNERS_PERFIL.some((b) => b.id === valor);
+}
+
+export function ehCorBannerPerfilId(
+  valor: unknown,
+): valor is CorBannerPerfilId {
+  return CORES_BANNER_PERFIL.some((c) => c.id === valor);
+}
+
+// Arte e cor do banner sao preferencia deste aparelho (ainda nao
+// vao para o servidor): as chaves moram aqui para Editar perfil e
+// o card publico do proprio perfil lerem exatamente o mesmo
+// lugar. Perfil de outra pessoa nao tem essas chaves e usa o
+// padrao baia/dourado.
+export const CHAVE_BANNER_PERFIL = "@noponto/banner-perfil-v1";
+export const CHAVE_COR_BANNER_PERFIL = "@noponto/cor-banner-perfil-v1";
+
 const LADO_ARTE_BANNER = 136;
 
 export function FundoBannerPerfil({
   banner = "baia",
+  cor = "dourado",
 }: {
   banner?: BannerPerfilId;
+  cor?: CorBannerPerfilId;
 }) {
   const { escuro } = useVisualDemo();
   const opcao =
     BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  const paleta = escuro
+    ? resolverCorBannerPerfil(cor).escuro
+    : resolverCorBannerPerfil(cor).claro;
   return (
     <View
       pointerEvents="none"
@@ -58,7 +202,7 @@ export function FundoBannerPerfil({
         top: 0,
         bottom: 0,
         overflow: "hidden",
-        backgroundColor: escuro ? "#17212D" : "#FFF3CF",
+        backgroundColor: paleta.fundo,
       }}
     >
       {/* Mancha suave atras do texto, so para o fundo nao ficar chapado. */}
@@ -70,9 +214,7 @@ export function FundoBannerPerfil({
           width: 196,
           height: 196,
           borderRadius: 98,
-          backgroundColor: escuro
-            ? "rgba(255,193,7,.13)"
-            : "rgba(255,193,7,.38)",
+          backgroundColor: paleta.mancha,
         }}
       />
       <View
@@ -85,8 +227,8 @@ export function FundoBannerPerfil({
           height: LADO_ARTE_BANNER,
           borderRadius: LADO_ARTE_BANNER / 2,
           borderWidth: 3,
-          borderColor: escuro ? "rgba(255,193,7,.85)" : "#E8A90C",
-          backgroundColor: escuro ? "#101820" : "#FFFDF4",
+          borderColor: paleta.bordaArte,
+          backgroundColor: paleta.fundoArte,
           overflow: "hidden",
         }}
       >
@@ -105,18 +247,24 @@ export function FundoBannerPerfil({
 
 // Cabecalho com o banner atras do conteudo (avatar, nome, nivel):
 // altura minima para a arte respirar, cantos arredondados e linha
-// dourada embaixo separando do resto do card. O `style` de quem
-// chama pode sangrar ate as bordas do card (margens negativas
-// iguais ao padding do card) e zerar os raios de baixo.
+// na cor do banner embaixo separando do resto do card. O `style`
+// de quem chama pode sangrar ate as bordas do card (margens
+// negativas iguais ao padding do card) e zerar os raios de baixo.
 export function CabecalhoPerfilBanner({
   banner = "baia",
+  cor = "dourado",
   style,
   children,
 }: {
   banner?: BannerPerfilId;
+  cor?: CorBannerPerfilId;
   style?: StyleProp<ViewStyle>;
   children: React.ReactNode;
 }) {
+  const { escuro } = useVisualDemo();
+  const paleta = escuro
+    ? resolverCorBannerPerfil(cor).escuro
+    : resolverCorBannerPerfil(cor).claro;
   return (
     <View
       style={[
@@ -129,12 +277,12 @@ export function CabecalhoPerfilBanner({
           paddingVertical: 18,
           borderRadius: 18,
           borderBottomWidth: 3,
-          borderBottomColor: "#FFC107",
+          borderBottomColor: paleta.bordaArte,
         },
         style,
       ]}
     >
-      <FundoBannerPerfil banner={banner} />
+      <FundoBannerPerfil banner={banner} cor={cor} />
       <View style={{ position: "relative", zIndex: 1 }}>{children}</View>
     </View>
   );

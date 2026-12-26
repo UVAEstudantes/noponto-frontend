@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   CalendarDays,
   ChevronLeft,
@@ -15,6 +16,7 @@ import {
   Instagram,
   Lock,
   MessageCircle,
+  Trophy,
 } from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
 import DenunciaPainel from "@/src/components/DenunciaPainel";
@@ -27,14 +29,23 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
   CabecalhoPerfilBanner,
+  CHAVE_BANNER_PERFIL,
+  CHAVE_COR_BANNER_PERFIL,
+  ehBannerPerfilId,
+  ehCorBannerPerfilId,
   FavoritaPerfil,
+  type BannerPerfilId,
+  type CorBannerPerfilId,
 } from "@/src/features/perfil/ConteudoPerfil";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import {
   DestaqueConquistas,
-  TagNivel,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
+import {
+  progressoNivel,
+  xpDosConquistados,
+} from "@/src/features/conquistas/catalogoConquistas";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import {
   ErroPerfilPublico,
@@ -86,6 +97,26 @@ export default function PerfilUsuarioPainel({
   const [denunciando, setDenunciando] = useState(false);
   const [meuNome, setMeuNome] = useState<string | null>(null);
   const conquistas = useEstadoConquistas();
+  // Banner/cor salvos neste aparelho: so valem quando o card e o
+  // do proprio perfil (ver uso no CabecalhoPerfilBanner). Outra
+  // pessoa usa o padrao, porque a escolha ainda nao vai para o
+  // servidor; nada privado entra aqui, e so preferencia visual.
+  const [bannerSalvo, setBannerSalvo] = useState<BannerPerfilId>("baia");
+  const [corBannerSalva, setCorBannerSalva] =
+    useState<CorBannerPerfilId>("dourado");
+
+  useEffect(() => {
+    void AsyncStorage.getItem(CHAVE_BANNER_PERFIL)
+      .then((valor) => {
+        if (ehBannerPerfilId(valor)) setBannerSalvo(valor);
+      })
+      .catch(() => {});
+    void AsyncStorage.getItem(CHAVE_COR_BANNER_PERFIL)
+      .then((valor) => {
+        if (ehCorBannerPerfilId(valor)) setCorBannerSalva(valor);
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let ativo = true;
@@ -135,6 +166,12 @@ export default function PerfilUsuarioPainel({
   const avatar = perfil?.publico ? perfil : (avatarInicial ?? perfil);
   const desde = membroDesdeTexto(perfil?.membroDesde);
   const favoritos = perfil?.publico ? (perfil.favoritos ?? []) : [];
+  // Nivel so aparece no proprio perfil publico (igual a antes);
+  // calculado aqui para a pilula do cabecalho poder quebrar de
+  // linha em vez de sobrepor a arte do banner.
+  const nivelProprio = progressoNivel(
+    xpDosConquistados(conquistas.conquistados),
+  );
 
   return (
     <Modal
@@ -192,71 +229,130 @@ export default function PerfilUsuarioPainel({
           }}
         >
           <View style={[card, { padding: 0, overflow: "hidden" }]}>
+            {/* Linha avatar a esquerda + nome/nivel/status a
+                direita. A arte do banner e um circulo de 136 dp
+                ancorado a direita com -24 de sangria (112 dp
+                visiveis); o paddingRight de 100 mais o padding de
+                16 do cabecalho reservam exatamente esse espaco,
+                entao texto nenhum passa por cima da arte. Nome e
+                pilulas quebram de linha (e o nome encolhe um
+                pouco) em vez de cortar, nos dois temas: o fundo
+                vem da paleta do banner e o texto, do tema. */}
             <CabecalhoPerfilBanner
-              style={{
-                borderRadius: 0,
-                alignItems: "center",
-                gap: 10,
-                paddingVertical: 24,
-              }}
+              banner={ehMeuPerfil ? bannerSalvo : "baia"}
+              cor={ehMeuPerfil ? corBannerSalva : "dourado"}
+              style={{ borderRadius: 0, paddingVertical: 20 }}
             >
-            <AvatarUsuario
-              nome={nomeExibicao}
-              avatarTipo={avatar?.avatarTipo ?? "iniciais"}
-              avatarCor={avatar?.avatarCor ?? "#14634C"}
-              avatarOpcao={avatar?.avatarOpcao ?? "onibus"}
-              tamanho={96}
-            />
-            <Text
-              accessibilityRole="header"
-              style={[texto, { fontSize: 24, fontWeight: "800", textAlign: "center" }]}
-            >
-              @{perfil?.nomeExibicao ?? nomeExibicao}
-            </Text>
-            {ehMeuPerfil && perfil?.publico ? (
-              <TagNivel estado={conquistas} centralizada />
-            ) : null}
-            {perfil?.publico &&
-            perfil.nomePerfil &&
-            perfil.nomePerfil !== perfil.nomeExibicao ? (
-              <Text style={[secundario, { textAlign: "center" }]}>
-                {perfil.nomePerfil}
-              </Text>
-            ) : null}
-            {perfil ? (
               <View
                 style={{
                   flexDirection: "row",
                   alignItems: "center",
-                  gap: 6,
-                  borderRadius: 999,
-                  paddingHorizontal: 12,
-                  paddingVertical: 6,
-                  backgroundColor: perfil.publico
-                    ? escuro
-                      ? "rgba(21,152,117,.18)"
-                      : "#E2F4EC"
-                    : cores.fundoInput,
-                  borderWidth: 1,
-                  borderColor: cores.bordaSuave,
+                  gap: 12,
+                  paddingRight: 100,
                 }}
               >
-                {perfil.publico ? null : (
-                  <Lock size={14} color={cores.textoSecundario} />
-                )}
-                <Text
-                  style={{
-                    color: cores.textoPrimario,
-                    fontSize: 13,
-                    fontWeight: "700",
-                  }}
-                >
-                  {perfil.publico
-                    ? "Perfil público"
-                    : "Perfil privado ou indisponível"}
-                </Text>
+                <AvatarUsuario
+                  nome={nomeExibicao}
+                  avatarTipo={avatar?.avatarTipo ?? "iniciais"}
+                  avatarCor={avatar?.avatarCor ?? "#14634C"}
+                  avatarOpcao={avatar?.avatarOpcao ?? "onibus"}
+                  tamanho={68}
+                />
+                <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
+                  <Text
+                    accessibilityRole="header"
+                    numberOfLines={2}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                    style={[
+                      texto,
+                      { fontSize: 22, fontWeight: "800", lineHeight: 27 },
+                    ]}
+                  >
+                    @{perfil?.nomeExibicao ?? nomeExibicao}
+                  </Text>
+                  {perfil?.publico &&
+                  perfil.nomePerfil &&
+                  perfil.nomePerfil !== perfil.nomeExibicao ? (
+                    <Text numberOfLines={2} style={secundario}>
+                      {perfil.nomePerfil}
+                    </Text>
+                  ) : null}
+                  {ehMeuPerfil && perfil?.publico ? (
+                    // Mesma pilula dourada da TagNivel, mas com
+                    // quebra de linha: titulo longo ("Lenda do
+                    // transporte") nao cabe numa linha na coluna
+                    // ao lado da arte e a TagNivel cortaria/
+                    // sobreporia. Aqui ela cresce para baixo.
+                    <View
+                      accessibilityLabel={`Nível ${nivelProprio.atual.nivel}, ${nivelProprio.atual.titulo}`}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 5,
+                        alignSelf: "flex-start",
+                        maxWidth: "100%",
+                        borderRadius: 999,
+                        paddingHorizontal: 10,
+                        paddingVertical: 4,
+                        backgroundColor: "#FFC107",
+                      }}
+                    >
+                      <Trophy size={13} color="#302600" />
+                      <Text
+                        style={{
+                          flexShrink: 1,
+                          color: "#302600",
+                          fontSize: 12,
+                          lineHeight: 16,
+                          fontWeight: "800",
+                        }}
+                      >
+                        Nível {nivelProprio.atual.nivel} ·{" "}
+                        {nivelProprio.atual.titulo}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {perfil ? (
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 6,
+                        alignSelf: "flex-start",
+                        maxWidth: "100%",
+                        borderRadius: 999,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        backgroundColor: perfil.publico
+                          ? escuro
+                            ? "rgba(21,152,117,.18)"
+                            : "#E2F4EC"
+                          : cores.fundoInput,
+                        borderWidth: 1,
+                        borderColor: cores.bordaSuave,
+                      }}
+                    >
+                      {perfil.publico ? null : (
+                        <Lock size={14} color={cores.textoSecundario} />
+                      )}
+                      <Text
+                        style={{
+                          flexShrink: 1,
+                          color: cores.textoPrimario,
+                          fontSize: 13,
+                          lineHeight: 17,
+                          fontWeight: "700",
+                        }}
+                      >
+                        {perfil.publico
+                          ? "Perfil público"
+                          : "Perfil privado ou indisponível"}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </View>
-            ) : null}
             </CabecalhoPerfilBanner>
           </View>
 
