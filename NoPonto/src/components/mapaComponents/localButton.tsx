@@ -111,7 +111,11 @@ function LocalButton({
         }}
       >
         {navegacao
-          ? <Navigation color={cores.textoSobrePrimario} size={23} style={styles.iconeNavegacao} />
+          ? (
+            <View style={styles.iconeNavegacaoCaixa}>
+              <Navigation color={cores.textoSobrePrimario} size={22} strokeWidth={2.4} />
+            </View>
+          )
           : <LocateFixed color={cores.textoInverso} size={24} />}
       </PressablePadrao>
       {aviso != null && !cardAberto ? (
@@ -175,7 +179,9 @@ function LocalButton({
             accessibilityHint="Gira o mapa para onde você está apontando"
             style={styles.linhaNavegacao}
           >
-            <Navigation color={navegacao ? cores.iconePrimario : cores.iconeSecundario} size={19} style={styles.iconeNavegacao} />
+            <View style={styles.iconeNavegacaoCardCaixa}>
+              <Navigation color={navegacao ? cores.iconePrimario : cores.iconeSecundario} size={18} strokeWidth={2.4} />
+            </View>
             <View style={styles.linhaNavegacaoTexto}>
               <Text style={[styles.navegacaoTitulo, { color: cores.textoPrimario }]}>Navegação</Text>
               <Text numberOfLines={1} style={[styles.navegacaoApoio, { color: cores.textoSecundario }]}>
@@ -205,9 +211,26 @@ function LocalButton({
 
 const styles = StyleSheet.create({
   wrapper: { width: 48, height: 48, position: "relative" },
-  // O Navigation do Lucide nasce apontando para o canto; -45 graus
-  // deixa a ponta para cima, alinhada com o botao.
-  iconeNavegacao: { transform: [{ rotate: "-45deg" }] },
+  // O Navigation do Lucide nasce apontando para o canto superior
+  // direito. A rotacao vai na caixa (View), nao no icone: o style de
+  // transform no SVG do Lucide nao era aplicado no Android e a seta
+  // ficava encostada no canto do circulo. Caixa do tamanho exato do
+  // icone, girando em torno do proprio centro, deixa a ponta para
+  // cima e o desenho no meio do botao.
+  iconeNavegacaoCaixa: {
+    width: 22,
+    height: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "-45deg" }],
+  },
+  iconeNavegacaoCardCaixa: {
+    width: 18,
+    height: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    transform: [{ rotate: "-45deg" }],
+  },
   aviso: {
     position: "absolute",
     top: 11,
