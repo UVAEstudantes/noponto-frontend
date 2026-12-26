@@ -1,95 +1,29 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import Skeleton from "@/src/components/ui/Skeleton";
-import {
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { alturaTotalNavBar } from "../../constants/navegacao";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { MessageCircle } from "lucide-react-native";
+import { alturaTotalNavBar } from "../../constants/navegacao";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
-import CheckSelecao from "@/src/components/ui/CheckSelecao";
-import {
-  BotaoDemo,
-  CampoDemo,
-  PainelDemo,
-  useVisualDemo,
-} from "@/src/components/demo/InterfaceDemo";
+import { BotaoDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
+import { FormularioReporte } from "@/src/components/FormularioReporte";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
-import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
-import {
-  carregarPerfil,
-  coresAvatar,
-  PerfilLocal,
-  perfilVazio,
-  salvarPerfil,
-} from "./perfilLocal";
-import { AvatarIniciais, FavoritaPerfil } from "./ConteudoPerfil";
+import { FavoritaPerfil } from "./ConteudoPerfil";
 import ContaPerfil from "./ContaPerfil";
 import PerfilPublicoConta from "./PerfilPublicoConta";
+
+// Tela Perfil: resumo e edicao do perfil publico/privado, conta,
+// linhas favoritas reais e opiniao abrindo o formulario de reporte
+// direto aqui, sem passar pelas Configuracoes.
 
 export default function PerfilTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
   const insets = useSafeAreaInsets();
-  const [perfil, setPerfil] = useState<PerfilLocal>(perfilVazio);
-  const [draft, setDraft] = useState<PerfilLocal | null>(null);
-  const [pronto, setPronto] = useState(false);
-  const [erro, setErro] = useState("");
-  const [leitura, setLeitura] = useState(0);
-  const [salvando, setSalvando] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const lock = useRef(false);
+  const [reporteAberto, setReporteAberto] = useState(false);
   const favoritos = useFavoritos();
-  useEffect(() => {
-    let ativo = true;
-    setErro("");
-    void carregarPerfil(AsyncStorage)
-      .then((value) => {
-        if (ativo) {
-          setPerfil(value);
-          setPronto(true);
-        }
-      })
-      .catch(() => {
-        if (ativo)
-          setErro(
-            "Não foi possível ler seu perfil. Os dados locais foram preservados.",
-          );
-      });
-    return () => {
-      ativo = false;
-    };
-  }, [leitura]);
-  const salvar = async () => {
-    if (!draft || lock.current) return;
-    // Otimista: fecha e mostra o perfil novo na hora; a gravacao local
-    // confirma em segundo plano e, se falhar, reabre com a edicao.
-    const edicao = draft;
-    const anterior = perfil;
-    lock.current = true;
-    setErro("");
-    setPerfil(edicao);
-    setDraft(null);
-    setFeedback("Perfil salvo somente neste aparelho.");
-    try {
-      setPerfil(await salvarPerfil(AsyncStorage, edicao));
-    } catch {
-      setPerfil(anterior);
-      setDraft(edicao);
-      setFeedback("");
-      setErro(
-        "Não foi possível salvar. Tente novamente; sua edição foi mantida.",
-      );
-    } finally {
-      lock.current = false;
-      setSalvando(false);
-    }
-  };
   const tutorial = useTutorial();
   const scrollRef = useRef<ScrollView>(null);
   return (
@@ -107,51 +41,22 @@ export default function PerfilTela() {
           gap: 18,
         }}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-          <AvatarIniciais perfil={perfil} />
-          <View style={{ flex: 1 }}>
-            <Text
-              accessibilityRole="header"
-              style={[texto, { fontSize: 26, fontWeight: "800" }]}
-            >
-              {perfil.nome || "Seu perfil"}
-            </Text>
-            <Text style={secundario}>Sua jornada pelo transporte público.</Text>
-          </View>
-        </View>
-        <BotaoDemo
-          secundario
-          disabled={!pronto}
-          onPress={() => {
-            setErro("");
-            setFeedback("");
-            setDraft({ ...perfil });
-          }}
-        >
-          Editar perfil
-        </BotaoDemo>
-        {!!erro && !draft && (
-          <View style={{ gap: 8 }}>
-            <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
-              {erro}
-            </Text>
-            <BotaoDemo secundario onPress={() => setLeitura((v) => v + 1)}>
-              Tentar novamente
-            </BotaoDemo>
-          </View>
-        )}
-        {!!feedback && (
-          <Text accessibilityLiveRegion="polite" style={texto}>
-            {feedback}
+        <View style={{ gap: 2 }}>
+          <Text
+            accessibilityRole="header"
+            style={[texto, { fontSize: 26, fontWeight: "800", lineHeight: 32 }]}
+          >
+            Perfil
           </Text>
-        )}
-        <Text style={secundario}>
-          Nome e cor do avatar ficam só neste aparelho, mesmo se você entrar
-          com uma conta.
-        </Text>
+          <Text style={secundario}>Sua jornada pelo transporte público.</Text>
+        </View>
         <PerfilPublicoConta />
         <ContaPerfil local="perfil" />
-        <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileIntro"} style={card}>
+        <TutorialTarget
+          kind="chapter7"
+          enabled={tutorial.step === "profileIntro"}
+          style={card}
+        >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <EstrelaFavorito marcada />
             <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
@@ -160,15 +65,27 @@ export default function PerfilTela() {
           </View>
           <Text style={secundario}>
             Seus favoritos reais, salvos neste aparelho
+            {favoritos.linhas.length > 0
+              ? ` · ${favoritos.linhas.length} ${favoritos.linhas.length === 1 ? "linha" : "linhas"}`
+              : ""}
+            .
           </Text>
           {favoritos.status === "carregando" ? (
-            <View accessibilityLabel="Carregando linhas favoritas" style={{ gap: 10, paddingVertical: 6 }}>
+            <View
+              accessibilityLabel="Carregando linhas favoritas"
+              style={{ gap: 10, paddingVertical: 6 }}
+            >
               {[0, 1].map((i) => (
-                <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  <Skeleton style={{ width: 46, height: 28, borderRadius: 10}} />
+                <View
+                  key={i}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+                >
+                  <Skeleton style={{ width: 46, height: 28, borderRadius: 10 }} />
                   <View style={{ flex: 1, gap: 6 }}>
-                    <Skeleton style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6}} />
-                    <Skeleton style={{ width: "40%", height: 11, borderRadius: 5}} />
+                    <Skeleton
+                      style={{ width: i ? "52%" : "68%", height: 14, borderRadius: 6 }}
+                    />
+                    <Skeleton style={{ width: "40%", height: 11, borderRadius: 5 }} />
                   </View>
                 </View>
               ))}
@@ -191,16 +108,16 @@ export default function PerfilTela() {
               linha para encontrá-la aqui.
             </Text>
           ) : (
-            favoritos.linhas
-              .slice(0, 4)
-              .map((l) => (
+            <View style={{ gap: 10 }}>
+              {favoritos.linhas.slice(0, 4).map((l) => (
                 <FavoritaPerfil
                   key={l.linhaId}
                   codigo={l.codigo}
                   nome={l.nome}
                   modal={l.modal}
                 />
-              ))
+              ))}
+            </View>
           )}
           <BotaoDemo secundario onPress={() => router.navigate("/linhas")}>
             Abrir Linhas
@@ -209,91 +126,33 @@ export default function PerfilTela() {
               : ""}
           </BotaoDemo>
         </TutorialTarget>
-        <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileFeedback"} reveal clipRef={scrollRef} style={[card, { borderColor: "#B48200" }]}>
+        <TutorialTarget
+          kind="chapter7"
+          enabled={tutorial.step === "profileFeedback"}
+          reveal
+          clipRef={scrollRef}
+          style={[card, { borderColor: "#B48200" }]}
+        >
           <MessageCircle color="#B48200" size={26} />
           <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
             Sua opinião conta
           </Text>
           <Text style={secundario}>
-            Achou um problema, sentiu falta de uma linha ou teve uma
-            ideia para o NoPonto? Conte para a gente pelo espaço de
-            reportes nas Configurações.
+            Achou um problema, sentiu falta de uma linha ou teve uma ideia
+            para o NoPonto? Conte para a gente sem sair daqui.
           </Text>
-          <BotaoDemo onPress={() => router.navigate("/configuracao")}>
+          <BotaoDemo onPress={() => setReporteAberto(true)}>
             Enviar opinião
           </BotaoDemo>
         </TutorialTarget>
       </ScrollView>
-      {draft && (
-        <PainelDemo
-          titulo="Editar perfil"
-          onFechar={() => {
-            if (!lock.current) setDraft(null);
-          }}
-          rodape={
-            <View style={{ gap: 8 }}>
-              <BotaoDemo
-                disabled={salvando}
-                onPress={() => {
-                  void salvar();
-                }}
-              >
-                {salvando ? "Salvando…" : "Salvar perfil"}
-              </BotaoDemo>
-              <BotaoDemo
-                secundario
-                disabled={salvando}
-                onPress={() => setDraft(null)}
-              >
-                Cancelar
-              </BotaoDemo>
-            </View>
-          }
-        >
-          <View style={{ alignItems: "center" }}>
-            <AvatarIniciais perfil={draft} tamanho={76} />
-          </View>
-          <CampoDemo
-            label="Nome (opcional)"
-            value={draft.nome}
-            maxLength={60}
-            onChangeText={(nome) => setDraft({ ...draft, nome })}
-          />
-          <Text style={secundario}>
-            Pode ser só seu primeiro nome. Nenhum dado será enviado ao servidor.
-          </Text>
-          <Text style={[texto, { fontWeight: "700" }]}>Cor do avatar</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {coresAvatar.map((cor, i) => (
-              <PressablePadrao
-                key={cor}
-                accessibilityRole="radio"
-                accessibilityLabel={`Cor do avatar ${i + 1}`}
-                accessibilityState={{ selected: draft.cor === cor }}
-                onPress={() => setDraft({ ...draft, cor })}
-                android_ripple={{ color: "#FFFFFF50", borderless: true }}
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 24,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: cor,
-                  borderWidth: draft.cor === cor ? 3 : 0,
-                  borderColor: cores.textoPrimario,
-                }}
-              >
-                <CheckSelecao selecionado={draft.cor === cor} tamanho={20} mostrarVazio={false} />
-              </PressablePadrao>
-            ))}
-          </View>
-          {!!erro && (
-            <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
-              {erro}
-            </Text>
-          )}
-        </PainelDemo>
-      )}
+      <FormularioReporte
+        visivel={reporteAberto}
+        aoFechar={() => setReporteAberto(false)}
+        contexto="perfil"
+        contextoEstruturado={{ origem: "perfil" }}
+        tipoInicial="sugestao"
+      />
     </SafeAreaView>
   );
 }
