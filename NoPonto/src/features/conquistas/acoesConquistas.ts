@@ -2,6 +2,7 @@ import { trofeus, type Trofeu } from "./catalogoConquistas";
 import { trofeusDaAcao, type AcaoConquista } from "./regrasConquistas";
 import {
   carregarEstadoConquistas,
+  estadoConquistasAtual,
   salvarEstadoConquistas,
 } from "./estadoConquistas";
 import { lerSessaoGuardada } from "@/src/services/contaSessaoAparelho";
@@ -24,7 +25,6 @@ import { carregarSnapshotProgramacoes } from "@/src/services/radarProgramacoesCa
 // Fila de celebracao: um trofeu de cada vez, na ordem em que foi
 // ganho. O hospedeiro global (CelebracaoConquistasHost no layout)
 // mostra o primeiro da fila; fechar avanca para o proximo.
-let filaCelebracao: Trofeu[] = [];
 const ouvintesCelebracao = new Set<() => void>();
 
 const avisarCelebracao = () =>
@@ -38,25 +38,20 @@ export function assinarCelebracoes(ouvinte: () => void): () => void {
 }
 
 export function celebracaoAtual(): Trofeu | null {
-  return filaCelebracao[0] ?? null;
+  const id = estadoConquistasAtual().celebrar[0];
+  return trofeus.find((trofeu) => trofeu.id === id) ?? null;
 }
 
 export function fecharCelebracaoAtual(): void {
-  if (!filaCelebracao.length) return;
-  filaCelebracao = filaCelebracao.slice(1);
-  avisarCelebracao();
-}
-
-function enfileirarCelebracoes(ids: string[]): void {
-  const novos = ids
-    .map((id) => trofeus.find((trofeu) => trofeu.id === id))
-    .filter((trofeu): trofeu is Trofeu => !!trofeu)
-    .filter(
-      (trofeu) => !filaCelebracao.some((atual) => atual.id === trofeu.id),
-    );
-  if (!novos.length) return;
-  filaCelebracao = [...filaCelebracao, ...novos];
-  avisarCelebracao();
+  void enfileirar(async () => {
+    const estado = await carregarEstadoConquistas();
+    if (!estado.celebrar.length) return;
+    await salvarEstadoConquistas({
+      ...estado,
+      celebrar: estado.celebrar.slice(1),
+    });
+    avisarCelebracao();
+  }).catch(() => {});
 }
 
 // Escrita serializada: duas acoes quase juntas (avaliar concede
@@ -81,8 +76,14 @@ async function concederAcoes(acoes: AcaoConquista[]): Promise<string[]> {
     }
   }
   if (!novos.length) return [];
-  await salvarEstadoConquistas({ ...estado, conquistados });
-  enfileirarCelebracoes(novos);
+  // Concede e enfileira a celebracao no mesmo salvamento: nada se
+  // perde se o app fechar antes de a pessoa ver.
+  await salvarEstadoConquistas({
+    ...estado,
+    conquistados,
+    celebrar: [...estado.celebrar, ...novos],
+  });
+  avisarCelebracao();
   return novos;
 }
 
@@ -92,7 +93,13 @@ async function concederAcoes(acoes: AcaoConquista[]): Promise<string[]> {
 export function registrarAcaoConquista(
   acao: AcaoConquista,
 ): Promise<string[]> {
-  return enfileirar(() => concederAcoes([acao])).catch(() => []);
+  return enfileirar(async () => {
+    const extras = await progressoDaAcao(acao).catch(() => [] as string[]);
+    return concederAcoes([
+      acao,
+      ...extras.map((id) => ({ tipo: "oculta" as const, id })),
+    ]);
+  }).catch(() => []);
 }
 
 // Reconhece fatos que ja sao verdade neste aparelho: conta logada,
@@ -198,4 +205,88 @@ export function registrarAberturaLinha(dados: {
       await concederAcoes(ids.map((id) => ({ tipo: "oculta" as const, id })));
     }
   }).catch(() => {});
+}
+
+// Progresso das conquistas novas: escada de avaliacoes com teto
+// diario, fiel a um modal, tema, tutorial e feriados no Radar.
+type Progresso = {
+  avaliados: Record<string, string>; // alvo -> modal
+  diaAvaliacoes: string;
+  avaliacoesHoje: number;
+  trocasTema: number;
+  tutoriais: number;
+};
+const CHAVE_PROGRESSO = "@noponto/conquistas-progresso-v1";
+const ESCADA: [number, string][] = [
+  [5, "olho-vivo"], [10, "fiscal-de-linha"], [25, "arquivo-vivo"],
+  [50, "cronista-do-ponto"], [100, "lenda-das-avaliacoes"],
+];
+const FIEL: Record<string, string> = {
+  onibus: "busologo", brt: "fiel-da-faixa", trem: "ferroviario-de-coracao",
+  vlt: "carioca-do-trilho", metro: "toupeira-oficial", barca: "marinheiro-de-baia",
+};
+async function lerProgresso(): Promise<Progresso> {
+  const base: Progresso = { avaliados: {}, diaAvaliacoes: "", avaliacoesHoje: 0, trocasTema: 0, tutoriais: 0 };
+  try {
+    const raw = await AsyncStorage.getItem(CHAVE_PROGRESSO);
+    return raw ? { ...base, ...JSON.parse(raw) } : base;
+  } catch { return base; }
+}
+function feriadoDeHoje(agora = new Date()): string | null {
+  const ano = agora.getFullYear(), mes = agora.getMonth() + 1, dia = agora.getDate();
+  if (mes === 12 && dia === 25) return `feriado-natal-${ano}`;
+  if (mes === 1 && dia === 1) return `feriado-ano-novo-${ano}`;
+  if (mes === 6 && dia === 24) return `feriado-sao-joao-${ano}`;
+  if (mes === 9 && dia === 7) return `feriado-independencia-${ano}`;
+  // Terca de Carnaval: 47 dias antes do domingo de Pascoa (Computus).
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mesPascoa = Math.floor((h + l - 7 * m + 114) / 31);
+  const diaPascoa = ((h + l - 7 * m + 114) % 31) + 1;
+  const carnaval = new Date(ano, mesPascoa - 1, diaPascoa - 47);
+  if (carnaval.getMonth() === agora.getMonth() && carnaval.getDate() === dia) {
+    return `feriado-carnaval-${ano}`;
+  }
+  return null;
+}
+async function progressoDaAcao(acao: AcaoConquista): Promise<string[]> {
+  const ids: string[] = [];
+  if (acao.tipo === "radar") {
+    const feriado = feriadoDeHoje();
+    if (feriado) ids.push(feriado);
+    return ids;
+  }
+  if (acao.tipo !== "avaliar" && acao.tipo !== "tema" && acao.tipo !== "tutorial") return ids;
+  const prog = await lerProgresso();
+  const hoje = new Date().toISOString().slice(0, 10);
+  if (acao.tipo === "tema") {
+    prog.trocasTema += 1;
+    if (prog.trocasTema >= 20) ids.push("interruptor-cansado");
+  } else if (acao.tipo === "tutorial") {
+    prog.tutoriais += 1;
+    if (prog.tutoriais >= 5) ids.push("repetente-voluntario");
+  } else if (acao.nova && acao.publicada && acao.alvoId) {
+    const chave = `${acao.tipoAlvo ?? "linha"}:${acao.alvoId}`;
+    if (!(chave in prog.avaliados)) {
+      if (prog.diaAvaliacoes !== hoje) { prog.diaAvaliacoes = hoje; prog.avaliacoesHoje = 0; }
+      // Teto diario anti-farm: so 5 alvos novos por dia contam.
+      if (prog.avaliacoesHoje < 5) {
+        prog.avaliacoesHoje += 1;
+        prog.avaliados[chave] = (acao.modal ?? "").toLowerCase();
+        const total = Object.keys(prog.avaliados).length;
+        for (const [meta, id] of ESCADA) if (total >= meta) ids.push(id);
+        const modais = Object.values(prog.avaliados).filter(Boolean);
+        const unico = modais[0];
+        if (unico && modais.length >= 5 && modais.every((m) => m === unico) && FIEL[unico]) {
+          ids.push(FIEL[unico]);
+        }
+      }
+    }
+  }
+  await AsyncStorage.setItem(CHAVE_PROGRESSO, JSON.stringify(prog)).catch(() => {});
+  return ids;
 }

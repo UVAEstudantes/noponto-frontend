@@ -194,19 +194,76 @@ export const trofeus: Trofeu[] = [
     comoPegar: "Descobrir do seu jeito.",
     xp: 200, oculto: true, imagem: "aniversarioPonto",
   },
+
+  // Escada de avaliações: alvos diferentes, com teto diario de
+  // progresso para nao incentivar farm.
+  { id: "olho-vivo", nome: "Olho vivo", descricao: "Cinco opiniões e o ponto já te conhece.", comoPegar: "Avaliar 5 linhas ou paradas diferentes (contam ate 5 por dia).", xp: 80, imagem: "primeiraParada" },
+  { id: "fiscal-de-linha", nome: "Fiscal de linha", descricao: "Prancheta imaginária, opinião de verdade.", comoPegar: "Avaliar 10 alvos diferentes (contam ate 5 por dia).", xp: 120, imagem: "vigilante" },
+  { id: "arquivo-vivo", nome: "Arquivo vivo da cidade", descricao: "Sua memória do transporte vale ouro.", comoPegar: "Avaliar 25 alvos diferentes (contam ate 5 por dia).", xp: 250, imagem: "todosCaminhos" },
+  { id: "cronista-do-ponto", nome: "Cronista do ponto", descricao: "Cinquenta histórias contadas do ponto.", comoPegar: "Avaliar 50 alvos diferentes (contam ate 5 por dia).", xp: 400, imagem: "olhoLetreiro" },
+  { id: "lenda-das-avaliações", nome: "Lenda das avaliações", descricao: "Cem alvos. A cidade inteira já ouviu você.", comoPegar: "Avaliar 100 alvos diferentes (contam ate 5 por dia).", xp: 700, imagem: "aniversarioPonto" },
+  // Fiel a um modal so: 5 avaliações e nenhuma de outro modal.
+  { id: "busologo", nome: "Busólogo", descricao: "Só busão, só busão, só busão.", comoPegar: "Avaliar 5 linhas de ônibus sem avaliar outro modal.", xp: 100, imagem: "onibus" },
+  { id: "fiel-da-faixa", nome: "Fiel da faixa", descricao: "A faixa exclusiva é sua segunda casa.", comoPegar: "Avaliar 5 linhas de BRT sem avaliar outro modal.", xp: 100, imagem: "brt" },
+  { id: "ferroviario-de-coracao", nome: "Ferroviário de coração", descricao: "O apito do trem já é trilha sonora.", comoPegar: "Avaliar 5 linhas de trem sem avaliar outro modal.", xp: 100, imagem: "trem" },
+  { id: "carioca-do-trilho", nome: "Carioca do trilho", descricao: "Centro inteiro no ritmo do VLT.", comoPegar: "Avaliar 5 linhas de VLT sem avaliar outro modal.", xp: 100, imagem: "vlt" },
+  { id: "toupeira-oficial", nome: "Toupeira oficial", descricao: "Debaixo da terra você se acha fácil.", comoPegar: "Avaliar 5 linhas de metrô sem avaliar outro modal.", xp: 100, imagem: "metro" },
+  { id: "marinheiro-de-baia", nome: "Marinheiro de baía", descricao: "A travessia já faz parte da rotina.", comoPegar: "Avaliar 5 linhas de barcas sem avaliar outro modal.", xp: 100, imagem: "barcas" },
+  { id: "passa-pra-frente", nome: "Passa pra frente", descricao: "Coisa boa a gente compartilha.", comoPegar: "Compartilhar o NoPonto com alguém.", xp: 40, imagem: "compartilhar" },
+  { id: "interruptor-cansado", nome: "Interruptor cansado", descricao: "Liga, desliga, liga... a lâmpada pediu arrego.", comoPegar: "Descobrir do seu jeito.", xp: 90, oculto: true, imagem: "interruptor" },
+  { id: "repetente-voluntario", nome: "Repetente voluntário", descricao: "Viu o tutorial cinco vezes. Nota dez em paciência.", comoPegar: "Descobrir do seu jeito.", xp: 90, oculto: true, imagem: "tutorial" },
 ];
+
+// Feriados ocultos por ano: ativar o Radar no dia libera o daquele
+// ano (Natal 2026, Natal 2027...), escada anual de coleção.
+const FERIADOS: { chave: string; nome: string; descricao: string; xp: number; imagem: string }[] = [
+  { chave: "natal", nome: "Natal", descricao: "Radar ligado procurando o Papai Noel no ponto.", xp: 150, imagem: "ceuNota5" },
+  { chave: "ano-novo", nome: "Ano Novo", descricao: "Primeiro Radar do ano, promessa cumprida.", xp: 150, imagem: "aniversarioPonto" },
+  { chave: "carnaval", nome: "Carnaval", descricao: "Entre um bloco e outro, o Radar não dorme.", xp: 150, imagem: "diaTodosModais" },
+  { chave: "sao-joao", nome: "São João", descricao: "Pula fogueira, mas nao perde o ônibus.", xp: 120, imagem: "madrugadaPonto" },
+  { chave: "independencia", nome: "Independência", descricao: "Radar a postos no feriado da pátria.", xp: 120, imagem: "primeiroEmbarque" },
+];
+for (let ano = 2026; ano <= 2035; ano++) {
+  for (const f of FERIADOS) {
+    trofeus.push({
+      id: `feriado-${f.chave}-${ano}`,
+      nome: `${f.nome} ${ano}`,
+      descricao: f.descricao,
+      comoPegar: "Descobrir do seu jeito.",
+      xp: f.xp,
+      oculto: true,
+      imagem: f.imagem,
+    });
+  }
+}
 
 // Faixa visual da celebracao enquanto a raridade real ainda mede:
 // pelo XP do trofeu, com oculta sempre tratada a parte na tela.
+export type Raridade = "comum" | "incomum" | "raro" | "epico" | "lendario" | "oculto";
+
+// Escada de raridade (borda do pin): comum branco, incomum verde,
+// raro azul, epico roxo, lendario dourado; oculta com degrade animado.
+export function raridadeTrofeu(trofeu: Trofeu): Raridade {
+  if (trofeu.oculto) return "oculto";
+  if (trofeu.xp >= 400) return "lendario";
+  if (trofeu.xp >= 200) return "epico";
+  if (trofeu.xp >= 80) return "raro";
+  if (trofeu.xp >= 30) return "incomum";
+  return "comum";
+}
+
 export function faixaCelebracao(trofeu: Trofeu): {
   rotulo: string;
   cor: string;
 } {
-  if (trofeu.oculto) return { rotulo: "Conquista oculta", cor: "#7C3AED" };
-  if (trofeu.xp >= 200) return { rotulo: "Conquista épica", cor: "#B48200" };
-  if (trofeu.xp >= 60) return { rotulo: "Conquista rara", cor: "#2563EB" };
-  if (trofeu.xp >= 30) return { rotulo: "Conquista incomum", cor: "#15803D" };
-  return { rotulo: "Conquista desbloqueada", cor: "#FFC107" };
+  switch (raridadeTrofeu(trofeu)) {
+    case "oculto": return { rotulo: "Conquista oculta", cor: "#7C3AED" };
+    case "lendario": return { rotulo: "Conquista lendária", cor: "#B48200" };
+    case "epico": return { rotulo: "Conquista épica", cor: "#7C3AED" };
+    case "raro": return { rotulo: "Conquista rara", cor: "#2563EB" };
+    case "incomum": return { rotulo: "Conquista incomum", cor: "#15803D" };
+    default: return { rotulo: "Conquista desbloqueada", cor: "#6B7280" };
+  }
 }
 
 export const niveis = [

@@ -637,6 +637,10 @@ export default function AvaliacoesSecao({
         modal: tipoAlvo === "linha" ? modal : null,
         nota,
         codigoLinha: tipoAlvo === "linha" ? codigoLinha : null,
+        alvoId,
+        tipoAlvo,
+        nova: !minha,
+        publicada: !salva?.oculta,
       });
       setFormularioAberto(false);
       setListaAberta(true);
