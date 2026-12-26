@@ -22,6 +22,7 @@ import EstrelasNota from "@/src/components/ui/EstrelasNota";
 import Segmentado from "@/src/components/ui/Segmentado";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import Skeleton from "@/src/components/ui/Skeleton";
 import {
   avaliacoesApi,
@@ -426,7 +427,6 @@ export default function AvaliacoesSecao({
   const [carregando, setCarregando] = useState(true);
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState("");
-  const [feedback, setFeedback] = useState("");
   const [formularioAberto, setFormularioAberto] = useState(false);
   const [nota, setNota] = useState(0);
   const [etiquetas, setEtiquetas] = useState<EtiquetaAvaliacao[]>([]);
@@ -500,7 +500,6 @@ export default function AvaliacoesSecao({
     let ativo = true;
     setFormularioAberto(false);
     setConfirmandoApagar(false);
-    setFeedback("");
     setOrdenacao("recentes");
     ordenacaoRef.current = "recentes";
     setNotaFiltro(null);
@@ -623,13 +622,25 @@ export default function AvaliacoesSecao({
         modal,
       });
       setFormularioAberto(false);
-      setFeedback(
-        salva?.oculta
-          ? "Sua avaliação foi salva, mas está oculta pela moderação e não aparece para outras pessoas."
-          : minha
-            ? "Sua avaliação foi atualizada."
-            : "Avaliação publicada. Obrigado por ajudar outras pessoas.",
-      );
+      setListaAberta(true);
+      // Sucesso vai no toast padrao do app; erro continua no
+      // formulario, sem duplicar aviso.
+      if (salva?.oculta) {
+        mostrarToast({
+          tipo: "neutro",
+          titulo: "Avaliação salva",
+          descricao:
+            "Ela está oculta pela moderação e não aparece para outras pessoas.",
+        });
+      } else if (minha) {
+        mostrarToast({ tipo: "sucesso", titulo: "Avaliação atualizada" });
+      } else {
+        mostrarToast({
+          tipo: "sucesso",
+          titulo: "Avaliação publicada",
+          descricao: "Obrigado por ajudar outras pessoas.",
+        });
+      }
       hapticConfirmacao();
       await carregar(1, sessao.token);
     } catch (falha) {
@@ -653,7 +664,7 @@ export default function AvaliacoesSecao({
       await avaliacoesApi.apagar(sessao.token, tipoAlvo, alvoId, modal);
       setConfirmandoApagar(false);
       setFormularioAberto(false);
-      setFeedback("Sua avaliação foi apagada.");
+      mostrarToast({ tipo: "neutro", titulo: "Avaliação apagada" });
       hapticConfirmacao();
       await carregar(1, sessao.token);
     } catch (falha) {
@@ -708,15 +719,6 @@ export default function AvaliacoesSecao({
         Avaliações
       </Text>
       {cabecalho}
-
-      {!!feedback && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[texto, { lineHeight: 21 }]}
-        >
-          {feedback}
-        </Text>
-      )}
 
       {carregando && !dados ? (
         <View accessibilityLabel="Carregando avaliações" style={{ gap: 10 }}>
