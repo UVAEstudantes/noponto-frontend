@@ -3,7 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { MessageCircle } from "lucide-react-native";
+import { MessageCircle, Trophy } from "lucide-react-native";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import { BotaoDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
@@ -52,6 +52,20 @@ export default function PerfilTela() {
         </View>
         <PerfilPublicoConta />
         <ContaPerfil local="perfil" />
+        <View style={card}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Trophy color="#B48200" size={26} />
+            <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
+              Conquistas
+            </Text>
+          </View>
+          <Text style={secundario}>
+            Troféus, XP e nível da sua jornada pela cidade.
+          </Text>
+          <BotaoDemo onPress={() => router.push("/conquistas")}>
+            Ver conquistas
+          </BotaoDemo>
+        </View>
         <TutorialTarget
           kind="chapter7"
           enabled={tutorial.step === "profileIntro"}

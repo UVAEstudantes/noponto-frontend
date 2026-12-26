@@ -1,0 +1,568 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Animated,
+  Image,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { router } from "expo-router";
+import { ChevronLeft, Lock, Star, Trophy } from "lucide-react-native";
+import {
+  BotaoDemo,
+  useMovimentoReduzido,
+  useVisualDemo,
+} from "@/src/components/demo/InterfaceDemo";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { alturaTotalNavBar } from "../../constants/navegacao";
+import {
+  progressoNivel,
+  trofeus,
+  xpDosConquistados,
+  type Trofeu,
+} from "./catalogoConquistas";
+import {
+  carregarEstadoConquistas,
+  salvarEstadoConquistas,
+  MAX_DESTAQUE,
+  type EstadoConquistas,
+} from "./estadoConquistas";
+import { imagensInsignias } from "./imagensInsignias";
+
+type Aba = "conquistados" | "proximos" | "ocultos";
+
+const ABAS: { id: Aba; rotulo: string }[] = [
+  { id: "conquistados", rotulo: "Conquistados" },
+  { id: "proximos", rotulo: "Próximos" },
+  { id: "ocultos", rotulo: "Ocultos" },
+];
+
+// Insignia em formato pin: tocar gira e mostra o verso com XP e
+// raridade. Sem imagem no catalogo, entra a silhueta do pin.
+function Insignia({
+  trofeu,
+  conquistado,
+  tamanho = 92,
+}: {
+  trofeu: Trofeu;
+  conquistado: boolean;
+  tamanho?: number;
+}) {
+  const { cores } = useVisualDemo();
+  const reduzido = useMovimentoReduzido();
+  const [verso, setVerso] = useState(false);
+  const giro = useRef(new Animated.Value(0)).current;
+
+  const alternar = useCallback(() => {
+    const destino = verso ? 0 : 1;
+    setVerso(!verso);
+    if (reduzido) {
+      giro.setValue(destino);
+      return;
+    }
+    Animated.timing(giro, {
+      toValue: destino,
+      duration: 450,
+      useNativeDriver: true,
+    }).start();
+  }, [giro, reduzido, verso]);
+
+  const frente = giro.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: ["0deg", "90deg", "180deg"],
+  });
+  const costas = giro.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: ["180deg", "270deg", "360deg"],
+  });
+  const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const nomeVisivel =
+    trofeu.oculto && !conquistado ? "Troféu oculto" : trofeu.nome;
+
+  const face = (conteudo: React.ReactNode, rotacao: Animated.AnimatedInterpolation<string>) => (
+    <Animated.View
+      style={{
+        position: "absolute",
+        width: tamanho,
+        height: tamanho,
+        alignItems: "center",
+        justifyContent: "center",
+        backfaceVisibility: "hidden",
+        transform: [{ perspective: 800 }, { rotateY: rotacao }],
+      }}
+    >
+      {conteudo}
+    </Animated.View>
+  );
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${nomeVisivel}. Toque para girar a insígnia.`}
+      onPress={alternar}
+      style={{ width: tamanho, height: tamanho }}
+    >
+      {face(
+        imagem ? (
+          <Image
+            source={{ uri: imagem }}
+            accessibilityIgnoresInvertColors
+            style={{
+              width: tamanho,
+              height: tamanho,
+              borderRadius: 18,
+              opacity: conquistado ? 1 : 0.45,
+            }}
+            resizeMode="cover"
+          />
+        ) : (
+          <View
+            style={{
+              width: tamanho * 0.82,
+              height: tamanho * 0.82,
+              borderRadius: tamanho * 0.41,
+              borderWidth: 5,
+              borderColor: "#FFC107",
+              backgroundColor: cores.fundoCard,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: conquistado ? 1 : 0.55,
+            }}
+          >
+            {trofeu.oculto && !conquistado ? (
+              <Text
+                style={{
+                  color: cores.textoPrimario,
+                  fontSize: 22,
+                  fontWeight: "800",
+                }}
+              >
+                ???
+              </Text>
+            ) : (
+              <Trophy size={34} color="#B48200" />
+            )}
+          </View>
+        ),
+        frente,
+      )}
+      {face(
+        <View
+          style={{
+            width: tamanho * 0.92,
+            height: tamanho * 0.92,
+            borderRadius: 18,
+            borderWidth: 3,
+            borderColor: "#FFC107",
+            backgroundColor: cores.fundoCard,
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 6,
+            gap: 2,
+          }}
+        >
+          <Text
+            style={{
+              color: cores.textoPrimario,
+              fontSize: 15,
+              fontWeight: "800",
+              textAlign: "center",
+            }}
+          >
+            {trofeu.xp} XP
+          </Text>
+          <Text
+            style={{
+              color: cores.textoSecundario,
+              fontSize: 10,
+              textAlign: "center",
+            }}
+          >
+            raridade ainda medindo
+          </Text>
+        </View>,
+        costas,
+      )}
+    </Pressable>
+  );
+}
+
+export default function ConquistasTela() {
+  const { cores, texto, secundario, card } = useVisualDemo();
+  const insets = useSafeAreaInsets();
+  const [estado, setEstado] = useState<EstadoConquistas>({
+    conquistados: [],
+    destaque: [],
+  });
+  const [aba, setAba] = useState<Aba>("conquistados");
+  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  useEffect(() => {
+    let ativo = true;
+    void carregarEstadoConquistas().then((e) => {
+      if (ativo) setEstado(e);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  const persistir = useCallback((novo: EstadoConquistas) => {
+    setEstado(novo);
+    void salvarEstadoConquistas(novo).catch(() =>
+      setAviso("Não deu para salvar neste aparelho."),
+    );
+  }, []);
+
+  const xp = xpDosConquistados(estado.conquistados);
+  const nivel = progressoNivel(xp);
+  const conquistadosSet = useMemo(
+    () => new Set(estado.conquistados),
+    [estado.conquistados],
+  );
+
+  const visiveis = trofeus.filter((t) => {
+    if (aba === "conquistados") return conquistadosSet.has(t.id);
+    if (aba === "ocultos") return t.oculto && !conquistadosSet.has(t.id);
+    return !t.oculto && !conquistadosSet.has(t.id);
+  });
+
+  const selecionado = trofeus.find((t) => t.id === selecionadoId) ?? null;
+  const selecionadoConquistado = selecionado
+    ? conquistadosSet.has(selecionado.id)
+    : false;
+  const emDestaque = selecionado
+    ? estado.destaque.includes(selecionado.id)
+    : false;
+
+  const alternarConquista = (trofeu: Trofeu) => {
+    const tem = conquistadosSet.has(trofeu.id);
+    persistir({
+      conquistados: tem
+        ? estado.conquistados.filter((id) => id !== trofeu.id)
+        : [...estado.conquistados, trofeu.id],
+      destaque: tem
+        ? estado.destaque.filter((id) => id !== trofeu.id)
+        : estado.destaque,
+    });
+    setAviso(
+      tem
+        ? `${trofeu.nome} removido neste aparelho.`
+        : `${trofeu.nome} registrado neste aparelho. +${trofeu.xp} XP`,
+    );
+  };
+
+  const alternarDestaque = (trofeu: Trofeu) => {
+    if (emDestaque) {
+      persistir({
+        ...estado,
+        destaque: estado.destaque.filter((id) => id !== trofeu.id),
+      });
+      return;
+    }
+    if (estado.destaque.length >= MAX_DESTAQUE) {
+      setAviso(`Destaque cheio: são até ${MAX_DESTAQUE} troféus. Tire um antes.`);
+      return;
+    }
+    persistir({ ...estado, destaque: [...estado.destaque, trofeu.id] });
+  };
+
+  return (
+    <SafeAreaView
+      edges={["top", "left", "right"]}
+      style={{ flex: 1, backgroundColor: cores.fundoApp }}
+    >
+      <ScrollView
+        contentContainerStyle={{
+          padding: 18,
+          paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
+          gap: 18,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel="Voltar para o perfil"
+            onPress={() => router.back()}
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 14,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: cores.fundoCard,
+              borderWidth: 1,
+              borderColor: cores.bordaSuave,
+            }}
+          >
+            <ChevronLeft size={24} color={cores.textoPrimario} />
+          </PressablePadrao>
+          <View style={{ flex: 1 }}>
+            <Text
+              accessibilityRole="header"
+              style={[texto, { fontSize: 26, fontWeight: "800", lineHeight: 32 }]}
+            >
+              Conquistas
+            </Text>
+            <Text style={secundario}>
+              Troféus e XP salvos neste aparelho, ainda sem servidor.
+            </Text>
+          </View>
+        </View>
+
+        <View style={card}>
+          <View
+            style={{
+              flexDirection: "row",
+              justifyContent: "space-between",
+              alignItems: "baseline",
+            }}
+          >
+            <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
+              Nível {nivel.atual.nivel} · {nivel.atual.titulo}
+            </Text>
+            <Text style={[texto, { fontWeight: "800" }]}>{xp} XP</Text>
+          </View>
+          <View
+            accessibilityLabel={`Progresso de XP: ${Math.round(nivel.fracao * 100)} por cento`}
+            style={{
+              height: 12,
+              borderRadius: 999,
+              backgroundColor: cores.fundoSecundario,
+              overflow: "hidden",
+            }}
+          >
+            <View
+              style={{
+                height: "100%",
+                width: `${Math.round(nivel.fracao * 100)}%`,
+                backgroundColor: "#FFC107",
+                borderRadius: 999,
+              }}
+            />
+          </View>
+          <Text style={secundario}>
+            {nivel.proximo
+              ? `Faltam ${nivel.proximo.xpMinimo - xp} XP para ${nivel.proximo.titulo}.`
+              : "Nível máximo. A cidade inteira conhece você."}
+          </Text>
+
+          <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
+            Destaque do perfil
+          </Text>
+          <View style={{ flexDirection: "row", gap: 12 }}>
+            {[0, 1, 2].map((i) => {
+              const id = estado.destaque[i];
+              const trofeu = trofeus.find((t) => t.id === id);
+              return (
+                <View
+                  key={i}
+                  style={{ alignItems: "center", gap: 4, width: 92 }}
+                >
+                  {trofeu ? (
+                    <Insignia trofeu={trofeu} conquistado />
+                  ) : (
+                    <View
+                      accessibilityLabel={`Espaço ${i + 1} do destaque vazio`}
+                      style={{
+                        width: 92,
+                        height: 92,
+                        borderRadius: 18,
+                        borderWidth: 1,
+                        borderStyle: "dashed",
+                        borderColor: cores.borda,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Star size={24} color={cores.textoSecundario} />
+                    </View>
+                  )}
+                  <Text
+                    numberOfLines={1}
+                    style={[secundario, { fontSize: 11, textAlign: "center" }]}
+                  >
+                    {trofeu ? trofeu.nome : "Escolher troféu"}
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
+          <Text style={secundario}>
+            Toque numa insígnia para girar. Selecione um troféu conquistado
+            para colocar no destaque, até {MAX_DESTAQUE}.
+          </Text>
+        </View>
+
+        <View
+          accessibilityRole="tablist"
+          style={{
+            flexDirection: "row",
+            backgroundColor: cores.fundoSecundario,
+            borderRadius: 999,
+            padding: 4,
+          }}
+        >
+          {ABAS.map((a) => {
+            const ativa = aba === a.id;
+            return (
+              <PressablePadrao
+                key={a.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: ativa }}
+                onPress={() => setAba(a.id)}
+                style={{
+                  flex: 1,
+                  minHeight: 44,
+                  borderRadius: 999,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: ativa ? "#FFC107" : "transparent",
+                }}
+              >
+                <Text
+                  style={{
+                    fontWeight: "800",
+                    fontSize: 13,
+                    color: ativa
+                      ? cores.textoSobrePrimario
+                      : cores.textoPrimario,
+                  }}
+                >
+                  {a.rotulo}
+                </Text>
+              </PressablePadrao>
+            );
+          })}
+        </View>
+
+        {aviso ? (
+          <Text accessibilityLiveRegion="polite" style={secundario}>
+            {aviso}
+          </Text>
+        ) : null}
+
+        {visiveis.length === 0 ? (
+          <View style={card}>
+            <Text style={secundario}>
+              {aba === "conquistados"
+                ? "Nenhum troféu ainda. Veja os próximos e registre o primeiro neste aparelho para testar."
+                : "Nada por aqui nesta aba."}
+            </Text>
+          </View>
+        ) : (
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              gap: 12,
+              justifyContent: "space-between",
+            }}
+          >
+            {visiveis.map((trofeu) => {
+              const conquistado = conquistadosSet.has(trofeu.id);
+              const oculto = trofeu.oculto && !conquistado;
+              return (
+                <View
+                  key={trofeu.id}
+                  style={[
+                    card,
+                    {
+                      width: "48%",
+                      alignItems: "center",
+                      borderColor:
+                        selecionadoId === trofeu.id
+                          ? "#FFC107"
+                          : cores.bordaSuave,
+                      borderWidth: selecionadoId === trofeu.id ? 2 : 1,
+                    },
+                  ]}
+                >
+                  <Insignia trofeu={trofeu} conquistado={conquistado} />
+                  <Text
+                    style={[
+                      texto,
+                      { fontWeight: "800", textAlign: "center", fontSize: 14 },
+                    ]}
+                  >
+                    {oculto ? "???" : trofeu.nome}
+                  </Text>
+                  <Text
+                    style={[secundario, { fontSize: 12, textAlign: "center" }]}
+                  >
+                    {oculto
+                      ? "Troféu oculto"
+                      : `${trofeu.xp} XP · raridade ainda medindo`}
+                  </Text>
+                  <BotaoDemo
+                    secundario
+                    onPress={() => setSelecionadoId(trofeu.id)}
+                  >
+                    Detalhes
+                  </BotaoDemo>
+                </View>
+              );
+            })}
+          </View>
+        )}
+
+        {selecionado ? (
+          <View style={card}>
+            <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
+              <Insignia
+                trofeu={selecionado}
+                conquistado={selecionadoConquistado}
+                tamanho={110}
+              />
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
+                  {selecionado.oculto && !selecionadoConquistado
+                    ? "???"
+                    : selecionado.nome}
+                </Text>
+                <Text style={secundario}>
+                  {selecionado.oculto && !selecionadoConquistado
+                    ? "Um troféu escondido. Descubra jogando, sem pressa."
+                    : selecionado.descricao}
+                </Text>
+                <Text style={secundario}>
+                  {selecionado.xp} XP · raridade ainda medindo
+                </Text>
+              </View>
+            </View>
+            {!(selecionado.oculto && !selecionadoConquistado) ? (
+              <Text style={secundario}>Como pegar: {selecionado.comoPegar}</Text>
+            ) : null}
+            <BotaoDemo onPress={() => alternarConquista(selecionado)}>
+              {selecionadoConquistado
+                ? "Remover conquista deste aparelho"
+                : "Registrar conquista neste aparelho"}
+            </BotaoDemo>
+            {selecionadoConquistado ? (
+              <BotaoDemo
+                secundario
+                onPress={() => alternarDestaque(selecionado)}
+              >
+                {emDestaque
+                  ? "Tirar do destaque"
+                  : `Colocar no destaque (${estado.destaque.length}/${MAX_DESTAQUE})`}
+              </BotaoDemo>
+            ) : (
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
+              >
+                <Lock size={16} color={cores.textoSecundario} />
+                <Text style={secundario}>
+                  Conquiste para poder destacar no perfil.
+                </Text>
+              </View>
+            )}
+          </View>
+        ) : null}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
