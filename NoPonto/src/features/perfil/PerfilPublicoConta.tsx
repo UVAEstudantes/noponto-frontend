@@ -567,6 +567,8 @@ export default function PerfilPublicoConta() {
             <Text
               style={[texto, { fontSize: 20, fontWeight: "800", lineHeight: 25 }]}
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.55}
             >
               {salvo.nomePerfil ? `@${salvo.nomePerfil}` : "Seu perfil"}
             </Text>

@@ -261,9 +261,9 @@ export default function PerfilUsuarioPainel({
                 <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
                   <Text
                     accessibilityRole="header"
-                    numberOfLines={2}
+                    numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.75}
+                    minimumFontScale={0.55}
                     style={[
                       texto,
                       { fontSize: 22, fontWeight: "800", lineHeight: 27 },
@@ -274,7 +274,7 @@ export default function PerfilUsuarioPainel({
                   {perfil?.publico &&
                   perfil.nomePerfil &&
                   perfil.nomePerfil !== perfil.nomeExibicao ? (
-                    <Text numberOfLines={2} style={secundario}>
+                    <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={secundario}>
                       {perfil.nomePerfil}
                     </Text>
                   ) : null}
