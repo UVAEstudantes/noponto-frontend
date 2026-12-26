@@ -1502,21 +1502,6 @@ export default function ContaPerfil({
               </BotaoConta>
             </View>
           </View>
-        ) : sessao && local === "perfil" ? (
-          <>
-            <Text style={secundario}>
-              Nome de exibição, senha, código de segurança, sair e
-              apagar a conta, sem sair do Perfil.
-            </Text>
-            <View style={{ flexDirection: "row" }}>
-              <BotaoConta
-                variante="secundario"
-                onPress={() => abrirPainel("opcoes")}
-              >
-                Configurações da conta
-              </BotaoConta>
-            </View>
-          </>
         ) : sessao ? (
           <>
             {dataCriacao(sessao.criadoEm) || naoConfirmada ? (
