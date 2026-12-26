@@ -1,4 +1,4 @@
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
 import { Flag } from "lucide-react-native";
 import {
@@ -10,19 +10,21 @@ import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import {
-  DESCRICAO_DENUNCIA_MAXIMA,
+  DETALHE_DENUNCIA_MAXIMO,
   ErroPerfilPublico,
-  MOTIVOS_DENUNCIA,
+  motivosDenuncia,
   perfilPublicoApi,
   type MotivoDenuncia,
+  type MotivoDenunciaOpcao,
   type PedidoDenuncia,
 } from "@/src/services/perfilPublico";
 import { hapticConfirmacao } from "@/src/utils/haptics";
 
-// Denúncia de comentário ou de perfil: motivo obrigatório,
-// descrição opcional e botão no rodapé do painel, junto do teclado.
-// Sucesso e falha vão no toast padrão; a descrição fica preservada
-// se o envio falhar.
+// Denúncia de comentário ou de perfil: motivos fechados do tipo de
+// alvo (conferidos em GET /denuncias/motivos sem bloquear a tela),
+// detalhe opcional de até 280 caracteres e botão no rodapé do
+// painel, junto do teclado. Sucesso e falha vão no toast padrão; o
+// detalhe fica preservado se o envio falhar.
 
 export default function DenunciaPainel({
   alvo,
@@ -34,10 +36,28 @@ export default function DenunciaPainel({
 }) {
   const { cores, texto, secundario, escuro } = useVisualDemo();
   const [motivo, setMotivo] = useState<MotivoDenuncia | null>(null);
-  const [descricao, setDescricao] = useState("");
+  const [motivos, setMotivos] = useState<readonly MotivoDenunciaOpcao[]>(
+    () => motivosDenuncia(alvo.tipo),
+  );
+  const [detalhe, setDetalhe] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const lock = useRef(false);
+
+  // A lista conhecida aparece na hora; a resposta do servidor só
+  // confirma os códigos, sem travar a abertura do painel.
+  useEffect(() => {
+    let ativo = true;
+    void perfilPublicoApi
+      .motivos()
+      .then((listas) => {
+        if (ativo) setMotivos(listas[alvo.tipo]);
+      })
+      .catch(() => undefined);
+    return () => {
+      ativo = false;
+    };
+  }, [alvo.tipo]);
 
   const enviar = async () => {
     if (lock.current) return;
@@ -52,17 +72,16 @@ export default function DenunciaPainel({
     const pedido: PedidoDenuncia =
       alvo.tipo === "comentario"
         ? {
-            tipo: "comentario",
+            tipoAlvo: "comentario",
             avaliacaoId: alvo.avaliacaoId,
-            nomeExibicaoAlvo: alvo.nomeExibicao,
             motivo,
-            descricao,
+            detalhe,
           }
         : {
-            tipo: "perfil",
-            nomeExibicaoAlvo: alvo.nomeExibicao,
+            tipoAlvo: "perfil",
+            nomeExibicao: alvo.nomeExibicao,
             motivo,
-            descricao,
+            detalhe,
           };
     try {
       const { sessao } = await contaSessaoAparelho
@@ -123,7 +142,7 @@ export default function DenunciaPainel({
         accessibilityLabel="Motivo da denúncia"
         style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
       >
-        {MOTIVOS_DENUNCIA.map((item) => {
+        {motivos.map((item) => {
           const escolhido = motivo === item.valor;
           return (
             <PressablePadrao
@@ -173,10 +192,10 @@ export default function DenunciaPainel({
           Quer contar mais? (opcional)
         </Text>
         <TextInput
-          accessibilityLabel="Descrição da denúncia, opcional"
-          value={descricao}
-          onChangeText={setDescricao}
-          maxLength={DESCRICAO_DENUNCIA_MAXIMA}
+          accessibilityLabel="Detalhe da denúncia, opcional"
+          value={detalhe}
+          onChangeText={setDetalhe}
+          maxLength={DETALHE_DENUNCIA_MAXIMO}
           multiline
           editable={!enviando}
           placeholder="Conte o que aconteceu, sem dados pessoais de ninguém."
@@ -198,7 +217,7 @@ export default function DenunciaPainel({
           ]}
         />
         <Text style={[secundario, { fontSize: 12, textAlign: "right" }]}>
-          {descricao.length}/{DESCRICAO_DENUNCIA_MAXIMA}
+          {detalhe.length}/{DETALHE_DENUNCIA_MAXIMO}
         </Text>
       </View>
       {!!erro && (

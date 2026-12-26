@@ -26,7 +26,12 @@ import {
 
 function membroDesdeTexto(valor?: string): string | null {
   if (!valor) return null;
-  const data = new Date(valor);
+  // O servidor manda só mês e ano ("2026-02"): montar a data no dia
+  // 15 evita o fuso empurrar para o mês anterior.
+  const mesAno = /^(\d{4})-(\d{2})$/.exec(valor.trim());
+  const data = mesAno
+    ? new Date(Number(mesAno[1]), Number(mesAno[2]) - 1, 15)
+    : new Date(valor);
   if (Number.isNaN(data.getTime())) return null;
   return data.toLocaleDateString("pt-BR", {
     month: "long",
@@ -90,7 +95,9 @@ export default function PerfilUsuarioPainel({
     );
   }
 
-  const avatar = perfil ?? avatarInicial;
+  // No privado/indisponível vale o avatar já visto no comentário; a
+  // resposta 404 não traz avatar nenhum para mostrar.
+  const avatar = perfil?.publico ? perfil : (avatarInicial ?? perfil);
   const desde = membroDesdeTexto(perfil?.membroDesde);
 
   return (
@@ -122,6 +129,11 @@ export default function PerfilUsuarioPainel({
         >
           @{perfil?.nomeExibicao ?? nomeExibicao}
         </Text>
+        {perfil?.publico &&
+        perfil.nomePerfil &&
+        perfil.nomePerfil !== perfil.nomeExibicao ? (
+          <Text style={secundario}>{perfil.nomePerfil}</Text>
+        ) : null}
         {perfil ? (
           <View
             style={{
@@ -150,7 +162,7 @@ export default function PerfilUsuarioPainel({
                 fontWeight: "700",
               }}
             >
-              {perfil.publico ? "Perfil público" : "Perfil privado"}
+              {perfil.publico ? "Perfil público" : "Perfil privado ou indisponível"}
             </Text>
           </View>
         ) : null}
@@ -178,8 +190,9 @@ export default function PerfilUsuarioPainel({
         </View>
       ) : perfil && !perfil.publico ? (
         <Text style={[secundario, { textAlign: "center", lineHeight: 22 }]}>
-          Este perfil é privado. Você vê só o avatar e o nome que a
-          pessoa usa nos comentários; o resto fica só para ela.
+          Este perfil é privado ou não está disponível. Você vê só o
+          avatar e o nome que a pessoa usa nos comentários; o resto
+          fica só para ela.
         </Text>
       ) : perfil ? (
         <View style={{ gap: 12 }}>

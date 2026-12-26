@@ -7,6 +7,8 @@ import {
   normalizarInstagram,
   validarDenuncia,
   validarPerfilPublico,
+  interpretarMotivosDenuncia,
+  motivosDenuncia,
   PERFIL_PUBLICO_PADRAO,
 } from "./perfilPublico";
 
@@ -119,8 +121,8 @@ test("salvar usa o contrato e normaliza o instagram", async () => {
   assert.match(chamadas[0].url, /\/conta\/perfil-publico$/);
   assert.equal(chamadas[0].init.method, "PUT");
   assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
-    nomePerfil: "ana_no_rio",
     publico: true,
+    nomePerfil: "ana_no_rio",
     instagram: "ana.rio",
     avatarTipo: "opcao",
     avatarCor: "#A03C58",
@@ -139,34 +141,107 @@ test("denúncia de comentário e de perfil seguem o contrato", async () => {
   );
   await api.denunciar(
     {
-      tipo: "comentario",
+      tipoAlvo: "comentario",
       avaliacaoId: "av-1",
-      nomeExibicaoAlvo: "ana_no_rio",
-      motivo: "racismo",
-      descricao: "  texto ofensivo  ",
+      motivo: "discurso_odio",
+      detalhe: "  texto ofensivo  ",
     },
     "token",
   );
   await api.denunciar(
-    { tipo: "perfil", nomeExibicaoAlvo: "ana_no_rio", motivo: "spam" },
+    { tipoAlvo: "perfil", nomeExibicao: "ana_no_rio", motivo: "impersonacao" },
     "token",
   );
   assert.deepEqual(corpos[0], {
-    tipo: "comentario",
+    tipoAlvo: "comentario",
     avaliacaoId: "av-1",
-    nomeExibicaoAlvo: "ana_no_rio",
-    motivo: "racismo",
-    descricao: "texto ofensivo",
+    motivo: "discurso_odio",
+    detalhe: "texto ofensivo",
   });
   assert.deepEqual(corpos[1], {
-    tipo: "perfil",
-    nomeExibicaoAlvo: "ana_no_rio",
-    motivo: "spam",
+    tipoAlvo: "perfil",
+    nomeExibicao: "ana_no_rio",
+    motivo: "impersonacao",
   });
   assert.match(
-    validarDenuncia({ tipo: "comentario", motivo: "outro" }) ?? "",
+    validarDenuncia({ tipoAlvo: "comentario", motivo: "outro" }) ?? "",
     /identificar o comentário/,
   );
+  // Motivo de um tipo não vale para o outro e detalhe passa de 280.
+  assert.match(
+    validarDenuncia({
+      tipoAlvo: "perfil",
+      nomeExibicao: "ana_no_rio",
+      motivo: "discurso_odio",
+    }) ?? "",
+    /motivo/,
+  );
+  assert.match(
+    validarDenuncia({
+      tipoAlvo: "perfil",
+      nomeExibicao: "ana_no_rio",
+      motivo: "spam",
+      detalhe: "a".repeat(281),
+    }) ?? "",
+    /280/,
+  );
+});
+
+test("motivos vêm separados por tipo e a leitura é tolerante", () => {
+  assert.deepEqual(
+    motivosDenuncia("comentario").map((item) => item.valor),
+    [
+      "spam",
+      "ofensivo",
+      "assedio",
+      "discurso_odio",
+      "dados_pessoais",
+      "informacao_falsa",
+      "outro",
+    ],
+  );
+  assert.deepEqual(
+    motivosDenuncia("perfil").map((item) => item.valor),
+    [
+      "nome_inadequado",
+      "instagram_inadequado",
+      "avatar_inadequado",
+      "impersonacao",
+      "assedio",
+      "spam",
+      "outro",
+    ],
+  );
+  const listas = interpretarMotivosDenuncia({
+    comentario: ["spam", "codigo_novo"],
+    perfil: [],
+  });
+  assert.equal(listas.comentario[0].rotulo, "Spam");
+  assert.equal(listas.comentario[1].rotulo, "Codigo novo");
+  assert.equal(listas.perfil.length, 7);
+});
+
+test("perfil público do backend é reconhecido sem campo publico", () => {
+  const perfil = interpretarPerfilUsuario(
+    {
+      nomeExibicao: "ana_no_rio",
+      nomePerfil: "Ana do Rio",
+      instagram: "ana.rio",
+      avatarTipo: "opcao",
+      avatarCor: "#315AA0",
+      avatarOpcao: "barca",
+      membroDesdeMesAno: "2026-02",
+      avaliacoes: 4,
+      login: "privado",
+    },
+    "ana_no_rio",
+  );
+  assert.equal(perfil.publico, true);
+  assert.equal(perfil.nomePerfil, "Ana do Rio");
+  assert.equal(perfil.instagram, "ana.rio");
+  assert.equal(perfil.membroDesde, "2026-02");
+  assert.equal(perfil.totalAvaliacoes, 4);
+  assert.equal("login" in perfil, false);
 });
 
 test("perfil de outra pessoa busca pelo nome de exibição", async () => {
@@ -181,4 +256,18 @@ test("perfil de outra pessoa busca pelo nome de exibição", async () => {
   const perfil = await api.perfilDe("ana_no_rio");
   assert.match(url, /\/perfis\/ana_no_rio$/);
   assert.equal(perfil.publico, false);
+});
+
+test("404 de perfil vira privado ou indisponível, sem expor nada", async () => {
+  const api = criarPerfilPublicoApi(
+    async () => resposta(404, { erro: "perfil_nao_encontrado" }),
+    () => "https://api.exemplo/",
+  );
+  const perfil = await api.perfilDe("ana_no_rio");
+  assert.equal(perfil.publico, false);
+  assert.equal(perfil.nomeExibicao, "ana_no_rio");
+  assert.equal(perfil.nomePerfil, undefined);
+  assert.equal(perfil.instagram, null);
+  assert.equal(perfil.totalAvaliacoes, undefined);
+  assert.equal(perfil.membroDesde, undefined);
 });

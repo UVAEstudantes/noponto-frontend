@@ -194,7 +194,7 @@ export default function PerfilPublicoConta() {
           ? "Perfil público salvo"
           : "Perfil privado salvo",
         descricao: confirmado.publico
-          ? `Outras pessoas já veem @${confirmado.nomePerfil}.`
+          ? `Outras pessoas já veem o perfil ${confirmado.nomePerfil}.`
           : "Só você vê suas informações.",
       });
       hapticConfirmacao();
@@ -321,13 +321,13 @@ export default function PerfilPublicoConta() {
         label={perfil.publico ? "Nome de perfil (obrigatório)" : "Nome de perfil"}
         prefixo="@"
         value={perfil.nomePerfil}
-        maxLength={21}
+        maxLength={41}
         autoCapitalize="none"
         autoCorrect={false}
         autoComplete="off"
         returnKeyType="next"
         placeholder="como_voce_aparece"
-        ajuda="É o nome que aparece nos comentários. Diferente do seu login, que continua privado."
+        ajuda="É o nome do seu perfil público, de 2 a 40 caracteres. Diferente do seu login, que continua privado."
         editable={!salvando}
         onChangeText={(nomePerfil) =>
           setPerfil((atual) => ({
