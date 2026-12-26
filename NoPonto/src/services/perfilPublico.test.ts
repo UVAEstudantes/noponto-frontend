@@ -296,7 +296,6 @@ test("favoritos públicos nascem desligados e vão no salvar", async () => {
   const salvo = await api.salvar("token", {
     ...PERFIL_PUBLICO_PADRAO,
     publico: true,
-    mostrarFavoritosPublico: false,
     nomePerfil: "ana_no_rio",
     mostrarFavoritosPublico: true,
   });
