@@ -52,6 +52,7 @@ import {
 import type { SessaoConta } from "@/src/services/contaSessao";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import { hapticConfirmacao } from "@/src/utils/haptics";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 
 // Seção de avaliações reutilizada na tela da linha e na folha da
 // parada/estação. Quem avalia aparece só pelo nome de exibição; o
@@ -409,12 +410,16 @@ export default function AvaliacoesSecao({
   alvoId,
   rotuloAlvo,
   modal,
+  codigoLinha,
   cabecalho,
   style,
 }: {
   tipoAlvo: TipoAlvoAvaliacao;
   alvoId: string;
   modal?: string;
+  // Codigo exibido da linha avaliada, so para a conquista oculta do
+  // numero repetido; o alvo da API continua sendo o alvoId estavel.
+  codigoLinha?: string;
   // Como chamar o alvo nas frases, por exemplo "esta linha".
   rotuloAlvo: string;
   cabecalho?: React.ReactNode;
@@ -624,6 +629,14 @@ export default function AvaliacoesSecao({
         etiquetas,
         comentario,
         modal,
+      });
+      // Avaliacao salva de verdade: conquistas de avaliar entram
+      // sozinhas (primeira, modal, nota 5, numero da sorte).
+      void registrarAcaoConquista({
+        tipo: "avaliar",
+        modal: tipoAlvo === "linha" ? modal : null,
+        nota,
+        codigoLinha: tipoAlvo === "linha" ? codigoLinha : null,
       });
       setFormularioAberto(false);
       setListaAberta(true);
@@ -1730,11 +1743,13 @@ export default function AvaliacoesSecao({
 export function AvaliacoesLinhaParada({
   linhaAlvoId,
   modal,
+  codigoLinha,
   paradaAtual,
   style,
 }: {
   linhaAlvoId: string;
   modal?: string;
+  codigoLinha?: string;
   paradaAtual?: { paradaId: string; nome: string } | null;
   style?: ViewStyle;
 }) {
@@ -1774,6 +1789,7 @@ export function AvaliacoesLinhaParada({
       alvoId={linhaAlvoId}
       rotuloAlvo="esta linha"
       modal={modal}
+      codigoLinha={codigoLinha}
       cabecalho={abas}
       style={style}
     />

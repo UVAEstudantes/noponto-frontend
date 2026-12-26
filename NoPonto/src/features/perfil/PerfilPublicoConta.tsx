@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { Keyboard, Text, TextInput, View } from "react-native";
 import {
   CircleHelp,
@@ -33,6 +34,7 @@ import {
   type PerfilPublicoConta as PerfilPublico,
 } from "@/src/services/perfilPublico";
 import { hapticConfirmacao } from "@/src/utils/haptics";
+import { assinarMudancaSessaoConta } from "./sessaoContaEventos";
 import {
   BarraNivel,
   DestaqueConquistas,
@@ -285,6 +287,23 @@ export default function PerfilPublicoConta() {
     };
   }, [leitura]);
 
+  // Voltar para o Perfil relê sessao e perfil publico; sair/entrar
+  // na conta (inclusive pelo botao no fim da tela) tambem, na hora.
+  const primeiraLeitura = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (primeiraLeitura.current) {
+        primeiraLeitura.current = false;
+        return;
+      }
+      setLeitura((v) => v + 1);
+    }, []),
+  );
+  useEffect(
+    () => assinarMudancaSessaoConta(() => setLeitura((v) => v + 1)),
+    [],
+  );
+
   const perfil = rascunho ?? salvo;
   const alterado =
     rascunho !== null &&
@@ -358,7 +377,7 @@ export default function PerfilPublicoConta() {
         <Text style={secundario}>
           Com uma conta você escolhe avatar, nome de perfil e se ele é
           público ou privado. Sem conta, nada seu aparece para outras
-          pessoas. Crie a conta ou entre no card Conta, logo abaixo.
+          pessoas. Crie a conta ou entre logo abaixo.
         </Text>
       </View>
     );

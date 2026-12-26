@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { Image, Modal, Text, View } from "react-native";
 import { Trophy } from "lucide-react-native";
 import { BotaoDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
@@ -9,9 +10,16 @@ import {
   type Trofeu,
 } from "./catalogoConquistas";
 import {
+  assinarEstadoConquistas,
   carregarEstadoConquistas,
+  estadoConquistasAtual,
   type EstadoConquistas,
 } from "./estadoConquistas";
+import {
+  assinarCelebracoes,
+  celebracaoAtual,
+  fecharCelebracaoAtual,
+} from "./acoesConquistas";
 import { imagensInsignias } from "./imagensInsignias";
 
 // Resumo local das conquistas para aparecer fora da tela de
@@ -20,23 +28,64 @@ import { imagensInsignias } from "./imagensInsignias";
 // mostrar isto no perfil de outra pessoa.
 
 export function useEstadoConquistas(): EstadoConquistas {
-  const [estado, setEstado] = useState<EstadoConquistas>({
-    conquistados: [],
-    destaque: [],
-  });
+  const [estado, setEstado] = useState<EstadoConquistas>(
+    estadoConquistasAtual,
+  );
   useEffect(() => {
     let ativo = true;
-    void carregarEstadoConquistas().then((e) => {
-      if (ativo) setEstado(e);
-    });
+    const atualizar = () => {
+      if (ativo) setEstado(estadoConquistasAtual());
+    };
+    const desassinar = assinarEstadoConquistas(atualizar);
+    void carregarEstadoConquistas().then(atualizar);
     return () => {
       ativo = false;
+      desassinar();
     };
   }, []);
+  // Voltar para a tela (ex.: Conquistas -> Perfil, com o Perfil
+  // congelado fora de foco) recarrega do armazenamento: nivel,
+  // destaque e trofeus refletem o que mudou sem reiniciar o app.
+  useFocusEffect(
+    useCallback(() => {
+      let ativo = true;
+      void carregarEstadoConquistas().then((e) => {
+        if (ativo) setEstado(e);
+      });
+      return () => {
+        ativo = false;
+      };
+    }, []),
+  );
   return estado;
 }
 
-export function TagNivel({ estado }: { estado: EstadoConquistas }) {
+// Hospedeiro global da celebracao: montado uma vez no layout, mostra
+// a fila de trofeus recem-ganhos venha o desbloqueio de onde vier
+// (favoritar no mapa, avaliar em Linhas, conta no Perfil...).
+export function CelebracaoConquistasHost() {
+  const [, setVersao] = useState(0);
+  useEffect(
+    () => assinarCelebracoes(() => setVersao((v) => v + 1)),
+    [],
+  );
+  return (
+    <CelebracaoConquista
+      trofeu={celebracaoAtual()}
+      aoFechar={fecharCelebracaoAtual}
+    />
+  );
+}
+
+export function TagNivel({
+  estado,
+  centralizada = false,
+}: {
+  estado: EstadoConquistas;
+  // Card do perfil publico e centralizado; a tag acompanha em vez de
+  // ficar presa na esquerda pelo alignSelf padrao.
+  centralizada?: boolean;
+}) {
   const { cores } = useVisualDemo();
   const nivel = progressoNivel(xpDosConquistados(estado.conquistados));
   return (
@@ -46,7 +95,8 @@ export function TagNivel({ estado }: { estado: EstadoConquistas }) {
         flexDirection: "row",
         alignItems: "center",
         gap: 5,
-        alignSelf: "flex-start",
+        alignSelf: centralizada ? "center" : "flex-start",
+        justifyContent: "center",
         borderRadius: 999,
         paddingHorizontal: 10,
         paddingVertical: 4,
@@ -60,6 +110,7 @@ export function TagNivel({ estado }: { estado: EstadoConquistas }) {
           fontSize: 12,
           lineHeight: 16,
           fontWeight: "800",
+          textAlign: "center",
         }}
       >
         Nível {nivel.atual.nivel} · {nivel.atual.titulo}

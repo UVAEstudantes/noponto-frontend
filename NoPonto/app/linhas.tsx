@@ -2032,6 +2032,7 @@ const Linhas = () => {
                   <AvaliacoesLinhaParada
                     linhaAlvoId={linhaSelecionada.linha.id}
                     modal={modalAtual ?? undefined}
+                    codigoLinha={linhaSelecionada.linha.codigo}
                     paradaAtual={paradaAtual}
                     style={{ marginHorizontal: 20, marginTop: 16 }}
                   />

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { colecaoFavoritos as colecao } from "../services/favoritosAparelho";
 import { mostrarToast } from "../components/ui/ToastAcao";
 import { apresentarIdentidadeLinha } from "../services/searchPresentation";
+import { registrarAcaoConquista } from "../features/conquistas/acoesConquistas";
 
 export function useFavoritos() {
   const snapshot = useSyncExternalStore(colecao.subscribe, colecao.getSnapshot, colecao.getSnapshot);
@@ -26,6 +27,7 @@ export function useFavoritos() {
     }
     colecao.alternar(identidade);
     if (snapshot.status === "pronto") {
+      void registrarAcaoConquista({ tipo: "favoritar" });
       mostrarToast({
         tipo: "sucesso",
         titulo: `Favorita adicionada: ${apresentarIdentidadeLinha(identidade).titulo}`,

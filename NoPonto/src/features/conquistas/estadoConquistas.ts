@@ -33,12 +33,43 @@ export function normalizarEstado(value: unknown): EstadoConquistas {
   return { conquistados, destaque };
 }
 
+// Loja compartilhada do estado: quem salva (tela de conquistas,
+// desbloqueio automatico) avisa quem mostra (Perfil, card publico),
+// sem precisar fechar e abrir o app nem remontar a tela. O Perfil
+// fica congelado fora de foco (freezeOnBlur); ao voltar, o render
+// ja pega o estado novo daqui, e o useFocusEffect recarrega do
+// armazenamento por cima para cobrir qualquer escrita externa.
+let estadoAtual: EstadoConquistas = { ...estadoVazio };
+const assinantes = new Set<() => void>();
+
+export function estadoConquistasAtual(): EstadoConquistas {
+  return estadoAtual;
+}
+
+export function assinarEstadoConquistas(ouvinte: () => void): () => void {
+  assinantes.add(ouvinte);
+  return () => {
+    assinantes.delete(ouvinte);
+  };
+}
+
+function publicarEstado(estado: EstadoConquistas): EstadoConquistas {
+  const normalizado = normalizarEstado(estado);
+  const mudou =
+    JSON.stringify(normalizado) !== JSON.stringify(estadoAtual);
+  estadoAtual = normalizado;
+  if (mudou) assinantes.forEach((ouvinte) => ouvinte());
+  return estadoAtual;
+}
+
 export async function carregarEstadoConquistas(): Promise<EstadoConquistas> {
   try {
     const raw = await AsyncStorage.getItem(CHAVE_CONQUISTAS);
-    return normalizarEstado(raw === null ? null : JSON.parse(raw));
+    return publicarEstado(
+      normalizarEstado(raw === null ? null : JSON.parse(raw)),
+    );
   } catch {
-    return { ...estadoVazio };
+    return { ...estadoAtual };
   }
 }
 
@@ -47,5 +78,5 @@ export async function salvarEstadoConquistas(
 ): Promise<EstadoConquistas> {
   const normalizado = normalizarEstado(estado);
   await AsyncStorage.setItem(CHAVE_CONQUISTAS, JSON.stringify(normalizado));
-  return normalizado;
+  return publicarEstado(normalizado);
 }

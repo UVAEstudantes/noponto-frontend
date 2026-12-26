@@ -66,6 +66,14 @@ function conta(servico, sync = {}) {
       },
     },
     '@/src/utils/haptics': { hapticConfirmacao() {} },
+    '@/src/components/ui/ToastAcao': { mostrarToast() {} },
+    '@/src/features/conquistas/acoesConquistas': {
+      registrarAcaoConquista: async () => [],
+    },
+    './sessaoContaEventos': {
+      assinarMudancaSessaoConta: () => () => {},
+      avisarMudancaSessaoConta() {},
+    },
   });
 }
 

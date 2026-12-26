@@ -7,6 +7,7 @@ import {
   interpretarPaginaAvaliacoes,
   mesAnoAvaliacao,
   normalizarEtiquetaPersonalizada,
+  normalizarModalAvaliacao,
   validarAvaliacao,
   validarEtiquetaPersonalizada,
 } from "./avaliacoes";
@@ -423,4 +424,104 @@ test("comentário traz o avatar do autor e descarta o login", () => {
   });
   assert.equal(pagina.comentarios[1].avatar.avatarTipo, "iniciais");
   assert.equal("nick" in pagina.comentarios[0], false);
+});
+
+test("validação do backend (400 com erros) mostra o motivo, não o genérico", async () => {
+  const api = criarAvaliacoesApi(
+    async () =>
+      resposta(400, {
+        erros: [
+          "Etiqueta invalida: use ate 2 palavras e no maximo 24 caracteres, so letras, numeros, espaco e hifen.",
+        ],
+      }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(
+    api.salvar("token", {
+      tipoAlvo: "linha",
+      alvoId: "linha-brt",
+      nota: 5,
+      etiquetas: ["pontual"],
+      comentario: "Teste",
+      modal: "brt",
+    }),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroAvaliacao);
+      assert.equal(erro.status, 400);
+      assert.match(erro.message, /Confira as etiquetas/);
+      return true;
+    },
+  );
+});
+
+test("troca de nome obrigatória e sessão expirada têm mensagem clara", async () => {
+  const pedido = {
+    tipoAlvo: "linha" as const,
+    alvoId: "linha-brt",
+    nota: 5,
+    etiquetas: [],
+    comentario: "Teste",
+    modal: "brt",
+  };
+  const troca = criarAvaliacoesApi(
+    async () => resposta(403, { erro: "troca_nome_necessaria" }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(troca.salvar("token", pedido), (erro: unknown) => {
+    assert.ok(erro instanceof ErroAvaliacao);
+    assert.match(erro.message, /trocar o nome de exibição/);
+    return true;
+  });
+  const expirada = criarAvaliacoesApi(
+    async () => resposta(401, { erro: "sessao_invalida" }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(expirada.salvar("token", pedido), (erro: unknown) => {
+    assert.ok(erro instanceof ErroAvaliacao);
+    assert.match(erro.message, /sessão expirou/);
+    return true;
+  });
+});
+
+test("modal de exibição normaliza para o código do backend ou some", async () => {
+  assert.equal(normalizarModalAvaliacao("BRT"), "brt");
+  assert.equal(normalizarModalAvaliacao("Barcas"), "barca");
+  assert.equal(normalizarModalAvaliacao("Ônibus"), "onibus");
+  assert.equal(normalizarModalAvaliacao("todos"), undefined);
+  assert.equal(normalizarModalAvaliacao(undefined), undefined);
+
+  const corpos: unknown[] = [];
+  const api = criarAvaliacoesApi(
+    async (_url, init) => {
+      corpos.push(JSON.parse(String(init.body)));
+      return resposta(200, { nomeExibicao: "ana", nota: 5, etiquetas: [] });
+    },
+    () => "https://api.exemplo.test",
+  );
+  await api.salvar("token", {
+    tipoAlvo: "linha",
+    alvoId: "linha-1",
+    nota: 5,
+    etiquetas: [],
+    comentario: "Teste",
+    modal: "Barcas",
+  });
+  assert.deepEqual(corpos[0], {
+    tipoAlvo: "linha",
+    alvoId: "linha-1",
+    modal: "barca",
+    nota: 5,
+    etiquetas: [],
+    comentario: "Teste",
+  });
+});
+
+test("etiqueta própria segue o teto e o hífen do backend", () => {
+  // 24 caracteres entra; 25 a 28 passavam na tela e o PUT recusava.
+  assert.equal(normalizarEtiquetaPersonalizada("a".repeat(24)), "a".repeat(24));
+  assert.equal(normalizarEtiquetaPersonalizada("a".repeat(25)), null);
+  assert.match(validarEtiquetaPersonalizada("a".repeat(25)) ?? "", /24/);
+  assert.equal(normalizarEtiquetaPersonalizada("bem-ventilada"), "bem-ventilada");
+  assert.equal(normalizarEtiquetaPersonalizada("lotada-"), null);
+  assert.equal(normalizarEtiquetaPersonalizada("bem--ventilada"), null);
 });

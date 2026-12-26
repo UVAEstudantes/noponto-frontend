@@ -47,8 +47,12 @@ const ROTULO_MODAL: Record<string, string> = {
 };
 
 // Linha favorita no Perfil (proprio e publico de outra pessoa):
-// icone do modal na cor dele, codigo em pilula, nome deslizando se
-// cortar e estrela marcando o favorito.
+// icone do modal na cor dele, titulo amigavel em pilula, subtitulo
+// deslizando se cortar e estrela marcando o favorito. O codigo cru
+// (TREM-SANTA-CRUZ, BRT-TRANSCARIOCA) e identificador interno e
+// nunca aparece: quem manda no texto e apresentarIdentidadeLinha,
+// a mesma fonte das listas e da busca. Codigo curto de verdade
+// (838, 10) continua sendo o titulo, com o nome no subtitulo.
 export function FavoritaPerfil({
   codigo,
   nome,
@@ -113,7 +117,7 @@ export function FavoritaPerfil({
                 lineHeight: 16,
               }}
             >
-              {codigo}
+              {identidade.titulo}
             </Text>
           </View>
           {identidade.turistica ? <SeloTuristica /> : null}
@@ -121,16 +125,12 @@ export function FavoritaPerfil({
             {rotuloModal}
           </Text>
         </View>
-        {!!nome && (
+        {!!identidade.subtitulo &&
+        identidade.subtitulo !== identidade.titulo ? (
           <TextoDeslizante
-            texto={nome}
+            texto={identidade.subtitulo}
             style={[texto, { fontWeight: "700", fontSize: 14 }]}
           />
-        )}
-        {!!identidade.subtitulo && identidade.subtitulo !== nome ? (
-          <Text numberOfLines={1} style={[secundario, { fontSize: 12 }]}>
-            {identidade.subtitulo}
-          </Text>
         ) : null}
       </View>
       <EstrelaFavorito marcada tamanho={19} />
