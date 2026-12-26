@@ -11,6 +11,7 @@ import {
 import { router } from "expo-router";
 import {
   ArrowUpDown,
+  Check,
   Flag,
   ChevronDown,
   CircleHelp,
@@ -129,9 +130,9 @@ function BotaoAvaliacao({
   );
 }
 
-// Etiqueta da avaliacao: chip compacto e suave. Escolhida ganha
-// fundo amarelo claro, borda ambar e texto forte, sem check e sem
-// sombra; a leitura vem do contraste do fundo nos dois temas.
+// Etiqueta da avaliacao: chip compacto. Escolhida acende no
+// amarelo cheio da marca com check e texto escuro nos dois temas,
+// para o contador (2/3) bater com o que se ve escolhido.
 function ChipEtiqueta({
   rotulo,
   escolhida,
@@ -145,7 +146,7 @@ function ChipEtiqueta({
   personalizada?: boolean;
   onPress: () => void;
 }) {
-  const { cores, escuro } = useVisualDemo();
+  const { cores } = useVisualDemo();
   return (
     <PressablePadrao
       accessibilityRole="checkbox"
@@ -164,25 +165,20 @@ function ChipEtiqueta({
         alignItems: "center",
         gap: 5,
         borderRadius: 999,
-        borderWidth: 1,
-        borderColor: escolhida
-          ? escuro
-            ? "rgba(255,193,7,.55)"
-            : "#D9A400"
-          : cores.borda,
-        backgroundColor: escolhida
-          ? escuro
-            ? "rgba(255,193,7,.18)"
-            : "#FFF3C4"
-          : cores.fundoInput,
+        borderWidth: escolhida ? 1.5 : 1,
+        borderColor: escolhida ? "#B48200" : cores.borda,
+        backgroundColor: escolhida ? "#FFC107" : cores.fundoInput,
         paddingHorizontal: 12,
         paddingVertical: 7,
         opacity: bloqueada ? 0.45 : 1,
       }}
     >
+      {escolhida && !personalizada ? (
+        <Check size={14} color="#302600" strokeWidth={3.2} />
+      ) : null}
       <Text
         style={{
-          color: cores.textoPrimario,
+          color: escolhida ? "#302600" : cores.textoPrimario,
           fontSize: 13,
           fontWeight: escolhida ? "800" : "600",
         }}
@@ -190,7 +186,7 @@ function ChipEtiqueta({
         {rotulo}
       </Text>
       {personalizada && escolhida ? (
-        <X size={13} color={cores.textoSecundario} strokeWidth={2.4} />
+        <X size={13} color="#302600" strokeWidth={2.8} />
       ) : null}
     </PressablePadrao>
   );
@@ -721,6 +717,15 @@ export default function AvaliacoesSecao({
     }
     return [propria, ...comentarios];
   })();
+  // Propria tambem pelo nome de exibicao da sessao: a lista publica
+  // pode trazer o item sem a marca "minha" e com outro id, e mesmo
+  // assim nao se denuncia a propria avaliacao.
+  const ehMinha = (item: AvaliacaoPublica) =>
+    item.minha === true ||
+    (!!minha && !!item.id && item.id === minha.id) ||
+    (!!sessao?.nomeExibicao &&
+      item.nomeExibicao.replace(/^@+/, "").toLocaleLowerCase("pt-BR") ===
+        sessao.nomeExibicao.replace(/^@+/, "").toLocaleLowerCase("pt-BR"));
   return (
     <View style={[card, style]}>
       <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
@@ -1207,7 +1212,7 @@ export default function AvaliacoesSecao({
                         @{item.nomeExibicao}
                       </Text>
                     </PressablePadrao>
-                    {item.minha || (minha && item.id && item.id === minha.id) ? (
+                    {ehMinha(item) ? (
                       <Text
                         style={{
                           color: cores.textoDestaque,
@@ -1223,7 +1228,7 @@ export default function AvaliacoesSecao({
                         {mesAnoAvaliacao(item.mesAno ?? item.criadoEm)}
                       </Text>
                     ) : null}
-                    {!(item.minha || (minha && item.id && item.id === minha.id)) && item.id ? (
+                    {!ehMinha(item) && item.id ? (
                       <PressablePadrao
                         accessibilityRole="button"
                         accessibilityLabel={`Denunciar comentário de @${item.nomeExibicao}`}

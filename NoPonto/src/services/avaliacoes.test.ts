@@ -130,6 +130,10 @@ test("validação local de nota e comentário e mês/ano público", () => {
   assert.equal(validarAvaliacao(5, "x".repeat(280)), null);
   assert.equal(mesAnoAvaliacao("2026-12-25T12:00:00Z"), "dezembro de 2026");
   assert.equal(mesAnoAvaliacao("2026-12"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao("25/12/2026"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao("12/2026"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao("Dezembro de 2026"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao("ontem"), null);
   assert.equal(mesAnoAvaliacao(undefined), null);
 });
 
