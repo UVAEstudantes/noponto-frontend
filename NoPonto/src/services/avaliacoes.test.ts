@@ -286,3 +286,58 @@ test("listar manda ordenação e filtro de nota na query", async () => {
   assert.match(urls[1], /ordenacao=antigas/);
   assert.doesNotMatch(urls[1], /&nota=/);
 });
+
+test("avaliação só nota ou nota e etiqueta aparece na lista e na contagem", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 2,
+      media: null,
+      distribuicao: null,
+      etiquetas: null,
+      comentarios: [
+        {
+          nomeExibicao: "ana_no_rio",
+          nota: 5,
+          etiquetas: [],
+          comentario: "",
+          mesAno: "2026-12",
+        },
+        {
+          nomeExibicao: "bia",
+          nota: 4,
+          etiquetas: ["pontual"],
+          comentario: null,
+          mesAno: "2026-12",
+        },
+      ],
+      pagina: 1,
+      tamanho: 10,
+      totalComentarios: 0,
+    },
+    1,
+    "linha",
+  );
+  assert.equal(pagina.resumo.total, 2);
+  assert.equal(pagina.comentarios.length, 2);
+  assert.equal(pagina.comentarios[0].comentario, "");
+  assert.deepEqual(pagina.comentarios[1].etiquetas, ["pontual"]);
+  assert.equal(pagina.comentarios[1].mesAno, "2026-12");
+});
+
+test("campo avaliacoes da lista também é aceito, sem comentário", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 1,
+      avaliacoes: [
+        { nomeExibicao: "ana", nota: 3, etiquetas: ["lotada"], mesAno: "2026-12" },
+      ],
+      pagina: 1,
+      tamanho: 10,
+    },
+    1,
+    "linha",
+  );
+  assert.equal(pagina.comentarios.length, 1);
+  assert.equal(pagina.comentarios[0].nota, 3);
+  assert.equal(pagina.temMais, false);
+});

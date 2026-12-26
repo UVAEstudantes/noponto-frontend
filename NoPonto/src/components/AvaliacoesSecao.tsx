@@ -432,6 +432,39 @@ export default function AvaliacoesSecao({
   };
 
   const resumo = dados?.resumo;
+  // A propria avaliacao aparece na lista mesmo sem comentario e
+  // mesmo se a lista publica nao trouxer o item: nome, estrelas,
+  // etiquetas e mes/ano, marcada como sua. Se ja estiver na lista
+  // (mesmo nome de exibicao), nao duplica.
+  const comentariosExibidos = (() => {
+    const nome = sessao?.nomeExibicao;
+    if (
+      !minha ||
+      minha.oculta ||
+      !nome ||
+      (notaFiltro !== null && minha.nota !== notaFiltro) ||
+      comentarios.some(
+        (item) =>
+          item.nomeExibicao.toLocaleLowerCase("pt-BR") ===
+          nome.toLocaleLowerCase("pt-BR"),
+      )
+    ) {
+      return comentarios;
+    }
+    const propria: AvaliacaoPublica = {
+      ...minha,
+      nomeExibicao: nome,
+      minha: true,
+    };
+    if (ordenacao === "antigas") return [...comentarios, propria];
+    if (ordenacao === "nota_maior" || ordenacao === "nota_menor") {
+      const ordenados = [...comentarios, propria].sort((a, b) =>
+        ordenacao === "nota_maior" ? b.nota - a.nota : a.nota - b.nota,
+      );
+      return ordenados;
+    }
+    return [propria, ...comentarios];
+  })();
   return (
     <View style={[card, style]}>
       <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
@@ -649,7 +682,7 @@ export default function AvaliacoesSecao({
                 <Text
                   style={[texto, { fontSize: 14, fontWeight: "800", flex: 1 }]}
                 >
-                  Comentários
+                  Avaliações
                 </Text>
                 {carregando && (
                   <ActivityIndicator size="small" color={cores.textoDestaque} />
@@ -692,12 +725,12 @@ export default function AvaliacoesSecao({
             </View>
           )}
 
-          {resumo.total > 0 && comentarios.length === 0 && !carregando && (
+          {resumo.total > 0 && comentariosExibidos.length === 0 && !carregando && (
             <View style={{ gap: 10 }}>
               <Text style={secundario}>
                 {notaFiltro
                   ? `Nenhuma avaliação de ${notaFiltro} ${notaFiltro === 1 ? "estrela" : "estrelas"} por aqui ainda.`
-                  : "Nenhum comentário para mostrar agora."}
+                  : "Nenhuma avaliação para mostrar agora."}
               </Text>
               {notaFiltro !== null && (
                 <View style={{ flexDirection: "row" }}>
@@ -712,9 +745,9 @@ export default function AvaliacoesSecao({
             </View>
           )}
 
-          {comentarios.length > 0 && (
+          {comentariosExibidos.length > 0 && (
             <View style={{ gap: 14 }}>
-              {comentarios.map((item, indice) => (
+              {comentariosExibidos.map((item, indice) => (
                 <View
                   key={item.id || `${item.nomeExibicao}-${indice}`}
                   style={{
@@ -754,9 +787,36 @@ export default function AvaliacoesSecao({
                   </View>
                   <EstrelasNota nota={item.nota} tamanho={16} />
                   {item.etiquetas.length > 0 && (
-                    <Text style={[secundario, { fontSize: 13 }]}>
-                      {item.etiquetas.map(rotuloEtiqueta).join(" · ")}
-                    </Text>
+                    <View
+                      style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}
+                    >
+                      {item.etiquetas.map((etiqueta) => (
+                        <View
+                          key={etiqueta}
+                          style={{
+                            borderRadius: 999,
+                            borderWidth: 1,
+                            borderColor: escuro
+                              ? "rgba(255,193,7,.35)"
+                              : "#E3B505",
+                            backgroundColor: escuro
+                              ? "rgba(255,193,7,.12)"
+                              : "#FFF7D6",
+                            paddingHorizontal: 10,
+                            paddingVertical: 4,
+                          }}
+                        >
+                          <Text
+                            style={[
+                              texto,
+                              { fontSize: 12, fontWeight: "700" },
+                            ]}
+                          >
+                            {rotuloEtiqueta(etiqueta)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
                   )}
                   {!!item.comentario && (
                     <Text style={[texto, { lineHeight: 21 }]}>

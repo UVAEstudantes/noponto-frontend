@@ -9,6 +9,9 @@ import { registrarEventoDiagnostico } from "./diagnostico";
 //               comentarios: [{ nomeExibicao, nota, etiquetas,
 //                               comentario, mesAno }],
 //               pagina, tamanho, totalComentarios }
+//          A lista traz TODAS as avaliacoes visiveis, inclusive as
+//          sem comentario (so nota, ou nota e etiquetas): comentario
+//          vazio nao esconde a avaliacao da lista nem da contagem.
 //          Com menos de 5 avaliações media/distribuicao/etiquetas vêm
 //          null e os comentários continuam aparecendo; a regra também
 //          é aplicada aqui, mesmo se o servidor mandar os números.
@@ -230,8 +233,12 @@ function avaliacaoValida(
   const corpo = objeto(valor);
   if (!corpo) return null;
   const nomeExibicao =
-    typeof corpo.nomeExibicao === "string" ? corpo.nomeExibicao.trim() : "";
-  const nota = Number(corpo.nota);
+    typeof corpo.nomeExibicao === "string" && corpo.nomeExibicao.trim()
+      ? corpo.nomeExibicao.trim()
+      : typeof corpo.nome === "string"
+        ? corpo.nome.trim()
+        : "";
+  const nota = Number(corpo.nota ?? corpo.estrelas);
   if (
     (nomeObrigatorio && !nomeExibicao) ||
     !Number.isInteger(nota) ||
@@ -244,11 +251,14 @@ function avaliacaoValida(
     id: typeof corpo.id === "string" ? corpo.id : "",
     nomeExibicao,
     nota,
-    etiquetas: etiquetasValidas(corpo.etiquetas, tipoAlvo),
+    etiquetas: etiquetasValidas(corpo.etiquetas ?? corpo.tags, tipoAlvo),
+    // Sem comentario continua sendo avaliacao: texto vazio, item na lista.
     comentario:
       typeof corpo.comentario === "string"
         ? corpo.comentario.trim().slice(0, COMENTARIO_MAXIMO)
-        : "",
+        : typeof corpo.texto === "string"
+          ? corpo.texto.trim().slice(0, COMENTARIO_MAXIMO)
+          : "",
     criadoEm:
       typeof corpo.criadoEm === "string" && corpo.criadoEm
         ? corpo.criadoEm
@@ -369,11 +379,16 @@ export function interpretarPaginaAvaliacoes(
       : 0;
   const mostrarResumo = total >= MINIMO_PARA_RESUMO;
   const mediaBruta = Number(corpo.media);
-  const comentarios = Array.isArray(corpo.comentarios)
-    ? corpo.comentarios
-        .map((item) => avaliacaoValida(item, true, tipoAlvo))
-        .filter((item): item is AvaliacaoPublica => !!item)
-    : [];
+  const listaBruta = Array.isArray(corpo.avaliacoes)
+    ? corpo.avaliacoes
+    : Array.isArray(corpo.comentarios)
+      ? corpo.comentarios
+      : Array.isArray(corpo.itens)
+        ? corpo.itens
+        : [];
+  const comentarios = listaBruta
+    .map((item) => avaliacaoValida(item, true, tipoAlvo))
+    .filter((item): item is AvaliacaoPublica => !!item);
   const paginaBruta = Number(corpo.pagina);
   const pagina =
     Number.isInteger(paginaBruta) && paginaBruta > 0
@@ -384,11 +399,18 @@ export function interpretarPaginaAvaliacoes(
     Number.isInteger(tamanhoBruto) && tamanhoBruto > 0
       ? tamanhoBruto
       : TAMANHO_PAGINA_AVALIACOES;
-  const totalComentariosBruto = Number(corpo.totalComentarios);
+  const totalComentariosBruto = Number(
+    corpo.totalComentarios ?? corpo.totalLista,
+  );
   const totalComentarios =
     Number.isFinite(totalComentariosBruto) && totalComentariosBruto >= 0
       ? Math.floor(totalComentariosBruto)
       : comentarios.length;
+  // Com a lista de avaliacoes (com ou sem comentario), a paginacao
+  // segue o total de avaliacoes; no formato antigo, o de comentarios.
+  const totalLista = Array.isArray(corpo.avaliacoes)
+    ? Math.max(total, totalComentarios)
+    : totalComentarios;
   return {
     resumo: {
       total,
@@ -406,7 +428,7 @@ export function interpretarPaginaAvaliacoes(
     comentarios,
     minhaAvaliacao: null,
     pagina,
-    temMais: pagina * tamanho < totalComentarios,
+    temMais: pagina * tamanho < totalLista,
   };
 }
 
