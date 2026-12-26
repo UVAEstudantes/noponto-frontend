@@ -9,7 +9,9 @@ import { formatarTempoEspera } from "./tempoEspera";
 //          -> { totalAvaliacoes, media, distribuicao, etiquetas,
 //               comentarios: [{ nomeExibicao, nota, etiquetas,
 //                               comentario, mesAno }],
-//               pagina, tamanho, totalComentarios }
+//               total, pagina, tamanho, temMais }
+//          total e o total da lista ja filtrada/ordenada (pagina e
+//          1-based); temMais diz se existe proxima pagina.
 //          A lista traz TODAS as avaliacoes visiveis, inclusive as
 //          sem comentario (so nota, ou nota e etiquetas): comentario
 //          vazio nao esconde a avaliacao da lista nem da contagem.
@@ -149,7 +151,11 @@ export type PaginaAvaliacoes = {
   resumo: ResumoAvaliacoes;
   comentarios: AvaliacaoPublica[];
   minhaAvaliacao: AvaliacaoPublica | null;
+  // Total da lista filtrada, pagina atual (1-based), tamanho da
+  // pagina e se ha proxima pagina, como o backend responde.
+  total: number;
   pagina: number;
+  tamanho: number;
   temMais: boolean;
 };
 
@@ -407,11 +413,16 @@ export function interpretarPaginaAvaliacoes(
     Number.isFinite(totalComentariosBruto) && totalComentariosBruto >= 0
       ? Math.floor(totalComentariosBruto)
       : comentarios.length;
-  // Com a lista de avaliacoes (com ou sem comentario), a paginacao
-  // segue o total de avaliacoes; no formato antigo, o de comentarios.
-  const totalLista = Array.isArray(corpo.avaliacoes)
-    ? Math.max(total, totalComentarios)
-    : totalComentarios;
+  // total do contrato e o total da lista filtrada. Sem ele, cai no
+  // total de comentarios ou, com a lista de avaliacoes (com ou sem
+  // comentario), no total de avaliacoes.
+  const totalContrato = Number(corpo.total);
+  const totalLista =
+    Number.isFinite(totalContrato) && totalContrato >= 0
+      ? Math.floor(totalContrato)
+      : Array.isArray(corpo.avaliacoes)
+        ? Math.max(total, totalComentarios)
+        : totalComentarios;
   return {
     resumo: {
       total,
@@ -428,8 +439,14 @@ export function interpretarPaginaAvaliacoes(
     },
     comentarios,
     minhaAvaliacao: null,
+    total: totalLista,
     pagina,
-    temMais: pagina * tamanho < totalLista,
+    tamanho,
+    // temMais do backend manda; sem ele, deriva de pagina/tamanho/total.
+    temMais:
+      typeof corpo.temMais === "boolean"
+        ? corpo.temMais
+        : pagina * tamanho < totalLista,
   };
 }
 
