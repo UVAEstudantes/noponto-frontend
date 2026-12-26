@@ -1,12 +1,24 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Text, TextInput, View } from "react-native";
-import { Flag } from "lucide-react-native";
+import {
+  CircleHelp,
+  EyeOff,
+  Flag,
+  IdCard,
+  ImageOff,
+  Instagram,
+  Megaphone,
+  ShieldAlert,
+  TextCursorInput,
+  UserX,
+  type LucideIcon,
+} from "lucide-react-native";
 import {
   BotaoDemo,
   PainelDemo,
   useVisualDemo,
 } from "@/src/components/demo/InterfaceDemo";
-import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import GradeOpcoes from "@/src/components/ui/GradeOpcoes";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import {
@@ -26,6 +38,20 @@ import { hapticConfirmacao } from "@/src/utils/haptics";
 // painel, junto do teclado. Sucesso e falha vão no toast padrão; o
 // detalhe fica preservado se o envio falhar.
 
+const ICONES_MOTIVO: Record<string, LucideIcon> = {
+  spam: Megaphone,
+  ofensivo: ShieldAlert,
+  assedio: UserX,
+  discurso_odio: EyeOff,
+  dados_pessoais: IdCard,
+  informacao_falsa: CircleHelp,
+  nome_inadequado: TextCursorInput,
+  instagram_inadequado: Instagram,
+  avatar_inadequado: ImageOff,
+  impersonacao: UserX,
+  outro: Flag,
+};
+
 export default function DenunciaPainel({
   alvo,
   onFechar,
@@ -34,7 +60,7 @@ export default function DenunciaPainel({
     | { tipo: "perfil"; nomeExibicao: string };
   onFechar: () => void;
 }) {
-  const { cores, texto, secundario, escuro } = useVisualDemo();
+  const { cores, texto, secundario } = useVisualDemo();
   const [motivo, setMotivo] = useState<MotivoDenuncia | null>(null);
   const [motivos, setMotivos] = useState<readonly MotivoDenunciaOpcao[]>(
     () => motivosDenuncia(alvo.tipo),
@@ -137,56 +163,19 @@ export default function DenunciaPainel({
         </Text>
       </View>
       <Text style={[texto, { fontWeight: "800" }]}>Qual é o motivo?</Text>
-      <View
-        accessibilityRole="radiogroup"
-        accessibilityLabel="Motivo da denúncia"
-        style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
-      >
-        {motivos.map((item) => {
-          const escolhido = motivo === item.valor;
-          return (
-            <PressablePadrao
-              key={item.valor}
-              accessibilityRole="radio"
-              accessibilityLabel={item.rotulo}
-              accessibilityState={{ selected: escolhido }}
-              onPress={() => {
-                setMotivo(item.valor);
-                setErro("");
-              }}
-              android_ripple={{ color: "rgba(127,127,127,.14)" }}
-              style={{
-                minHeight: 42,
-                justifyContent: "center",
-                borderRadius: 999,
-                borderWidth: 1,
-                borderColor: escolhido
-                  ? escuro
-                    ? "rgba(255,193,7,.55)"
-                    : "#D9A400"
-                  : cores.borda,
-                backgroundColor: escolhido
-                  ? escuro
-                    ? "rgba(255,193,7,.18)"
-                    : "#FFF3C4"
-                  : cores.fundoInput,
-                paddingHorizontal: 14,
-                paddingVertical: 9,
-              }}
-            >
-              <Text
-                style={{
-                  color: cores.textoPrimario,
-                  fontSize: 14,
-                  fontWeight: escolhido ? "800" : "600",
-                }}
-              >
-                {item.rotulo}
-              </Text>
-            </PressablePadrao>
-          );
-        })}
-      </View>
+      <GradeOpcoes
+        opcoes={motivos.map((item) => ({
+          valor: item.valor,
+          rotulo: item.rotulo,
+          Icone: ICONES_MOTIVO[item.valor] ?? Flag,
+        }))}
+        valor={motivo}
+        aoEscolher={(valor) => {
+          setMotivo(valor as MotivoDenuncia);
+          setErro("");
+        }}
+        rotuloGrupo="Motivo da denúncia"
+      />
       <View style={{ gap: 6 }}>
         <Text style={[texto, { fontWeight: "700" }]}>
           Quer contar mais? (opcional)

@@ -112,6 +112,7 @@ test("salvar usa o contrato e normaliza o instagram", async () => {
   const salvo = await api.salvar("token", {
     nomePerfil: "ana_no_rio",
     publico: true,
+    mostrarFavoritosPublico: false,
     instagram: "@ana.rio",
     avatarTipo: "opcao",
     avatarCor: "#A03C58",
@@ -122,6 +123,7 @@ test("salvar usa o contrato e normaliza o instagram", async () => {
   assert.equal(chamadas[0].init.method, "PUT");
   assert.deepEqual(JSON.parse(String(chamadas[0].init.body)), {
     publico: true,
+    mostrarFavoritosPublico: false,
     nomePerfil: "ana_no_rio",
     instagram: "ana.rio",
     avatarTipo: "opcao",
@@ -294,6 +296,7 @@ test("favoritos públicos nascem desligados e vão no salvar", async () => {
   const salvo = await api.salvar("token", {
     ...PERFIL_PUBLICO_PADRAO,
     publico: true,
+    mostrarFavoritosPublico: false,
     nomePerfil: "ana_no_rio",
     mostrarFavoritosPublico: true,
   });
