@@ -21,8 +21,9 @@ export type SessaoContaResposta = {
   codigoRecuperacao?: string;
 };
 
-// Cadastro acima do limite do beta (8 contas novas por dia) não
-// cria sessão: a conta entra como solicitação e aguarda aprovação.
+// Cadastro acima do limite do beta (3 contas novas por dia por
+// aparelho/instalação, não um limite global) não cria sessão: a
+// conta entra como solicitação e aguarda aprovação.
 // A resposta vem marcada como pendente_aprovacao e sem token.
 export type CriacaoContaResposta =
   | ({ pendenteAprovacao: false } & SessaoContaResposta)
@@ -33,7 +34,7 @@ export type CriacaoContaResposta =
     };
 
 export const MENSAGEM_CONTA_PENDENTE_APROVACAO =
-  "Sua conta ainda está aguardando aprovação. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.";
+  "Sua conta ainda está aguardando aprovação. No beta, cada aparelho pode criar até 3 contas novas por dia; esse limite é por aparelho, não um limite geral do NoPonto. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.";
 
 export type FavoritosContaResposta = {
   versao: number;

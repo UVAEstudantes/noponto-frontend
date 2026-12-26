@@ -564,7 +564,7 @@ test("limite de tentativas mostra espera longa em h/min, não em minutos", async
   });
 });
 
-test("cadastro acima do limite do beta volta pendente, sem token e sem guardar sessão", async () => {
+test("cadastro acima do limite de 3 contas por dia do aparelho volta pendente, sem token e sem guardar sessão", async () => {
   const api = criarContaApi(
     async () =>
       // Contrato do cadastro pendente: 202 só com status, prazo e
@@ -644,6 +644,8 @@ test("login de conta pendente mostra erro claro de aguardando aprovação", asyn
         assert.ok(erro instanceof ErroConta);
         assert.equal(erro.codigo, "pendente_aprovacao");
         assert.match(erro.message, /aguardando aprovação/);
+        assert.match(erro.message, /3 contas novas por dia/);
+        assert.match(erro.message, /por aparelho, não um limite geral/);
         assert.match(erro.message, /Tente de novo depois/);
         assert.doesNotMatch(erro.message, /incorretos/);
         return true;

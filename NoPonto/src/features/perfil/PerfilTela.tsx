@@ -9,7 +9,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { alturaTotalNavBar } from "../../constants/navegacao";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
-import { MessageCircle, Sparkles, Users } from "lucide-react-native";
+import { MessageCircle } from "lucide-react-native";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import {
@@ -29,14 +29,9 @@ import {
   perfilVazio,
   salvarPerfil,
 } from "./perfilLocal";
-import {
-  AvatarIniciais,
-  ConquistasPerfil,
-  EstatisticasPerfil,
-  FavoritaPerfil,
-  ResumoMobilidade,
-} from "./ConteudoPerfil";
+import { AvatarIniciais, FavoritaPerfil } from "./ConteudoPerfil";
 import ContaPerfil from "./ContaPerfil";
+import PerfilPublicoConta from "./PerfilPublicoConta";
 
 export default function PerfilTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
@@ -47,7 +42,6 @@ export default function PerfilTela() {
   const [erro, setErro] = useState("");
   const [leitura, setLeitura] = useState(0);
   const [salvando, setSalvando] = useState(false);
-  const [info, setInfo] = useState<"retrospectiva" | "comunidade" | null>(null);
   const [feedback, setFeedback] = useState("");
   const lock = useRef(false);
   const favoritos = useFavoritos();
@@ -155,7 +149,8 @@ export default function PerfilTela() {
           Nome e cor do avatar ficam só neste aparelho, mesmo se você entrar
           com uma conta.
         </Text>
-        <ContaPerfil />
+        <PerfilPublicoConta />
+        <ContaPerfil local="perfil" />
         <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileIntro"} style={card}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <EstrelaFavorito marcada />
@@ -214,37 +209,20 @@ export default function PerfilTela() {
               : ""}
           </BotaoDemo>
         </TutorialTarget>
-        <ResumoMobilidade />
-        <EstatisticasPerfil />
-        <ConquistasPerfil />
         <TutorialTarget kind="chapter7" enabled={tutorial.step === "profileFeedback"} reveal clipRef={scrollRef} style={[card, { borderColor: "#B48200" }]}>
-          <Sparkles color="#B48200" size={26} />
+          <MessageCircle color="#B48200" size={26} />
           <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-            Sua retrospectiva
+            Sua opinião conta
           </Text>
           <Text style={secundario}>
-            Descubra como foi sua jornada pelo Rio. Uma futura coleção de
-            histórias sobre os seus caminhos.
+            Achou um problema, sentiu falta de uma linha ou teve uma
+            ideia para o NoPonto? Conte para a gente pelo espaço de
+            reportes nas Configurações.
           </Text>
-          <Text style={secundario}>
-            Prévia ilustrativa · sem histórico real
-          </Text>
-          <BotaoDemo onPress={() => setInfo("retrospectiva")}>
-            Conhecer a prévia
+          <BotaoDemo onPress={() => router.navigate("/configuracao")}>
+            Enviar opinião
           </BotaoDemo>
         </TutorialTarget>
-        <View style={card}>
-          <Users color={cores.textoPrimario} size={24} />
-          <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
-            Comunidade · em breve
-          </Text>
-          <Text style={secundario}>
-            Contribuições sobre linhas e paradas, com contexto e confiabilidade.
-          </Text>
-          <BotaoDemo secundario onPress={() => setInfo("comunidade")}>
-            Conhecer possibilidades
-          </BotaoDemo>
-        </View>
       </ScrollView>
       {draft && (
         <PainelDemo
@@ -313,62 +291,6 @@ export default function PerfilTela() {
             <Text accessibilityRole="alert" style={{ color: cores.perigo }}>
               {erro}
             </Text>
-          )}
-        </PainelDemo>
-      )}
-      {info && (
-        <PainelDemo
-          titulo={
-            info === "retrospectiva"
-              ? "Sua retrospectiva"
-              : "Comunidade no NoPonto"
-          }
-          onFechar={() => setInfo(null)}
-          rodape={
-            <BotaoDemo secundario onPress={() => setInfo(null)}>
-              Voltar ao Perfil
-            </BotaoDemo>
-          }
-        >
-          {info === "retrospectiva" ? (
-            <>
-              <Sparkles color="#B48200" size={32} />
-              <Text style={[texto, { fontSize: 23, fontWeight: "800" }]}>
-                Cada caminho conta uma história.
-              </Text>
-              <Text style={secundario}>
-                Demonstração: 24 viagens, 18 horas e a linha 838 em destaque.
-                Estes números pertencem apenas ao exemplo.
-              </Text>
-              <Text style={secundario}>
-                No futuro: seu modal preferido, maior deslocamento, regiões
-                percorridas e um resumo compartilhável.
-              </Text>
-              <Text style={texto}>
-                Compartilhamento e histórico pessoal ainda não estão
-                disponíveis.
-              </Text>
-            </>
-          ) : (
-            <>
-              <MessageCircle size={30} color={cores.textoPrimario} />
-              <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-                Uma cidade mais conectada.
-              </Text>
-              <Text style={secundario}>
-                Comentários sobre linhas, relatos em paradas, informações de
-                estações e insígnias de contribuição poderão ajudar a
-                comunidade.
-              </Text>
-              <Text style={secundario}>
-                Relatos precisarão de contexto e verificação. Informações de
-                segurança e risco não serão fatos confirmados apenas por terem
-                sido publicadas.
-              </Text>
-              <Text style={texto}>
-                Sem publicação, comentários ou ocorrências reais nesta prévia.
-              </Text>
-            </>
           )}
         </PainelDemo>
       )}

@@ -11,6 +11,7 @@ import {
 import { router } from "expo-router";
 import {
   ArrowUpDown,
+  Flag,
   ChevronDown,
   CircleHelp,
   Plus,
@@ -18,6 +19,9 @@ import {
   Star,
   X,
 } from "lucide-react-native";
+import AvatarUsuario from "@/src/components/AvatarUsuario";
+import DenunciaPainel from "@/src/components/DenunciaPainel";
+import PerfilUsuarioPainel from "@/src/components/PerfilUsuarioPainel";
 import EstrelasNota from "@/src/components/ui/EstrelasNota";
 import Segmentado from "@/src/components/ui/Segmentado";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
@@ -440,6 +444,8 @@ export default function AvaliacoesSecao({
   // Comentarios comecam recolhidos: resumo visivel, lista so ao pedir.
   const [listaAberta, setListaAberta] = useState(false);
   const [folhaAberta, setFolhaAberta] = useState(false);
+  const [perfilAberto, setPerfilAberto] = useState<AvaliacaoPublica | null>(null);
+  const [denunciaAberta, setDenunciaAberta] = useState<AvaliacaoPublica | null>(null);
   const [etiquetaPersonalizada, setEtiquetaPersonalizada] = useState("");
   const [etiquetaEditando, setEtiquetaEditando] = useState(false);
   const [erroEtiqueta, setErroEtiqueta] = useState("");
@@ -505,6 +511,8 @@ export default function AvaliacoesSecao({
     setNotaFiltro(null);
     notaFiltroRef.current = null;
     setAjudaMediaAberta(false);
+    setPerfilAberto(null);
+    setDenunciaAberta(null);
     setListaAberta(false);
     setFolhaAberta(false);
     void (async () => {
@@ -1173,9 +1181,32 @@ export default function AvaliacoesSecao({
                       flexWrap: "wrap",
                     }}
                   >
-                    <Text style={[texto, { fontWeight: "800" }]}>
-                      @{item.nomeExibicao}
-                    </Text>
+                    <PressablePadrao
+                      accessibilityRole="button"
+                      accessibilityLabel={`Abrir perfil de @${item.nomeExibicao}`}
+                      onPress={() => setPerfilAberto(item)}
+                      android_ripple={{ color: "rgba(127,127,127,.16)" }}
+                      hitSlop={4}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 8,
+                        borderRadius: 999,
+                        paddingRight: 8,
+                        minHeight: 44,
+                      }}
+                    >
+                      <AvatarUsuario
+                        nome={item.nomeExibicao}
+                        avatarTipo={item.avatar.avatarTipo}
+                        avatarCor={item.avatar.avatarCor}
+                        avatarOpcao={item.avatar.avatarOpcao}
+                        tamanho={38}
+                      />
+                      <Text style={[texto, { fontWeight: "800" }]}>
+                        @{item.nomeExibicao}
+                      </Text>
+                    </PressablePadrao>
                     {item.minha || (minha && item.id && item.id === minha.id) ? (
                       <Text
                         style={{
@@ -1191,6 +1222,25 @@ export default function AvaliacoesSecao({
                       <Text style={[secundario, { fontSize: 12 }]}>
                         {mesAnoAvaliacao(item.mesAno ?? item.criadoEm)}
                       </Text>
+                    ) : null}
+                    {!(item.minha || (minha && item.id && item.id === minha.id)) && item.id ? (
+                      <PressablePadrao
+                        accessibilityRole="button"
+                        accessibilityLabel={`Denunciar comentário de @${item.nomeExibicao}`}
+                        onPress={() => setDenunciaAberta(item)}
+                        android_ripple={{ color: "rgba(127,127,127,.16)", borderless: true }}
+                        hitSlop={6}
+                        style={{
+                          marginLeft: "auto",
+                          width: 40,
+                          height: 40,
+                          borderRadius: 20,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Flag size={18} color={cores.textoSecundario} />
+                      </PressablePadrao>
                     ) : null}
                   </View>
                   <EstrelasNota nota={item.nota} tamanho={16} />
@@ -1309,10 +1359,10 @@ export default function AvaliacoesSecao({
           <View style={{ gap: 10 }}>
             <Text style={secundario}>
               Entre na sua conta para avaliar {rotuloAlvo}. Você aparece
-              só pelo nome de exibição que escolher.
+              só pelo nome de perfil que escolher.
             </Text>
             <View style={{ flexDirection: "row" }}>
-              <BotaoAvaliacao onPress={() => router.navigate("/perfil")}>
+              <BotaoAvaliacao onPress={() => router.navigate("/configuracao")}>
                 Criar conta ou entrar
               </BotaoAvaliacao>
             </View>
@@ -1647,6 +1697,23 @@ export default function AvaliacoesSecao({
             </>
           )}
         </View>
+      )}
+      {perfilAberto && (
+        <PerfilUsuarioPainel
+          nomeExibicao={perfilAberto.nomeExibicao}
+          avatarInicial={perfilAberto.avatar}
+          onFechar={() => setPerfilAberto(null)}
+        />
+      )}
+      {denunciaAberta && (
+        <DenunciaPainel
+          alvo={{
+            tipo: "comentario",
+            avaliacaoId: denunciaAberta.id,
+            nomeExibicao: denunciaAberta.nomeExibicao,
+          }}
+          onFechar={() => setDenunciaAberta(null)}
+        />
       )}
     </View>
   );

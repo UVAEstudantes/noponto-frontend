@@ -388,7 +388,7 @@ const preencherCadastro = (h) => {
   botoes(h.render(), 'Criar conta').at(-1).props.onPress();
 };
 
-test('cadastro acima do limite do beta avisa solicitação enviada, sem sessão', async () => {
+test('cadastro acima do limite de 3 contas por dia do aparelho avisa solicitação enviada, sem sessão', async () => {
   let conectouFavoritos = false;
   const h = conta(
     servicoBase({
@@ -399,7 +399,7 @@ test('cadastro acima do limite do beta avisa solicitação enviada, sem sessão'
       }),
       entrar: async () => {
         throw new ErroConta(
-          'Sua conta ainda está aguardando aprovação. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.',
+          'Sua conta ainda está aguardando aprovação. No beta, cada aparelho pode criar até 3 contas novas por dia; esse limite é por aparelho, não um limite geral do NoPonto. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.',
           { codigo: 'pendente_aprovacao', status: 403 },
         );
       },
@@ -418,8 +418,9 @@ test('cadastro acima do limite do beta avisa solicitação enviada, sem sessão'
 
   const aviso = text(h.render());
   assert.ok(nodes(h.render()).some((n) => n.props.titulo === 'Solicitação enviada'));
-  assert.match(aviso, /beta e libera 8 contas novas por dia/);
-  assert.match(aviso, /limite de hoje já foi atingido/);
+  assert.match(aviso, /beta e libera até 3 contas novas por dia neste aparelho/);
+  assert.match(aviso, /limite é só deste aparelho, não um limite geral/);
+  assert.match(aviso, /hoje já foi atingido aqui/);
   assert.match(aviso, /solicitação para aprovar a conta foi enviada/);
   assert.match(aviso, /Aguarde a aprovação e tente entrar depois/);
   assert.match(aviso, /você não está conectado/);
@@ -436,6 +437,8 @@ test('cadastro acima do limite do beta avisa solicitação enviada, sem sessão'
   await settle();
   const erroLogin = text(h.render());
   assert.match(erroLogin, /aguardando aprovação/);
+  assert.match(erroLogin, /3 contas novas por dia/);
+  assert.match(erroLogin, /por aparelho, não um limite geral/);
   assert.match(erroLogin, /Tente de novo depois/);
   assert.doesNotMatch(erroLogin, /incorretos/);
   assert.equal(conectouFavoritos, false);
