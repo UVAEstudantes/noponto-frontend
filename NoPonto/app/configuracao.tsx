@@ -39,6 +39,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import ContaPerfil from "@/src/features/perfil/ContaPerfil";
 import { AtualizacaoConfiguracao } from "@/src/components/AtualizacaoConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
 import {
@@ -1045,6 +1046,13 @@ const Configuracao = () => {
           </Linha>
         </Cartao>
         <IndicadoresConfiguracao />
+
+        <TituloSecao
+          cores={cores}
+          titulo="Conta"
+          descricao="Login, senha, código de segurança, sair e apagar. O perfil público ou privado fica na tela Perfil."
+        />
+        <ContaPerfil />
 
         <TituloSecao
           cores={cores}

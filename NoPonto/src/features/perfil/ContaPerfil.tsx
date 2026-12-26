@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   Heart,
+  KeyRound,
   Lock,
   LogIn,
   LogOut,
@@ -26,6 +27,7 @@ import {
   TriangleAlert,
   UserRoundPlus,
 } from "lucide-react-native";
+import { router } from "expo-router";
 import { PainelDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
@@ -409,7 +411,14 @@ function textoSyncFavoritos(estado: EstadoFavoritosSync, nick: string): string {
   }
 }
 
-export default function ContaPerfil() {
+// A conta mora nas Configurações (login, senha, código, sair e
+// apagar). No Perfil entra só o resumo com o atalho, para a tela
+// ficar sobre quem a pessoa é no NoPonto, não sobre credenciais.
+export default function ContaPerfil({
+  local = "configuracoes",
+}: {
+  local?: "perfil" | "configuracoes";
+} = {}) {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -1252,6 +1261,21 @@ export default function ContaPerfil() {
               </BotaoConta>
             </View>
           </View>
+        ) : sessao && local === "perfil" ? (
+          <>
+            <Text style={secundario}>
+              Login, senha, código de segurança, sair e apagar a conta
+              ficam nas Configurações.
+            </Text>
+            <View style={{ flexDirection: "row" }}>
+              <BotaoConta
+                variante="secundario"
+                onPress={() => router.navigate("/configuracao")}
+              >
+                Configurações da conta
+              </BotaoConta>
+            </View>
+          </>
         ) : sessao ? (
           <>
             {dataCriacao(sessao.criadoEm) || naoConfirmada ? (
@@ -1321,6 +1345,12 @@ export default function ContaPerfil() {
                 onPress={() => abrirPainel("trocarSenha")}
               />
               <LinhaAcaoConta
+                icone={<KeyRound size={22} color={cores.textoDestaque} />}
+                titulo="Código de segurança"
+                apoio="Criar um código novo com sua senha atual; o antigo deixa de valer"
+                onPress={() => abrirPainel("regenerar")}
+              />
+              <LinhaAcaoConta
                 icone={<LogOut size={22} color={cores.textoDestaque} />}
                 titulo="Sair"
                 apoio="Favoritos continuam neste aparelho e na conta"
@@ -1357,14 +1387,22 @@ export default function ContaPerfil() {
               favoritos e métricas ficam só aqui e se perdem ao trocar de
               celular.
             </Text>
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <BotaoConta onPress={() => abrirPainel("criar")}>
-                Criar conta
-              </BotaoConta>
-              <BotaoConta variante="secundario" onPress={() => abrirPainel("entrar")}>
-                Entrar
-              </BotaoConta>
-            </View>
+            {local === "perfil" ? (
+              <View style={{ flexDirection: "row" }}>
+                <BotaoConta onPress={() => router.navigate("/configuracao")}>
+                  Criar conta ou entrar
+                </BotaoConta>
+              </View>
+            ) : (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <BotaoConta onPress={() => abrirPainel("criar")}>
+                  Criar conta
+                </BotaoConta>
+                <BotaoConta variante="secundario" onPress={() => abrirPainel("entrar")}>
+                  Entrar
+                </BotaoConta>
+              </View>
+            )}
           </>
         )}
       </View>

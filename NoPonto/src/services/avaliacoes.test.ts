@@ -382,3 +382,41 @@ test("contrato de paginação: total, pagina, tamanho e temMais do backend", () 
   );
   assert.equal(comMais.temMais, true);
 });
+
+test("comentário traz o avatar do autor e descarta o login", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 1,
+      comentarios: [
+        {
+          id: "av-1",
+          nomeExibicao: "ana_no_rio",
+          nick: "login_privado",
+          nota: 5,
+          comentario: "Passou no horário.",
+          avatarTipo: "opcao",
+          avatarCor: "#A03C58",
+          avatarOpcao: "trem",
+        },
+        {
+          id: "av-2",
+          nomeExibicao: "bia",
+          nota: 4,
+          comentario: "Sem avatar no contrato antigo.",
+        },
+      ],
+      pagina: 1,
+      tamanho: 10,
+      total: 2,
+    },
+    1,
+    "linha",
+  );
+  assert.deepEqual(pagina.comentarios[0].avatar, {
+    avatarTipo: "opcao",
+    avatarCor: "#A03C58",
+    avatarOpcao: "trem",
+  });
+  assert.equal(pagina.comentarios[1].avatar.avatarTipo, "iniciais");
+  assert.equal("nick" in pagina.comentarios[0], false);
+});

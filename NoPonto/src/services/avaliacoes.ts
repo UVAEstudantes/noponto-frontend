@@ -1,6 +1,10 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
 import { formatarTempoEspera } from "./tempoEspera";
+import {
+  interpretarAvatarAutor,
+  type AvatarAutor,
+} from "./perfilPublico";
 
 // Avaliações de linha e de parada/estação. Contrato do backend:
 //   GET    /avaliacoes?tipoAlvo=linha|parada&alvoId=<id>&modal=<opcional>
@@ -128,6 +132,8 @@ export function rotuloEtiqueta(valor: string): string {
 export type AvaliacaoPublica = {
   id: string;
   nomeExibicao: string;
+  // Avatar do autor como ele escolheu no perfil público.
+  avatar: AvatarAutor;
   nota: number;
   etiquetas: EtiquetaAvaliacao[];
   comentario: string;
@@ -257,6 +263,7 @@ function avaliacaoValida(
   return {
     id: typeof corpo.id === "string" ? corpo.id : "",
     nomeExibicao,
+    avatar: interpretarAvatarAutor(corpo),
     nota,
     etiquetas: etiquetasValidas(corpo.etiquetas ?? corpo.tags, tipoAlvo),
     // Sem comentario continua sendo avaliacao: texto vazio, item na lista.
