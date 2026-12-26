@@ -128,6 +128,15 @@ export const trofeus: Trofeu[] = [
     imagem: "numeroSorte",
   },
   {
+    id: "dedo-no-ponto",
+    nome: "Dedo no ponto",
+    descricao: "Você apertou tanto que o mapa entendeu o recado.",
+    comoPegar: "Descobrir o botão do mapa do seu jeito.",
+    xp: 75,
+    oculto: true,
+    imagem: "botaoMapa",
+  },
+  {
     id: "teimoso-do-ponto",
     nome: "Teimoso do ponto",
     descricao: "Mesma parada, semana inteira. Respeito.",
@@ -136,7 +145,69 @@ export const trofeus: Trofeu[] = [
     oculto: true,
     imagem: "teimosoPonto",
   },
+  {
+    id: "nao-perde-o-bonde",
+    nome: "Não perde o bonde",
+    descricao: "Sua linha favorita, sempre no seu radar.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 60, oculto: true, imagem: "naoPerdeBonde",
+  },
+  {
+    id: "por-do-sol-na-baia",
+    nome: "Pôr do sol na baía",
+    descricao: "A baía dourada e você no horário certo.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 100, oculto: true, imagem: "porSolBaia",
+  },
+  {
+    id: "dia-de-todos-os-modais",
+    nome: "Dia de todos os modais",
+    descricao: "Um dia, seis jeitos de atravessar a cidade.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 150, oculto: true, imagem: "diaTodosModais",
+  },
+  {
+    id: "madrugada-no-ponto",
+    nome: "Madrugada no ponto",
+    descricao: "Três da manhã e você já de olho na linha.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 120, oculto: true, imagem: "madrugadaPonto",
+  },
+  {
+    id: "volta-completa",
+    nome: "Volta completa",
+    descricao: "Ida e volta da mesma linha, sem se perder.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 80, oculto: true, imagem: "voltaCompleta",
+  },
+  {
+    id: "olho-no-letreiro",
+    nome: "Olho no letreiro",
+    descricao: "Você já conhece os letreiros da cidade.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 80, oculto: true, imagem: "olhoLetreiro",
+  },
+  {
+    id: "aniversario-de-ponto",
+    nome: "Aniversário de ponto",
+    descricao: "Um ano de NoPonto. Parabéns pra você.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 200, oculto: true, imagem: "aniversarioPonto",
+  },
 ];
+
+// Faixa visual da celebracao enquanto a raridade real ainda mede:
+// pelo XP do trofeu, com oculta sempre tratada a parte na tela.
+export function faixaCelebracao(trofeu: Trofeu): {
+  rotulo: string;
+  cor: string;
+} {
+  if (trofeu.oculto) return { rotulo: "Conquista oculta", cor: "#7C3AED" };
+  if (trofeu.xp >= 200) return { rotulo: "Conquista épica", cor: "#B48200" };
+  if (trofeu.xp >= 60) return { rotulo: "Conquista rara", cor: "#2563EB" };
+  if (trofeu.xp >= 30) return { rotulo: "Conquista incomum", cor: "#15803D" };
+  return { rotulo: "Conquista desbloqueada", cor: "#FFC107" };
+}
 
 export const niveis = [
   { nivel: 1, titulo: "Turista", xpMinimo: 0 },

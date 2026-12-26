@@ -103,6 +103,18 @@ export function reconciliarConquistas(): Promise<string[]> {
     const acoes: AcaoConquista[] = [];
     const sessao = await lerSessaoGuardada().catch(() => null);
     if (sessao) acoes.push({ tipo: "conta" });
+    const criadoEm = (sessao as { criadoEm?: string } | null)?.criadoEm;
+    if (criadoEm) {
+      const criacao = new Date(criadoEm);
+      const hoje = new Date();
+      if (
+        hoje.getFullYear() > criacao.getFullYear() &&
+        hoje.getMonth() === criacao.getMonth() &&
+        hoje.getDate() === criacao.getDate()
+      ) {
+        acoes.push({ tipo: "oculta", id: "aniversario-de-ponto" });
+      }
+    }
     await colecaoFavoritos.hidratar().catch(() => {});
     if (colecaoFavoritos.getSnapshot().linhas.length > 0) {
       acoes.push({ tipo: "favoritar" });
@@ -115,4 +127,75 @@ export function reconciliarConquistas(): Promise<string[]> {
     }
     return acoes.length ? concederAcoes(acoes) : [];
   }).catch(() => []);
+}
+
+// Sinais locais das ocultas de abrir linha. Contadores neste
+// aparelho, sem rotina detalhada: so modais do dia, ids de linhas
+// abertas e sentidos vistos por linha.
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const CHAVE_SINAIS = "@noponto/conquistas-sinais-v1";
+
+type Sinais = {
+  diaModais: string;
+  modaisHoje: string[];
+  linhasAbertas: string[];
+  sentidos: Record<string, string[]>;
+};
+
+export function registrarAberturaLinha(dados: {
+  linhaId: string;
+  modal: string;
+  favorita: boolean;
+  sentidoId?: string | null;
+}): void {
+  void enfileirar(async () => {
+    const agora = new Date();
+    const hora = agora.getHours();
+    const dia = agora.toISOString().slice(0, 10);
+    let sinais: Sinais = {
+      diaModais: dia,
+      modaisHoje: [],
+      linhasAbertas: [],
+      sentidos: {},
+    };
+    try {
+      const raw = await AsyncStorage.getItem(CHAVE_SINAIS);
+      if (raw) sinais = { ...sinais, ...JSON.parse(raw) };
+    } catch {}
+    if (sinais.diaModais !== dia) {
+      sinais.diaModais = dia;
+      sinais.modaisHoje = [];
+    }
+    const modal = dados.modal.toLowerCase();
+    if (!sinais.modaisHoje.includes(modal)) sinais.modaisHoje.push(modal);
+    if (!sinais.linhasAbertas.includes(dados.linhaId)) {
+      sinais.linhasAbertas.push(dados.linhaId);
+    }
+    if (dados.sentidoId) {
+      const vistos = sinais.sentidos[dados.linhaId] ?? [];
+      if (!vistos.includes(dados.sentidoId)) vistos.push(dados.sentidoId);
+      sinais.sentidos[dados.linhaId] = vistos;
+    }
+    await AsyncStorage.setItem(CHAVE_SINAIS, JSON.stringify(sinais)).catch(
+      () => {},
+    );
+    const ids: string[] = [];
+    if (dados.favorita) ids.push("nao-perde-o-bonde");
+    if (modal === "barca" && hora >= 17 && hora < 19) {
+      ids.push("por-do-sol-na-baia");
+    }
+    const seis = ["onibus", "brt", "trem", "metro", "vlt", "barca"];
+    if (seis.every((m) => sinais.modaisHoje.includes(m))) {
+      ids.push("dia-de-todos-os-modais");
+    }
+    if (hora >= 3 && hora < 4) ids.push("madrugada-no-ponto");
+    if ((sinais.sentidos[dados.linhaId]?.length ?? 0) >= 2) {
+      ids.push("volta-completa");
+    }
+    if (sinais.linhasAbertas.length >= 10) ids.push("olho-no-letreiro");
+    if (ids.length) {
+      await concederAcoes(ids.map((id) => ({ tipo: "oculta" as const, id })));
+    }
+  }).catch(() => {});
 }

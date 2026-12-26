@@ -5,6 +5,8 @@ export type AcaoConquista =
   | { tipo: "conta" }
   | { tipo: "favoritar" }
   | { tipo: "radar" }
+  | { tipo: "botao-mapa" }
+  | { tipo: "oculta"; id: string }
   | {
       tipo: "avaliar";
       // Modal do alvo avaliado ("onibus", "brt", "trem", "vlt",
@@ -61,6 +63,12 @@ export function trofeusDaAcao(
       break;
     case "radar":
       conceder("radar-ligado");
+      break;
+    case "botao-mapa":
+      conceder("dedo-no-ponto");
+      break;
+    case "oculta":
+      conceder(acao.id);
       break;
     case "avaliar": {
       conceder("primeira-parada");

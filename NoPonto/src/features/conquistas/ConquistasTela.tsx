@@ -115,10 +115,9 @@ function Insignia({
             style={{
               width: tamanho,
               height: tamanho,
-              borderRadius: 18,
               opacity: conquistado ? 1 : 0.45,
             }}
-            resizeMode="cover"
+            resizeMode="contain"
           />
         ) : (
           <View
@@ -355,8 +354,7 @@ export default function ConquistasTela() {
                       style={{
                         width: 92,
                         height: 92,
-                        borderRadius: 18,
-                        borderWidth: 1,
+                                  borderWidth: 1,
                         borderStyle: "dashed",
                         borderColor: cores.borda,
                         alignItems: "center",
