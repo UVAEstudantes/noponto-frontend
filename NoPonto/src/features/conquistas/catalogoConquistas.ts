@@ -128,6 +128,15 @@ export const trofeus: Trofeu[] = [
     imagem: "numeroSorte",
   },
   {
+    id: "dedo-no-ponto",
+    nome: "Dedo no ponto",
+    descricao: "Você apertou tanto que o mapa entendeu o recado.",
+    comoPegar: "Descobrir o botão do mapa do seu jeito.",
+    xp: 75,
+    oculto: true,
+    imagem: "botaoMapa",
+  },
+  {
     id: "teimoso-do-ponto",
     nome: "Teimoso do ponto",
     descricao: "Mesma parada, semana inteira. Respeito.",
@@ -137,6 +146,19 @@ export const trofeus: Trofeu[] = [
     imagem: "teimosoPonto",
   },
 ];
+
+// Faixa visual da celebracao enquanto a raridade real ainda mede:
+// pelo XP do trofeu, com oculta sempre tratada a parte na tela.
+export function faixaCelebracao(trofeu: Trofeu): {
+  rotulo: string;
+  cor: string;
+} {
+  if (trofeu.oculto) return { rotulo: "Conquista oculta", cor: "#7C3AED" };
+  if (trofeu.xp >= 200) return { rotulo: "Conquista épica", cor: "#B48200" };
+  if (trofeu.xp >= 60) return { rotulo: "Conquista rara", cor: "#2563EB" };
+  if (trofeu.xp >= 30) return { rotulo: "Conquista incomum", cor: "#15803D" };
+  return { rotulo: "Conquista desbloqueada", cor: "#FFC107" };
+}
 
 export const niveis = [
   { nivel: 1, titulo: "Turista", xpMinimo: 0 },

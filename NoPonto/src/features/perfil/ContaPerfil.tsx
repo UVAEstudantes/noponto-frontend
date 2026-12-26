@@ -790,12 +790,12 @@ export default function ContaPerfil({
         );
         hapticConfirmacao();
         if (criacao.codigoRecuperacao) {
-          setFeedback("Conta criada.");
+          mostrarToast({ tipo: "sucesso", titulo: "Conta criada." });
           mostrarCodigoGerado(criacao.codigoRecuperacao, "criar");
         } else {
           setPainel(null);
           limparSegredos();
-          setFeedback("Conta criada.");
+          mostrarToast({ tipo: "sucesso", titulo: "Conta criada." });
         }
         return;
       }
@@ -891,7 +891,7 @@ export default function ContaPerfil({
         resultado.sessao.nick,
       );
       hapticConfirmacao();
-      setFeedback("Conta recuperada e senha trocada.");
+      mostrarToast({ tipo: "sucesso", titulo: "Conta recuperada e senha trocada." });
       if (resultado.codigoRecuperacao) {
         mostrarCodigoGerado(resultado.codigoRecuperacao, "recuperar");
       } else {
@@ -957,7 +957,7 @@ export default function ContaPerfil({
           resultado.sessao.nick,
         );
       }
-      setFeedback("Senha trocada. As outras sessões foram encerradas.");
+      mostrarToast({ tipo: "sucesso", titulo: "Senha trocada.", descricao: "As outras sessões foram encerradas." });
       hapticConfirmacao();
       if (resultado.codigoRecuperacao) {
         // O código usado deixa de valer: o novo aparece uma única vez.
@@ -1352,14 +1352,7 @@ export default function ContaPerfil({
   // completo continua nas Configuracoes do app.
   const acessoPerfil = (
     <View style={{ gap: 10 }}>
-      {!!feedback && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{ color: cores.sucesso, lineHeight: 21, fontWeight: "700" }}
-        >
-          {feedback}
-        </Text>
-      )}
+
       {carregando ? (
         <View accessibilityLabel="Conferindo sua conta" style={{ gap: 8 }}>
           <Skeleton style={{ width: "58%", height: 16, borderRadius: 6 }} />

@@ -1,9 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useFocusEffect } from "expo-router";
-import { Image, Modal, Text, View } from "react-native";
+import { Animated, Easing, Image, Modal, Text, View } from "react-native";
 import { Trophy } from "lucide-react-native";
-import { BotaoDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import {
+  BotaoDemo,
+  useMovimentoReduzido,
+  useVisualDemo,
+} from "@/src/components/demo/InterfaceDemo";
+import {
+  faixaCelebracao,
   progressoNivel,
   trofeus,
   xpDosConquistados,
@@ -200,9 +205,8 @@ export function DestaqueConquistas({
                   style={{
                     width: tamanho,
                     height: tamanho,
-                    borderRadius: 16,
                   }}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
               ) : (
                 <View
@@ -234,8 +238,22 @@ export function DestaqueConquistas({
   );
 }
 
-// Celebracao ao ganhar conquista: aparece na tela com a insignia,
-// o nome e o XP, em vez de o trofeu so surgir na lista.
+// Celebracao ao ganhar conquista: modal global com a insignia
+// entrando e girando, confetes leves e cor pela faixa do trofeu.
+// Oculta tem visual proprio roxo. Fila um de cada vez, fecha so
+// no botao, para nao sumir sem a pessoa ver.
+const CONFETES = [
+  { x: -120, y: -90, cor: "#FFC107", atraso: 0 },
+  { x: -70, y: -130, cor: "#2563EB", atraso: 60 },
+  { x: 0, y: -145, cor: "#15803D", atraso: 30 },
+  { x: 75, y: -125, cor: "#E63946", atraso: 90 },
+  { x: 125, y: -85, cor: "#7C3AED", atraso: 45 },
+  { x: -135, y: -20, cor: "#38BDF8", atraso: 110 },
+  { x: 140, y: -15, cor: "#FFC107", atraso: 75 },
+  { x: -100, y: 55, cor: "#E63946", atraso: 130 },
+  { x: 105, y: 60, cor: "#15803D", atraso: 100 },
+];
+
 export function CelebracaoConquista({
   trofeu,
   aoFechar,
@@ -244,51 +262,126 @@ export function CelebracaoConquista({
   aoFechar: () => void;
 }) {
   const { cores, texto, secundario } = useVisualDemo();
+  const movimentoReduzido = useMovimentoReduzido();
+  const entrada = React.useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!trofeu) return;
+    entrada.setValue(movimentoReduzido ? 1 : 0);
+    if (movimentoReduzido) return;
+    const animacao = Animated.timing(entrada, {
+      toValue: 1,
+      duration: 750,
+      easing: Easing.out(Easing.back(1.4)),
+      useNativeDriver: true,
+    });
+    animacao.start();
+    return () => animacao.stop();
+  }, [trofeu, movimentoReduzido, entrada]);
   if (!trofeu) return null;
   const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const faixa = faixaCelebracao(trofeu);
+  const giro = entrada.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["-160deg", "0deg"],
+  });
   return (
-    <Modal
-      transparent
-      animationType="fade"
-      visible
-      onRequestClose={aoFechar}
-    >
+    <Modal transparent animationType="fade" visible onRequestClose={aoFechar}>
       <View
         style={{
           flex: 1,
-          backgroundColor: "rgba(0,0,0,.55)",
+          backgroundColor: trofeu.oculto
+            ? "rgba(24,8,48,.72)"
+            : "rgba(0,0,0,.55)",
           alignItems: "center",
           justifyContent: "center",
           padding: 24,
         }}
       >
-        <View
+        <Animated.View
           accessibilityRole="alert"
           style={{
             width: "100%",
             maxWidth: 360,
             borderRadius: 24,
-            borderWidth: 2,
-            borderColor: "#FFC107",
+            borderWidth: 3,
+            borderColor: faixa.cor,
             backgroundColor: cores.fundoCard,
             alignItems: "center",
             gap: 10,
             padding: 24,
+            opacity: entrada,
+            transform: [
+              {
+                scale: entrada.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [0.82, 1],
+                }),
+              },
+            ],
           }}
         >
-          <Text style={[secundario, { fontWeight: "800" }]}>
-            Conquista desbloqueada
+          <Text style={{ color: faixa.cor, fontWeight: "900" }}>
+            {faixa.rotulo}
           </Text>
-          {imagem ? (
-            <Image
-              source={{ uri: imagem }}
-              accessibilityIgnoresInvertColors
-              style={{ width: 150, height: 150, borderRadius: 24 }}
-              resizeMode="cover"
-            />
-          ) : (
-            <Trophy size={72} color="#B48200" />
-          )}
+          <View
+            style={{
+              width: 170,
+              height: 170,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            {CONFETES.map((confete, i) => (
+              <Animated.View
+                key={i}
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  width: 9,
+                  height: 14,
+                  borderRadius: 2,
+                  backgroundColor: confete.cor,
+                  opacity: entrada,
+                  transform: [
+                    {
+                      translateX: entrada.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, confete.x],
+                      }),
+                    },
+                    {
+                      translateY: entrada.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, confete.y],
+                      }),
+                    },
+                    {
+                      rotate: entrada.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ["0deg", `${140 + i * 35}deg`],
+                      }),
+                    },
+                  ],
+                }}
+              />
+            ))}
+            <Animated.View
+              style={{
+                transform: [{ perspective: 800 }, { rotateY: giro }],
+              }}
+            >
+              {imagem ? (
+                <Image
+                  source={{ uri: imagem }}
+                  accessibilityIgnoresInvertColors
+                  style={{ width: 150, height: 150 }}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Trophy size={72} color={faixa.cor} />
+              )}
+            </Animated.View>
+          </View>
           <Text
             style={[
               texto,
@@ -300,13 +393,19 @@ export function CelebracaoConquista({
           <Text style={[secundario, { textAlign: "center", lineHeight: 20 }]}>
             {trofeu.descricao}
           </Text>
-          <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
+          <Text
+            style={{
+              color: faixa.cor,
+              fontSize: 20,
+              fontWeight: "900",
+            }}
+          >
             +{trofeu.xp} XP
           </Text>
           <View style={{ alignSelf: "stretch" }}>
             <BotaoDemo onPress={aoFechar}>Boa!</BotaoDemo>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );
