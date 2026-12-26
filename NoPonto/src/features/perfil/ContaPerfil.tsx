@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
   Clipboard,
@@ -22,6 +23,7 @@ import {
   Lock,
   LogIn,
   LogOut,
+  Settings,
   ShieldCheck,
   Trash2,
   TriangleAlert,
@@ -46,6 +48,12 @@ import {
 import { sincronizadorFavoritos } from "@/src/services/favoritosAparelho";
 import type { EstadoFavoritosSync } from "@/src/services/favoritosSync";
 import { hapticConfirmacao } from "@/src/utils/haptics";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
+import {
+  assinarMudancaSessaoConta,
+  avisarMudancaSessaoConta,
+} from "./sessaoContaEventos";
 
 type PainelConta =
   | "opcoes"
@@ -501,10 +509,46 @@ export default function ContaPerfil({
     }
   };
 
+  // Quem agiu ja atualizou o proprio estado; o aviso e para as
+  // outras telas/cards montados (Perfil, Configuracoes, card
+  // publico, botao de sair) relerem a sessao sem reiniciar o app.
+  const ignorarProximoAviso = useRef(false);
+  const avisarSessaoMudou = () => {
+    ignorarProximoAviso.current = true;
+    avisarMudancaSessaoConta();
+  };
+
   useEffect(() => {
     void restaurar();
     // Restaura uma vez ao abrir o Perfil; tentar de novo é ação da tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(
+    () =>
+      assinarMudancaSessaoConta(() => {
+        if (ignorarProximoAviso.current) {
+          ignorarProximoAviso.current = false;
+          return;
+        }
+        void restaurar();
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  // Voltar para a tela relê a sessao (ex.: saiu pela outra aba).
+  const primeiraLeitura = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (primeiraLeitura.current) {
+        primeiraLeitura.current = false;
+        return;
+      }
+      void restaurar();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
 
   const limparSegredos = () => {
     setSenha("");
@@ -737,6 +781,8 @@ export default function ContaPerfil({
         }
         setSessao(criacao.sessao);
         setNaoConfirmada(false);
+        avisarSessaoMudou();
+        void registrarAcaoConquista({ tipo: "conta" });
         void sincronizadorFavoritos.conectar(
           criacao.sessao.token,
           criacao.sessao.nick,
@@ -756,6 +802,8 @@ export default function ContaPerfil({
       const resultado = await contaSessaoAparelho.entrar(nick, senha);
       setSessao(resultado.sessao);
       setNaoConfirmada(false);
+      avisarSessaoMudou();
+      void registrarAcaoConquista({ tipo: "conta" });
       void sincronizadorFavoritos.conectar(
         resultado.sessao.token,
         resultado.sessao.nick,
@@ -804,6 +852,7 @@ export default function ContaPerfil({
         nomeExibicao,
       );
       setSessao(atualizada);
+      avisarSessaoMudou();
       setPainel(null);
       setFeedback(
         `Nome de exibição salvo. Você aparece como @${atualizada.nomeExibicao}.`,
@@ -835,6 +884,8 @@ export default function ContaPerfil({
       );
       setSessao(resultado.sessao);
       setNaoConfirmada(false);
+      avisarSessaoMudou();
+      void registrarAcaoConquista({ tipo: "conta" });
       void sincronizadorFavoritos.conectar(
         resultado.sessao.token,
         resultado.sessao.nick,
@@ -940,6 +991,7 @@ export default function ContaPerfil({
       const resultado = await contaSessaoAparelho.sair(sessao);
       sincronizadorFavoritos.desconectar();
       setSessao(null);
+      avisarSessaoMudou();
       setNaoConfirmada(false);
       setPainel(null);
       setFeedback(
@@ -967,6 +1019,7 @@ export default function ContaPerfil({
       await contaSessaoAparelho.apagarConta(sessao, senha, codigoInput);
       sincronizadorFavoritos.desconectar();
       setSessao(null);
+      avisarSessaoMudou();
       setNaoConfirmada(false);
       setPainel(null);
       setApagarSemCodigo(false);
@@ -1293,8 +1346,97 @@ export default function ContaPerfil({
     </>
   );
 
+  // No Perfil, acesso limpo: sem card de escudo, sem login privado
+  // e sem status de sincronizacao. Logado, uma linha leva as
+  // Configuracoes da conta; sem conta, criar/entrar direto. O card
+  // completo continua nas Configuracoes do app.
+  const acessoPerfil = (
+    <View style={{ gap: 10 }}>
+      {!!feedback && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: cores.sucesso, lineHeight: 21, fontWeight: "700" }}
+        >
+          {feedback}
+        </Text>
+      )}
+      {carregando ? (
+        <View accessibilityLabel="Conferindo sua conta" style={{ gap: 8 }}>
+          <Skeleton style={{ width: "58%", height: 16, borderRadius: 6 }} />
+          <Text style={secundario}>Conferindo sua conta neste aparelho…</Text>
+        </View>
+      ) : erroLeitura ? (
+        <View style={{ gap: 8 }}>
+          <Text
+            accessibilityRole="alert"
+            style={{ color: cores.perigo, lineHeight: 21 }}
+          >
+            {erroLeitura}
+          </Text>
+          <View style={{ flexDirection: "row" }}>
+            <BotaoConta variante="secundario" onPress={() => void restaurar()}>
+              Tentar novamente
+            </BotaoConta>
+          </View>
+        </View>
+      ) : sessao ? (
+        <PressablePadrao
+          accessibilityRole="button"
+          accessibilityLabel="Configurações da conta"
+          onPress={() => abrirPainel("opcoes")}
+          android_ripple={{ color: "rgba(127,127,127,.14)" }}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 12,
+            minHeight: 60,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: cores.bordaSuave,
+            backgroundColor: cores.fundoCard,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+          }}
+        >
+          <Settings size={22} color={cores.textoDestaque} />
+          <View style={{ flex: 1, gap: 1 }}>
+            <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
+              Configurações da conta
+            </Text>
+            <Text style={[secundario, { fontSize: 13 }]}>
+              Nome de exibição, senha e código de segurança
+            </Text>
+          </View>
+          <ChevronRight size={20} color={cores.textoSecundario} />
+        </PressablePadrao>
+      ) : (
+        <View style={card}>
+          <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
+            Conta NoPonto
+          </Text>
+          <Text style={secundario}>
+            Opcional. Com conta, suas linhas favoritas voltam ao entrar
+            em outro aparelho.
+          </Text>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <BotaoConta onPress={() => abrirPainel("criar")}>
+              Criar conta
+            </BotaoConta>
+            <BotaoConta
+              variante="secundario"
+              onPress={() => abrirPainel("entrar")}
+            >
+              Entrar
+            </BotaoConta>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <>
+      {local === "perfil" ? acessoPerfil : (
       <View style={card}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View
@@ -1407,6 +1549,7 @@ export default function ContaPerfil({
           </>
         )}
       </View>
+      )}
 
       {painel && (
         <PainelDemo
@@ -2007,6 +2150,155 @@ export default function ContaPerfil({
               </Text>
             </View>
           ) : null}
+        </PainelDemo>
+      )}
+    </>
+  );
+}
+
+// Sair da conta no fim da tela de Perfil: mesmo logout e mesma
+// confirmacao das Configuracoes da conta, sem duplicar regra. Sem
+// sessao, nao aparece nada. Ao sair, avisa o resto do Perfil para
+// reler a sessao na hora (card publico e acesso as configuracoes).
+export function SairContaPerfil() {
+  const { cores, texto, secundario } = useVisualDemo();
+  const [sessao, setSessao] = useState<SessaoConta | null>(null);
+  const [confirmando, setConfirmando] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState("");
+  const lock = useRef(false);
+
+  const reler = useCallback(() => {
+    let ativo = true;
+    void contaSessaoAparelho
+      .restaurar()
+      .then((resultado) => {
+        if (ativo) setSessao(resultado.sessao);
+      })
+      .catch(() => {
+        if (ativo) setSessao(null);
+      });
+    return () => {
+      ativo = false;
+    };
+  }, []);
+
+  useEffect(() => reler(), [reler]);
+  useEffect(() => assinarMudancaSessaoConta(() => reler()), [reler]);
+  useFocusEffect(
+    useCallback(() => {
+      reler();
+    }, [reler]),
+  );
+
+  if (!sessao) return null;
+
+  const sair = async () => {
+    if (lock.current) return;
+    lock.current = true;
+    setOcupado(true);
+    setErro("");
+    try {
+      const resultado = await contaSessaoAparelho.sair(sessao);
+      sincronizadorFavoritos.desconectar();
+      setSessao(null);
+      setConfirmando(false);
+      avisarMudancaSessaoConta();
+      mostrarToast({
+        tipo: "sucesso",
+        titulo: resultado.revogouNoServidor
+          ? "Você saiu da conta neste aparelho."
+          : "Você saiu neste aparelho.",
+        descricao: resultado.revogouNoServidor
+          ? undefined
+          : "O servidor não confirmou o encerramento da sessão agora.",
+      });
+      hapticConfirmacao();
+    } catch {
+      setErro(
+        "Não foi possível apagar a sessão guardada neste aparelho. Tente sair de novo.",
+      );
+    } finally {
+      lock.current = false;
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <>
+      <PressablePadrao
+        accessibilityRole="button"
+        accessibilityLabel="Sair da conta"
+        onPress={() => {
+          setErro("");
+          setConfirmando(true);
+        }}
+        android_ripple={{ color: "rgba(180,35,50,.12)" }}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          minHeight: 54,
+          borderRadius: 16,
+          borderWidth: 1,
+          borderColor: cores.bordaSuave,
+          backgroundColor: cores.fundoCard,
+          paddingHorizontal: 14,
+        }}
+      >
+        <LogOut size={20} color={cores.perigo} />
+        <Text
+          style={{ color: cores.perigo, fontSize: 15, fontWeight: "800" }}
+        >
+          Sair da conta
+        </Text>
+      </PressablePadrao>
+      {confirmando && (
+        <PainelDemo
+          titulo="Sair da conta?"
+          onFechar={() => {
+            if (!lock.current) setConfirmando(false);
+          }}
+          rodape={
+            <View style={{ gap: 8 }}>
+              <View style={{ flexDirection: "row" }}>
+                <BotaoConta ocupado={ocupado} onPress={() => void sair()}>
+                  {ocupado ? "Saindo…" : "Sair da conta"}
+                </BotaoConta>
+              </View>
+              <View style={{ flexDirection: "row" }}>
+                <BotaoConta
+                  variante="secundario"
+                  disabled={ocupado}
+                  onPress={() => setConfirmando(false)}
+                >
+                  Cancelar
+                </BotaoConta>
+              </View>
+            </View>
+          }
+        >
+          <LogOut size={30} color={cores.textoDestaque} />
+          <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
+            {sessao.nomeExibicao
+              ? `Sair de @${sessao.nomeExibicao}?`
+              : "Sair da conta?"}
+          </Text>
+          <Text style={secundario}>
+            A conta continua existindo e você pode entrar de novo com seu
+            login e senha. Os favoritos continuam neste aparelho e
+            sincronizados na conta; métricas e perfil local também não
+            são apagados.
+          </Text>
+          {!!erro && (
+            <Text
+              accessibilityRole="alert"
+              style={{ color: cores.perigo, lineHeight: 21 }}
+            >
+              {erro}
+            </Text>
+          )}
         </PainelDemo>
       )}
     </>

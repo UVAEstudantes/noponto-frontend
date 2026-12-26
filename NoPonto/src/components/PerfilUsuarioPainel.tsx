@@ -203,12 +203,14 @@ export default function PerfilUsuarioPainel({
               @{perfil?.nomeExibicao ?? nomeExibicao}
             </Text>
             {ehMeuPerfil && perfil?.publico ? (
-              <TagNivel estado={conquistas} />
+              <TagNivel estado={conquistas} centralizada />
             ) : null}
             {perfil?.publico &&
             perfil.nomePerfil &&
             perfil.nomePerfil !== perfil.nomeExibicao ? (
-              <Text style={secundario}>{perfil.nomePerfil}</Text>
+              <Text style={[secundario, { textAlign: "center" }]}>
+                {perfil.nomePerfil}
+              </Text>
             ) : null}
             {perfil ? (
               <View

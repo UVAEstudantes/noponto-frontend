@@ -6,6 +6,7 @@ import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
 import { FronteiraErro } from '../src/components/FronteiraErro';
 import { ToastAcaoHost } from '../src/components/ui/ToastAcao';
+import { CelebracaoConquistasHost } from '../src/features/conquistas/ResumoConquistas';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -180,6 +181,7 @@ const ConteudoLayout = () => {
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} mapaPronto={mapReady} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
       <ToastAcaoHost />
+      <CelebracaoConquistasHost />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />

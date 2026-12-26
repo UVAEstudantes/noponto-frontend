@@ -1,8 +1,8 @@
-import React, { useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { MessageCircle, Trophy } from "lucide-react-native";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
@@ -12,13 +12,14 @@ import { useFavoritos } from "@/src/hooks/useFavoritos";
 import TutorialTarget from "../../components/tutorial/TutorialTarget";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import { FavoritaPerfil } from "./ConteudoPerfil";
-import ContaPerfil from "./ContaPerfil";
+import ContaPerfil, { SairContaPerfil } from "./ContaPerfil";
 import PerfilPublicoConta from "./PerfilPublicoConta";
 import {
   BarraNivel,
   DestaqueConquistas,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
+import { reconciliarConquistas } from "@/src/features/conquistas/acoesConquistas";
 
 // Tela Perfil: resumo e edicao do perfil publico/privado, conta,
 // linhas favoritas reais e opiniao abrindo o formulario de reporte
@@ -32,6 +33,19 @@ export default function PerfilTela() {
   const tutorial = useTutorial();
   const conquistas = useEstadoConquistas();
   const scrollRef = useRef<ScrollView>(null);
+  // Voltar para o Perfil (ex.: depois de mexer nas Conquistas, com
+  // esta tela congelada fora de foco) recarrega conquistas, nivel,
+  // destaque e favoritos e reconhece fatos ja verdadeiros (conta
+  // logada, favorita, Radar ativo), sem reiniciar o app. O estado
+  // das conquistas tambem chega pela loja compartilhada; aqui e a
+  // releitura do armazenamento ao focar.
+  useFocusEffect(
+    useCallback(() => {
+      void reconciliarConquistas();
+      if (favoritos.status === "erro") void favoritos.tentarNovamente();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -118,7 +132,7 @@ export default function PerfilTela() {
               <BotaoDemo
                 secundario
                 onPress={() => {
-                  void favoritos.tentarNovamente();
+                  if (favoritos.status === "erro") void favoritos.tentarNovamente();
                 }}
               >
                 Tentar carregar favoritos
@@ -167,6 +181,7 @@ export default function PerfilTela() {
             Enviar opinião
           </BotaoDemo>
         </TutorialTarget>
+        <SairContaPerfil />
       </ScrollView>
       <FormularioReporte
         visivel={reporteAberto}

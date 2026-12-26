@@ -11,7 +11,10 @@ import {
 } from "@/src/services/searchContext";
 import BotaoFavorito from "@/src/components/botaoFavorito";
 import SeloTuristica from "@/src/components/seloTuristica";
-import { ehLinhaBarcaTuristica } from "@/src/services/searchPresentation";
+import {
+  apresentarIdentidadeLinha,
+  ehLinhaBarcaTuristica,
+} from "@/src/services/searchPresentation";
 import React from "react";
 import { ScrollView, Text, View, ViewStyle } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
@@ -119,7 +122,14 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
         const distancia = formatarDistanciaParada(parada.distanciaMetros);
         const modais = parada.modais ?? [];
         const observadas = parada.linhasObservadas ?? [];
-        const codigos = (parada.linhas ?? []).map((linha) => linha.codigo);
+        // Nome amigavel, nunca o codigo cru (TREM-SANTA-CRUZ vira
+        // Santa Cruz); codigo curto de verdade continua codigo.
+        const codigos = (parada.linhas ?? []).map(
+          (linha) => apresentarIdentidadeLinha(linha).titulo,
+        );
+        const observadasAmigaveis = observadas.map(
+          (codigo) => apresentarIdentidadeLinha({ codigo }).titulo,
+        );
         const identidade = modais[0] ? identidadeModalMapa(modais[0]) : null;
         const IconeParada = identidade?.Icon ?? MapPin;
         const corIcone = identidade
@@ -129,7 +139,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
           ? `${identidade.cor}${temaAtual === "escuro" ? "30" : "1F"}`
           : cores.fundoSecundario;
         const detalheLinhas = observadas.length
-          ? `Sua linha ${observadas.slice(0, 3).join(", ")}`
+          ? `Sua linha ${observadasAmigaveis.slice(0, 3).join(", ")}`
           : codigos.length
             ? `Linhas ${codigos.slice(0, 3).join(", ")}${codigos.length > 3 ? ` e mais ${codigos.length - 3}` : ""}`
             : "";
@@ -143,7 +153,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
           accessibilityLabel={[
             `Parada ${parada.nome}`,
             ...rotulosModais,
-            observadas.length ? `com sua linha observada ${observadas.join(", ")}` : "",
+            observadas.length ? `com sua linha observada ${observadasAmigaveis.join(", ")}` : "",
             distancia ? `a ${distancia}` : "",
           ].filter(Boolean).join(", ")}
           style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, flexDirection: "row",

@@ -40,7 +40,10 @@ export const TAMANHO_PAGINA_AVALIACOES = 10;
 // no total: a pessoa pode trocar qualquer uma por uma etiqueta
 // própria de até 2 palavras.
 export const MAXIMO_ETIQUETAS = 3;
-export const ETIQUETA_PERSONALIZADA_MAXIMO = 28;
+// Mesmo teto do backend (AvaliacoesConta.MaximoCaracteresEtiqueta):
+// com 28 aqui, etiqueta própria de 25 a 28 caracteres passava na
+// tela e o PUT recusava com 400, sem a tela saber o motivo.
+export const ETIQUETA_PERSONALIZADA_MAXIMO = 24;
 
 export const ETIQUETAS_LINHA = [
   { valor: "pontual", rotulo: "Pontual" },
@@ -94,7 +97,16 @@ export function normalizarEtiquetaPersonalizada(
   const limpa = valor.trim().replace(/\s+/g, " ");
   if (!limpa || limpa.length > ETIQUETA_PERSONALIZADA_MAXIMO) return null;
   if (limpa.split(" ").length > 2) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N} -]*$/u.test(limpa)) return null;
+  // Mesma regra do backend: hífen só dentro da palavra. A regra
+  // antiga aceitava "lotada-" e "bem--ventilada", que o PUT
+  // recusava com 400 depois de a etiqueta já estar escolhida.
+  if (
+    !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*(?: [\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)?$/u.test(
+      limpa,
+    )
+  ) {
+    return null;
+  }
   return limpa;
 }
 
@@ -509,20 +521,86 @@ export type AvaliacoesApi = {
 };
 
 const MENSAGENS_CODIGO: Record<string, string> = {
-  sessao_invalida: "Sua sessão expirou. Entre de novo no Perfil.",
+  sessao_invalida: "Sua sessão expirou. Entre de novo no Perfil para avaliar.",
+  token_invalido: "Sua sessão expirou. Entre de novo no Perfil para avaliar.",
   nao_autorizado: "Entre na sua conta no Perfil para avaliar.",
   nome_exibicao_necessario:
     "Defina seu nome de exibição no Perfil antes de avaliar.",
   sem_nome_exibicao:
     "Defina seu nome de exibição no Perfil antes de avaliar.",
+  // Moderação obrigou a troca do nome de exibição: o backend
+  // responde 403 troca_nome_necessaria até a troca acontecer.
+  troca_nome_necessaria:
+    "Sua conta precisa trocar o nome de exibição no Perfil antes de avaliar.",
   avaliacoes_bloqueadas:
     "As avaliações estão bloqueadas para a sua conta no momento.",
+  avaliacao_nao_encontrada: "Essa avaliação não foi encontrada.",
   nota_invalida: "Escolha uma nota de 1 a 5 estrelas.",
   comentario_longo: `O comentário pode ter no máximo ${COMENTARIO_MAXIMO} caracteres.`,
   etiqueta_invalida:
     "Confira as etiquetas: no máximo 3, e a própria com até 2 palavras.",
   limite_avaliacoes: "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.",
+  limite_conta: "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.",
 };
+
+// Modal é contexto opcional no backend, com lista fechada
+// (onibus, brt, vlt, trem, metro, barca). A tela pode mandar o
+// nome de exibição ("Barcas", "Ônibus", "BRT"): normaliza para o
+// código e, se não reconhecer, omite em vez de mandar um valor
+// que o PUT recusaria com "Modal invalido." — a lista pública
+// carrega sem validar o modal, então esse erro só aparecia ao
+// publicar.
+const MODAIS_AVALIACAO = new Set([
+  "onibus",
+  "brt",
+  "vlt",
+  "trem",
+  "metro",
+  "barca",
+]);
+
+export function normalizarModalAvaliacao(
+  modal?: string | null,
+): string | undefined {
+  if (!modal) return undefined;
+  const limpo = modal
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  const codigo = limpo === "barcas" ? "barca" : limpo;
+  return MODAIS_AVALIACAO.has(codigo) ? codigo : undefined;
+}
+
+// Recusa de validação do backend vem como 400 { erros: [...] },
+// sem campo erro/codigo (AvaliacoesController.Erro). Sem ler esse
+// array, qualquer validação virava o genérico "Não foi possível
+// concluir agora" e a pessoa não sabia o que corrigir. Traduz as
+// frases conhecidas e, no resto, mostra a primeira do servidor,
+// como contaApi já faz.
+function mensagemDeErrosValidacao(valor: unknown): string | null {
+  if (!Array.isArray(valor)) return null;
+  const primeiro = valor.find(
+    (item): item is string => typeof item === "string" && !!item.trim(),
+  );
+  if (!primeiro) return null;
+  const texto = primeiro.trim();
+  if (/etiqueta/i.test(texto)) return MENSAGENS_CODIGO.etiqueta_invalida;
+  if (/^nota/i.test(texto)) return MENSAGENS_CODIGO.nota_invalida;
+  if (/comentario deve ter no maximo/i.test(texto)) {
+    return MENSAGENS_CODIGO.comentario_longo;
+  }
+  if (/comentario/i.test(texto)) {
+    return "Confira o comentário: texto puro, sem HTML, com no máximo um link.";
+  }
+  if (/modal/i.test(texto)) {
+    return "Não foi possível identificar o modal desta linha. Tente de novo.";
+  }
+  if (/alvoid|tipoalvo/i.test(texto)) {
+    return "Não foi possível identificar esta linha ou parada. Volte e abra de novo.";
+  }
+  return texto;
+}
 
 export function criarAvaliacoesApi(
   transporte: TransporteAvaliacoes,
@@ -589,8 +667,11 @@ export function criarAvaliacoesApi(
       (response.status === 429
         ? mensagemLimite
         : codigo && MENSAGENS_CODIGO[codigo]) ||
+      mensagemDeErrosValidacao(registro?.erros) ||
       (response.status === 401
-        ? "Entre na sua conta no Perfil para avaliar."
+        ? opcoes.token
+          ? "Sua sessão expirou. Entre de novo no Perfil para avaliar."
+          : "Entre na sua conta no Perfil para avaliar."
         : response.status === 429
           ? mensagemLimite
           : response.status >= 500
@@ -603,9 +684,13 @@ export function criarAvaliacoesApi(
     tipoAlvo: TipoAlvoAvaliacao,
     alvoId: string,
     modal?: string,
-  ) =>
-    `tipoAlvo=${encodeURIComponent(tipoAlvo)}&alvoId=${encodeURIComponent(alvoId)}` +
-    (modal ? `&modal=${encodeURIComponent(modal)}` : "");
+  ) => {
+    const codigo = normalizarModalAvaliacao(modal);
+    return (
+      `tipoAlvo=${encodeURIComponent(tipoAlvo)}&alvoId=${encodeURIComponent(alvoId)}` +
+      (codigo ? `&modal=${encodeURIComponent(codigo)}` : "")
+    );
+  };
 
   return {
     async listar(tipoAlvo, alvoId, pagina, token, modal, opcoes) {
@@ -658,12 +743,13 @@ export function criarAvaliacoesApi(
       return resultado;
     },
     async salvar(token, pedido) {
+      const modal = normalizarModalAvaliacao(pedido.modal);
       const corpo = await chamar("PUT", "/conta/avaliacoes", {
         token,
         corpo: {
           tipoAlvo: pedido.tipoAlvo,
           alvoId: pedido.alvoId,
-          ...(pedido.modal ? { modal: pedido.modal } : {}),
+          ...(modal ? { modal } : {}),
           nota: pedido.nota,
           etiquetas: etiquetasValidas(pedido.etiquetas, pedido.tipoAlvo),
           comentario: pedido.comentario.trim(),

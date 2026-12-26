@@ -24,13 +24,15 @@ import {
   type Trofeu,
 } from "./catalogoConquistas";
 import {
+  assinarEstadoConquistas,
   carregarEstadoConquistas,
+  estadoConquistasAtual,
   salvarEstadoConquistas,
   MAX_DESTAQUE,
   type EstadoConquistas,
 } from "./estadoConquistas";
+import { reconciliarConquistas } from "./acoesConquistas";
 import { imagensInsignias } from "./imagensInsignias";
-import { CelebracaoConquista } from "./ResumoConquistas";
 
 type Aba = "conquistados" | "proximos" | "ocultos";
 
@@ -193,22 +195,27 @@ function Insignia({
 export default function ConquistasTela() {
   const { cores, texto, secundario, card } = useVisualDemo();
   const insets = useSafeAreaInsets();
-  const [estado, setEstado] = useState<EstadoConquistas>({
-    conquistados: [],
-    destaque: [],
-  });
+  const [estado, setEstado] = useState<EstadoConquistas>(
+    estadoConquistasAtual,
+  );
   const [aba, setAba] = useState<Aba>("conquistados");
   const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const [celebrando, setCelebrando] = useState<Trofeu | null>(null);
 
   useEffect(() => {
     let ativo = true;
-    void carregarEstadoConquistas().then((e) => {
-      if (ativo) setEstado(e);
-    });
+    const atualizar = () => {
+      if (ativo) setEstado(estadoConquistasAtual());
+    };
+    const desassinar = assinarEstadoConquistas(atualizar);
+    // Abrir as conquistas reconhece o que ja e verdade neste
+    // aparelho (conta logada, favorita, Radar ativo); o resto entra
+    // sozinho quando a acao real acontece, sem registro manual.
+    void reconciliarConquistas().then(atualizar);
+    void carregarEstadoConquistas().then(atualizar);
     return () => {
       ativo = false;
+      desassinar();
     };
   }, []);
 
@@ -232,34 +239,9 @@ export default function ConquistasTela() {
     return !t.oculto && !conquistadosSet.has(t.id);
   });
 
-  const selecionado = trofeus.find((t) => t.id === selecionadoId) ?? null;
-  const selecionadoConquistado = selecionado
-    ? conquistadosSet.has(selecionado.id)
-    : false;
-  const emDestaque = selecionado
-    ? estado.destaque.includes(selecionado.id)
-    : false;
-
-  const alternarConquista = (trofeu: Trofeu) => {
-    const tem = conquistadosSet.has(trofeu.id);
-    persistir({
-      conquistados: tem
-        ? estado.conquistados.filter((id) => id !== trofeu.id)
-        : [...estado.conquistados, trofeu.id],
-      destaque: tem
-        ? estado.destaque.filter((id) => id !== trofeu.id)
-        : estado.destaque,
-    });
-    if (tem) {
-      setAviso(`${trofeu.nome} removido neste aparelho.`);
-    } else {
-      setAviso(null);
-      setCelebrando(trofeu);
-    }
-  };
 
   const alternarDestaque = (trofeu: Trofeu) => {
-    if (emDestaque) {
+    if (estado.destaque.includes(trofeu.id)) {
       persistir({
         ...estado,
         destaque: estado.destaque.filter((id) => id !== trofeu.id),
@@ -452,7 +434,7 @@ export default function ConquistasTela() {
           <View style={card}>
             <Text style={secundario}>
               {aba === "conquistados"
-                ? "Nenhum troféu ainda. Veja os próximos e registre o primeiro neste aparelho para testar."
+                ? "Nenhum troféu ainda. Veja os próximos: eles entram sozinhos quando você faz a ação de verdade no app."
                 : "Nada por aqui nesta aba."}
             </Text>
           </View>
@@ -468,19 +450,22 @@ export default function ConquistasTela() {
             {visiveis.map((trofeu) => {
               const conquistado = conquistadosSet.has(trofeu.id);
               const oculto = trofeu.oculto && !conquistado;
+              const expandido = selecionadoId === trofeu.id;
               return (
                 <View
                   key={trofeu.id}
                   style={[
                     card,
                     {
-                      width: "48%",
+                      // Detalhe dentro do proprio card: expandido ele
+                      // ocupa a largura inteira da grade, em vez de
+                      // abrir um card solto no fim da tela.
+                      width: expandido ? "100%" : "48%",
                       alignItems: "center",
-                      borderColor:
-                        selecionadoId === trofeu.id
-                          ? "#FFC107"
-                          : cores.bordaSuave,
-                      borderWidth: selecionadoId === trofeu.id ? 2 : 1,
+                      borderColor: expandido
+                        ? "#FFC107"
+                        : cores.bordaSuave,
+                      borderWidth: expandido ? 2 : 1,
                     },
                   ]}
                 >
@@ -502,74 +487,64 @@ export default function ConquistasTela() {
                   </Text>
                   <BotaoDemo
                     secundario
-                    onPress={() => setSelecionadoId(trofeu.id)}
+                    onPress={() =>
+                      setSelecionadoId(expandido ? null : trofeu.id)
+                    }
                   >
-                    Detalhes
+                    {expandido ? "Fechar detalhes" : "Detalhes"}
                   </BotaoDemo>
+                  {expandido ? (
+                    <View style={{ alignSelf: "stretch", gap: 10 }}>
+                      <Text
+                        style={[
+                          secundario,
+                          { textAlign: "center", lineHeight: 20 },
+                        ]}
+                      >
+                        {oculto
+                          ? "Um troféu escondido. Descubra jogando, sem pressa."
+                          : trofeu.descricao}
+                      </Text>
+                      {!oculto ? (
+                        <Text
+                          style={[secundario, { textAlign: "center" }]}
+                        >
+                          Como pegar: {trofeu.comoPegar}
+                        </Text>
+                      ) : null}
+                      {conquistado ? (
+                        <BotaoDemo
+                          secundario
+                          onPress={() => alternarDestaque(trofeu)}
+                        >
+                          {estado.destaque.includes(trofeu.id)
+                            ? "Tirar do destaque"
+                            : `Colocar no destaque (${estado.destaque.length}/${MAX_DESTAQUE})`}
+                        </BotaoDemo>
+                      ) : (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 6,
+                          }}
+                        >
+                          <Lock size={16} color={cores.textoSecundario} />
+                          <Text style={secundario}>
+                            Desbloqueia sozinho ao fazer a ação no app.
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
           </View>
         )}
 
-        {selecionado ? (
-          <View style={card}>
-            <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
-              <Insignia
-                trofeu={selecionado}
-                conquistado={selecionadoConquistado}
-                tamanho={110}
-              />
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
-                  {selecionado.oculto && !selecionadoConquistado
-                    ? "???"
-                    : selecionado.nome}
-                </Text>
-                <Text style={secundario}>
-                  {selecionado.oculto && !selecionadoConquistado
-                    ? "Um troféu escondido. Descubra jogando, sem pressa."
-                    : selecionado.descricao}
-                </Text>
-                <Text style={secundario}>
-                  {selecionado.xp} XP · raridade ainda medindo
-                </Text>
-              </View>
-            </View>
-            {!(selecionado.oculto && !selecionadoConquistado) ? (
-              <Text style={secundario}>Como pegar: {selecionado.comoPegar}</Text>
-            ) : null}
-            <BotaoDemo onPress={() => alternarConquista(selecionado)}>
-              {selecionadoConquistado
-                ? "Remover conquista deste aparelho"
-                : "Registrar conquista neste aparelho"}
-            </BotaoDemo>
-            {selecionadoConquistado ? (
-              <BotaoDemo
-                secundario
-                onPress={() => alternarDestaque(selecionado)}
-              >
-                {emDestaque
-                  ? "Tirar do destaque"
-                  : `Colocar no destaque (${estado.destaque.length}/${MAX_DESTAQUE})`}
-              </BotaoDemo>
-            ) : (
-              <View
-                style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-              >
-                <Lock size={16} color={cores.textoSecundario} />
-                <Text style={secundario}>
-                  Conquiste para poder destacar no perfil.
-                </Text>
-              </View>
-            )}
-          </View>
-        ) : null}
       </ScrollView>
-      <CelebracaoConquista
-        trofeu={celebrando}
-        aoFechar={() => setCelebrando(null)}
-      />
     </SafeAreaView>
   );
 }

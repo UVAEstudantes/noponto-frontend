@@ -94,6 +94,11 @@ export function nomeFinalMetroVlt(codigo: string, nome: string, categoria: strin
   return cor ? `Linha ${numero} ${cor}` : `Linha ${numero}`;
 }
 
+const idTecnicoBusca = (valor: string) =>
+  /^[A-Za-zÀ-Ú]{2,}[-_][A-Za-z0-9À-Ú]+(?:[-_][A-Za-z0-9À-Ú]+)*$/.test(
+    valor.trim(),
+  );
+
 export function apresentarLinhaBusca(
   linha: LinhaBuscaFonte,
   categoria: CategoriaTransporteV2,
@@ -104,19 +109,41 @@ export function apresentarLinhaBusca(
   const turistica = categoria === "barca"
     && ehLinhaBarcaTuristica(linha.codigo, raw);
   const displayName = categoria === "trem"
-    ? titleCase(semPrefixo || linha.codigo)
+    ? titleCase(
+        semPrefixo ||
+          linha.codigo
+            .replace(/^(TREM|RAMAL)[-_\s]+/i, "")
+            .replace(/[-_]+/g, " ")
+            .trim() ||
+          linha.codigo,
+      )
     : categoria === "metro" || categoria === "vlt"
       ? nomeFinalMetroVlt(linha.codigo, raw, categoria) || raw
       : categoria === "barca"
         ? nomeFinalBarca(linha.codigo, raw)
-        : linha.codigo;
+        : categoria === "brt" && idTecnicoBusca(linha.codigo)
+          ? // BRT-TRANSCARIOCA e id interno: vale o nome amigavel do
+            // dado, ou o codigo formatado quando o nome tambem e cru.
+            raw && !idTecnicoBusca(raw)
+            ? raw
+            : titleCase(
+                linha.codigo
+                  .replace(/^BRT[-_\s]+/i, "")
+                  .replace(/[-_]+/g, " ")
+                  .trim() || linha.codigo,
+              )
+          : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
   const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
     : categoria === "vlt" ? "VLT"
     : categoria === "barca" ? (turistica ? "Barcas · Turística" : "Barcas")
-    : raw;
+    : raw === displayName || idTecnicoBusca(raw)
+      ? categoria === "brt"
+        ? "BRT"
+        : ""
+      : raw;
   return {
     displayName,
     displaySubtitle,
@@ -195,6 +222,23 @@ export function apresentarIdentidadeLinha(linha: {
       titulo: apresentacao.displayName,
       subtitulo: apresentacao.displaySubtitle,
       turistica: apresentacao.turistica,
+    };
+  }
+  if (categoria === "brt") {
+    const apresentacao = apresentarLinhaBusca(
+      { codigo, nome: nome || codigo },
+      "brt",
+    );
+    return {
+      titulo: apresentacao.displayName,
+      // "BRT" sozinho e o rotulo do modal, que a tela ja mostra ao
+      // lado; subtitulo de verdade e o nome da linha (ex.: a 10).
+      subtitulo:
+        apresentacao.displaySubtitle === apresentacao.displayName ||
+        apresentacao.displaySubtitle === "BRT"
+          ? ""
+          : apresentacao.displaySubtitle,
+      turistica: false,
     };
   }
   const titulo = codigo && !idTecnico(codigo) ? codigo

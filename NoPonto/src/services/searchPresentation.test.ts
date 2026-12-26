@@ -136,3 +136,32 @@ test("barcas Costa Verde: nome limpo, selo turistica e busca", () => {
     codigo: "BARCA-ARARIBOIA", nome: "Barcas", modal: "barca",
   }), { titulo: "Arariboia", subtitulo: "Barcas", turistica: false });
 });
+
+test("codigo cru de ramal e BRT nunca vira texto da tela", () => {
+  // Favorita/perfil/listas: titulo amigavel, sem TREM-/BRT- cru.
+  assert.deepEqual(
+    apresentarIdentidadeLinha({ codigo: "TREM-SANTA-CRUZ", nome: "", modal: "trem" }),
+    { titulo: "Santa Cruz", subtitulo: "Ramal Santa Cruz", turistica: false },
+  );
+  assert.deepEqual(
+    apresentarIdentidadeLinha({ codigo: "TREM-SARACURUNA", nome: "TREM-SARACURUNA", modal: "trem" }),
+    { titulo: "Saracuruna", subtitulo: "Ramal Saracuruna", turistica: false },
+  );
+  assert.deepEqual(
+    apresentarIdentidadeLinha({ codigo: "BRT-TRANSCARIOCA", nome: "BRT-TRANSCARIOCA", modal: "brt" }),
+    { titulo: "Transcarioca", subtitulo: "", turistica: false },
+  );
+  assert.deepEqual(
+    apresentarIdentidadeLinha({ codigo: "BRT-TRANSOESTE", nome: "", modal: "brt" }),
+    { titulo: "Transoeste", subtitulo: "", turistica: false },
+  );
+  // Busca tambem: nome vazio ou cru nao expõe o id tecnico.
+  assert.equal(
+    apresentarLinhaBusca({ codigo: "TREM-SANTA-CRUZ", nome: "", modal: "Trem" }, "trem").displayName,
+    "Santa Cruz",
+  );
+  assert.equal(
+    apresentarLinhaBusca({ codigo: "BRT-TRANSCARIOCA", nome: "BRT-TRANSCARIOCA", modal: "BRT" }, "brt").displayName,
+    "Transcarioca",
+  );
+});
