@@ -15,7 +15,6 @@ import {
   Instagram,
   Lock,
   MessageCircle,
-  Star,
 } from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
 import DenunciaPainel from "@/src/components/DenunciaPainel";
@@ -27,6 +26,12 @@ import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import { FavoritaPerfil } from "@/src/features/perfil/ConteudoPerfil";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import {
+  DestaqueConquistas,
+  TagNivel,
+  useEstadoConquistas,
+} from "@/src/features/conquistas/ResumoConquistas";
 import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
 import {
   ErroPerfilPublico,
@@ -77,6 +82,7 @@ export default function PerfilUsuarioPainel({
   const [leitura, setLeitura] = useState(0);
   const [denunciando, setDenunciando] = useState(false);
   const [meuNome, setMeuNome] = useState<string | null>(null);
+  const conquistas = useEstadoConquistas();
 
   useEffect(() => {
     let ativo = true;
@@ -196,6 +202,9 @@ export default function PerfilUsuarioPainel({
             >
               @{perfil?.nomeExibicao ?? nomeExibicao}
             </Text>
+            {ehMeuPerfil && perfil?.publico ? (
+              <TagNivel estado={conquistas} />
+            ) : null}
             {perfil?.publico &&
             perfil.nomePerfil &&
             perfil.nomePerfil !== perfil.nomeExibicao ? (
@@ -325,12 +334,17 @@ export default function PerfilUsuarioPainel({
                   </View>
                 ) : null}
               </View>
+              {ehMeuPerfil && conquistas.destaque.length > 0 ? (
+                <View style={card}>
+                  <DestaqueConquistas estado={conquistas} />
+                </View>
+              ) : null}
               {favoritos.length > 0 ? (
                 <View style={card}>
                   <View
                     style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
                   >
-                    <Star size={20} color="#B48200" fill="#FFC107" />
+                    <EstrelaFavorito marcada tamanho={20} />
                     <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
                       Linhas favoritas
                     </Text>

@@ -1,12 +1,12 @@
 import React from "react";
 import { Text, View } from "react-native";
-import { Star } from "lucide-react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 
 export function AvatarIniciais({
   perfil,
@@ -133,7 +133,7 @@ export function FavoritaPerfil({
           </Text>
         ) : null}
       </View>
-      <Star size={19} color="#B48200" fill="#FFC107" strokeWidth={1.8} />
+      <EstrelaFavorito marcada tamanho={19} />
     </View>
   );
 }
