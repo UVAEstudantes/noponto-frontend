@@ -3,6 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
+import { AvaliacoesLinhaParada } from "@/src/components/AvaliacoesSecao";
 import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
@@ -2022,6 +2023,18 @@ const Linhas = () => {
                         scrollDown={scrollDown}
                       />
                     ))}
+
+                  {/* Avaliações fecham o conteúdo da linha, logo
+                      antes do card de reporte, com abas Linha e
+                      Parada atual. Os alvos são o linhaId estável
+                      (com o modal) e o id da parada selecionada, não
+                      os nomes exibidos. */}
+                  <AvaliacoesLinhaParada
+                    linhaAlvoId={linhaSelecionada.linha.id}
+                    modal={modalAtual ?? undefined}
+                    paradaAtual={paradaAtual}
+                    style={{ marginHorizontal: 20, marginTop: 16 }}
+                  />
 
                   {/* Reporte da linha fecha a tela, depois de todas as
                       seções: card discreto, toque abre o formulário já

@@ -7,7 +7,10 @@ import { lerFavoritos, type LinhaFavorita } from "./favoritos";
 // senha e token nunca entram em log nem em mensagem de erro.
 
 export type SessaoContaResposta = {
+  // Login privado no contrato; nunca é o nome mostrado a outras pessoas.
   nick: string;
+  // Nome público; null em conta antiga que ainda não definiu um.
+  nomeExibicao?: string | null;
   token: string;
   expiraEm?: string;
   // Só vem na criação e na recuperação, uma única vez. Nunca é
@@ -22,6 +25,7 @@ export type FavoritosContaResposta = {
 
 export type ContaAtual = {
   nick: string;
+  nomeExibicao: string | null;
   criadoEm?: string;
 };
 
@@ -60,8 +64,19 @@ export type ContaApi = {
   criar: (
     nick: string,
     senha: string,
+    nomeExibicao: string,
     instalacaoId: string,
   ) => Promise<SessaoContaResposta>;
+  // Só diz se está livre, sem revelar se o conflito é com o login ou
+  // com o nome de exibição de alguém.
+  disponibilidade: (
+    pedido: { nick?: string; nomeExibicao?: string },
+    instalacaoId: string,
+  ) => Promise<boolean>;
+  definirNomeExibicao: (
+    token: string,
+    nomeExibicao: string,
+  ) => Promise<string>;
   entrar: (
     nick: string,
     senha: string,
@@ -99,16 +114,25 @@ export type ContaApi = {
 };
 
 const MENSAGENS_CODIGO: Record<string, string> = {
-  nick_em_uso: "Esse nick já está em uso. Escolha outro.",
+  // Indisponível é sempre genérico: a tela não diz se o conflito é
+  // com o login ou com o nome de exibição de outra conta.
+  nick_em_uso: "Esse nome está indisponível.",
+  nome_em_uso: "Esse nome está indisponível.",
+  nome_exibicao_em_uso: "Esse nome está indisponível.",
+  nome_indisponivel: "Esse nome está indisponível.",
+  indisponivel: "Esse nome está indisponível.",
   nick_invalido:
-    "Nick inválido. Use de 3 a 20 caracteres, só letras sem acento, números e _.",
-  nick_reservado: "Esse nick é reservado. Escolha outro.",
+    "Use de 3 a 20 caracteres, só letras sem acento, números e _.",
+  nome_exibicao_invalido:
+    "Use de 3 a 20 caracteres, só letras sem acento, números e _.",
+  nick_reservado: "Esse nome está indisponível.",
+  nome_reservado: "Esse nome está indisponível.",
   senha_curta: "A senha precisa ter pelo menos 10 caracteres.",
   senha_longa: "A senha pode ter no máximo 128 caracteres.",
   senha_comum: "Essa senha é muito comum. Escolha outra.",
-  senha_igual_nick: "A senha não pode ser igual ao nick.",
+  senha_igual_nick: "A senha não pode ser igual ao login.",
   credenciais_invalidas:
-    "Nick ou senha incorretos. Confira os dois e tente de novo.",
+    "Login ou senha incorretos. Confira os dois e tente de novo.",
   senha_incorreta: "Senha atual incorreta. Confira e tente de novo.",
   limite_conta: "Muitas tentativas em pouco tempo.",
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
@@ -117,7 +141,7 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   codigo_invalido:
     "Código de recuperação incorreto. Confira o código e tente de novo.",
   recuperacao_invalida:
-    "Não foi possível recuperar com esses dados. Confira o nick e o código e tente de novo.",
+    "Não foi possível recuperar com esses dados. Confira o login e o código e tente de novo.",
   codigo_necessario:
     "Sua conta ainda não tem código de recuperação. Gere um código com sua senha atual e depois apague a conta com a senha e o código.",
   versao_desatualizada:
@@ -141,13 +165,13 @@ export function textoEsperaConta(segundos?: number): string {
 function mensagemDoCodigo(codigo: string | undefined, status: number): string {
   if (codigo && MENSAGENS_CODIGO[codigo]) return MENSAGENS_CODIGO[codigo];
   if (status === 401)
-    return "Nick ou senha incorretos. Confira e tente de novo.";
+    return "Login ou senha incorretos. Confira e tente de novo.";
   if (status === 409) return "Isso já mudou no servidor. Confira e tente de novo.";
   if (status === 429) return MENSAGENS_CODIGO.limite_conta;
   if (status >= 500) {
     return "O servidor do NoPonto está indisponível agora. Tente de novo em instantes.";
   }
-  if (status === 400) return "Confira o nick e a senha e tente de novo.";
+  if (status === 400) return "Confira os dados e tente de novo.";
   return "Não foi possível concluir agora. Tente de novo em instantes.";
 }
 
@@ -224,6 +248,10 @@ function sessaoValida(valor: unknown): SessaoContaResposta {
   }
   return {
     nick: corpo.nick.trim(),
+    nomeExibicao:
+      typeof corpo.nomeExibicao === "string" && corpo.nomeExibicao.trim()
+        ? corpo.nomeExibicao.trim()
+        : null,
     token: corpo.token,
     expiraEm:
       typeof corpo.expiraEm === "string" && corpo.expiraEm
@@ -274,7 +302,7 @@ export function criarContaApi(
   async function chamar<T>(
     metodo: string,
     rota: string,
-    opcoes: { corpo?: unknown; token?: string } = {},
+    opcoes: { corpo?: unknown; token?: string; nomeGenerico?: boolean } = {},
   ): Promise<T> {
     const inicio = Date.now();
     let response: Response;
@@ -319,15 +347,30 @@ export function criarContaApi(
     const erros = errosBrutos
       .map(traduzirErroServidor)
       .filter((erro): erro is string => !!erro);
+    const errosFinais =
+      opcoes.nomeGenerico &&
+      (response.status === 409 ||
+        erros.some((erro) => erro === "Esse nome está indisponível."))
+        ? ["Esse nome está indisponível."]
+        : erros;
     const espera = retryAfterSegundos(response, corpo);
-    let mensagem = erros[0] ?? mensagemDoCodigo(codigo, response.status);
+    let mensagem = errosFinais[0] ?? mensagemDoCodigo(codigo, response.status);
+    // Cadastro e troca de nome: conflito não diz qual dos dois nomes
+    // está ocupado, nem repete frase do servidor que possa dizer.
+    if (
+      opcoes.nomeGenerico &&
+      (response.status === 409 ||
+        (codigo && MENSAGENS_CODIGO[codigo] === "Esse nome está indisponível."))
+    ) {
+      mensagem = "Esse nome está indisponível.";
+    }
     if (response.status === 429) {
       mensagem = `${MENSAGENS_CODIGO.limite_conta} ${textoEsperaConta(espera)}`;
     }
     throw new ErroConta(mensagem, {
       status: response.status,
       codigo,
-      erros: erros.length ? erros : [mensagem],
+      erros: errosFinais.length ? errosFinais : [mensagem],
       retryAfterSeconds: espera,
       favoritosAtuais:
         response.status === 409
@@ -337,12 +380,48 @@ export function criarContaApi(
   }
 
   return {
-    async criar(nick, senha, instalacaoId) {
+    async criar(nick, senha, nomeExibicao, instalacaoId) {
       return sessaoValida(
         await chamar("POST", "/conta/criar", {
-          corpo: { nick, senha, instalacaoId },
+          corpo: { nick, senha, nomeExibicao, instalacaoId },
+          nomeGenerico: true,
         }),
       );
+    },
+    async disponibilidade(pedido, instalacaoId) {
+      const corpo = objeto(
+        await chamar("POST", "/conta/disponibilidade", {
+          corpo: {
+            ...(pedido.nick ? { nick: pedido.nick } : {}),
+            ...(pedido.nomeExibicao
+              ? { nomeExibicao: pedido.nomeExibicao }
+              : {}),
+            instalacaoId,
+          },
+          nomeGenerico: true,
+        }),
+      );
+      if (!corpo || typeof corpo.disponivel !== "boolean") {
+        throw new ErroConta(
+          "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
+          { codigo: "resposta_invalida" },
+        );
+      }
+      return corpo.disponivel;
+    },
+    async definirNomeExibicao(token, nomeExibicao) {
+      const corpo = objeto(
+        await chamar("PUT", "/conta/nome-exibicao", {
+          token,
+          corpo: { nomeExibicao },
+          nomeGenerico: true,
+        }),
+      );
+      const salvo =
+        typeof corpo?.nomeExibicao === "string" && corpo.nomeExibicao.trim()
+          ? corpo.nomeExibicao.trim()
+          : nomeExibicao;
+      return salvo;
     },
     async entrar(nick, senha, instalacaoId) {
       return sessaoValida(
@@ -353,14 +432,24 @@ export function criarContaApi(
     },
     async eu(token) {
       const corpo = objeto(await chamar("GET", "/conta/eu", { token }));
-      if (!corpo || typeof corpo.nick !== "string" || !corpo.nick.trim()) {
+      const login =
+        typeof corpo?.nick === "string" && corpo.nick.trim()
+          ? corpo.nick.trim()
+          : typeof corpo?.login === "string" && corpo.login.trim()
+            ? corpo.login.trim()
+            : "";
+      if (!corpo || !login) {
         throw new ErroConta(
           "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
           { codigo: "resposta_invalida" },
         );
       }
       return {
-        nick: corpo.nick.trim(),
+        nick: login,
+        nomeExibicao:
+          typeof corpo.nomeExibicao === "string" && corpo.nomeExibicao.trim()
+            ? corpo.nomeExibicao.trim()
+            : null,
         criadoEm:
           typeof corpo.criadoEm === "string" && corpo.criadoEm
             ? corpo.criadoEm

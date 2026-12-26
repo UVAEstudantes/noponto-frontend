@@ -1,0 +1,242 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  criarAvaliacoesApi,
+  etiquetasDoAlvo,
+  ErroAvaliacao,
+  interpretarPaginaAvaliacoes,
+  mesAnoAvaliacao,
+  validarAvaliacao,
+} from "./avaliacoes";
+
+function resposta(status: number, corpo: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: () => null },
+    text: async () => (corpo === null ? "" : JSON.stringify(corpo)),
+  } as unknown as Response;
+}
+
+test("resumo esconde média, distribuição e etiquetas com menos de cinco", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 3,
+      media: 4.7,
+      distribuicao: { "5": 3 },
+      etiquetas: [{ etiqueta: "pontual", total: 3 }],
+      comentarios: [
+        {
+          nomeExibicao: "ana_no_rio",
+          nick: "login_privado",
+          nota: 5,
+          etiquetas: ["pontual", "etiqueta_inventada"],
+          comentario: "Passou no horário.",
+          mesAno: "2026-12",
+        },
+      ],
+      pagina: 1,
+      tamanho: 10,
+      totalComentarios: 3,
+    },
+    1,
+  );
+  assert.equal(pagina.resumo.total, 3);
+  assert.equal(pagina.resumo.media, null);
+  assert.equal(pagina.resumo.distribuicao, null);
+  assert.deepEqual(pagina.resumo.etiquetas, []);
+  assert.equal(pagina.comentarios[0].nomeExibicao, "ana_no_rio");
+  assert.equal(pagina.comentarios[0].mesAno, "2026-12");
+  assert.deepEqual(pagina.comentarios[0].etiquetas, ["pontual"]);
+  assert.equal("nick" in pagina.comentarios[0], false);
+  assert.equal(pagina.temMais, false);
+});
+
+test("resumo mostra média, distribuição e etiquetas a partir de cinco", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 8,
+      media: 4.25,
+      distribuicao: { "5": 4, "4": 2, "3": 1, "2": 1, "1": 0 },
+      etiquetas: [
+        { etiqueta: "lotada", total: 2 },
+        { etiqueta: "pontual", total: 5 },
+        { etiqueta: "inventada", total: 9 },
+      ],
+      comentarios: [],
+      pagina: 1,
+      tamanho: 10,
+      totalComentarios: 25,
+    },
+    1,
+  );
+  assert.equal(pagina.resumo.media, 4.25);
+  assert.deepEqual(pagina.resumo.distribuicao, [
+    { nota: 5, total: 4 },
+    { nota: 4, total: 2 },
+    { nota: 3, total: 1 },
+    { nota: 2, total: 1 },
+    { nota: 1, total: 0 },
+  ]);
+  assert.deepEqual(pagina.resumo.etiquetas, [
+    { etiqueta: "pontual", total: 5 },
+    { etiqueta: "lotada", total: 2 },
+  ]);
+  assert.equal(pagina.temMais, true);
+});
+
+test("etiquetas fechadas mudam por tipo de alvo e param em três", () => {
+  assert.deepEqual(
+    etiquetasDoAlvo("linha").map((item) => item.valor),
+    [
+      "pontual",
+      "atrasa_muito",
+      "lotada",
+      "confortavel",
+      "ar_condicionado",
+      "motorista_gentil",
+      "passa_pouco",
+      "segura",
+    ],
+  );
+  assert.deepEqual(
+    etiquetasDoAlvo("parada").map((item) => item.valor),
+    [
+      "coberta",
+      "iluminada",
+      "segura",
+      "suja",
+      "sem_banco",
+      "acessivel",
+      "movimentada",
+      "informacao_clara",
+    ],
+  );
+  assert.match(
+    validarAvaliacao(5, "", ["pontual", "lotada", "segura", "confortavel"]) ??
+      "",
+    /máximo 3/,
+  );
+});
+
+test("validação local de nota e comentário e mês/ano público", () => {
+  assert.match(validarAvaliacao(0, "") ?? "", /1 a 5/);
+  assert.match(validarAvaliacao(6, "") ?? "", /1 a 5/);
+  assert.match(validarAvaliacao(5, "x".repeat(281)) ?? "", /280/);
+  assert.equal(validarAvaliacao(5, "x".repeat(280)), null);
+  assert.equal(mesAnoAvaliacao("2026-12-25T12:00:00Z"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao("2026-12"), "dezembro de 2026");
+  assert.equal(mesAnoAvaliacao(undefined), null);
+});
+
+test("API lista público, busca a minha e salva/apaga na rota da conta", async () => {
+  const chamadas: { url: string; init: RequestInit }[] = [];
+  const respostas = [
+    resposta(200, {
+      totalAvaliacoes: 0,
+      media: null,
+      distribuicao: null,
+      etiquetas: null,
+      comentarios: [],
+      pagina: 1,
+      tamanho: 10,
+      totalComentarios: 0,
+    }),
+    resposta(200, {
+      nomeExibicao: "ana",
+      nota: 4,
+      etiquetas: ["coberta"],
+      comentario: "Minha.",
+      mesAno: "2026-12",
+      oculta: true,
+    }),
+    resposta(200, {
+      nomeExibicao: "ana",
+      nota: 5,
+      etiquetas: ["coberta", "iluminada", "segura", "suja"],
+      comentario: "Boa.",
+    }),
+    resposta(204, null),
+  ];
+  const api = criarAvaliacoesApi(
+    async (url, init) => {
+      chamadas.push({ url, init });
+      return respostas.shift()!;
+    },
+    () => "https://api.exemplo.test",
+  );
+
+  const pagina = await api.listar("linha", "linha-838", 1, "token", "onibus");
+  assert.equal(pagina.minhaAvaliacao?.nota, 4);
+  assert.equal(pagina.minhaAvaliacao?.minha, true);
+  assert.equal(pagina.minhaAvaliacao?.oculta, true);
+  // Etiqueta de parada não entra em avaliação de linha.
+  assert.deepEqual(pagina.minhaAvaliacao?.etiquetas, []);
+  const salva = await api.salvar("token", {
+    tipoAlvo: "parada",
+    alvoId: "parada-1",
+    nota: 5,
+    etiquetas: ["coberta", "iluminada", "segura", "suja"],
+    comentario: "  Boa.  ",
+  });
+  assert.equal(salva?.nomeExibicao, "ana");
+  await api.apagar("token", "parada", "parada-1");
+
+  assert.deepEqual(
+    chamadas.map(({ url, init }) => [
+      init.method,
+      `${new URL(url).pathname}?${new URL(url).searchParams.toString()}`,
+    ]),
+    [
+      ["GET", "/avaliacoes?tipoAlvo=linha&alvoId=linha-838&modal=onibus&pagina=1&tamanho=10"],
+      ["GET", "/conta/avaliacoes/minha?tipoAlvo=linha&alvoId=linha-838&modal=onibus"],
+      ["PUT", "/conta/avaliacoes?"],
+      ["DELETE", "/conta/avaliacoes?tipoAlvo=parada&alvoId=parada-1"],
+    ],
+  );
+  // Envio corta em 3 etiquetas mesmo se a tela deixar passar mais.
+  assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
+    tipoAlvo: "parada",
+    alvoId: "parada-1",
+    nota: 5,
+    etiquetas: ["coberta", "iluminada", "segura"],
+    comentario: "Boa.",
+  });
+  assert.equal(
+    (chamadas[1].init.headers as Record<string, string>).Authorization,
+    "Bearer token",
+  );
+});
+
+test("sem nome de exibição e offline têm mensagens claras", async () => {
+  const semNome = criarAvaliacoesApi(
+    async () => resposta(403, { erro: "avaliacoes_bloqueadas" }),
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(
+    semNome.salvar("token", {
+      tipoAlvo: "linha",
+      alvoId: "1",
+      nota: 5,
+      etiquetas: [],
+      comentario: "",
+    }),
+    (erro: unknown) => {
+      assert.ok(erro instanceof ErroAvaliacao);
+      assert.match(erro.message, /bloqueadas para a sua conta/);
+      return true;
+    },
+  );
+  const offline = criarAvaliacoesApi(
+    async () => {
+      throw new Error("rede");
+    },
+    () => "https://api.exemplo.test",
+  );
+  await assert.rejects(offline.listar("parada", "1", 1), (erro: unknown) => {
+    assert.ok(erro instanceof ErroAvaliacao);
+    assert.equal(erro.codigo, "sem_conexao");
+    assert.match(erro.message, /Sem conexão/);
+    return true;
+  });
+});

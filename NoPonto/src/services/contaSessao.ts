@@ -2,6 +2,7 @@ import { ErroConta, type ContaApi } from "./contaApi";
 import {
   normalizarCodigoRecuperacao,
   normalizarNick,
+  normalizarNomeExibicao,
 } from "./contaValidacao";
 
 // Sessão da conta neste aparelho. O armazenamento seguro entra por
@@ -10,7 +11,9 @@ import {
 // nesta etapa eles continuam locais.
 
 export type SessaoConta = {
+  // Login privado; o nome público é nomeExibicao (null em conta antiga).
   nick: string;
+  nomeExibicao?: string | null;
   token: string;
   expiraEm?: string;
   criadoEm?: string;
@@ -40,7 +43,19 @@ export type ResultadoAutenticacao = {
 
 export type ContaSessao = {
   restaurar: () => Promise<ResultadoRestaurarSessao>;
-  criar: (nick: string, senha: string) => Promise<ResultadoAutenticacao>;
+  criar: (
+    nick: string,
+    senha: string,
+    nomeExibicao: string,
+  ) => Promise<ResultadoAutenticacao>;
+  disponibilidade: (pedido: {
+    nick?: string;
+    nomeExibicao?: string;
+  }) => Promise<boolean>;
+  definirNomeExibicao: (
+    sessao: SessaoConta,
+    nomeExibicao: string,
+  ) => Promise<SessaoConta>;
   entrar: (nick: string, senha: string) => Promise<ResultadoAutenticacao>;
   recuperar: (
     nick: string,
@@ -78,6 +93,10 @@ function interpretarSessao(bruto: string | null): SessaoConta | null {
     }
     return {
       nick: valor.nick.trim(),
+      nomeExibicao:
+        typeof valor.nomeExibicao === "string" && valor.nomeExibicao.trim()
+          ? valor.nomeExibicao.trim()
+          : null,
       token: valor.token,
       expiraEm:
         typeof valor.expiraEm === "string" && valor.expiraEm
@@ -116,11 +135,17 @@ export function criarContaSessao(deps: {
     nick: string,
     senha: string,
     codigoRecuperacao?: string,
+    nomeExibicao?: string,
   ): Promise<ResultadoAutenticacao> {
     const instalacaoId = await deps.obterInstalacaoId();
     const resposta =
       acao === "criar"
-        ? await deps.api.criar(normalizarNick(nick), senha, instalacaoId)
+        ? await deps.api.criar(
+            normalizarNick(nick),
+            senha,
+            normalizarNomeExibicao(nomeExibicao ?? ""),
+            instalacaoId,
+          )
         : acao === "recuperar"
           ? await deps.api.recuperar(
               normalizarNick(nick),
@@ -131,6 +156,7 @@ export function criarContaSessao(deps: {
           : await deps.api.entrar(normalizarNick(nick), senha, instalacaoId);
     const sessao: SessaoConta = {
       nick: resposta.nick,
+      nomeExibicao: resposta.nomeExibicao ?? null,
       token: resposta.token,
       expiraEm: resposta.expiraEm,
     };
@@ -142,7 +168,7 @@ export function criarContaSessao(deps: {
       await deps.api.sair(sessao.token).catch(() => {});
       throw new ErroConta(
         acao === "criar"
-          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar, use o nick e a senha que você acabou de criar e gere um código de recuperação no Perfil."
+          ? "Sua conta foi criada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar, use o login e a senha que você acabou de criar e gere um código de recuperação no Perfil."
           : acao === "recuperar"
             ? "Sua senha foi trocada, mas não foi possível guardar a sessão neste aparelho. Toque em Entrar e use a nova senha."
             : "Não foi possível guardar a sessão neste aparelho. Tente entrar de novo.",
@@ -177,6 +203,7 @@ export function criarContaSessao(deps: {
         const sessao = {
           ...guardada,
           nick: atual.nick,
+          nomeExibicao: atual.nomeExibicao,
           criadoEm: atual.criadoEm ?? guardada.criadoEm,
         };
         await guardar(sessao).catch(() => {});
@@ -190,7 +217,29 @@ export function criarContaSessao(deps: {
       }
     },
 
-    criar: (nick, senha) => autenticar("criar", nick, senha),
+    criar: (nick, senha, nomeExibicao) =>
+      autenticar("criar", nick, senha, undefined, nomeExibicao),
+
+    disponibilidade: async (pedido) =>
+      deps.api.disponibilidade(
+        {
+          ...(pedido.nick ? { nick: normalizarNick(pedido.nick) } : {}),
+          ...(pedido.nomeExibicao
+            ? { nomeExibicao: normalizarNomeExibicao(pedido.nomeExibicao) }
+            : {}),
+        },
+        await deps.obterInstalacaoId(),
+      ),
+
+    async definirNomeExibicao(sessao, nomeExibicao) {
+      const salvo = await deps.api.definirNomeExibicao(
+        sessao.token,
+        normalizarNomeExibicao(nomeExibicao),
+      );
+      const atualizada: SessaoConta = { ...sessao, nomeExibicao: salvo };
+      await guardar(atualizada).catch(() => {});
+      return atualizada;
+    },
     entrar: (nick, senha) => autenticar("entrar", nick, senha),
     recuperar: (nick, codigoRecuperacao, novaSenha) =>
       autenticar("recuperar", nick, novaSenha, codigoRecuperacao),

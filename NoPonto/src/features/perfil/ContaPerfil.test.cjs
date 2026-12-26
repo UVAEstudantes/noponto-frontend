@@ -103,16 +103,18 @@ const servicoBase = (extra = {}) => ({
   trocarSenha: async (sessao) => sessao,
   sair: async () => ({ revogouNoServidor: true }),
   apagarConta: async () => ({ sessaoLocalRemovida: true }),
+  disponibilidade: async () => true,
+  definirNomeExibicao: async (sessao, nomeExibicao) => ({ ...sessao, nomeExibicao }),
   ...extra,
 });
 
 test('sem conta explica favoritos e cria conta mostrando o código uma vez', async () => {
   const chamadas = [];
   const h = conta(servicoBase({
-    criar: async (nick, senha) => {
-      chamadas.push([nick, senha]);
+    criar: async (nick, senha, nomeExibicao) => {
+      chamadas.push([nick, senha, nomeExibicao]);
       return {
-        sessao: { nick, token: 'token' },
+        sessao: { nick, nomeExibicao, token: 'token' },
         codigoRecuperacao: 'ABCD-2345-6789-EFGH',
       };
     },
@@ -123,12 +125,14 @@ test('sem conta explica favoritos e cria conta mostrando o código uma vez', asy
   assert.match(text(h.render()), /recuperar seus favoritos em outro aparelho/);
 
   botoes(h.render(), 'Criar conta')[0].props.onPress();
-  campo(h.render(), 'Nick').props.onChangeText('@Ana_838');
+  assert.match(text(h.render()), /login é privado/);
+  campo(h.render(), 'Login').props.onChangeText('@Ana_838');
+  campo(h.render(), 'Nome de exibição').props.onChangeText('@AnaNoRio');
   campo(h.render(), 'Senha').props.onChangeText('ônibus da manhã');
   campo(h.render(), 'Repita a senha').props.onChangeText('ônibus da manhã');
   botoes(h.render(), 'Criar conta').at(-1).props.onPress();
   await settle();
-  assert.deepEqual(chamadas, [['ana_838', 'ônibus da manhã']]);
+  assert.deepEqual(chamadas, [['ana_838', 'ônibus da manhã', 'ananorio']]);
   // Código aparece uma vez, com copiar/compartilhar, e só fecha
   // depois de confirmar que guardou.
   assert.match(text(h.render()), /ABCD-2345-6789-EFGH/);
@@ -144,11 +148,12 @@ test('sem conta explica favoritos e cria conta mostrando o código uma vez', asy
   botoes(h.render(), 'Pronto, guardei o código')[0].props.onPress();
   const textoFinal = text(h.render());
   assert.match(textoFinal, /Conta criada\./);
-  assert.match(textoFinal, /@ana_838/);
+  assert.match(textoFinal, /@ananorio/);
+  assert.match(textoFinal, /Login privado: ana_838/);
   assert.doesNotMatch(textoFinal, /Você entrou como/);
 });
 
-test('validação local barra nick, confirmação e login com senha curta', async () => {
+test('validação local barra login, nome igual ao login, confirmação e senha curta', async () => {
   let chamou = false;
   const h = conta(servicoBase({
     criar: async () => { chamou = true; return { sessao: { nick: 'ana', token: 't' } }; },
@@ -158,19 +163,25 @@ test('validação local barra nick, confirmação e login com senha curta', asyn
   h.flushEffects();
   await settle();
   botoes(h.render(), 'Criar conta')[0].props.onPress();
-  campo(h.render(), 'Nick').props.onChangeText('joão');
+  campo(h.render(), 'Login').props.onChangeText('joão');
   campo(h.render(), 'Senha').props.onChangeText('senha longa demais');
   campo(h.render(), 'Repita a senha').props.onChangeText('outra senha longa');
   botoes(h.render(), 'Criar conta').at(-1).props.onPress();
   await settle();
   assert.equal(chamou, false);
-  assert.match(campo(h.render(), 'Nick').props.erro, /sem acento/);
+  assert.match(campo(h.render(), 'Login').props.erro, /sem acento/);
   assert.match(campo(h.render(), 'Repita a senha').props.erro, /senhas não são iguais/);
+  campo(h.render(), 'Login').props.onChangeText('ana');
+  campo(h.render(), 'Nome de exibição').props.onChangeText('@ANA');
+  botoes(h.render(), 'Criar conta').at(-1).props.onPress();
+  await settle();
+  assert.equal(chamou, false);
+  assert.match(campo(h.render(), 'Nome de exibição').props.erro, /diferente do login/);
 
   // Entrar com senha menor que 10 não chama o servidor.
   botoes(h.render(), 'Cancelar')[0].props.onPress();
   botoes(h.render(), 'Entrar')[0].props.onPress();
-  campo(h.render(), 'Nick').props.onChangeText('ana');
+  campo(h.render(), 'Login').props.onChangeText('ana');
   campo(h.render(), 'Senha').props.onChangeText('curta');
   botoes(h.render(), 'Entrar').at(-1).props.onPress();
   await settle();
@@ -194,7 +205,7 @@ test('esqueci minha senha recupera com código e mostra código novo', async () 
   await settle();
   botoes(h.render(), 'Entrar')[0].props.onPress();
   botoes(h.render(), 'Esqueci minha senha')[0].props.onPress();
-  campo(h.render(), 'Nick').props.onChangeText('ana');
+  campo(h.render(), 'Login').props.onChangeText('ana');
   campo(h.render(), 'Código de recuperação').props.onChangeText('abcd-2345-6789-efgh');
   campo(h.render(), 'Nova senha').props.onChangeText('nova senha longa');
   campo(h.render(), 'Repita a nova senha').props.onChangeText('nova senha longa');
@@ -207,7 +218,7 @@ test('esqueci minha senha recupera com código e mostra código novo', async () 
 
 test('logado gera código, troca senha e sai pelo card', async () => {
   const chamadas = [];
-  const sessao = { nick: 'ana', token: 'token', criadoEm: '2026-12-25T12:00:00Z' };
+  const sessao = { nick: 'ana_login', nomeExibicao: 'ana', token: 'token', criadoEm: '2026-12-25T12:00:00Z' };
   const h = conta(servicoBase({
     restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
     regenerarCodigoRecuperacao: async (_sessao, senha) => {
@@ -225,6 +236,7 @@ test('logado gera código, troca senha e sai pelo card', async () => {
   await settle();
   const textoCard = text(h.render());
   assert.match(textoCard, /@ana/);
+  assert.match(textoCard, /Login privado: ana_login/);
   assert.match(textoCard, /Favoritos sincronizados/);
   assert.match(textoCard, /Métricas pessoais continuam só neste aparelho/);
   assert.doesNotMatch(textoCard, /Você entrou como/);
@@ -335,4 +347,32 @@ test('conta antiga sem código gera o código primeiro e volta para apagar', asy
     ['gerar', 'senha atual longa'],
     ['apagar', 'senha atual longa', 'EFGH-2345-6789-JKLM'],
   ]);
+});
+
+test('conta antiga sem nome de exibição define o nome sem bloquear o uso', async () => {
+  const chamadas = [];
+  const sessao = { nick: 'ana_login', nomeExibicao: null, token: 'token' };
+  const h = conta(servicoBase({
+    restaurar: async () => ({ sessao, expirou: false, naoConfirmada: false }),
+    definirNomeExibicao: async (_sessao, nomeExibicao) => {
+      chamadas.push(nomeExibicao);
+      return { ...sessao, nomeExibicao };
+    },
+  }));
+  h.render();
+  h.flushEffects();
+  await settle();
+  assert.match(text(h.render()), /ainda não tem um nome de exibição/);
+  assert.match(text(h.render()), /Login privado: ana_login/);
+  linhaAcao(h.render(), 'Nome de exibição').props.onPress();
+  campo(h.render(), 'Nome de exibição').props.onChangeText('@Ana_Login');
+  botoes(h.render(), 'Salvar nome de exibição')[0].props.onPress();
+  await settle();
+  assert.deepEqual(chamadas, []);
+  assert.match(campo(h.render(), 'Nome de exibição').props.erro, /diferente do login/);
+  campo(h.render(), 'Nome de exibição').props.onChangeText('@ana_no_rio');
+  botoes(h.render(), 'Salvar nome de exibição')[0].props.onPress();
+  await settle();
+  assert.deepEqual(chamadas, ['ana_no_rio']);
+  assert.match(text(h.render()), /Você aparece como @ana_no_rio/);
 });

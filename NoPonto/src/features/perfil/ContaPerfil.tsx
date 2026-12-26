@@ -38,6 +38,7 @@ import {
   SENHA_MAXIMA,
   validarCodigoRecuperacao,
   validarNick,
+  validarNomeExibicao,
   validarSenha,
 } from "@/src/services/contaValidacao";
 import { sincronizadorFavoritos } from "@/src/services/favoritosAparelho";
@@ -46,6 +47,7 @@ import { hapticConfirmacao } from "@/src/utils/haptics";
 
 type PainelConta =
   | "criar"
+  | "nomeExibicao"
   | "entrar"
   | "recuperar"
   | "codigo"
@@ -56,6 +58,7 @@ type PainelConta =
   | null;
 type ErrosCampos = {
   nick?: string;
+  nomeExibicao?: string;
   senha?: string;
   novaSenha?: string;
   confirmacao?: string;
@@ -407,6 +410,9 @@ export default function ContaPerfil() {
   const [feedback, setFeedback] = useState("");
   const [painel, setPainel] = useState<PainelConta>(null);
   const [nick, setNick] = useState("");
+  const [nomeExibicao, setNomeExibicao] = useState("");
+  const [nomeIndisponivel, setNomeIndisponivel] = useState(false);
+  const disponibilidadeRef = useRef("");
   const [senha, setSenha] = useState("");
   const [novaSenha, setNovaSenha] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
@@ -425,6 +431,7 @@ export default function ContaPerfil() {
     sincronizadorFavoritos.getEstado(),
   );
   const lock = useRef(false);
+  const nomeExibicaoRef = useRef<TextInput>(null);
   const senhaRef = useRef<TextInput>(null);
   const novaSenhaRef = useRef<TextInput>(null);
   const confirmacaoRef = useRef<TextInput>(null);
@@ -499,6 +506,11 @@ export default function ContaPerfil() {
     if (proximo === "criar" || proximo === "entrar" || proximo === "recuperar") {
       setNick((atual) => normalizarNick(atual));
     }
+    if (proximo === "nomeExibicao") {
+      setNomeExibicao(sessao?.nomeExibicao ?? "");
+    }
+    setNomeIndisponivel(false);
+    disponibilidadeRef.current = "";
     setPainel(proximo);
   };
 
@@ -537,8 +549,47 @@ export default function ContaPerfil() {
       valor.replace(/\s/g, "").replace(/^@+/, "").toLocaleLowerCase("pt-BR"),
     );
     setErros((atual) => ({ ...atual, nick: undefined }));
+    setNomeIndisponivel(false);
     setErroFormulario("");
   };
+
+  const trocarNomeExibicao = (valor: string) => {
+    setNomeExibicao(
+      valor.replace(/\s/g, "").replace(/^@+/, "").toLocaleLowerCase("pt-BR"),
+    );
+    setErros((atual) => ({ ...atual, nomeExibicao: undefined }));
+    setNomeIndisponivel(false);
+    setErroFormulario("");
+  };
+
+  // Disponibilidade com espera curta e uma chamada por combinação:
+  // a resposta é genérica e nunca diz qual nome está ocupado. Falha
+  // de rede aqui não bloqueia; o cadastro confirma no envio.
+  useEffect(() => {
+    const criar = painel === "criar";
+    const definir = painel === "nomeExibicao";
+    if (!criar && !definir) return;
+    const login = criar ? nick : (sessao?.nick ?? "");
+    if (criar && validarNick(nick, { criacao: true })) return;
+    if (validarNomeExibicao(nomeExibicao, login)) return;
+    if (definir && nomeExibicao === (sessao?.nomeExibicao ?? "")) return;
+    const chave = `${painel}:${login}:${nomeExibicao}`;
+    if (disponibilidadeRef.current === chave) return;
+    const timer = setTimeout(() => {
+      disponibilidadeRef.current = chave;
+      void contaSessaoAparelho
+        .disponibilidade(
+          criar ? { nick, nomeExibicao } : { nomeExibicao },
+        )
+        .then((disponivel) => {
+          if (disponibilidadeRef.current === chave) {
+            setNomeIndisponivel(!disponivel);
+          }
+        })
+        .catch(() => {});
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [painel, nick, nomeExibicao, sessao]);
 
   const campoSenha = (
     campo: "senha" | "novaSenha" | "confirmacao",
@@ -563,6 +614,16 @@ export default function ContaPerfil() {
     if (painel === "criar" || painel === "entrar" || painel === "recuperar") {
       const erroNick = validarNick(nick, { criacao: painel === "criar" });
       if (erroNick) proximos.nick = erroNick;
+    }
+    if (painel === "criar" || painel === "nomeExibicao") {
+      const erroNome = validarNomeExibicao(
+        nomeExibicao,
+        painel === "criar" ? nick : (sessao?.nick ?? ""),
+      );
+      if (erroNome) proximos.nomeExibicao = erroNome;
+      else if (nomeIndisponivel) {
+        proximos.nomeExibicao = "Esse nome está indisponível.";
+      }
     }
     if (painel === "criar" || painel === "entrar") {
       // Login com senha menor que o mínimo nem chama o servidor.
@@ -628,7 +689,7 @@ export default function ContaPerfil() {
     try {
       const resultado =
         acao === "criar"
-          ? await contaSessaoAparelho.criar(nick, senha)
+          ? await contaSessaoAparelho.criar(nick, senha, nomeExibicao)
           : await contaSessaoAparelho.entrar(nick, senha);
       setSessao(resultado.sessao);
       setNaoConfirmada(false);
@@ -659,6 +720,35 @@ export default function ContaPerfil() {
         erro instanceof ErroConta
           ? erro.erros.join("\n")
           : "Não foi possível concluir agora. Tente de novo em instantes.",
+      );
+    } finally {
+      lock.current = false;
+      setOcupado(false);
+    }
+  };
+
+  const salvarNomeExibicao = async () => {
+    if (!sessao || painel !== "nomeExibicao" || lock.current) return;
+    if (!validarFormulario()) return;
+    lock.current = true;
+    setOcupado(true);
+    setErroFormulario("");
+    try {
+      const atualizada = await contaSessaoAparelho.definirNomeExibicao(
+        sessao,
+        nomeExibicao,
+      );
+      setSessao(atualizada);
+      setPainel(null);
+      setFeedback(
+        `Nome de exibição salvo. Você aparece como @${atualizada.nomeExibicao}.`,
+      );
+      hapticConfirmacao();
+    } catch (erro) {
+      setErroFormulario(
+        erro instanceof ErroConta
+          ? erro.erros.join("\n")
+          : "Não foi possível salvar agora. Tente de novo em instantes.",
       );
     } finally {
       lock.current = false;
@@ -838,13 +928,17 @@ export default function ContaPerfil() {
   const compartilharCodigo = () => {
     if (!codigoGerado) return;
     void Share.share({
-      message: `Código de recuperação da minha conta NoPonto (@${sessao?.nick ?? nick}): ${codigoGerado.codigo}\nGuarde em um lugar seguro. Quem tiver este código pode recuperar a conta.`,
+      message: `Código de recuperação da minha conta NoPonto: ${codigoGerado.codigo}\nGuarde em um lugar seguro. Quem tiver este código pode recuperar a conta.`,
     }).catch(() => {});
   };
 
   const tituloPainel =
     painel === "criar"
       ? "Criar conta"
+      : painel === "nomeExibicao"
+        ? sessao?.nomeExibicao
+          ? "Alterar nome de exibição"
+          : "Definir nome de exibição"
       : painel === "entrar"
         ? "Entrar na conta"
         : painel === "recuperar"
@@ -861,8 +955,7 @@ export default function ContaPerfil() {
 
   const campoNick = (
     <CampoConta
-      label="Nick"
-      prefixo="@"
+      label="Login"
       value={nick}
       maxLength={NICK_MAXIMO + 1}
       autoCapitalize="none"
@@ -870,8 +963,12 @@ export default function ContaPerfil() {
       autoComplete="username"
       textContentType="username"
       returnKeyType="next"
-      placeholder="seu_nick"
-      ajuda="De 3 a 20 caracteres: letras sem acento, números e _."
+      placeholder="seu_login"
+      ajuda={
+        painel === "criar"
+          ? "Só para entrar na conta. O login é privado e não aparece para outras pessoas. De 3 a 20 caracteres: letras sem acento, números e _."
+          : "O login é privado e serve só para entrar na sua conta."
+      }
       erro={erros.nick}
       editable={!ocupado}
       onChangeText={trocarNick}
@@ -884,10 +981,57 @@ export default function ContaPerfil() {
       onSubmitEditing={() =>
         painel === "recuperar"
           ? codigoRef.current?.focus()
+          : painel === "criar"
+            ? nomeExibicaoRef.current?.focus()
+            : senhaRef.current?.focus()
+      }
+    />
+  );
+
+  const campoNomeExibicao = (
+    <CampoConta
+      label="Nome de exibição"
+      prefixo="@"
+      inputRef={nomeExibicaoRef}
+      value={nomeExibicao}
+      maxLength={NICK_MAXIMO + 1}
+      autoCapitalize="none"
+      autoCorrect={false}
+      autoComplete="off"
+      returnKeyType="next"
+      placeholder="como_voce_aparece"
+      ajuda="É como você aparece para outras pessoas, por exemplo em avaliações. Pode ter acento e precisa ser diferente do login."
+      erro={erros.nomeExibicao}
+      editable={!ocupado}
+      onChangeText={trocarNomeExibicao}
+      onBlur={() => {
+        if (nomeExibicao) {
+          const erro = validarNomeExibicao(
+            nomeExibicao,
+            painel === "criar" ? nick : (sessao?.nick ?? ""),
+          );
+          setErros((atual) => ({
+            ...atual,
+            nomeExibicao: erro ?? undefined,
+          }));
+        }
+      }}
+      onSubmitEditing={() =>
+        painel === "nomeExibicao"
+          ? void salvarNomeExibicao()
           : senhaRef.current?.focus()
       }
     />
   );
+
+  const avisoNomeIndisponivel = nomeIndisponivel ? (
+    <Text
+      accessibilityRole="alert"
+      style={{ color: cores.perigo, fontSize: 13, lineHeight: 18 }}
+    >
+      Esse nome está indisponível.
+    </Text>
+  ) : null;
 
   const campoCodigo = (label: string, proximo?: () => void) => (
     <CampoConta
@@ -996,13 +1140,22 @@ export default function ContaPerfil() {
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[texto, { fontSize: 20, fontWeight: "800" }]}>
-              {sessao ? `@${sessao.nick}` : "Conta NoPonto"}
+              {sessao
+                ? sessao.nomeExibicao
+                  ? `@${sessao.nomeExibicao}`
+                  : "Conta NoPonto"
+                : "Conta NoPonto"}
             </Text>
             <Text style={secundario}>
               {sessao
                 ? textoSyncFavoritos(estadoSync, sessao.nick)
-                : "Opcional · só nick e senha, sem e-mail"}
+                : "Opcional · login e senha, sem e-mail"}
             </Text>
+            {sessao ? (
+              <Text style={[secundario, { fontSize: 13 }]}>
+                Login privado: {sessao.nick}
+              </Text>
+            ) : null}
           </View>
         </View>
 
@@ -1061,7 +1214,43 @@ export default function ContaPerfil() {
                 Métricas pessoais continuam só neste aparelho por enquanto.
               </InfoCompacta>
             </View>
+            {!sessao.nomeExibicao ? (
+              <View
+                style={{
+                  gap: 10,
+                  borderRadius: 14,
+                  padding: 12,
+                  backgroundColor: escuro
+                    ? "rgba(255,193,7,.10)"
+                    : "#FFF7D6",
+                  borderWidth: 1,
+                  borderColor: escuro ? "rgba(255,193,7,.28)" : "#F2D675",
+                }}
+              >
+                <Text style={secundario}>
+                  Você ainda não tem um nome de exibição. Ele é o nome
+                  público que outras pessoas veem, por exemplo em
+                  avaliações. Seu login continua privado. Você pode
+                  definir agora ou continuar usando o NoPonto normalmente.
+                </Text>
+                <View style={{ flexDirection: "row" }}>
+                  <BotaoConta onPress={() => abrirPainel("nomeExibicao")}>
+                    Definir nome de exibição
+                  </BotaoConta>
+                </View>
+              </View>
+            ) : null}
             <View style={{ gap: 8 }}>
+              <LinhaAcaoConta
+                icone={<UserRoundPlus size={22} color={cores.textoDestaque} />}
+                titulo="Nome de exibição"
+                apoio={
+                  sessao.nomeExibicao
+                    ? `Você aparece como @${sessao.nomeExibicao}. Toque para alterar.`
+                    : "Definir o nome público que outras pessoas veem"
+                }
+                onPress={() => abrirPainel("nomeExibicao")}
+              />
               <LinhaAcaoConta
                 icone={<KeyRound size={22} color={cores.textoDestaque} />}
                 titulo="Código de recuperação"
@@ -1146,7 +1335,14 @@ export default function ContaPerfil() {
               ) : (
                 <>
                   <View style={{ flexDirection: "row" }}>
-                    {painel === "criar" || painel === "entrar" ? (
+                    {painel === "nomeExibicao" ? (
+                      <BotaoConta
+                        ocupado={ocupado}
+                        onPress={() => void salvarNomeExibicao()}
+                      >
+                        {ocupado ? "Salvando…" : "Salvar nome de exibição"}
+                      </BotaoConta>
+                    ) : painel === "criar" || painel === "entrar" ? (
                       <BotaoConta ocupado={ocupado} onPress={() => void enviarConta()}>
                         {ocupado
                           ? painel === "criar"
@@ -1215,11 +1411,17 @@ export default function ContaPerfil() {
                 )}
                 <Text style={[secundario, { flex: 1 }]}>
                   {painel === "criar"
-                    ? "Escolha um nick que você não se importe de mostrar. Não pedimos e-mail, nome ou telefone. Ao criar, você recebe um código de recuperação para guardar."
-                    : "Use o nick e a senha da sua conta. Não pedimos e-mail."}
+                    ? "O login é privado e serve só para entrar. O nome de exibição é como você aparece para outras pessoas. Não pedimos e-mail, nome ou telefone. Ao criar, você recebe um código de recuperação para guardar."
+                    : "Use seu login e a senha da sua conta. Não pedimos e-mail."}
                 </Text>
               </View>
               {campoNick}
+              {painel === "criar" ? (
+                <>
+                  {campoNomeExibicao}
+                  {avisoNomeIndisponivel}
+                </>
+              ) : null}
               <CampoConta
                 label="Senha"
                 senha
@@ -1307,10 +1509,20 @@ export default function ContaPerfil() {
                 </PressablePadrao>
               )}
             </>
+          ) : painel === "nomeExibicao" ? (
+            <>
+              <Text style={secundario}>
+                O nome de exibição é público e aparece para outras
+                pessoas, por exemplo em avaliações. Seu login continua
+                privado e não aparece para ninguém.
+              </Text>
+              {campoNomeExibicao}
+              {avisoNomeIndisponivel}
+            </>
           ) : painel === "recuperar" ? (
             <>
               <Text style={secundario}>
-                Digite seu nick, o código de recuperação que você guardou e uma
+                Digite seu login, o código de recuperação que você guardou e uma
                 nova senha. O código usado deixa de valer e você recebe um
                 novo para guardar.
               </Text>
@@ -1447,11 +1659,13 @@ export default function ContaPerfil() {
             <>
               <LogOut size={30} color={cores.textoDestaque} />
               <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
-                Sair de @{sessao?.nick}?
+                {sessao?.nomeExibicao
+                  ? `Sair de @${sessao.nomeExibicao}?`
+                  : "Sair da conta?"}
               </Text>
               <Text style={secundario}>
-                A conta continua existindo e você pode entrar de novo com nick
-                e senha. Os favoritos continuam neste aparelho e sincronizados
+                A conta continua existindo e você pode entrar de novo com seu
+                login e senha. Os favoritos continuam neste aparelho e sincronizados
                 na conta; métricas e perfil local também não são apagados.
               </Text>
             </>
@@ -1470,9 +1684,11 @@ export default function ContaPerfil() {
               >
                 <TriangleAlert size={22} color={cores.perigo} />
                 <Text style={[secundario, { flex: 1 }]}>
-                  Apagar a conta é definitivo. Você perde o acesso a @
-                  {sessao?.nick}, os favoritos sincronizados e não dá para
-                  desfazer.
+                  Apagar a conta é definitivo. Você perde o acesso à conta
+                  {sessao?.nomeExibicao
+                    ? ` @${sessao.nomeExibicao}`
+                    : ""}
+                  , os favoritos sincronizados e não dá para desfazer.
                 </Text>
               </View>
               <Text style={secundario}>
