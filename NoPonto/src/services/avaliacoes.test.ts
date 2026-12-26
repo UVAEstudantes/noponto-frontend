@@ -341,3 +341,44 @@ test("campo avaliacoes da lista também é aceito, sem comentário", () => {
   assert.equal(pagina.comentarios[0].nota, 3);
   assert.equal(pagina.temMais, false);
 });
+
+test("contrato de paginação: total, pagina, tamanho e temMais do backend", () => {
+  const pagina = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 42,
+      media: 4.2,
+      distribuicao: { "5": 20, "4": 10, "3": 6, "2": 4, "1": 2 },
+      etiquetas: [],
+      comentarios: [
+        { nomeExibicao: "ana", nota: 5, etiquetas: [], comentario: "", mesAno: "2026-12" },
+      ],
+      total: 20,
+      pagina: 2,
+      tamanho: 10,
+      temMais: false,
+    },
+    2,
+    "linha",
+  );
+  // total e o da lista filtrada, nao o total geral do resumo.
+  assert.equal(pagina.resumo.total, 42);
+  assert.equal(pagina.total, 20);
+  assert.equal(pagina.pagina, 2);
+  assert.equal(pagina.tamanho, 10);
+  assert.equal(pagina.temMais, false);
+
+  // temMais explicito vence a derivacao por pagina/tamanho/total.
+  const comMais = interpretarPaginaAvaliacoes(
+    {
+      totalAvaliacoes: 10,
+      comentarios: [],
+      total: 10,
+      pagina: 1,
+      tamanho: 10,
+      temMais: true,
+    },
+    1,
+    "linha",
+  );
+  assert.equal(comMais.temMais, true);
+});
