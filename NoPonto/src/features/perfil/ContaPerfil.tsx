@@ -13,6 +13,7 @@ import {
   Activity,
   Check,
   ChevronRight,
+  Clock3,
   Copy,
   Eye,
   EyeOff,
@@ -47,6 +48,7 @@ import { hapticConfirmacao } from "@/src/utils/haptics";
 
 type PainelConta =
   | "criar"
+  | "pendenteAprovacao"
   | "nomeExibicao"
   | "entrar"
   | "recuperar"
@@ -544,6 +546,11 @@ export default function ContaPerfil() {
       setPainel(destino);
       return;
     }
+    if (painel === "pendenteAprovacao") {
+      setFeedback(
+        "Solicitação enviada. Aguarde a aprovação da conta e tente entrar depois.",
+      );
+    }
     setPainel(null);
     setCodigoGerado(null);
     setConfirmouCodigo(false);
@@ -702,26 +709,52 @@ export default function ContaPerfil() {
     setOcupado(true);
     setErroFormulario("");
     try {
-      const resultado =
-        acao === "criar"
-          ? await contaSessaoAparelho.criar(nick, senha, nomeExibicao)
-          : await contaSessaoAparelho.entrar(nick, senha);
+      if (acao === "criar") {
+        const criacao = await contaSessaoAparelho.criar(
+          nick,
+          senha,
+          nomeExibicao,
+        );
+        if (criacao.pendenteAprovacao) {
+          // Limite do beta atingido: solicitação enviada, sem
+          // sessão. A senha sai da tela e o login fica para a
+          // tentativa de entrar depois da aprovação.
+          limparSegredos();
+          setErroFormulario("");
+          setErros({});
+          setFeedback("");
+          setPainel("pendenteAprovacao");
+          return;
+        }
+        setSessao(criacao.sessao);
+        setNaoConfirmada(false);
+        void sincronizadorFavoritos.conectar(
+          criacao.sessao.token,
+          criacao.sessao.nick,
+          { unirLocais: true },
+        );
+        hapticConfirmacao();
+        if (criacao.codigoRecuperacao) {
+          setFeedback("Conta criada.");
+          mostrarCodigoGerado(criacao.codigoRecuperacao, "criar");
+        } else {
+          setPainel(null);
+          limparSegredos();
+          setFeedback("Conta criada.");
+        }
+        return;
+      }
+      const resultado = await contaSessaoAparelho.entrar(nick, senha);
       setSessao(resultado.sessao);
       setNaoConfirmada(false);
       void sincronizadorFavoritos.conectar(
         resultado.sessao.token,
         resultado.sessao.nick,
-        { unirLocais: acao === "criar" },
       );
       hapticConfirmacao();
-      if (acao === "criar" && resultado.codigoRecuperacao) {
-        setFeedback("Conta criada.");
-        mostrarCodigoGerado(resultado.codigoRecuperacao, "criar");
-      } else {
-        setPainel(null);
-        limparSegredos();
-        setFeedback(acao === "criar" ? "Conta criada." : "");
-      }
+      setPainel(null);
+      limparSegredos();
+      setFeedback("");
     } catch (erro) {
       if (
         erro instanceof ErroConta &&
@@ -959,25 +992,27 @@ export default function ContaPerfil() {
   };
 
   const tituloPainel =
-    painel === "criar"
-      ? "Criar conta"
-      : painel === "nomeExibicao"
-        ? sessao?.nomeExibicao
-          ? "Alterar nome de exibição"
-          : "Definir nome de exibição"
-      : painel === "entrar"
-        ? "Entrar na conta"
-        : painel === "recuperar"
-          ? "Recuperar conta"
-          : painel === "codigo"
-            ? "Guarde seu código"
-            : painel === "regenerar"
-              ? "Criar código de segurança"
-              : painel === "trocarSenha"
-                ? "Trocar senha"
-                : painel === "sair"
-                  ? "Sair da conta?"
-                  : "Apagar conta";
+    painel === "pendenteAprovacao"
+      ? "Solicitação enviada"
+      : painel === "criar"
+        ? "Criar conta"
+        : painel === "nomeExibicao"
+          ? sessao?.nomeExibicao
+            ? "Alterar nome de exibição"
+            : "Definir nome de exibição"
+          : painel === "entrar"
+            ? "Entrar na conta"
+            : painel === "recuperar"
+              ? "Recuperar conta"
+              : painel === "codigo"
+                ? "Guarde seu código"
+                : painel === "regenerar"
+                  ? "Criar código de segurança"
+                  : painel === "trocarSenha"
+                    ? "Trocar senha"
+                    : painel === "sair"
+                      ? "Sair da conta?"
+                      : "Apagar conta";
 
   const campoNick = (
     <CampoConta
@@ -1332,7 +1367,21 @@ export default function ContaPerfil() {
           onFechar={fecharPainel}
           rodape={
             <View style={{ gap: 8 }}>
-              {painel === "codigo" ? (
+              {painel === "pendenteAprovacao" ? (
+                <>
+                  <View style={{ flexDirection: "row" }}>
+                    <BotaoConta onPress={fecharPainel}>Entendi</BotaoConta>
+                  </View>
+                  <View style={{ flexDirection: "row" }}>
+                    <BotaoConta
+                      variante="secundario"
+                      onPress={() => abrirPainel("entrar")}
+                    >
+                      Tentar entrar
+                    </BotaoConta>
+                  </View>
+                </>
+              ) : painel === "codigo" ? (
                 <View style={{ flexDirection: "row" }}>
                   <BotaoConta
                     disabled={!confirmouCodigo}
@@ -1414,7 +1463,32 @@ export default function ContaPerfil() {
             </View>
           }
         >
-          {painel === "criar" || painel === "entrar" ? (
+          {painel === "pendenteAprovacao" ? (
+            <>
+              <View
+                style={{
+                  flexDirection: "row",
+                  gap: 10,
+                  alignItems: "flex-start",
+                }}
+              >
+                <Clock3 size={24} color={cores.textoDestaque} />
+                <Text style={[secundario, { flex: 1 }]}>
+                  O NoPonto ainda está em beta e libera 8 contas novas por
+                  dia. O limite de hoje já foi atingido.
+                </Text>
+              </View>
+              <Text style={secundario}>
+                Sua solicitação para aprovar a conta foi enviada. Aguarde a
+                aprovação e tente entrar depois com o login e a senha que
+                você acabou de criar.
+              </Text>
+              <Text style={secundario}>
+                Enquanto isso, você não está conectado, mas pode continuar
+                usando o app normalmente sem conta.
+              </Text>
+            </>
+          ) : painel === "criar" || painel === "entrar" ? (
             <>
               <View
                 style={{

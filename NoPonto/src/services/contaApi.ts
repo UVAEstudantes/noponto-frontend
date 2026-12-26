@@ -21,6 +21,20 @@ export type SessaoContaResposta = {
   codigoSeguranca?: string;
 };
 
+// Cadastro acima do limite do beta (8 contas novas por dia) não
+// cria sessão: a conta entra como solicitação e aguarda aprovação.
+// A resposta vem marcada como pendente_aprovacao e sem token.
+export type CriacaoContaResposta =
+  | ({ pendenteAprovacao: false } & SessaoContaResposta)
+  | {
+      pendenteAprovacao: true;
+      nick: string;
+      nomeExibicao: string | null;
+    };
+
+export const MENSAGEM_CONTA_PENDENTE_APROVACAO =
+  "Sua conta ainda está aguardando aprovação. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.";
+
 export type FavoritosContaResposta = {
   versao: number;
   favoritos: LinhaFavorita[];
@@ -69,7 +83,7 @@ export type ContaApi = {
     senha: string,
     nomeExibicao: string,
     instalacaoId: string,
-  ) => Promise<SessaoContaResposta>;
+  ) => Promise<CriacaoContaResposta>;
   // Só diz se está livre, sem revelar se o conflito é com o login ou
   // com o nome de exibição de alguém.
   disponibilidade: (
@@ -142,6 +156,12 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   senha_igual_nick: "A senha não pode ser igual ao login.",
   credenciais_invalidas:
     "Login ou senha incorretos. Confira os dois e tente de novo.",
+  // Conta criada acima do limite do beta, ainda sem aprovação:
+  // entrar só funciona depois que a solicitação for aprovada.
+  pendente_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
+  conta_pendente_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
+  aguardando_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
+  aprovacao_pendente: MENSAGEM_CONTA_PENDENTE_APROVACAO,
   senha_incorreta: "Senha atual incorreta. Confira e tente de novo.",
   limite_conta: "Muitas tentativas em pouco tempo.",
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
@@ -243,6 +263,45 @@ function objeto(valor: unknown): Record<string, unknown> | null {
   return valor && typeof valor === "object" && !Array.isArray(valor)
     ? (valor as Record<string, unknown>)
     : null;
+}
+
+// A marca de pendência pode vir como status da resposta ou como
+// código; nos dois casos ela vale mais que a falta do token.
+function pendenteAprovacao(valor: unknown): boolean {
+  const corpo = objeto(valor);
+  if (!corpo) return false;
+  if (corpo.pendente_aprovacao === true || corpo.pendenteAprovacao === true) {
+    return true;
+  }
+  const campos = [
+    corpo.status,
+    corpo.estado,
+    corpo.situacao,
+    corpo.erro,
+    corpo.codigo,
+  ];
+  return campos.some(
+    (campo) =>
+      campo === "pendente_aprovacao" ||
+      campo === "conta_pendente_aprovacao" ||
+      campo === "aguardando_aprovacao" ||
+      campo === "aprovacao_pendente",
+  );
+}
+
+function textoDoCorpo(
+  corpo: Record<string, unknown> | null,
+  campo: string,
+): string | null {
+  const valor = corpo?.[campo];
+  return typeof valor === "string" && valor.trim() ? valor.trim() : null;
+}
+
+function erroPendenteAprovacao(): ErroConta {
+  return new ErroConta(MENSAGEM_CONTA_PENDENTE_APROVACAO, {
+    status: 403,
+    codigo: "pendente_aprovacao",
+  });
 }
 
 function sessaoValida(valor: unknown): SessaoContaResposta {
@@ -398,12 +457,21 @@ export function criarContaApi(
 
   return {
     async criar(nick, senha, nomeExibicao, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/criar", {
-          corpo: { nick, senha, nomeExibicao, instalacaoId },
-          nomeGenerico: true,
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/criar", {
+        corpo: { nick, senha, nomeExibicao, instalacaoId },
+        nomeGenerico: true,
+      });
+      // Limite do beta atingido: solicitação enviada, sem token e
+      // sem sessão. A tela avisa e a pessoa tenta entrar depois.
+      if (pendenteAprovacao(bruto)) {
+        const corpo = objeto(bruto);
+        return {
+          pendenteAprovacao: true,
+          nick: textoDoCorpo(corpo, "nick") ?? nick,
+          nomeExibicao: textoDoCorpo(corpo, "nomeExibicao") ?? nomeExibicao,
+        };
+      }
+      return { ...sessaoValida(bruto), pendenteAprovacao: false };
     },
     async disponibilidade(pedido, instalacaoId) {
       const corpo = objeto(
@@ -441,11 +509,13 @@ export function criarContaApi(
       return salvo;
     },
     async entrar(nick, senha, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/entrar", {
-          corpo: { nick, senha, instalacaoId },
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/entrar", {
+        corpo: { nick, senha, instalacaoId },
+      });
+      // Conta ainda aguardando aprovação não entra, mesmo que a
+      // resposta venha sem erro HTTP: o aviso precisa ser claro.
+      if (pendenteAprovacao(bruto)) throw erroPendenteAprovacao();
+      return sessaoValida(bruto);
     },
     async eu(token) {
       const corpo = objeto(await chamar("GET", "/conta/eu", { token }));
@@ -483,16 +553,16 @@ export function criarContaApi(
       });
     },
     async recuperar(nick, codigoRecuperacao, novaSenha, instalacaoId) {
-      return sessaoValida(
-        await chamar("POST", "/conta/recuperar", {
-          corpo: {
-            nick,
-            codigoRecuperacao,
-            novaSenha,
-            ...(instalacaoId ? { instalacaoId } : {}),
-          },
-        }),
-      );
+      const bruto = await chamar("POST", "/conta/recuperar", {
+        corpo: {
+          nick,
+          codigoRecuperacao,
+          novaSenha,
+          ...(instalacaoId ? { instalacaoId } : {}),
+        },
+      });
+      if (pendenteAprovacao(bruto)) throw erroPendenteAprovacao();
+      return sessaoValida(bruto);
     },
     async regenerarCodigoRecuperacao(token, senhaAtual) {
       return codigoRecuperacaoValido(

@@ -378,3 +378,90 @@ test('conta antiga sem nome de exibição define o nome sem bloquear o uso', asy
   assert.deepEqual(chamadas, ['ana_no_rio']);
   assert.match(text(h.render()), /Você aparece como @ana_no_rio/);
 });
+
+const preencherCadastro = (h) => {
+  botoes(h.render(), 'Criar conta')[0].props.onPress();
+  campo(h.render(), 'Login').props.onChangeText('@Ana_838');
+  campo(h.render(), 'Nome de exibição').props.onChangeText('@AnaNoRio');
+  campo(h.render(), 'Senha').props.onChangeText('ônibus da manhã');
+  campo(h.render(), 'Repita a senha').props.onChangeText('ônibus da manhã');
+  botoes(h.render(), 'Criar conta').at(-1).props.onPress();
+};
+
+test('cadastro acima do limite do beta avisa solicitação enviada, sem sessão', async () => {
+  let conectouFavoritos = false;
+  const h = conta(
+    servicoBase({
+      criar: async (nick, _senha, nomeExibicao) => ({
+        pendenteAprovacao: true,
+        nick,
+        nomeExibicao,
+      }),
+      entrar: async () => {
+        throw new ErroConta(
+          'Sua conta ainda está aguardando aprovação. Quando ela for aprovada, você vai conseguir entrar com seu login e senha. Tente de novo depois.',
+          { codigo: 'pendente_aprovacao', status: 403 },
+        );
+      },
+    }),
+    {
+      conectar: async () => {
+        conectouFavoritos = true;
+      },
+    },
+  );
+  h.render();
+  h.flushEffects();
+  await settle();
+  preencherCadastro(h);
+  await settle();
+
+  const aviso = text(h.render());
+  assert.ok(nodes(h.render()).some((n) => n.props.titulo === 'Solicitação enviada'));
+  assert.match(aviso, /beta e libera 8 contas novas por dia/);
+  assert.match(aviso, /limite de hoje já foi atingido/);
+  assert.match(aviso, /solicitação para aprovar a conta foi enviada/);
+  assert.match(aviso, /Aguarde a aprovação e tente entrar depois/);
+  assert.match(aviso, /você não está conectado/);
+  assert.doesNotMatch(aviso, /Conta criada/);
+  assert.equal(conectouFavoritos, false);
+
+  // Tentar entrar mantém o login, limpa a senha e o erro de conta
+  // pendente aparece claro, sem falar em senha incorreta.
+  botoes(h.render(), 'Tentar entrar')[0].props.onPress();
+  assert.equal(campo(h.render(), 'Login').props.value, 'ana_838');
+  assert.equal(campo(h.render(), 'Senha').props.value, '');
+  campo(h.render(), 'Senha').props.onChangeText('ônibus da manhã');
+  botoes(h.render(), 'Entrar').at(-1).props.onPress();
+  await settle();
+  const erroLogin = text(h.render());
+  assert.match(erroLogin, /aguardando aprovação/);
+  assert.match(erroLogin, /Tente de novo depois/);
+  assert.doesNotMatch(erroLogin, /incorretos/);
+  assert.equal(conectouFavoritos, false);
+});
+
+test('aviso de solicitação enviada fecha no Entendi e deixa o lembrete no card', async () => {
+  const h = conta(
+    servicoBase({
+      criar: async (nick, _senha, nomeExibicao) => ({
+        pendenteAprovacao: true,
+        nick,
+        nomeExibicao,
+      }),
+    }),
+  );
+  h.render();
+  h.flushEffects();
+  await settle();
+  preencherCadastro(h);
+  await settle();
+  botoes(h.render(), 'Entendi')[0].props.onPress();
+  const textoFinal = text(h.render());
+  assert.match(
+    textoFinal,
+    /Solicitação enviada\. Aguarde a aprovação da conta e tente entrar depois\./,
+  );
+  assert.match(textoFinal, /recuperar seus favoritos em outro aparelho/);
+  assert.doesNotMatch(textoFinal, /Login privado:/);
+});
