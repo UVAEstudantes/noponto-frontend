@@ -345,6 +345,7 @@ export default function RotinasTela() {
       ) : (
         <ScrollView
           ref={scrollRef}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             padding: 20,
             paddingBottom: alturaTotalNavBar(insets.bottom) + 24,

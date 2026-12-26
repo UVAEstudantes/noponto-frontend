@@ -662,6 +662,7 @@ const Configuracao = () => {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: 20,
