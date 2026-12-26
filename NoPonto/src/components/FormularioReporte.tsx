@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
+import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing as EasingReanimated, interpolate, runOnJS,
@@ -10,6 +10,8 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
+import Segmentado from './ui/Segmentado';
+import EstrelasNota from './ui/EstrelasNota';
 import Interruptor from './ui/Interruptor';
 import TextoDeslizante from './ui/TextoDeslizante';
 import { useMovimentoReduzido } from './demo/InterfaceDemo';
@@ -153,76 +155,6 @@ function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
           cores={cores}
         />
       ))}
-    </View>
-  );
-}
-
-// Escolha curta (quando, frequencia, impacto) em trilho segmentado: o
-// amarelo desliza ate a opcao com mola contida, igual aos selects das
-// configuracoes, sem check redundante.
-function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
-  opcoes: { valor: T; rotulo: string }[];
-  valor?: T;
-  aoEscolher: (valor: T) => void;
-  cores: ReturnType<typeof useTema>['cores'];
-  rotuloGrupo: string;
-}) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const [largura, setLargura] = useState(0);
-  const indice = opcoes.findIndex(opcao => opcao.valor === valor);
-  const larguraSegmento = largura > 0 ? (largura - 8) / opcoes.length : 0;
-  const posicao = useRef(new Animated.Value(0)).current;
-  const posicionado = useRef(false);
-  useEffect(() => {
-    if (indice < 0 || larguraSegmento === 0) return;
-    const alvo = indice * larguraSegmento;
-    if (!posicionado.current || movimentoReduzido) {
-      posicao.setValue(alvo);
-      posicionado.current = true;
-      return;
-    }
-    Animated.spring(posicao, {
-      toValue: alvo, damping: 20, stiffness: 260, mass: 0.7,
-      useNativeDriver: true,
-    }).start();
-  }, [indice, larguraSegmento, movimentoReduzido, posicao]);
-  return (
-    <View
-      accessibilityLabel={rotuloGrupo}
-      onLayout={e => setLargura(e.nativeEvent.layout.width)}
-      style={[styles.segmentado, { backgroundColor: cores.fundoSecundario }]}
-    >
-      {indice >= 0 && larguraSegmento > 0 && (
-        <Animated.View style={[styles.segmentadoIndicador, {
-          width: larguraSegmento, backgroundColor: cores.fundoPrimario,
-          transform: [{ translateX: posicao }],
-        }]} />
-      )}
-      {opcoes.map(opcao => {
-        const selecionado = valor === opcao.valor;
-        return (
-          <PressablePadrao
-            key={opcao.valor}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: selecionado }}
-            accessibilityLabel={opcao.rotulo}
-            onPress={() => { hapticTick(); aoEscolher(opcao.valor); }}
-            style={({ pressed }) => [styles.segmentadoOpcao, {
-              transform: [{ scale: pressed ? 0.96 : 1 }],
-            }]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[styles.textoSegmentado, {
-                color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
-                fontWeight: selecionado ? '800' : '600',
-              }]}
-            >
-              {opcao.rotulo}
-            </Text>
-          </PressablePadrao>
-        );
-      })}
     </View>
   );
 }
@@ -1253,38 +1185,6 @@ const REACOES_NOTA: { Icone: typeof Frown; frase: string }[] = [
   { Icone: Laugh, frase: 'Amamos ouvir isso!' },
 ];
 
-// Estrela da nota: cheia e amarelo puro, sem contorno de outra cor;
-// vazia e so o contorno cinza. Ao escolher, as cheias pulam em cascata.
-function EstrelaNota({ cheia, ordem, cores }: {
-  cheia: boolean;
-  ordem: number;
-  cores: ReturnType<typeof useTema>['cores'];
-}) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const escala = useRef(new Animated.Value(1)).current;
-  const anterior = useRef(cheia);
-  useEffect(() => {
-    if (anterior.current === cheia) return;
-    anterior.current = cheia;
-    if (movimentoReduzido || !cheia) return;
-    escala.setValue(0.6);
-    Animated.spring(escala, {
-      toValue: 1, damping: 9, stiffness: 260, delay: ordem * 55,
-      useNativeDriver: true,
-    }).start();
-  }, [cheia, ordem, movimentoReduzido, escala]);
-  return (
-    <Animated.View style={{ transform: [{ scale: escala }] }}>
-      <Star
-        size={30}
-        color={cheia ? cores.fundoPrimario : cores.iconeSecundario}
-        fill={cheia ? cores.fundoPrimario : 'transparent'}
-        strokeWidth={2}
-      />
-    </Animated.View>
-  );
-}
-
 // Nota com reacao: o rosto acompanha a nota, do desapontado ao radiante,
 // entrando com um pulo e leve giro a cada troca.
 const NotaApp = memo(function NotaApp({ nota, aoEscolher, cores }: {
@@ -1306,18 +1206,13 @@ const NotaApp = memo(function NotaApp({ nota, aoEscolher, cores }: {
   return (
     <View style={styles.notaLinha} pointerEvents="box-none">
       <View style={styles.notas} pointerEvents="box-none">
-        {[1, 2, 3, 4, 5].map(valor => (
-          <PressablePadrao
-            key={valor}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: nota === valor }}
-            accessibilityLabel={`Nota ${valor} de 5`}
-            onPress={() => { hapticTick(); aoEscolher(nota === valor ? undefined : valor); }}
-            style={({ pressed }) => [styles.notaBotao, { transform: [{ scale: pressed ? 1.15 : 1 }] }]}
-          >
-            <EstrelaNota cheia={nota !== undefined && valor <= nota} ordem={valor - 1} cores={cores} />
-          </PressablePadrao>
-        ))}
+        <EstrelasNota
+          nota={nota ?? 0}
+          tamanho={30}
+          corCheia={cores.fundoPrimario}
+          corVazia={cores.iconeSecundario}
+          onEscolher={valor => aoEscolher(nota === valor ? undefined : valor)}
+        />
       </View>
       <View
         pointerEvents="none"
@@ -1712,6 +1607,7 @@ export function FormularioReporte({
       rolagem.current?.scrollToEnd({ animated: true });
       return;
     }
+    Keyboard.dismiss();
     guardandoPendente.current = true;
     setErro('');
     setJaGuardado(false);
@@ -2158,17 +2054,6 @@ const styles = StyleSheet.create({
     borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center',
   },
-  segmentado: {
-    flexDirection: 'row', borderRadius: 14, padding: 4, position: 'relative',
-  },
-  segmentadoIndicador: {
-    position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 10,
-  },
-  segmentadoOpcao: {
-    flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  textoSegmentado: { fontSize: 12.5 },
   secaoNota: { position: 'relative', overflow: 'hidden' },
   climaNota: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
@@ -2191,7 +2076,6 @@ const styles = StyleSheet.create({
   ceuExpandidoFecharTexto: { color: '#422006', fontSize: 12, fontWeight: '800' },
   notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   notas: { flexDirection: 'row', gap: 2 },
-  notaBotao: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   reacaoNota: {
     flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 999,
     paddingHorizontal: 12, minHeight: 40,
