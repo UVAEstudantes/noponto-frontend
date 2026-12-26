@@ -1,0 +1,155 @@
+// Catalogo inicial de trofeus. Nesta fatia o estado e local, neste
+// aparelho: nada aqui finge dado de servidor. Raridade so entra quando
+// houver contas suficientes para medir, por isso "ainda medindo".
+
+export type Trofeu = {
+  id: string;
+  nome: string;
+  descricao: string;
+  comoPegar: string;
+  xp: number;
+  oculto?: boolean;
+  imagem?: string;
+};
+
+export const trofeus: Trofeu[] = [
+  {
+    id: "primeiro-embarque",
+    nome: "Primeiro embarque",
+    descricao: "Você entrou. Agora é só não perder o bonde.",
+    comoPegar: "Criar sua conta no NoPonto.",
+    xp: 10,
+  },
+  {
+    id: "linha-do-coracao",
+    nome: "Linha do coração",
+    descricao: "Aquela linha que você defende em qualquer conversa.",
+    comoPegar: "Favoritar sua primeira linha.",
+    xp: 20,
+  },
+  {
+    id: "radar-ligado",
+    nome: "Radar ligado",
+    descricao: "Quem avisa amigo é. O Radar avisa você.",
+    comoPegar: "Criar e ativar seu primeiro Radar programado.",
+    xp: 40,
+  },
+  {
+    id: "primeira-parada",
+    nome: "Primeira parada",
+    descricao: "Primeira opinião registrada. O ponto agradece.",
+    comoPegar: "Avaliar uma linha ou parada.",
+    xp: 30,
+  },
+  {
+    id: "de-busao",
+    nome: "De busão",
+    descricao: "Clássico carioca: janela, vento e paciência.",
+    comoPegar: "Avaliar uma linha de ônibus.",
+    xp: 60,
+    imagem: "onibus",
+  },
+  {
+    id: "na-faixa-exclusiva",
+    nome: "Na faixa exclusiva",
+    descricao: "Passou voando enquanto o trânsito olhava.",
+    comoPegar: "Avaliar uma linha de BRT.",
+    xp: 60,
+  },
+  {
+    id: "nos-trilhos",
+    nome: "Nos trilhos",
+    descricao: "Quem conhece a grade não fica a pé.",
+    comoPegar: "Avaliar uma linha de trem.",
+    xp: 60,
+    imagem: "trem",
+  },
+  {
+    id: "no-trilho-do-centro",
+    nome: "No trilho do Centro",
+    descricao: "Devagar e sempre, cortando o Centro.",
+    comoPegar: "Avaliar uma linha de VLT.",
+    xp: 60,
+  },
+  {
+    id: "debaixo-da-terra",
+    nome: "Debaixo da terra",
+    descricao: "Sem sinal, sem problema. Você sabe o caminho.",
+    comoPegar: "Avaliar uma linha de metrô.",
+    xp: 60,
+  },
+  {
+    id: "do-outro-lado-da-baia",
+    nome: "Do outro lado da baía",
+    descricao: "Atravessou a baía e voltou pra contar.",
+    comoPegar: "Avaliar uma linha de barcas.",
+    xp: 60,
+    imagem: "barcas",
+  },
+  {
+    id: "todos-os-caminhos",
+    nome: "Todos os caminhos",
+    descricao: "Seis modais, uma cidade só. Você conhece todos.",
+    comoPegar: "Avaliar pelo menos um alvo de cada modal.",
+    xp: 250,
+  },
+  {
+    id: "vigilante",
+    nome: "Vigilante",
+    descricao: "Viu algo errado e não deixou passar.",
+    comoPegar: "Ter uma denúncia considerada procedente.",
+    xp: 80,
+    imagem: "vigilante",
+  },
+  {
+    id: "ceu-de-nota-5",
+    nome: "Céu de nota 5",
+    descricao: "O céu inteiro comemorou com você.",
+    comoPegar: "Descobrir o céu de fogos da nota 5.",
+    xp: 100,
+    oculto: true,
+    imagem: "ceuNota5",
+  },
+  {
+    id: "numero-da-sorte",
+    nome: "Número da sorte",
+    descricao: "Tem linha que já nasce premiada.",
+    comoPegar: "Avaliar uma linha de número repetido.",
+    xp: 50,
+    oculto: true,
+  },
+  {
+    id: "teimoso-do-ponto",
+    nome: "Teimoso do ponto",
+    descricao: "Mesma parada, semana inteira. Respeito.",
+    comoPegar: "Abrir a mesma parada em 7 dias diferentes.",
+    xp: 80,
+    oculto: true,
+  },
+];
+
+export const niveis = [
+  { nivel: 1, titulo: "Turista", xpMinimo: 0 },
+  { nivel: 2, titulo: "Passageiro", xpMinimo: 100 },
+  { nivel: 3, titulo: "Conhecedor de linha", xpMinimo: 250 },
+  { nivel: 4, titulo: "Veterano do ponto", xpMinimo: 500 },
+  { nivel: 5, titulo: "Guia da cidade", xpMinimo: 900 },
+  { nivel: 6, titulo: "Mestre dos modais", xpMinimo: 1400 },
+  { nivel: 7, titulo: "Lenda do transporte", xpMinimo: 2100 },
+  { nivel: 8, titulo: "NoPonto honorário", xpMinimo: 3000 },
+] as const;
+
+export function progressoNivel(xp: number) {
+  let atual: (typeof niveis)[number] = niveis[0];
+  for (const n of niveis) if (xp >= n.xpMinimo) atual = n;
+  const proximo = niveis.find((n) => n.xpMinimo > xp) ?? null;
+  const fracao = proximo
+    ? (xp - atual.xpMinimo) / (proximo.xpMinimo - atual.xpMinimo)
+    : 1;
+  return { atual, proximo, fracao: Math.min(1, Math.max(0, fracao)) };
+}
+
+export function xpDosConquistados(conquistados: string[]): number {
+  const ids = new Set(conquistados);
+  return trofeus.filter((t) => ids.has(t.id)).reduce((s, t) => s + t.xp, 0);
+}
