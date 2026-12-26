@@ -1,8 +1,10 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
+import { registrarAberturaLinha } from "@/src/features/conquistas/acoesConquistas";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
+import { AvaliacoesLinhaParada } from "@/src/components/AvaliacoesSecao";
 import SecaoRecolhivel from "@/src/components/ui/SecaoRecolhivel";
 import { ALTURA_NAVBAR, alturaTotalNavBar } from "@/src/constants/navegacao";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
@@ -91,7 +93,9 @@ import {
   Bus,
   Camera,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  Flag,
   Footprints,
   ListFilter,
   MapPinned,
@@ -585,7 +589,7 @@ function PoisLista({ resposta, paradaAtual, modalAtual, aoClicarPoi, aoMudancaMa
       {/* A margem fica no ScrollView, nao so no conteudo: assim os
           chips sao cortados na margem da tela ao rolar, sem ir ate
           a ponta. O padding do conteudo sai para nao dobrar a margem. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 0 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
+      <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} style={{ marginHorizontal: 0 }} contentContainerStyle={{ paddingBottom: 10, gap: 8 }}>
         {[{ grupo: null as GrupoPoi | null, rotulo: "Todos", quantidade: base.length }, ...grupos].map((opcao) => {
           const ativa = grupo === opcao.grupo;
           const Icone = opcao.grupo === "transporte"
@@ -930,6 +934,18 @@ const Linhas = () => {
     null,
   );
   const categoriaBusca = normalizarModal(modal) ?? "onibus";
+  // Sinal local das conquistas ocultas de abrir linha.
+  useEffect(() => {
+    if (!linhaSelecionada) return;
+    registrarAberturaLinha({
+      linhaId: String(linhaSelecionada.linha.id),
+      modal: categoriaBusca,
+      favorita: favoritos.linhas.some(
+        (item) => String(item.linhaId) === String(linhaSelecionada.linha.id),
+      ),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhaSelecionada?.linha.id]);
   useEffect(() => {
     if (!jaFocou) return;
     let active = true;
@@ -1163,6 +1179,16 @@ const Linhas = () => {
       linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome, modalAtual, true);
   }, [linhaSelecionada, modalAtual, isFocused, garantirItinerario]);
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
+  useEffect(() => {
+    if (!linhaSelecionada || !sentidoSelecionado) return;
+    registrarAberturaLinha({
+      linhaId: String(linhaSelecionada.linha.id),
+      modal: categoriaBusca,
+      favorita: false,
+      sentidoId: sentidoSelecionado,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentidoSelecionado]);
 
   // ─── Ao selecionar sentido: carrega POIs ─────────────────────────────────
   // Ligado por padrao; com EXPO_PUBLIC_POIS_LINHA_ENABLED=false a
@@ -2006,14 +2032,6 @@ const Linhas = () => {
                     />
                   )}
 
-                  <Pressable accessibilityRole="button" accessibilityLabel="Algo errado nesta linha? Avisar o NoPonto"
-                    onPress={() => setReporteLinhaAberto(true)}
-                    style={{ minHeight: 44, justifyContent: "center", alignItems: "center", marginTop: 8 }}>
-                    <Text style={{ color: cores.textoSecundario, fontSize: 13, fontWeight: "600" }}>
-                      Algo errado nesta linha? Avisar
-                    </Text>
-                  </Pressable>
-
                   {POIS_LINHA_ENABLED &&
                     (carregandoPois ? (
                       <PoisSkeleton />
@@ -2028,6 +2046,70 @@ const Linhas = () => {
                         scrollDown={scrollDown}
                       />
                     ))}
+
+                  {/* Avaliações fecham o conteúdo da linha, logo
+                      antes do card de reporte, com abas Linha e
+                      Parada atual. Os alvos são o linhaId estável
+                      (com o modal) e o id da parada selecionada, não
+                      os nomes exibidos. */}
+                  <AvaliacoesLinhaParada
+                    linhaAlvoId={linhaSelecionada.linha.id}
+                    modal={modalAtual ?? undefined}
+                    codigoLinha={linhaSelecionada.linha.codigo}
+                    paradaAtual={paradaAtual}
+                    style={{ marginHorizontal: 20, marginTop: 16 }}
+                  />
+
+                  {/* Reporte da linha fecha a tela, depois de todas as
+                      seções: card discreto, toque abre o formulário já
+                      com o contexto desta linha. */}
+                  <PressablePadrao
+                    accessibilityRole="button"
+                    accessibilityLabel="Algo errado nesta linha? Avisar o NoPonto"
+                    onPress={() => setReporteLinhaAberto(true)}
+                    style={{
+                      marginHorizontal: 20,
+                      marginTop: 16,
+                      padding: 14,
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: cores.bordaSuave,
+                      backgroundColor: cores.fundoCard,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 40,
+                        height: 40,
+                        borderRadius: 12,
+                        backgroundColor: cores.fundoSecundario,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Flag size={20} color={cores.iconePrimario} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          fontWeight: "700",
+                          color: cores.textoPrimario,
+                        }}
+                      >
+                        Algo errado nesta linha?
+                      </Text>
+                      <Text
+                        style={{ fontSize: 12, color: cores.textoSecundario }}
+                      >
+                        Avisar o NoPonto e ajudar a corrigir as informações
+                      </Text>
+                    </View>
+                    <ChevronRight size={18} color={cores.textoSecundario} />
+                  </PressablePadrao>
                 </Animated.View>
               )}
             </>

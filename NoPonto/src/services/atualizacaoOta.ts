@@ -29,6 +29,27 @@ export function otaDisponivel(): boolean {
   return !!updates && updates.isEnabled && !__DEV__;
 }
 
+export type IdentidadeOta = {
+  canal: string | null;
+  runtimeVersion: string | null;
+  updateId: string | null;
+  embutido: boolean;
+};
+
+// Identidade que o binario realmente usa para pedir update. A versao
+// exibida no app vem do JavaScript e muda com OTA; canal e runtime
+// sao do APK instalado e nao mudam quando um pacote novo entra.
+export function identidadeOta(): IdentidadeOta | null {
+  const updates = carregarUpdates();
+  if (!updates) return null;
+  return {
+    canal: updates.channel ?? null,
+    runtimeVersion: updates.runtimeVersion ?? null,
+    updateId: updates.updateId ?? null,
+    embutido: updates.isEmbeddedLaunch,
+  };
+}
+
 export async function verificarOta(): Promise<boolean> {
   const updates = carregarUpdates();
   if (!updates || !otaDisponivel()) return false;

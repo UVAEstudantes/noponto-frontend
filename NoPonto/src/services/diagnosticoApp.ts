@@ -142,7 +142,10 @@ export async function coletarDiagnosticoV2(): Promise<DiagnosticoV2Reporte> {
     if (updates) {
       if (updates.channel) diagnostico.canalOta = updates.channel;
       if (updates.updateId) diagnostico.updateIdOta = updates.updateId;
-      if (!diagnostico.runtimeVersion && updates.runtimeVersion)
+      // A runtime do binario vence a do JavaScript: depois de um OTA,
+      // o app.config.js ja traz a runtime nova, mas quem pede update
+      // continua sendo o APK instalado, com a runtime dele.
+      if (updates.runtimeVersion)
         diagnostico.runtimeVersion = updates.runtimeVersion;
     }
   } catch { /* segue sem */ }

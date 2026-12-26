@@ -24,6 +24,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 
 type TabRoute = "/perfil" | "/favoritos" | "/" | "/linhas" | "/configuracao";
 type TabItem = {
@@ -107,6 +108,21 @@ export function NavBarIndicator({
 export default function NavBar() {
   const pathname = usePathname();
   const [mapFeedback, setMapFeedback] = useState(0);
+  // Conquista oculta do botao do mapa: 25 toques dentro de 30s.
+  // Conta so toque no botao central, sem atrapalhar a navegacao;
+  // fora da janela a contagem recomeca.
+  const toquesMapa = useRef<number[]>([]);
+  const contarToqueMapa = () => {
+    const agora = Date.now();
+    toquesMapa.current = [
+      ...toquesMapa.current.filter((em) => agora - em <= 30_000),
+      agora,
+    ];
+    if (toquesMapa.current.length >= 25) {
+      toquesMapa.current = [];
+      void registrarAcaoConquista({ tipo: "botao-mapa" });
+    }
+  };
   // Selecao otimista: o indicador responde no toque, sem esperar a rota
   // trocar e a tela destino renderizar.
   const [rotaOtimista, setRotaOtimista] = useState<TabRoute | null>(null);
@@ -224,7 +240,7 @@ export default function NavBar() {
               <Pressable
                 onPressIn={() => navegarPara(tab.href)}
                 onPress={() => {
-                  if (central) setMapFeedback((value) => value + 1);
+                  if (central) { setMapFeedback((value) => value + 1); contarToqueMapa(); }
                   navegarPara(tab.href);
                 }}
                 accessibilityRole="tab"

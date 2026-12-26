@@ -2306,15 +2306,14 @@ window.centerOnUser=function(ciclar){
   var distancia=centro?distanceMeters({lat:centro.lat,lng:centro.lng},pos):Infinity;
   var bearingAlvoAtual=modoDirecao&&userHeading!==null?userHeading:0;
   var enquadrado=distancia<30&&Math.abs(zoomAtual-zoomAlvo)<0.25&&Math.abs(deltaAngulo(bearingAtual,bearingAlvoAtual))<0.5;
-  // Clique repetido ja em foco alterna o tipo, como antes:
-  // padrao -> perto -> longe -> navegacao (na altura padrao) -> padrao.
-  // Com a navegacao ligada pelo card em perto/longe, o clique avanca a
-  // altura mantendo a navegacao e so desliga ao voltar ao padrao.
+  // Clique repetido ja em foco so cicla a altura:
+  // padrao -> perto -> longe -> padrao. Navegacao nunca liga nem
+  // desliga pelo clique; ela e escolha do card (segurar o botao) e
+  // continua ligada ao trocar de altura.
   if(ciclar===true&&autoFollow&&enquadrado){
-    if(nivel===2&&modoDirecao){modoDirecao=false;}
-    else if(nivel===2){nivel=1;}
+    if(nivel===2){nivel=1;}
     else if(nivel===1){nivel=3;}
-    else{nivel=2;modoDirecao=true;}
+    else{nivel=2;}
     nivelZoomUsuario=nivel;
     rumoCamera=modoDirecao?bearingAtual:null;
     zoomAlvo=zoomDoNivelUsuario(nivel,base);

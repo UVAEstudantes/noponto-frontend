@@ -400,4 +400,17 @@ test('fogos leves e cenario estavel: estouro unico, confete sem padrao', () => {
   // Estilos da janela expandida com dependencias fechadas: lancar
   // fogo re-renderiza o ceu e nao pode reaplicar a janela na cena.
   assert.match(form, /\[inicio\.x, inicio\.y, inicio\.largura, inicio\.altura, larguraFolha, alturaFolha\]/);
+  // Chuva/confete no Reanimated e memoizados: no Animated do React
+  // Native cada particula tinha ciclo e interpolacoes proprias e a
+  // cena engasgava e sumia, mesmo com o resto do app normal.
+  assert.match(form, /const ParticulaClima = memo\(function ParticulaClima/);
+  assert.match(form, /const BancoNeblina = memo\(function BancoNeblina/);
+  assert.match(form, /const RelampagoNota = memo\(function RelampagoNota/);
+  assert.doesNotMatch(form, /function ParticulaClima[\s\S]{0,3000}Animated\.loop/);
+  assert.doesNotMatch(form, /function BancoNeblina[\s\S]{0,2000}Animated\.loop/);
+  // Menos particulas, mesmo desenho, e a cena escondida do card nao
+  // anima atras do ceu expandido.
+  assert.match(form, /nota === 1 \? 16 : nota === 2 \? 11 : nota === 4 \? 10 : nota === 5 \? 14/);
+  assert.match(form, /Array\.from\(\{ length: 18 \}/);
+  assert.match(form, /semParticulas=\{esmaecer\}/);
 });

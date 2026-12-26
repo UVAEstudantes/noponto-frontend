@@ -545,7 +545,7 @@ export default function RadarEsperaSection({ controle: c, solicitacaoAbrir = 0, 
           </View>
         </View>
         {tutorialRadar && <TutorialOverlay host="radar" docked />}
-        <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
+        <ScrollView ref={scrollRef} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: 24 }}>
           {confirmacaoSalva && <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: cores.sucesso }}>
             <Check size={17} strokeWidth={3} color="#FFFFFF" />
             <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>Alterações do Radar salvas</Text>

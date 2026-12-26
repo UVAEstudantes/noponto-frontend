@@ -3,7 +3,7 @@ import { GatewayFooter } from "../src/components/GatewayStatus";
 import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, ScrollView, Text, View } from "react-native";
+import { Linking, ScrollView, Share, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,6 +13,7 @@ import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
   ArrowRight,
@@ -32,6 +33,7 @@ import {
   Moon,
   Palette,
   Radar,
+  Share2,
   Sparkles,
   Sun,
   Type,
@@ -39,6 +41,7 @@ import {
 } from "lucide-react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import IndicadoresConfiguracao from "@/src/components/indicadoresConfiguracao";
+import ContaPerfil from "@/src/features/perfil/ContaPerfil";
 import { AtualizacaoConfiguracao } from "@/src/components/AtualizacaoConfiguracao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
 import {
@@ -661,6 +664,7 @@ const Configuracao = () => {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
         contentContainerStyle={{
           paddingHorizontal: 20,
@@ -1048,6 +1052,13 @@ const Configuracao = () => {
 
         <TituloSecao
           cores={cores}
+          titulo="Conta"
+          descricao="Login, senha, código de segurança, sair e apagar. O perfil público ou privado fica na tela Perfil."
+        />
+        <ContaPerfil />
+
+        <TituloSecao
+          cores={cores}
           titulo="Ajuda"
           descricao="Aprenda a aproveitar o NoPonto e fale com a gente."
         />
@@ -1309,6 +1320,43 @@ const Configuracao = () => {
                 }}
               >
                 Problema, pergunta, linha faltando ou sugestão: conte direto pelo app.
+              </Text>
+            </View>
+            <ArrowRight size={18} color={cores.iconeSecundario} />
+          </View>
+        </PressablePadrao>
+
+        <PressablePadrao
+          accessibilityRole="button"
+          accessibilityLabel="Compartilhar o NoPonto"
+          onPress={() => {
+            void Share.share({
+              title: "NoPonto",
+              message:
+                "Uso o NoPonto para saber onde está meu transporte no Rio: ônibus, BRT, VLT, trem, metrô e barcas, com Radar de espera. Vale conhecer! https://uvaestudantes.github.io/noponto-website/",
+            }).then((resultado) => {
+              if (resultado.action === Share.sharedAction) {
+                void registrarAcaoConquista({ tipo: "compartilhar" });
+              }
+            }).catch(() => {});
+          }}
+          semEscala
+          style={{
+            marginTop: 10, padding: 16, borderRadius: 20, borderWidth: 1,
+            borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard,
+          }}
+        >
+          <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
+            <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: "center",
+              justifyContent: "center", backgroundColor: cores.fundoPrimarioSuave, flexShrink: 0 }}>
+              <Share2 size={22} color={cores.textoDestaque} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
+                Compartilhar o NoPonto
+              </Text>
+              <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>
+                Passa pra frente: manda pra quem vive esperando no ponto.
               </Text>
             </View>
             <ArrowRight size={18} color={cores.iconeSecundario} />

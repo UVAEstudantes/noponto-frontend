@@ -6,6 +6,7 @@ import { RadarProgramadoGlobal } from '../src/components/RadarProgramadoGlobal';
 import { ReportesPendentes } from '../src/components/ReportesPendentes';
 import { FronteiraErro } from '../src/components/FronteiraErro';
 import { ToastAcaoHost } from '../src/components/ui/ToastAcao';
+import { CelebracaoConquistasHost } from '../src/features/conquistas/ResumoConquistas';
 import { TutorialProvider, useTutorial } from '@/src/components/tutorial/TutorialProvider';
 import TutorialOverlay from '@/src/components/tutorial/TutorialOverlay';
 import NavBar from "@/src/components/NavBar";
@@ -29,6 +30,7 @@ import "../global.css";
 import { instalarCapturaErrosDiagnostico } from "@/src/services/diagnosticoApp";
 import { registrarCanalECategoriaAvisoPrevio } from "@/src/services/avisoPrevioCanalCategoria";
 import { garantirEnrollmentsPush } from "@/src/services/pushEnrollment";
+import { iniciarSincronizacaoFavoritos } from "@/src/services/favoritosAparelho";
 import { funcionalidadeDaRota, registrarEventoDiagnostico } from "@/src/services/diagnostico";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -97,6 +99,8 @@ const ConteudoLayout = () => {
         await m?.radarRemotoAndroid.reconciliar().catch(() => {});
       }
       await garantirEnrollmentsPush({ solicitarPermissao: false });
+      // Favoritos da conta: retoma a sincronização e a fila offline.
+      await iniciarSincronizacaoFavoritos().catch(() => {});
     })().catch(() => {});
   }, [opening]);
   useEffect(() => {
@@ -177,6 +181,7 @@ const ConteudoLayout = () => {
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} mapaPronto={mapReady} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
       <ToastAcaoHost />
+      <CelebracaoConquistasHost />
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />

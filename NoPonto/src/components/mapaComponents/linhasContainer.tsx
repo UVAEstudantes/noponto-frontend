@@ -789,7 +789,7 @@ function LinhasContainer({
         </View>}
 
         {/* Lista */}
-        <ScrollView ref={listRef}
+        <ScrollView ref={listRef} keyboardShouldPersistTaps="handled"
           key={visualizacaoFavoritos ? "favoritos" : "modal"}
           style={{ flex: 1 }}
           contentContainerStyle={{

@@ -8,6 +8,8 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
   const react = { ...React,
     useState(initial) { const i=index++; if (!(i in slots)) slots[i]=typeof initial === 'function' ? initial() : initial; return [slots[i], value => { slots[i]=typeof value==='function' ? value(slots[i]) : value; }]; },
     useRef(initial) { const i=index++; return slots[i] ??= {current:initial}; },
+    useCallback(fn) { return fn; },
+    useMemo(fn) { return fn(); },
     useEffect(fn,deps) { const i=index++; const prev=slots[i]; if (!prev || deps.some((v,n) => v !== prev.deps[n])) { const next={deps}; slots[i]=next; effects.push(()=>{prev?.cleanup?.();next.cleanup=fn();}); } },
   };
   const visual = { cores: { textoPrimario:'#1E1E1E', textoSecundario:'#596575', sucesso:'#038B0F' }, texto:{},secundario:{color:'#596575'},card:{} };
@@ -56,7 +58,7 @@ function harness(relative, overrides = {}, width = 360, fontScale = 1) {
     '../ui/Interruptor': {__esModule:true,default:'Interruptor'},
     '@/src/components/ui/Skeleton': {__esModule:true,default:'Skeleton'},
     'expo-constants': {__esModule:true,default:{expoConfig:{extra:{radarRemoteEnabled:true}}}},
-    'expo-router': {router:{navigate(){}}},
+    'expo-router': {router:{navigate(){}},useFocusEffect(){}},
     '@react-navigation/native': {useIsFocused:()=>true},
     '@/src/services/radarAvisoPrevio': {assinarAberturaRadarProgramado:()=>()=>{}},
     '@/src/services/rotinasDemo': moduloReal('src/services/rotinasDemo.ts'),

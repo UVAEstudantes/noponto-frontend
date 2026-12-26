@@ -1,15 +1,18 @@
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Star, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
+import { Annoyed, Bell, BookOpen, Bug, Bus, Check, ChevronDown, CircleHelp, Clock, Flag, Frown, HelpCircle, Laugh, Lightbulb, Map as MapIcon, MapPin, Meh, MessageCircle, Palette, Route, Send, ShieldCheck, Smile, Sparkles, Ticket, TrainFront, Wrench, Zap } from 'lucide-react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Reanimated, {
   cancelAnimation, Easing as EasingReanimated, interpolate, runOnJS,
-  useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
+  useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 import BotaoFechar from './ui/BotaoFechar';
 import PressablePadrao from './ui/PressablePadrao';
+import GradeOpcoes from './ui/GradeOpcoes';
+import Segmentado from './ui/Segmentado';
+import EstrelasNota from './ui/EstrelasNota';
 import Interruptor from './ui/Interruptor';
 import TextoDeslizante from './ui/TextoDeslizante';
 import { useMovimentoReduzido } from './demo/InterfaceDemo';
@@ -84,57 +87,9 @@ const ICONES_CATEGORIA: Record<string, typeof Clock> = {
   outro: CircleHelp,
 };
 
-// Categoria em grade de tiles com icone, no mesmo desenho dos cards de
-// tipo: selecionado acende no amarelo com selo de check, os demais
-// ficam quietos. Nada de balao solto na tela.
-function TileCategoria({ rotulo, valor, selecionado, aoEscolher, cores }: {
-  rotulo: string;
-  valor: string;
-  selecionado: boolean;
-  aoEscolher: () => void;
-  cores: ReturnType<typeof useTema>['cores'];
-}) {
-  const Icone = ICONES_CATEGORIA[valor] ?? CircleHelp;
-  // Sem animacao de entrada: tile aparece pronto ao trocar de tipo.
-  // A entrada escalonada piscava porque o movimento reduzido resolve
-  // async em cada tile e reiniciava a animacao em tempos diferentes.
-  return (
-    <View style={{ flexBasis: '47%', flexGrow: 1 }}>
-      <PressablePadrao
-        accessibilityRole="radio"
-        accessibilityState={{ selected: selecionado }}
-        accessibilityLabel={rotulo}
-        onPress={() => { hapticTick(); aoEscolher(); }}
-        style={({ pressed }) => [styles.tileCategoria, {
-          backgroundColor: selecionado ? cores.fundoPrimario : cores.fundoSecundario,
-          borderColor: selecionado ? cores.fundoPrimario : cores.borda,
-          transform: [{ scale: pressed ? 0.96 : 1 }],
-        }]}
-      >
-        <View style={[styles.iconeCategoria, {
-          backgroundColor: selecionado ? 'rgba(0,0,0,0.10)' : cores.fundoCard,
-        }]}>
-          <Icone size={17} color={selecionado ? cores.textoSobrePrimario : cores.textoDestaque} strokeWidth={2} />
-        </View>
-        <Text
-          numberOfLines={2}
-          style={[styles.textoCategoria, {
-            color: selecionado ? cores.textoSobrePrimario : cores.textoPrimario,
-          }]}
-        >
-          {rotulo}
-        </Text>
-        {selecionado && (
-          <View style={styles.seloCategoria}>
-            <Check size={11} color={cores.fundoPrimario} strokeWidth={3.5} />
-          </View>
-        )}
-      </PressablePadrao>
-    </View>
-  );
-}
-
-function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
+// Categoria em grade de tiles com icone: mesma grade compartilhada
+// da denuncia, selecionado acende no amarelo com selo de check.
+function GradeCategorias({ opcoes, valor, aoEscolher, rotuloGrupo }: {
   opcoes: { valor: string; rotulo: string }[];
   valor?: string;
   aoEscolher: (valor: string) => void;
@@ -142,88 +97,15 @@ function GradeCategorias({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
   rotuloGrupo: string;
 }) {
   return (
-    <View style={styles.gradeCategorias} accessibilityLabel={rotuloGrupo}>
-      {opcoes.map(opcao => (
-        <TileCategoria
-          key={opcao.valor}
-          rotulo={opcao.rotulo}
-          valor={opcao.valor}
-          selecionado={valor === opcao.valor}
-          aoEscolher={() => aoEscolher(opcao.valor)}
-          cores={cores}
-        />
-      ))}
-    </View>
-  );
-}
-
-// Escolha curta (quando, frequencia, impacto) em trilho segmentado: o
-// amarelo desliza ate a opcao com mola contida, igual aos selects das
-// configuracoes, sem check redundante.
-function Segmentado<T extends string>({ opcoes, valor, aoEscolher, cores, rotuloGrupo }: {
-  opcoes: { valor: T; rotulo: string }[];
-  valor?: T;
-  aoEscolher: (valor: T) => void;
-  cores: ReturnType<typeof useTema>['cores'];
-  rotuloGrupo: string;
-}) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const [largura, setLargura] = useState(0);
-  const indice = opcoes.findIndex(opcao => opcao.valor === valor);
-  const larguraSegmento = largura > 0 ? (largura - 8) / opcoes.length : 0;
-  const posicao = useRef(new Animated.Value(0)).current;
-  const posicionado = useRef(false);
-  useEffect(() => {
-    if (indice < 0 || larguraSegmento === 0) return;
-    const alvo = indice * larguraSegmento;
-    if (!posicionado.current || movimentoReduzido) {
-      posicao.setValue(alvo);
-      posicionado.current = true;
-      return;
-    }
-    Animated.spring(posicao, {
-      toValue: alvo, damping: 20, stiffness: 260, mass: 0.7,
-      useNativeDriver: true,
-    }).start();
-  }, [indice, larguraSegmento, movimentoReduzido, posicao]);
-  return (
-    <View
-      accessibilityLabel={rotuloGrupo}
-      onLayout={e => setLargura(e.nativeEvent.layout.width)}
-      style={[styles.segmentado, { backgroundColor: cores.fundoSecundario }]}
-    >
-      {indice >= 0 && larguraSegmento > 0 && (
-        <Animated.View style={[styles.segmentadoIndicador, {
-          width: larguraSegmento, backgroundColor: cores.fundoPrimario,
-          transform: [{ translateX: posicao }],
-        }]} />
-      )}
-      {opcoes.map(opcao => {
-        const selecionado = valor === opcao.valor;
-        return (
-          <PressablePadrao
-            key={opcao.valor}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: selecionado }}
-            accessibilityLabel={opcao.rotulo}
-            onPress={() => { hapticTick(); aoEscolher(opcao.valor); }}
-            style={({ pressed }) => [styles.segmentadoOpcao, {
-              transform: [{ scale: pressed ? 0.96 : 1 }],
-            }]}
-          >
-            <Text
-              numberOfLines={1}
-              style={[styles.textoSegmentado, {
-                color: selecionado ? cores.textoSobrePrimario : cores.textoSecundario,
-                fontWeight: selecionado ? '800' : '600',
-              }]}
-            >
-              {opcao.rotulo}
-            </Text>
-          </PressablePadrao>
-        );
-      })}
-    </View>
+    <GradeOpcoes
+      opcoes={opcoes.map(opcao => ({
+        ...opcao,
+        Icone: ICONES_CATEGORIA[opcao.valor] ?? CircleHelp,
+      }))}
+      valor={valor}
+      aoEscolher={aoEscolher}
+      rotuloGrupo={rotuloGrupo}
+    />
   );
 }
 
@@ -268,7 +150,7 @@ const CENAS_NOTA: Record<number, {
 };
 
 // Ceu em degrade ocupando o card inteiro, atras de todo o desenho.
-function CeuNota({ cores }: { cores: [string, string] }) {
+const CeuNota = memo(function CeuNota({ cores }: { cores: [string, string] }) {
   return (
     <Svg
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}
@@ -284,10 +166,10 @@ function CeuNota({ cores }: { cores: [string, string] }) {
       <Rect x="0" y="0" width="400" height="170" fill="url(#ceuNota)" />
     </Svg>
   );
-}
+});
 
 // Lua cheia trabalhada: halo, disco com degrade, mares e crateras.
-function LuaCheia({ tamanho, id }: { tamanho: number; id: string }) {
+const LuaCheia = memo(function LuaCheia({ tamanho, id }: { tamanho: number; id: string }) {
   return (
     <Svg width={tamanho} height={tamanho} viewBox="0 0 120 120">
       <Defs>
@@ -314,11 +196,11 @@ function LuaCheia({ tamanho, id }: { tamanho: number; id: string }) {
       <Circle cx="60" cy="60" r="34" fill="none" stroke="rgba(255,240,190,0.65)" strokeWidth="1.6" />
     </Svg>
   );
-}
+});
 
 // Sol suave, o mesmo da nota 3: disco palido com halo largo dissolvido,
 // sem raios nem contorno. Nas notas 4 e 5 ele so ganha um pouco de cor.
-function SolSuave({ tamanho, forte = false }: { tamanho: number; forte?: boolean }) {
+const SolSuave = memo(function SolSuave({ tamanho, forte = false }: { tamanho: number; forte?: boolean }) {
   return (
     <Svg width={tamanho} height={tamanho} viewBox="0 0 160 160">
       <Defs>
@@ -337,12 +219,12 @@ function SolSuave({ tamanho, forte = false }: { tamanho: number; forte?: boolean
       <Circle cx="80" cy="80" r="34" fill={`url(#${forte ? 'discoSolForte' : 'discoSolSuave'})`} opacity="0.92" />
     </Svg>
   );
-}
+});
 
 // Nuvem desenhada com volume: bojos de tamanhos diferentes sobre uma
 // base larga, degrade do realce pra sombra e contorno suave embaixo,
 // pra parecer nuvem de verdade e nao um balao chapado.
-function NuvemDesenhada({ largura, cor, realce, sombra }: {
+const NuvemDesenhada = memo(function NuvemDesenhada({ largura, cor, realce, sombra }: {
   largura: number; cor: string; realce: string; sombra: string;
 }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -369,7 +251,7 @@ function NuvemDesenhada({ largura, cor, realce, sombra }: {
       <Ellipse cx="108" cy="94" rx="62" ry="8" fill={sombra} opacity="0.5" />
     </Svg>
   );
-}
+});
 
 // Nuvem passando: ja nasce visivel dentro do card (fase inicial) e
 // atravessa sem pausa entre uma volta e outra, cada camada numa
@@ -381,7 +263,7 @@ function NuvemDesenhada({ largura, cor, realce, sombra }: {
 // expandida a nuvem voltava pra posicao inicial a cada fogo lancado
 // (o pai re-renderiza e reaplica a janela), ficando indo e voltando
 // sem parar; no card, sem janela em volta, nao acontecia.
-function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440, movimentoReduzido }: {
+const NuvemPassando = memo(function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra, opacidade = 1, alcance = 440, movimentoReduzido }: {
   topo: number; largura: number; duracao: number; fase?: number;
   cor: string; realce: string; sombra: string; opacidade?: number; alcance?: number;
   movimentoReduzido: boolean;
@@ -421,7 +303,7 @@ function NuvemPassando({ topo, largura, duracao, fase = 0.4, cor, realce, sombra
       <NuvemDesenhada largura={largura} cor={cor} realce={realce} sombra={sombra} />
     </Reanimated.View>
   );
-}
+});
 
 // Estrelas fixas do ceu da noite, posicoes desenhadas uma a uma.
 const ESTRELAS_CEU: { x: string; y: number; r: number; o: number }[] = [
@@ -431,7 +313,7 @@ const ESTRELAS_CEU: { x: string; y: number; r: number; o: number }[] = [
   { x: '66%', y: 14, r: 1.4, o: 0.7 }, { x: '12%', y: 86, r: 1.3, o: 0.5 },
   { x: '88%', y: 96, r: 1.5, o: 0.6 }, { x: '94%', y: 30, r: 1.2, o: 0.55 },
 ];
-function EstrelasCeu() {
+const EstrelasCeu = memo(function EstrelasCeu() {
   return (
     <>
       {ESTRELAS_CEU.map((estrela, ordem) => (
@@ -446,7 +328,7 @@ function EstrelasCeu() {
       ))}
     </>
   );
-}
+});
 
 const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA', '#FB7185', '#FACC15'];
 
@@ -457,8 +339,7 @@ const CORES_CONFETE = ['#F59E0B', '#38BDF8', '#34D399', '#F472B6', '#A78BFA', '#
 // sincronizada. O atraso entra so na primeira volta: atraso dentro do
 // loop fazia a particula sumir um tempo a cada ciclo, e era isso que
 // apagava nuvem e confete da tela de tempos em tempos.
-function ParticulaClima({ nota, quedaMaxima = 210 }: { nota: number; ordem?: number; quedaMaxima?: number }) {
-  const progresso = useRef(new Animated.Value(0)).current;
+const ParticulaClima = memo(function ParticulaClima({ nota, quedaMaxima = 210 }: { nota: number; ordem?: number; quedaMaxima?: number }) {
   const desenho = useMemo(() => {
     const sorteio = (minimo: number, maximo: number) =>
       minimo + Math.random() * (maximo - minimo);
@@ -480,67 +361,76 @@ function ParticulaClima({ nota, quedaMaxima = 210 }: { nota: number; ordem?: num
     // Sorteio uma vez por montagem: re-render nao reposiciona ninguem.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Reanimated na thread de UI, um worklet so por particula: no
+  // Animated do React Native cada particula tinha valor, ciclo e
+  // cinco interpolacoes proprias, e com chuva/confete somados aos
+  // fogos a cena inteira engasgava e sumia no aparelho. Memoizada,
+  // toque repetido no formulario nao re-renderiza particula nenhuma.
+  const progresso = useSharedValue(desenho.fase);
   useEffect(() => {
     // Primeira volta parcial a partir da fase sorteada, depois voltas
     // inteiras sem atraso nenhum entre elas.
-    progresso.setValue(desenho.fase);
-    const ciclo = Animated.sequence([
-      Animated.timing(progresso, {
-        toValue: 1, duration: desenho.duracao * (1 - desenho.fase),
-        easing: Easing.linear, useNativeDriver: true,
+    progresso.value = desenho.fase;
+    progresso.value = withSequence(
+      withTiming(1, {
+        duration: desenho.duracao * (1 - desenho.fase),
+        easing: EasingReanimated.linear,
       }),
-      Animated.loop(Animated.sequence([
-        Animated.timing(progresso, { toValue: 0, duration: 0, useNativeDriver: true }),
-        Animated.timing(progresso, {
-          toValue: 1, duration: desenho.duracao,
-          easing: Easing.linear, useNativeDriver: true,
-        }),
-      ])),
-    ]);
-    ciclo.start();
-    return () => ciclo.stop();
+      withRepeat(
+        withSequence(
+          withTiming(0, { duration: 0 }),
+          withTiming(1, {
+            duration: desenho.duracao, easing: EasingReanimated.linear,
+          }),
+        ),
+        -1,
+        false,
+      ),
+    );
+    return () => cancelAnimation(progresso);
   }, [desenho, progresso]);
-  const queda = progresso.interpolate({ inputRange: [0, 1], outputRange: [-24, quedaMaxima] });
-  const opacidade = progresso.interpolate({
-    inputRange: [0, 0.08, 0.88, 1],
-    outputRange: [0, desenho.opacidadeMaxima, desenho.opacidadeMaxima, 0],
-  });
-  // Balanco lateral de ida e volta: confete nao cai em linha reta.
-  const balanco = progresso.interpolate({
-    inputRange: [0, 0.25, 0.5, 0.75, 1],
-    outputRange: [0, desenho.balanco, 0, -desenho.balanco, 0],
-  });
+  const estilo = useAnimatedStyle(() => {
+    const p = progresso.value;
+    // Balanco lateral de ida e volta: confete nao cai em linha reta.
+    const balanco = interpolate(
+      p, [0, 0.25, 0.5, 0.75, 1],
+      [0, desenho.balanco, 0, -desenho.balanco, 0],
+    );
+    return {
+      opacity: interpolate(
+        p, [0, 0.08, 0.88, 1],
+        [0, desenho.opacidadeMaxima, desenho.opacidadeMaxima, 0],
+      ),
+      transform: [
+        { translateY: interpolate(p, [0, 1], [-24, quedaMaxima]) },
+        { translateX: balanco },
+        { rotate: nota <= 2 ? '14deg' : `${p * desenho.giro}deg` },
+        // Confete vira de lado como papel de verdade no ar.
+        { scaleX: nota <= 2 ? 1 : interpolate(p, [0, 0.25, 0.5, 0.75, 1], [1, 0.25, 1, 0.25, 1]) },
+      ],
+    };
+  }, [desenho, nota, quedaMaxima]);
   if (nota <= 2) {
     // Gota de chuva: risco curto inclinado descendo rapido.
     return (
-      <Animated.View pointerEvents="none" style={{
+      <Reanimated.View pointerEvents="none" style={[{
         position: 'absolute', top: 0, left: desenho.esquerda,
         width: desenho.largura, height: desenho.altura,
         borderRadius: 1, backgroundColor: 'rgba(186,230,253,0.65)',
-        opacity: opacidade,
-        transform: [{ translateY: queda }, { translateX: balanco }, { rotate: '14deg' }],
-      }} />
+      }, estilo]} />
     );
   }
-  // Confete: pecinha colorida caindo, balancando, girando e virando de
-  // lado (scaleX oscilando), como papel de verdade no ar.
+  // Confete: pecinha colorida caindo, balancando e girando.
   return (
-    <Animated.View pointerEvents="none" style={{
+    <Reanimated.View pointerEvents="none" style={[{
       position: 'absolute', top: 0, left: desenho.esquerda,
       width: desenho.largura,
       height: desenho.redondo ? desenho.largura : desenho.altura,
       borderRadius: desenho.redondo ? desenho.largura / 2 : 2,
       backgroundColor: desenho.cor,
-      opacity: opacidade,
-      transform: [
-        { translateY: queda },
-        { translateX: balanco },
-        { rotate: progresso.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${desenho.giro}deg`] }) },
-        { scaleX: progresso.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: [1, 0.25, 1, 0.25, 1] }) },
-      ],
-    }} />
+    }, estilo]} />
   );
-}
+});
 
 // Fundo da nota 3: amanhecer palido, sol apagado atras da neblina e
 // colinas em camadas no pe do card.
@@ -580,35 +470,37 @@ function FundoNeblina() {
 
 // Banco de neblina: elipses com borda dissolvida derivando devagar,
 // cada camada num ritmo e numa altura, como neblina de verdade.
-function BancoNeblina({ ordem, topo, largura, opacidade, movimentoReduzido }: {
+const BancoNeblina = memo(function BancoNeblina({ ordem, topo, largura, opacidade, movimentoReduzido }: {
   ordem: number; topo: number; largura: number; opacidade: number;
   movimentoReduzido: boolean;
 }) {
-  const deriva = useRef(new Animated.Value(0)).current;
+  const deriva = useSharedValue(0);
   useEffect(() => {
     if (movimentoReduzido) return;
-    const ciclo = Animated.loop(Animated.sequence([
-      Animated.timing(deriva, {
-        toValue: 1, duration: 6500 + ordem * 1400, delay: ordem * 700,
-        easing: Easing.inOut(Easing.sin), useNativeDriver: true,
-      }),
-      Animated.timing(deriva, {
-        toValue: 0, duration: 6500 + ordem * 1400,
-        easing: Easing.inOut(Easing.sin), useNativeDriver: true,
-      }),
-    ]));
-    ciclo.start();
-    return () => ciclo.stop();
-  }, [ordem, movimentoReduzido, deriva]);
-  return (
-    <Animated.View style={{
-      position: 'absolute', top: topo, left: -60, opacity: opacidade,
-      transform: [{
-        translateX: deriva.interpolate({
-          inputRange: [0, 1], outputRange: ordem % 2 ? [90, -30] : [-30, 90],
+    deriva.value = withDelay(
+      ordem * 700,
+      withRepeat(
+        withTiming(1, {
+          duration: 6500 + ordem * 1400,
+          easing: EasingReanimated.inOut(EasingReanimated.sin),
         }),
-      }],
-    }}>
+        -1,
+        true,
+      ),
+    );
+    return () => cancelAnimation(deriva);
+  }, [ordem, movimentoReduzido, deriva]);
+  const estilo = useAnimatedStyle(() => ({
+    transform: [{
+      translateX: interpolate(
+        deriva.value, [0, 1], ordem % 2 ? [90, -30] : [-30, 90],
+      ),
+    }],
+  }), [ordem]);
+  return (
+    <Reanimated.View style={[{
+      position: 'absolute', top: topo, left: -60, opacity: opacidade,
+    }, estilo]}>
       <Svg width={largura} height={largura * 0.22} viewBox="0 0 320 70">
         <Defs>
           <RadialGradient id={`bancoNeblina${ordem}`} cx="50%" cy="50%" r="50%">
@@ -621,32 +513,34 @@ function BancoNeblina({ ordem, topo, largura, opacidade, movimentoReduzido }: {
         <Ellipse cx="190" cy="30" rx="104" ry="30" fill={`url(#bancoNeblina${ordem})`} />
         <Ellipse cx="268" cy="42" rx="72" ry="22" fill={`url(#bancoNeblina${ordem})`} />
       </Svg>
-    </Animated.View>
+    </Reanimated.View>
   );
-}
+});
 
 // Relampago da nota 1: clarao curto de vez em quando, sem piscar a tela.
-function RelampagoNota() {
-  const clarao = useRef(new Animated.Value(0)).current;
+const RelampagoNota = memo(function RelampagoNota() {
+  const clarao = useSharedValue(0);
   useEffect(() => {
-    const ciclo = Animated.loop(Animated.sequence([
-      Animated.delay(2800),
-      Animated.timing(clarao, { toValue: 0.32, duration: 60, useNativeDriver: true }),
-      Animated.timing(clarao, { toValue: 0, duration: 110, useNativeDriver: true }),
-      Animated.delay(140),
-      Animated.timing(clarao, { toValue: 0.20, duration: 50, useNativeDriver: true }),
-      Animated.timing(clarao, { toValue: 0, duration: 160, useNativeDriver: true }),
-    ]));
-    ciclo.start();
-    return () => ciclo.stop();
+    clarao.value = withRepeat(
+      withSequence(
+        withDelay(2800, withTiming(0.32, { duration: 60 })),
+        withTiming(0, { duration: 110 }),
+        withDelay(140, withTiming(0.20, { duration: 50 })),
+        withTiming(0, { duration: 160 }),
+      ),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(clarao);
   }, [clarao]);
+  const estilo = useAnimatedStyle(() => ({ opacity: clarao.value }));
   return (
-    <Animated.View style={{
+    <Reanimated.View style={[{
       position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-      backgroundColor: '#E0F2FE', opacity: clarao,
-    }} />
+      backgroundColor: '#E0F2FE',
+    }, estilo]} />
   );
-}
+});
 
 // Formatos de fogo: os comuns (circulo, anel duplo, estrela) valem em
 // qualquer lugar; gota da logo e veiculos so aparecem no ceu expandido,
@@ -940,11 +834,16 @@ const FogoArtificio = memo(function FogoArtificio({ fogo, alturaBase, movimentoR
   );
 });
 
-const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
+const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido, semParticulas = false }: {
   nota: number;
   movimentoReduzido: boolean;
+  // Ceu expandido aberto: a cena do card esta apagada atras da janela
+  // e nao precisa animar particula nem relampago escondidos.
+  semParticulas?: boolean;
 }) {
-  const totalParticulas = nota === 1 ? 22 : nota === 2 ? 14 : nota === 4 ? 12 : nota === 5 ? 18 : 0;
+  // Menos particulas que a primeira versao (22/14/12/18): o desenho
+  // e o mesmo, mas cada view animada custa no aparelho fraco.
+  const totalParticulas = semParticulas ? 0 : nota === 1 ? 16 : nota === 2 ? 11 : nota === 4 ? 10 : nota === 5 ? 14 : 0;
   return (
     <>
       {nota === 3 ? <FundoNeblina /> : <CeuNota cores={CENAS_NOTA[nota].ceu} />}
@@ -968,7 +867,7 @@ const CenaClimaNota = memo(function CenaClimaNota({ nota, movimentoReduzido }: {
             cor="#24334F" realce="rgba(148,163,184,0.26)" sombra="rgba(0,0,0,0.3)"
             opacidade={0.85}
           />
-          {!movimentoReduzido && <RelampagoNota />}
+          {!movimentoReduzido && !semParticulas && <RelampagoNota />}
         </>
       )}
       {nota === 2 && (
@@ -1044,7 +943,7 @@ const ClimaNota = memo(function ClimaNota({ nota, fogos, alturaCard, movimentoRe
         pointerEvents="none"
         style={[StyleSheet.absoluteFill, { opacity: presenca }]}
       >
-        <CenaClimaNota nota={nota} movimentoReduzido={movimentoReduzido} />
+        <CenaClimaNota nota={nota} movimentoReduzido={movimentoReduzido} semParticulas={esmaecer} />
       </Animated.View>
       {nota === 5 && fogos.map(fogo => (
         <FogoArtificio
@@ -1096,7 +995,7 @@ const FundoCeuExpandido = memo(function FundoCeuExpandido({ alturaFolha, movimen
           cor="#FFFFFF" realce="rgba(255,255,255,0.9)" sombra="rgba(125,211,252,0.3)"
           opacidade={0.7}
         />
-        {!movimentoReduzido && Array.from({ length: 26 }, (_, ordem) => (
+        {!movimentoReduzido && Array.from({ length: 18 }, (_, ordem) => (
           <ParticulaClima
             key={ordem} nota={5} ordem={ordem}
             quedaMaxima={Math.max(320, alturaFolha)}
@@ -1236,38 +1135,6 @@ const REACOES_NOTA: { Icone: typeof Frown; frase: string }[] = [
   { Icone: Laugh, frase: 'Amamos ouvir isso!' },
 ];
 
-// Estrela da nota: cheia e amarelo puro, sem contorno de outra cor;
-// vazia e so o contorno cinza. Ao escolher, as cheias pulam em cascata.
-function EstrelaNota({ cheia, ordem, cores }: {
-  cheia: boolean;
-  ordem: number;
-  cores: ReturnType<typeof useTema>['cores'];
-}) {
-  const movimentoReduzido = useMovimentoReduzido();
-  const escala = useRef(new Animated.Value(1)).current;
-  const anterior = useRef(cheia);
-  useEffect(() => {
-    if (anterior.current === cheia) return;
-    anterior.current = cheia;
-    if (movimentoReduzido || !cheia) return;
-    escala.setValue(0.6);
-    Animated.spring(escala, {
-      toValue: 1, damping: 9, stiffness: 260, delay: ordem * 55,
-      useNativeDriver: true,
-    }).start();
-  }, [cheia, ordem, movimentoReduzido, escala]);
-  return (
-    <Animated.View style={{ transform: [{ scale: escala }] }}>
-      <Star
-        size={30}
-        color={cheia ? cores.fundoPrimario : cores.iconeSecundario}
-        fill={cheia ? cores.fundoPrimario : 'transparent'}
-        strokeWidth={2}
-      />
-    </Animated.View>
-  );
-}
-
 // Nota com reacao: o rosto acompanha a nota, do desapontado ao radiante,
 // entrando com um pulo e leve giro a cada troca.
 const NotaApp = memo(function NotaApp({ nota, aoEscolher, cores }: {
@@ -1289,18 +1156,13 @@ const NotaApp = memo(function NotaApp({ nota, aoEscolher, cores }: {
   return (
     <View style={styles.notaLinha} pointerEvents="box-none">
       <View style={styles.notas} pointerEvents="box-none">
-        {[1, 2, 3, 4, 5].map(valor => (
-          <PressablePadrao
-            key={valor}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: nota === valor }}
-            accessibilityLabel={`Nota ${valor} de 5`}
-            onPress={() => { hapticTick(); aoEscolher(nota === valor ? undefined : valor); }}
-            style={({ pressed }) => [styles.notaBotao, { transform: [{ scale: pressed ? 1.15 : 1 }] }]}
-          >
-            <EstrelaNota cheia={nota !== undefined && valor <= nota} ordem={valor - 1} cores={cores} />
-          </PressablePadrao>
-        ))}
+        <EstrelasNota
+          nota={nota ?? 0}
+          tamanho={30}
+          corCheia={cores.fundoPrimario}
+          corVazia={cores.iconeSecundario}
+          onEscolher={valor => aoEscolher(nota === valor ? undefined : valor)}
+        />
       </View>
       <View
         pointerEvents="none"
@@ -1695,6 +1557,7 @@ export function FormularioReporte({
       rolagem.current?.scrollToEnd({ animated: true });
       return;
     }
+    Keyboard.dismiss();
     guardandoPendente.current = true;
     setErro('');
     setJaGuardado(false);
@@ -2141,17 +2004,6 @@ const styles = StyleSheet.create({
     borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.55)',
     alignItems: 'center', justifyContent: 'center',
   },
-  segmentado: {
-    flexDirection: 'row', borderRadius: 14, padding: 4, position: 'relative',
-  },
-  segmentadoIndicador: {
-    position: 'absolute', top: 4, bottom: 4, left: 4, borderRadius: 10,
-  },
-  segmentadoOpcao: {
-    flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: 4,
-  },
-  textoSegmentado: { fontSize: 12.5 },
   secaoNota: { position: 'relative', overflow: 'hidden' },
   climaNota: {
     position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
@@ -2174,7 +2026,6 @@ const styles = StyleSheet.create({
   ceuExpandidoFecharTexto: { color: '#422006', fontSize: 12, fontWeight: '800' },
   notaLinha: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   notas: { flexDirection: 'row', gap: 2 },
-  notaBotao: { width: 44, height: 48, alignItems: 'center', justifyContent: 'center' },
   reacaoNota: {
     flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 999,
     paddingHorizontal: 12, minHeight: 40,

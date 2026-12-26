@@ -6,6 +6,7 @@ import { useTema } from '../hooks/useTema';
 import {
   baixarOta,
   carregarUpdates,
+  identidadeOta,
   otaDisponivel,
   reiniciarComOta,
   verificarOta,
@@ -13,6 +14,7 @@ import {
 import { mostrarToast } from './ui/ToastAcao';
 
 type Fase = 'ocioso' | 'verificando' | 'baixando' | 'reiniciando';
+type ResultadoVerificacao = 'disponivel' | 'sem-novidade' | 'erro';
 
 // Baixa o pacote OTA mostrando progresso e reinicia com confirmacao
 // visual. Falha nao troca nada: o app segue na versao atual.
@@ -56,13 +58,13 @@ function useFluxoOta() {
     }
   }, []);
 
-  const verificar = useCallback(async (): Promise<boolean> => {
-    if (ocupado.current) return false;
+  const verificar = useCallback(async (): Promise<ResultadoVerificacao> => {
+    if (ocupado.current) return 'erro';
     ocupado.current = true;
     setErro(null);
     setFase('verificando');
     try {
-      return await verificarOta();
+      return (await verificarOta()) ? 'disponivel' : 'sem-novidade';
     } catch (e) {
       // Canal ainda nao publicado no Expo responde 404 e nao e falha
       // de conexao: nomear a causa evita culpar a rede do usuario.
@@ -70,7 +72,7 @@ function useFluxoOta() {
       setErro(semCanal
         ? 'Atualização rápida ainda não publicada para este canal.'
         : 'Não foi possível verificar. Confira a conexão e tente de novo.');
-      return false;
+      return 'erro';
     } finally {
       ocupado.current = false;
       setFase((atual) => (atual === 'verificando' ? 'ocioso' : atual));
@@ -116,8 +118,8 @@ function AtualizacaoOtaHostInterno({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready || verificou.current || !otaDisponivel()) return;
     verificou.current = true;
-    void verificar().then((disponivel) => {
-      if (!disponivel) return;
+    void verificar().then((resultado) => {
+      if (resultado !== 'disponivel') return;
       mostrarToast({
         titulo: 'Atualização disponível',
         descricao: 'Atualiza dentro do app, sem baixar APK novo.',
@@ -166,14 +168,16 @@ export function AtualizacaoOtaConfiguracao() {
 function AtualizacaoOtaConfiguracaoInterno() {
   const { cores } = useTema();
   const { fase, erro, progresso, baixarEAplicar, verificar } = useFluxoOta();
+  const identidade = identidadeOta();
 
   const aoVerificar = async () => {
-    const disponivel = await verificar();
-    if (disponivel) {
+    const resultado = await verificar();
+    if (resultado === 'disponivel') {
       await baixarEAplicar();
-    } else if (!erro) {
+    } else if (resultado === 'sem-novidade') {
       mostrarToast({ tipo: 'sucesso', titulo: 'Nenhuma atualização rápida disponível' });
     }
+    // Erro ja aparece no card; nao vira "nenhuma atualizacao".
   };
   const ocupado = fase !== 'ocioso';
 
@@ -182,6 +186,13 @@ function AtualizacaoOtaConfiguracaoInterno() {
       <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
         Correções de tela e comportamento chegam por atualização rápida, sem baixar APK novo.
       </Text>
+      {!!identidade && (
+        <Text style={[styles.identidade, { color: cores.textoSecundario }]}>
+          Canal {identidade.canal ?? 'sem canal'} · Runtime {identidade.runtimeVersion ?? 'sem runtime'}
+          {' · '}{identidade.embutido ? 'pacote do APK' : 'pacote OTA'}
+          {identidade.updateId ? ` ${identidade.updateId.slice(0, 8)}` : ''}
+        </Text>
+      )}
       {(fase === 'baixando' || fase === 'reiniciando') && (
         <BarraProgresso progresso={progresso} reiniciando={fase === 'reiniciando'} />
       )}
@@ -232,6 +243,7 @@ const styles = StyleSheet.create({
   },
   titulo: { fontSize: 18, fontWeight: '700', textAlign: 'center' },
   descricao: { fontSize: 14, lineHeight: 20 },
+  identidade: { fontSize: 12, lineHeight: 16 },
   erro: { fontSize: 14, lineHeight: 20 },
   config: { gap: 12 },
   trilha: { height: 8, borderRadius: 999, overflow: 'hidden', alignSelf: 'stretch' },

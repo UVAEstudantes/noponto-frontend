@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const configure = require('../app.config.js');
 const base = require('../app.json').expo;
 const profiles = require('../eas.json').build;
+const fs = require('node:fs');
+const path = require('node:path');
 
 function comEnv(env, fn) {
   const keys = ['APP_VARIANT', 'NOPONTO_UPDATE_CHANNEL', 'EAS_BUILD'];
@@ -57,4 +59,15 @@ test('perfis EAS carregam o canal do proprio build', () => {
   for (const nome of ['development', 'preview', 'production']) {
     assert.equal(profiles[nome].env.NOPONTO_UPDATE_CHANNEL, profiles[nome].channel);
   }
+});
+
+test('workflow production publica runtime principal e legada compativel', () => {
+  const workflow = fs.readFileSync(
+    path.join(__dirname, '..', '..', '.github', 'workflows', 'ota.yml'), 'utf8');
+  // APK 1.8.1 com OTA 1.8.2 continua na runtime 1.8.1-beta.
+  assert.match(workflow, /runtime_principal" = "1\.8\.2-beta"/);
+  assert.match(workflow, /runtimes="\$runtime_principal 1\.8\.1-beta"/);
+  assert.match(workflow, /for runtime_publicacao in \$runtimes/);
+  // A config de producao do workflow precisa do Firebase, igual ao APK.
+  assert.match(workflow, /NOPONTO_PRODUCTION_GOOGLE_SERVICES_BASE64/);
 });

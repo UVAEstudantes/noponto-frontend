@@ -16,8 +16,18 @@ exigindo APK novo pelo fluxo atual.
   isolava o APK anterior e nenhum OTA publicado da main alcançava
   quem já tinha o app instalado, que é justamente quem precisa da
   atualização. A runtime só muda junto de mudança nativa, no mesmo
-  PR, nunca no bump de versão da promoção. APK antigo, de runtime
-  anterior, não recebe pacote novo e atualiza pelo APK, como antes.
+  PR, nunca no bump de versão da promoção.
+- Exceção legada atual: o APK 1.8.1-beta tem runtime `1.8.1-beta`
+  (época da policy `appVersion`) e recebeu a 1.8.2 por OTA, então
+  continua pedindo update com a runtime dele mesmo exibindo a
+  versão nova do JavaScript. Como entre 1.8.1 e 1.8.2 não houve
+  mudança nativa, o workflow publica production também para
+  `1.8.1-beta` enquanto a runtime principal for `1.8.2-beta`.
+  Quando a runtime principal mudar por mudança nativa, o legado
+  para sozinho e esse APK volta a atualizar pelo APK.
+- A versão exibida no app é a do JavaScript e muda com OTA. Quem
+  decide se um pacote chega é canal + runtime do APK instalado,
+  mostrados no card de atualização em Configurações.
 - Canal que nunca recebeu publicação não existe no Expo: o app
   recebe 404 ao verificar e mostra que a atualização rápida ainda
   não foi publicada para o canal. Publicar o primeiro pacote cria o
@@ -35,14 +45,11 @@ push na main publica sozinho no canal `production` a partir da main,
 e a execução manual permite escolher canal, mensagem e, quando
 preciso, uma runtime alvo diferente da do `app.json`.
 
-Runtime alvo serve para alcançar APK de runtime anterior quando o
-JavaScript atual é compatível com a base nativa dele (conferir o diff
-de `package.json`, plugins e `app.config.js` entre as duas versões
-antes). Exemplo: o APK 1.8.1-beta tem runtime `1.8.1-beta`, da época
-da policy `appVersion`, e o JavaScript da 1.8.2-beta não mudou nada
-nativo, então publicar manualmente com canal `production` e runtime
-alvo `1.8.1-beta` entrega a 1.8.2 dentro do app para quem está na
-1.8.1.
+Runtime alvo serve para publicar só numa runtime específica, por
+exemplo republicar a release atual para o APK legado sem esperar o
+próximo push na main: canal `production`, mensagem da release e
+runtime alvo `1.8.1-beta`. Sem runtime alvo, production publica na
+runtime principal e na legada compatível.
 
 Na mão, na pasta `NoPonto`, o equivalente é:
 

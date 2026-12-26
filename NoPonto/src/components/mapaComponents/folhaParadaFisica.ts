@@ -67,3 +67,30 @@ export function decidirDestinoFolha(
   }
   return melhor;
 }
+
+// Filtro de linha da folha: tocar no chip de uma linha mostra so os
+// proximos dela; tocar de novo limpa. Casa por linhaId ou pelo codigo
+// normalizado, porque chegada e presenca fisica nem sempre trazem os
+// dois (SV866 e 866 sao codigos diferentes e nao se confundem).
+export interface FiltroLinhaFolha {
+  linhaId: string;
+  codigo: string;
+}
+
+function normalizarCodigoFolha(codigo?: string | null): string {
+  return (codigo ?? "").trim().replace(/\s+/g, "").toLocaleUpperCase("pt-BR");
+}
+
+export function correspondeFiltroLinha(
+  filtro: FiltroLinhaFolha | null,
+  candidatos: { linhaId?: string | null; codigo?: string | null }[],
+): boolean {
+  if (!filtro) return true;
+  const codigoFiltro = normalizarCodigoFolha(filtro.codigo);
+  return candidatos.some(
+    (candidato) =>
+      (filtro.linhaId && candidato.linhaId === filtro.linhaId) ||
+      (codigoFiltro &&
+        normalizarCodigoFolha(candidato.codigo) === codigoFiltro),
+  );
+}

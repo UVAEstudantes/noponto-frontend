@@ -19,6 +19,7 @@ function carregar() {
 }
 
 const { decidirDestinoFolha, alturaComRubberBand, alturaDoDestino,
+  correspondeFiltroLinha,
   RUBBER_ACIMA_PX, RUBBER_ABAIXO_PX } = carregar();
 
 // Alturas tipicas de um aparelho alto: peek de 260 e expandida de 620.
@@ -76,4 +77,16 @@ test("alturaDoDestino cobre os tres destinos", () => {
   assert.equal(alturaDoDestino("fechada", alturas), 0);
   assert.equal(alturaDoDestino("recolhida", alturas), 260);
   assert.equal(alturaDoDestino("expandida", alturas), 620);
+});
+
+test("filtro de chip casa por codigo ou linhaId, sem confundir SV866 com 866", () => {
+  const filtro = { linhaId: "onibus:SV866", codigo: "SV866" };
+  assert.equal(correspondeFiltroLinha(null, [{ codigo: "838" }]), true);
+  assert.equal(correspondeFiltroLinha(filtro, [{ codigo: "SV866" }]), true);
+  assert.equal(correspondeFiltroLinha(filtro, [{ codigo: "866" }]), false);
+  assert.equal(
+    correspondeFiltroLinha(filtro, [{ linhaId: "onibus:SV866", codigo: "866" }]),
+    true,
+  );
+  assert.equal(correspondeFiltroLinha(filtro, [{ codigo: "855" }]), false);
 });

@@ -1,3 +1,4 @@
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import { startupLog } from "@/src/components/startup/startupDiagnostics";
 import React, {
   createContext,
@@ -133,6 +134,7 @@ export function ProvedorTema({ children }: PropsWithChildren) {
     async (preferencia: PreferenciaTema) => {
       setPreferenciaTema(preferencia);
       await salvarPreferenciaTema(preferencia);
+      void registrarAcaoConquista({ tipo: "tema" });
     },
     [],
   );

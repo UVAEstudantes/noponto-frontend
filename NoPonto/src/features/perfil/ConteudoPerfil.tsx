@@ -1,20 +1,292 @@
 import React from "react";
-import { Text, View } from "react-native";
 import {
-  Award,
-  BusFront,
-  CalendarDays,
-  Clock3,
-  Coins,
-  Footprints,
-  LockKeyhole,
-  Route,
-} from "lucide-react-native";
+  Image,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
+import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
+import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
+import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+
+// Banner do cabecalho do perfil, compartilhado pelo perfil proprio
+// e pelo perfil publico de outra pessoa: as 5 artes reaproveitam as
+// insignias, que sao circulares, com fundo transparente e so
+// 192x192 px. Esticar uma arte dessas pela largura toda do card
+// (cover em ~330 dp) amplia a imagem umas 4-5x na tela do aparelho
+// e ainda corta o topo e a base da cena; somando opacidade e um
+// veu branco/preto por cima, o resultado era o banner lavado e com
+// cara de desfocado. Aqui a arte fica num circulo de 136 dp
+// ancorado na direita, sem opacidade nem veu: amplia bem menos,
+// a cena aparece inteira e o nome/nivel ficam sobre o fundo solido
+// do tema, legiveis nos dois temas. Quem nao tem banner salvo
+// (perfil de outra pessoa) cai no padrao "baia".
+export const BANNERS_PERFIL = [
+  { id: "baia", rotulo: "Baía", imagem: "barcas" },
+  { id: "ceu", rotulo: "Céu de nota 5", imagem: "ceuNota5" },
+  { id: "busao", rotulo: "Busão", imagem: "onibus" },
+  { id: "trilhos", rotulo: "Trilhos", imagem: "trem" },
+  { id: "farol", rotulo: "Farol", imagem: "vigilante" },
+] as const;
+export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
+
+// Cor do fundo do banner, escolhida junto da arte em Editar
+// perfil. Cada cor tem par claro/escuro proprio (fundo, mancha
+// atras do texto e borda/fundo do circulo da arte) para o nome e
+// o nivel continuarem legiveis nos dois temas: no claro o fundo e
+// pastel e o texto do tema e escuro; no escuro o fundo e profundo
+// e o texto do tema e claro. A primeira e o dourado que ja era o
+// padrao, entao quem nunca escolheu nao ve mudanca.
+export const CORES_BANNER_PERFIL = [
+  {
+    id: "dourado",
+    rotulo: "Dourado",
+    amostra: "#FFC107",
+    claro: {
+      fundo: "#FFF3CF",
+      mancha: "rgba(255,193,7,.38)",
+      bordaArte: "#E8A90C",
+      fundoArte: "#FFFDF4",
+    },
+    escuro: {
+      fundo: "#17212D",
+      mancha: "rgba(255,193,7,.13)",
+      bordaArte: "rgba(255,193,7,.85)",
+      fundoArte: "#101820",
+    },
+  },
+  {
+    id: "azul",
+    rotulo: "Azul da baía",
+    amostra: "#2563EB",
+    claro: {
+      fundo: "#DCEEFF",
+      mancha: "rgba(37,99,235,.20)",
+      bordaArte: "#2563EB",
+      fundoArte: "#F4F9FF",
+    },
+    escuro: {
+      fundo: "#101E33",
+      mancha: "rgba(96,165,250,.18)",
+      bordaArte: "rgba(96,165,250,.9)",
+      fundoArte: "#0B1626",
+    },
+  },
+  {
+    id: "verde",
+    rotulo: "Verde serra",
+    amostra: "#159875",
+    claro: {
+      fundo: "#DDF2E4",
+      mancha: "rgba(21,152,117,.22)",
+      bordaArte: "#159875",
+      fundoArte: "#F3FBF6",
+    },
+    escuro: {
+      fundo: "#10241E",
+      mancha: "rgba(52,199,154,.16)",
+      bordaArte: "rgba(52,199,154,.9)",
+      fundoArte: "#0A1A15",
+    },
+  },
+  {
+    id: "turquesa",
+    rotulo: "Turquesa",
+    amostra: "#0D9488",
+    claro: {
+      fundo: "#D8F4F2",
+      mancha: "rgba(13,148,136,.20)",
+      bordaArte: "#0D9488",
+      fundoArte: "#F2FCFB",
+    },
+    escuro: {
+      fundo: "#0F2526",
+      mancha: "rgba(45,212,191,.16)",
+      bordaArte: "rgba(45,212,191,.9)",
+      fundoArte: "#0A1B1C",
+    },
+  },
+  {
+    id: "roxo",
+    rotulo: "Roxo do entardecer",
+    amostra: "#7C3AED",
+    claro: {
+      fundo: "#EAE3FF",
+      mancha: "rgba(124,58,237,.18)",
+      bordaArte: "#7C3AED",
+      fundoArte: "#F8F5FF",
+    },
+    escuro: {
+      fundo: "#1E1833",
+      mancha: "rgba(167,139,250,.20)",
+      bordaArte: "rgba(167,139,250,.9)",
+      fundoArte: "#150F26",
+    },
+  },
+  {
+    id: "coral",
+    rotulo: "Coral",
+    amostra: "#E85D3F",
+    claro: {
+      fundo: "#FFE3D9",
+      mancha: "rgba(232,93,63,.20)",
+      bordaArte: "#D94F30",
+      fundoArte: "#FFF7F3",
+    },
+    escuro: {
+      fundo: "#2B1A16",
+      mancha: "rgba(255,138,101,.18)",
+      bordaArte: "rgba(255,138,101,.9)",
+      fundoArte: "#1E120E",
+    },
+  },
+] as const;
+export type CorBannerPerfilId = (typeof CORES_BANNER_PERFIL)[number]["id"];
+export type PaletaBannerPerfil =
+  (typeof CORES_BANNER_PERFIL)[number]["claro"];
+
+export function resolverCorBannerPerfil(
+  cor?: CorBannerPerfilId | null,
+): (typeof CORES_BANNER_PERFIL)[number] {
+  return CORES_BANNER_PERFIL.find((c) => c.id === cor) ?? CORES_BANNER_PERFIL[0];
+}
+
+export function ehBannerPerfilId(valor: unknown): valor is BannerPerfilId {
+  return BANNERS_PERFIL.some((b) => b.id === valor);
+}
+
+export function ehCorBannerPerfilId(
+  valor: unknown,
+): valor is CorBannerPerfilId {
+  return CORES_BANNER_PERFIL.some((c) => c.id === valor);
+}
+
+// Arte e cor do banner sao preferencia deste aparelho (ainda nao
+// vao para o servidor): as chaves moram aqui para Editar perfil e
+// o card publico do proprio perfil lerem exatamente o mesmo
+// lugar. Perfil de outra pessoa nao tem essas chaves e usa o
+// padrao baia/dourado.
+export const CHAVE_BANNER_PERFIL = "@noponto/banner-perfil-v1";
+export const CHAVE_COR_BANNER_PERFIL = "@noponto/cor-banner-perfil-v1";
+
+const LADO_ARTE_BANNER = 136;
+
+export function FundoBannerPerfil({
+  banner = "baia",
+  cor = "dourado",
+}: {
+  banner?: BannerPerfilId;
+  cor?: CorBannerPerfilId;
+}) {
+  const { escuro } = useVisualDemo();
+  const opcao =
+    BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  const paleta = escuro
+    ? resolverCorBannerPerfil(cor).escuro
+    : resolverCorBannerPerfil(cor).claro;
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        overflow: "hidden",
+        backgroundColor: paleta.fundo,
+      }}
+    >
+      {/* Mancha suave atras do texto, so para o fundo nao ficar chapado. */}
+      <View
+        style={{
+          position: "absolute",
+          left: -72,
+          top: -96,
+          width: 196,
+          height: 196,
+          borderRadius: 98,
+          backgroundColor: paleta.mancha,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          right: -24,
+          top: "50%",
+          marginTop: -LADO_ARTE_BANNER / 2,
+          width: LADO_ARTE_BANNER,
+          height: LADO_ARTE_BANNER,
+          borderRadius: LADO_ARTE_BANNER / 2,
+          borderWidth: 3,
+          borderColor: paleta.bordaArte,
+          backgroundColor: paleta.fundoArte,
+          overflow: "hidden",
+        }}
+      >
+        {/* Quadro quadrado igual a arte: cover nao corta nada da cena. */}
+        <Image
+          source={{ uri: imagensInsignias[opcao.imagem] }}
+          accessibilityIgnoresInvertColors
+          accessible={false}
+          style={{ width: "100%", height: "100%" }}
+          resizeMode="cover"
+        />
+      </View>
+    </View>
+  );
+}
+
+// Cabecalho com o banner atras do conteudo (avatar, nome, nivel):
+// altura minima para a arte respirar, cantos arredondados e linha
+// na cor do banner embaixo separando do resto do card. O `style`
+// de quem chama pode sangrar ate as bordas do card (margens
+// negativas iguais ao padding do card) e zerar os raios de baixo.
+export function CabecalhoPerfilBanner({
+  banner = "baia",
+  cor = "dourado",
+  style,
+  children,
+}: {
+  banner?: BannerPerfilId;
+  cor?: CorBannerPerfilId;
+  style?: StyleProp<ViewStyle>;
+  children: React.ReactNode;
+}) {
+  const { escuro } = useVisualDemo();
+  const paleta = escuro
+    ? resolverCorBannerPerfil(cor).escuro
+    : resolverCorBannerPerfil(cor).claro;
+  return (
+    <View
+      style={[
+        {
+          position: "relative",
+          overflow: "hidden",
+          minHeight: 160,
+          justifyContent: "center",
+          paddingHorizontal: 16,
+          paddingVertical: 18,
+          borderRadius: 18,
+          borderBottomWidth: 3,
+          borderBottomColor: paleta.bordaArte,
+        },
+        style,
+      ]}
+    >
+      <FundoBannerPerfil banner={banner} cor={cor} />
+      <View style={{ position: "relative", zIndex: 1 }}>{children}</View>
+    </View>
+  );
+}
 
 export function AvatarIniciais({
   perfil,
@@ -45,198 +317,22 @@ export function AvatarIniciais({
   );
 }
 
-// Um conjunto coerente e isolado de exemplos; não deriva de GPS, favoritos ou histórico do aparelho.
-const indicadores = [
-  [Clock3, "18 h", "Em transporte", "no mês de exemplo"],
-  [Route, "24", "Viagens", "no mês de exemplo"],
-  [Footprints, "96 km", "Distância", "transporte + caminhada"],
-  [Coins, "R$ 120", "Gasto estimado", "sem tarifas reais"],
-  [BusFront, "6", "Linhas diferentes", "no mês de exemplo"],
-  [CalendarDays, "5", "Dias ativos", "semana de exemplo"],
-] as const;
-export function ResumoMobilidade() {
-  const { texto, secundario, card } = useVisualDemo();
-  return (
-    <>
-      <Text style={[texto, { fontSize: 21, fontWeight: "800" }]}>
-        Sua mobilidade em números
-      </Text>
-      <Text style={secundario}>
-        Demonstração · todos os números, rankings e conquistas abaixo são
-        ilustrativos. Nenhuma viagem é coletada pelo Perfil.
-      </Text>
-      <View style={{ gap: 10 }}>
-        {[0, 2, 4].map((start) => (
-          <View key={start} style={{ flexDirection: "row", gap: 10 }}>
-            {indicadores
-              .slice(start, start + 2)
-              .map(([Icon, valor, nome, unidade]) => (
-                <View
-                  key={nome}
-                  style={[card, { flex: 1, minWidth: 0, padding: 13, gap: 6 }]}
-                >
-                  <Icon size={21} color="#B48200" />
-                  <Text style={[texto, { fontSize: 25, fontWeight: "800" }]}>
-                    {valor}
-                  </Text>
-                  <Text style={[texto, { fontWeight: "600" }]}>{nome}</Text>
-                  <Text style={secundario}>{unidade}</Text>
-                </View>
-              ))}
-          </View>
-        ))}
-      </View>
-    </>
-  );
-}
+const ROTULO_MODAL: Record<string, string> = {
+  onibus: "Ônibus",
+  brt: "BRT",
+  trem: "Trem",
+  metro: "Metrô",
+  vlt: "VLT",
+  barca: "Barca",
+};
 
-const ranking = [
-  { codigo: "838", nome: "Ônibus · exemplo", peso: 45 },
-  { codigo: "855", nome: "Ônibus · exemplo", peso: 30 },
-  { codigo: "Santa Cruz", nome: "Trem · exemplo", peso: 25 },
-];
-export function EstatisticasPerfil() {
-  const { cores, texto, secundario, card } = useVisualDemo();
-  return (
-    <>
-      <View style={card}>
-        <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
-          Linhas mais usadas
-        </Text>
-        <Text style={secundario}>Ranking demonstrativo · sem rastreamento</Text>
-        {ranking.map((l, i) => (
-          <View key={l.codigo} style={{ gap: 6 }}>
-            <View
-              style={{ flexDirection: "row", gap: 8, alignItems: "center" }}
-            >
-              <Text style={secundario}>{i + 1}</Text>
-              <Text style={[texto, { fontWeight: "800", flex: 1 }]}>
-                {l.codigo}
-              </Text>
-              <Text style={secundario}>{l.peso}%</Text>
-            </View>
-            <Text style={secundario}>{l.nome}</Text>
-            <View
-              style={{
-                height: 5,
-                borderRadius: 3,
-                backgroundColor: cores.fundoApp,
-              }}
-            >
-              <View
-                style={{
-                  width: `${l.peso}%`,
-                  height: 5,
-                  borderRadius: 3,
-                  backgroundColor: "#D3A01A",
-                }}
-              />
-            </View>
-          </View>
-        ))}
-      </View>
-      <View style={card}>
-        <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
-          Seu ritmo na semana
-        </Text>
-        <Text style={secundario}>Atividade e modais · dados ilustrativos</Text>
-        <View
-          accessible
-          accessibilityLabel="Atividade de exemplo: segunda 4, terça 6, quarta 2, quinta 5, sexta 7, sábado e domingo sem viagens"
-          style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}
-        >
-          {[4, 6, 2, 5, 7, 0, 0].map((n, i) => (
-            <View key={i} style={{ flex: 1, alignItems: "center", gap: 8 }}>
-              <View
-                style={{ height: 72, justifyContent: "flex-end", width: "70%" }}
-              >
-                <View
-                  style={{
-                    height: Math.max(3, n * 10),
-                    backgroundColor: n ? "#159875" : cores.borda,
-                    borderRadius: 4,
-                  }}
-                />
-              </View>
-              <Text style={secundario}>
-                {["S", "T", "Q", "Q", "S", "S", "D"][i]}
-              </Text>
-            </View>
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          {["Ônibus 45%", "Trem 30%", "BRT 15%", "Metrô 10%"].map((m) => (
-            <Text
-              key={m}
-              style={[
-                secundario,
-                {
-                  backgroundColor: cores.fundoApp,
-                  borderRadius: 8,
-                  padding: 8,
-                },
-              ]}
-            >
-              {m}
-            </Text>
-          ))}
-        </View>
-      </View>
-    </>
-  );
-}
-
-const conquistas = [
-  ["Primeira viagem", "O começo de uma nova jornada", true],
-  ["Explorador de linhas", "Descubra caminhos diferentes", true],
-  ["Viajante frequente", "Uma cidade de possibilidades", false],
-  ["Conhecedor da cidade", "Novos lugares pelo transporte", false],
-  ["Integrador de modais", "Conecte diferentes transportes", false],
-] as const;
-export function ConquistasPerfil() {
-  const { cores, texto, secundario, card } = useVisualDemo();
-  return (
-    <View style={card}>
-      <Text style={[texto, { fontSize: 19, fontWeight: "800" }]}>
-        Conquistas
-      </Text>
-      <Text style={secundario}>
-        Vitrine demonstrativa · estas insígnias não foram atribuídas a você.
-      </Text>
-      {conquistas.map(([nome, desc, aberta]) => (
-        <View
-          key={nome}
-          style={{ flexDirection: "row", gap: 12, alignItems: "center" }}
-        >
-          <View
-            style={{
-              width: 44,
-              height: 44,
-              borderRadius: 22,
-              justifyContent: "center",
-              alignItems: "center",
-              backgroundColor: cores.fundoApp,
-            }}
-          >
-            {aberta ? (
-              <Award size={25} color="#B48200" />
-            ) : (
-              <LockKeyhole size={21} color={secundario.color} />
-            )}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[texto, { fontWeight: "700" }]}>{nome}</Text>
-            <Text style={secundario}>
-              {desc} ·{" "}
-              {aberta ? "desbloqueada no exemplo" : "bloqueada no exemplo"}
-            </Text>
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
+// Linha favorita no Perfil (proprio e publico de outra pessoa):
+// icone do modal na cor dele, titulo amigavel em pilula, subtitulo
+// deslizando se cortar e estrela marcando o favorito. O codigo cru
+// (TREM-SANTA-CRUZ, BRT-TRANSCARIOCA) e identificador interno e
+// nunca aparece: quem manda no texto e apresentarIdentidadeLinha,
+// a mesma fonte das listas e da busca. Codigo curto de verdade
+// (838, 10) continua sendo o titulo, com o nome no subtitulo.
 export function FavoritaPerfil({
   codigo,
   nome,
@@ -246,38 +342,78 @@ export function FavoritaPerfil({
   nome: string;
   modal: string;
 }) {
-  const { cores, texto, secundario } = useVisualDemo();
-  const Icon = identidadeModalMapa(modal).Icon;
+  const { cores, texto, secundario, escuro } = useVisualDemo();
+  const identidadeModal = identidadeModalMapa(modal);
+  const Icon = identidadeModal.Icon;
   const identidade = apresentarIdentidadeLinha({ codigo, nome, modal });
+  const rotuloModal = ROTULO_MODAL[modal] ?? modal;
   return (
     <View
+      accessibilityLabel={`Linha ${identidade.titulo}, ${rotuloModal}, favorita`}
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 10,
-        paddingVertical: 10,
-        borderBottomWidth: 1,
+        gap: 12,
+        minHeight: 68,
+        borderRadius: 16,
+        borderWidth: 1,
         borderColor: cores.bordaSuave,
+        backgroundColor: cores.fundoInput,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
       }}
     >
-      <Icon size={21} color={cores.textoPrimario} />
-      <View style={{ flex: 1 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-          <Text numberOfLines={1} style={[texto, { fontWeight: "800", flexShrink: 1 }]}>{identidade.titulo}</Text>
-          {identidade.turistica && <SeloTuristica />}
-        </View>
-        {!!identidade.subtitulo && <Text style={secundario}>{identidade.subtitulo}</Text>}
-        <Text style={secundario}>
-          {(
-            {
-              onibus: "Ônibus",
-              brt: "BRT",
-              trem: "Trem",
-              metro: "Metrô",
-            } as Record<string, string>
-          )[modal] ?? modal}
-        </Text>
+      <View
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 14,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: escuro
+            ? "rgba(255,255,255,.07)"
+            : "rgba(0,0,0,.05)",
+          borderWidth: 1,
+          borderColor: identidadeModal.cor,
+        }}
+      >
+        <Icon size={23} color={identidadeModal.texto} />
       </View>
+      <View style={{ flex: 1, gap: 3, minWidth: 0 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+          <View
+            style={{
+              borderRadius: 999,
+              paddingHorizontal: 9,
+              paddingVertical: 3,
+              backgroundColor: identidadeModal.cor,
+            }}
+          >
+            <Text
+              style={{
+                color: identidadeModal.sobreCor,
+                fontSize: 13,
+                fontWeight: "800",
+                lineHeight: 16,
+              }}
+            >
+              {identidade.titulo}
+            </Text>
+          </View>
+          {identidade.turistica ? <SeloTuristica /> : null}
+          <Text style={[secundario, { fontSize: 12, fontWeight: "700" }]}>
+            {rotuloModal}
+          </Text>
+        </View>
+        {!!identidade.subtitulo &&
+        identidade.subtitulo !== identidade.titulo ? (
+          <TextoDeslizante
+            texto={identidade.subtitulo}
+            style={[texto, { fontWeight: "700", fontSize: 14 }]}
+          />
+        ) : null}
+      </View>
+      <EstrelaFavorito marcada tamanho={19} />
     </View>
   );
 }

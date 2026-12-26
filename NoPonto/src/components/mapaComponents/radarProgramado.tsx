@@ -4,6 +4,7 @@ import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import EstadoErro from "@/src/components/ui/EstadoErro";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
+import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import SeloTuristica from "@/src/components/seloTuristica";
 import { AppState, BackHandler, LayoutAnimation, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { ArrowLeft, CalendarClock, Clock3, Pencil, MapPin, Plus, Minus, RefreshCw, BellRing, Check, Power, Trash2, ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react-native';
@@ -449,6 +450,7 @@ export default function RadarProgramado({
             : atual);
         } catch { /* salvar trata revisao desatualizada se precisar */ }
       }
+      if (ativa) void registrarAcaoConquista({ tipo: "radar" });
       void atualizar(true).catch(() => persistirListaLocal());
       return true;
     } catch (e) {
@@ -698,6 +700,9 @@ export default function RadarProgramado({
           rascunho.id ? `/${rascunho.id}` : '',
           pedidoProgramacao(rascunhoFinal, { confirmarEstrutural: estruturalConfirmada }));
         limparPendente(otimista.id);
+        if (!rascunho.id && rascunhoFinal.estado !== 'pausada') {
+          void registrarAcaoConquista({ tipo: "radar" });
+        }
         const resultado = interpretarRespostaEdicaoProgramacao(resposta);
         if (executando || resultado.aplicouNaSessaoAtiva !== null) {
           confirmarSucesso(mensagemEdicaoProgramacao(!rascunho.id, resultado), operacao);
