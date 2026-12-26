@@ -370,7 +370,7 @@ export default function PerfilPublicoConta() {
         rotuloGrupo="Tipo de avatar"
         opcoes={[
           { valor: "iniciais", rotulo: "Iniciais" },
-          { valor: "opcao", rotulo: "Carinha NoPonto" },
+          { valor: "opcao", rotulo: "Imagem NoPonto" },
         ]}
         valor={perfil.avatarTipo}
         aoEscolher={(avatarTipo) =>
@@ -380,7 +380,7 @@ export default function PerfilPublicoConta() {
       {perfil.avatarTipo === "opcao" ? (
         <View
           accessibilityRole="radiogroup"
-          accessibilityLabel="Carinha do avatar"
+          accessibilityLabel="Imagem do avatar"
           style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}
         >
           {OPCOES_AVATAR.map((opcao) => {

@@ -9,12 +9,14 @@ import { registrarEventoDiagnostico } from "./diagnostico";
 
 export type AvatarTipo = "iniciais" | "opcao";
 
+// Os códigos são os mesmos já aceitos pelo servidor; os rótulos
+// descrevem as cinco imagens atuais do seletor.
 export const OPCOES_AVATAR = [
-  { id: "onibus", rotulo: "Ônibus sorridente" },
-  { id: "vlt", rotulo: "VLT animado" },
-  { id: "trem", rotulo: "Trem apressado" },
-  { id: "barca", rotulo: "Barca tranquila" },
-  { id: "ponto", rotulo: "Ponto esperto" },
+  { id: "vlt", rotulo: "Fone e boné" },
+  { id: "barca", rotulo: "Rio ao pôr do sol" },
+  { id: "trem", rotulo: "Celular na mão" },
+  { id: "onibus", rotulo: "Ônibus no Rio" },
+  { id: "ponto", rotulo: "Música à noite" },
 ] as const;
 
 export type AvatarOpcao = (typeof OPCOES_AVATAR)[number]["id"];
