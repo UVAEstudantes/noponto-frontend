@@ -132,11 +132,6 @@ test("API monta contrato de criar, entrar, eu, sair e apagar com corpo no DELETE
     nomeExibicao: "ana",
     instalacaoId: "inst-1",
   });
-  assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
-    senhaAtual: "nova senha longa",
-    codigoSeguranca: "ABCD-2345-6789-EFGH",
-    novaSenha: "outra senha longa",
-  });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
     senhaAtual: "senha longa",
     codigoRecuperacao: "ABCD-2345-6789-EFGH",
@@ -450,6 +445,11 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
     novaSenha: "nova senha longa",
     instalacaoId: "inst-1",
   });
+  assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
+    senhaAtual: "nova senha longa",
+    codigoSeguranca: "ABCD-2345-6789-EFGH",
+    novaSenha: "outra senha longa",
+  });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
     versaoBase: 3,
     favoritos: [favorita],
@@ -485,7 +485,7 @@ test("apagar sem código no servidor orienta gerar o código primeiro", async ()
       assert.ok(erro instanceof ErroConta);
       assert.equal(erro.status, 409);
       assert.equal(erro.codigo, "codigo_necessario");
-      assert.match(erro.message, /Gere um código/);
+      assert.match(erro.message, /Crie o primeiro código/);
       return true;
     },
   );

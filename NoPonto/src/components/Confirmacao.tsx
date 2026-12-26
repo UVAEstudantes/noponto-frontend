@@ -37,7 +37,7 @@ export default function Confirmacao({ visivel, titulo, descricao, variante = "pa
     <StatusBar barStyle={temaAtual === "escuro" ? "light-content" : "dark-content"} />
     <SafeAreaView style={{ flex: 1, backgroundColor: "rgba(0,0,0,.58)", justifyContent: "center", padding: 20 }}>
       <Pressable accessibilityLabel="Cancelar confirmação" onPress={cancelar} style={{ position: "absolute", inset: 0 }}/>
-      <ScrollView bounces={false} keyboardShouldPersistTaps="handled"> contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
+      <ScrollView bounces={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}>
         <View accessibilityViewIsModal style={{ width: "100%", maxWidth: 420, alignSelf: "center", backgroundColor: cores.fundoPainel, borderRadius: 28, padding: 22, gap: 14, borderWidth: 1, borderColor: cores.borda }}>
           <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: variante === "destrutiva" ? "rgba(239,68,68,.12)" : "rgba(255,193,7,.14)", alignItems: "center", justifyContent: "center" }}><Icon color={cor} size={26}/></View>
           <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 23, fontWeight: "800" }}>{titulo}</Text>

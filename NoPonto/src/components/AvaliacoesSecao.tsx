@@ -1179,7 +1179,7 @@ export function AvaliacoesLinhaParada({
   paradaAtual?: { paradaId: string; nome: string } | null;
   style?: ViewStyle;
 }) {
-  const { cores, texto, secundario, card } = useVisualDemo();
+  const { texto, secundario, card } = useVisualDemo();
   const [aba, setAba] = useState<"linha" | "parada">("linha");
   const abas = (
     <Segmentado
