@@ -375,7 +375,7 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
       codigoRecuperacao: "WXYZ-2345-6789-ABCD",
     }),
     resposta(200, { codigoRecuperacao: "EFGH-2345-6789-JKLM" }),
-    resposta(200, { codigoSeguranca: "WXYZ-2345-6789-ABCD" }),
+    resposta(200, { codigoRecuperacao: "WXYZ-2345-6789-ABCD" }),
     resposta(200, { versao: 3, favoritos: [favorita] }),
     resposta(200, { versao: 4, favoritos: [favorita] }),
     resposta(409, {
@@ -413,7 +413,7 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
     {
       token: undefined,
       expiraEm: undefined,
-      codigoSeguranca: "WXYZ-2345-6789-ABCD",
+      codigoRecuperacao: "WXYZ-2345-6789-ABCD",
     },
   );
   assert.equal((await api.obterFavoritos("token-recuperado")).versao, 3);
@@ -452,7 +452,7 @@ test("API monta recuperação, regenerar, trocar senha e favoritos", async () =>
   });
   assert.deepEqual(JSON.parse(String(chamadas[2].init.body)), {
     senhaAtual: "nova senha longa",
-    codigoSeguranca: "ABCD-2345-6789-EFGH",
+    codigoRecuperacao: "ABCD-2345-6789-EFGH",
     novaSenha: "outra senha longa",
   });
   assert.deepEqual(JSON.parse(String(chamadas[4].init.body)), {
@@ -567,10 +567,12 @@ test("limite de tentativas mostra espera longa em h/min, não em minutos", async
 test("cadastro acima do limite do beta volta pendente, sem token e sem guardar sessão", async () => {
   const api = criarContaApi(
     async () =>
+      // Contrato do cadastro pendente: 202 só com status, prazo e
+      // mensagem, sem token, sem nick e sem nome de exibição.
       resposta(202, {
         status: "pendente_aprovacao",
-        nick: "ana_login",
-        nomeExibicao: "ana",
+        expiraEm: "2027-01-01T00:00:00Z",
+        mensagem: "Conta aguardando aprovacao.",
       }),
     () => "https://api.exemplo.test",
   );
@@ -623,7 +625,12 @@ test("cadastro acima do limite do beta volta pendente, sem token e sem guardar s
 
 test("login de conta pendente mostra erro claro de aguardando aprovação", async () => {
   const respostas = [
-    resposta(403, { erro: "pendente_aprovacao" }),
+    resposta(403, {
+      erro: "pendente_aprovacao",
+      status: "pendente_aprovacao",
+      expiraEm: "2027-01-01T00:00:00Z",
+      mensagem: "Conta aguardando aprovacao.",
+    }),
     resposta(200, { status: "pendente_aprovacao", nick: "ana_login" }),
   ];
   const api = criarContaApi(
@@ -643,4 +650,62 @@ test("login de conta pendente mostra erro claro de aguardando aprovação", asyn
       },
     );
   }
+});
+
+test("login após aprovação traz codigoRecuperacao uma vez, sem guardar na sessão", async () => {
+  // Primeiro login depois da aprovação: o código nasce no login e
+  // vem preenchido na resposta da sessão, para mostrar uma vez.
+  const api = criarContaApi(
+    async () =>
+      resposta(200, {
+        nick: "ana_login",
+        nomeExibicao: "ana",
+        token: "token-aprovada",
+        expiraEm: "2027-01-01T00:00:00Z",
+        codigoRecuperacao: "WXYZ-2345-6789-ABCD",
+      }),
+    () => "https://api.exemplo.test",
+  );
+  const entrada = await api.entrar("ana_login", "senha longa", "inst-1");
+  assert.equal(entrada.token, "token-aprovada");
+  assert.equal(entrada.codigoRecuperacao, "WXYZ-2345-6789-ABCD");
+
+  let guardado: string | null = null;
+  const sessao = criarContaSessao({
+    api: {
+      criar: async () => ({
+        pendenteAprovacao: false as const,
+        nick: "ana_login",
+        token: "token-aprovada",
+      }),
+      entrar: async () => entrada,
+      eu: async () => ({ nick: "ana_login", nomeExibicao: "ana" }),
+      sair: async () => {},
+      apagar: async () => {},
+      recuperar: async () => ({ nick: "ana_login", token: "token" }),
+      regenerarCodigoRecuperacao: async () => "EFGH-2345-6789-JKLM",
+      trocarSenha: async () => ({}),
+      disponibilidade: async () => true,
+      definirNomeExibicao: async (_token: string, nomeExibicao: string) =>
+        nomeExibicao,
+      obterFavoritos: async () => ({ versao: 0, favoritos: [] }),
+      enviarFavoritos: async () => ({ versao: 1, favoritos: [] }),
+    },
+    armazenamento: {
+      ler: async () => guardado,
+      gravar: async (valor) => {
+        guardado = valor;
+      },
+      apagar: async () => {
+        guardado = null;
+      },
+    },
+    obterInstalacaoId: async () => "inst-1",
+  });
+  const resultado = await sessao.entrar("ana_login", "senha longa");
+  assert.equal(resultado.sessao.token, "token-aprovada");
+  assert.equal(resultado.codigoRecuperacao, "WXYZ-2345-6789-ABCD");
+  // O código é só para mostrar uma vez: não entra no armazenamento.
+  assert.doesNotMatch(guardado!, /WXYZ-2345-6789-ABCD/);
+  assert.equal("codigoRecuperacao" in JSON.parse(guardado!), false);
 });

@@ -68,7 +68,7 @@ type ErrosCampos = {
 };
 type CodigoGerado = {
   codigo: string;
-  origem: "criar" | "recuperar" | "regenerar" | "trocarSenha";
+  origem: "criar" | "entrar" | "recuperar" | "regenerar" | "trocarSenha";
   // Conta antiga sem codigo: depois de guardar o primeiro codigo,
   // volta para a acao que pediu o codigo.
   voltarPara?: "apagar" | "trocarSenha";
@@ -752,9 +752,17 @@ export default function ContaPerfil() {
         resultado.sessao.nick,
       );
       hapticConfirmacao();
-      setPainel(null);
-      limparSegredos();
-      setFeedback("");
+      if (resultado.codigoRecuperacao) {
+        // Primeiro login depois da aprovação (ou conta antiga ainda
+        // sem código): o código nasce aqui e aparece uma única vez,
+        // com copiar/compartilhar e confirmação de que guardou.
+        setFeedback("");
+        mostrarCodigoGerado(resultado.codigoRecuperacao, "entrar");
+      } else {
+        setPainel(null);
+        limparSegredos();
+        setFeedback("");
+      }
     } catch (erro) {
       if (
         erro instanceof ErroConta &&
@@ -891,9 +899,9 @@ export default function ContaPerfil() {
       }
       setFeedback("Senha trocada. As outras sessões foram encerradas.");
       hapticConfirmacao();
-      if (resultado.codigoSeguranca) {
-        // O codigo usado deixa de valer: o novo aparece uma unica vez.
-        mostrarCodigoGerado(resultado.codigoSeguranca, "trocarSenha");
+      if (resultado.codigoRecuperacao) {
+        // O código usado deixa de valer: o novo aparece uma única vez.
+        mostrarCodigoGerado(resultado.codigoRecuperacao, "trocarSenha");
       } else {
         setPainel(null);
         limparSegredos();
@@ -1628,10 +1636,12 @@ export default function ContaPerfil() {
               <Text style={secundario}>
                 {codigoGerado.origem === "criar"
                   ? "Sua conta foi criada. Este código aparece uma única vez e é o único jeito de recuperar a conta se você esquecer a senha."
-                  : codigoGerado.origem === "recuperar" ||
-                      codigoGerado.origem === "trocarSenha"
-                    ? "Senha trocada. Este é seu novo código de segurança; o anterior não vale mais. Ele aparece uma única vez."
-                    : "Este é seu código de segurança. Ele aparece uma única vez."}
+                  : codigoGerado.origem === "entrar"
+                    ? "Você entrou. Este é seu código de recuperação, gerado agora: ele aparece uma única vez e é o único jeito de recuperar a conta se você esquecer a senha."
+                    : codigoGerado.origem === "recuperar" ||
+                        codigoGerado.origem === "trocarSenha"
+                      ? "Senha trocada. Este é seu novo código de segurança; o anterior não vale mais. Ele aparece uma única vez."
+                      : "Este é seu código de segurança. Ele aparece uma única vez."}
               </Text>
               <View
                 style={{

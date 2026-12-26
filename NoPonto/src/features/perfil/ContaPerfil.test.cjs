@@ -227,7 +227,7 @@ test('logado troca senha com código, guarda o novo e sai pelo card', async () =
     },
     trocarSenha: async (_sessao, atual, codigo, nova) => {
       chamadas.push(['trocar', atual, codigo, nova]);
-      return { sessao, codigoSeguranca: 'WXYZ-2345-6789-ABCD' };
+      return { sessao, codigoRecuperacao: 'WXYZ-2345-6789-ABCD' };
     },
     sair: async () => { chamadas.push(['sair']); return { revogouNoServidor: true }; },
   }));
@@ -464,4 +464,37 @@ test('aviso de solicitação enviada fecha no Entendi e deixa o lembrete no card
   );
   assert.match(textoFinal, /recuperar seus favoritos em outro aparelho/);
   assert.doesNotMatch(textoFinal, /Login privado:/);
+});
+
+test('entrar após aprovação mostra o código uma vez, com copiar, compartilhar e guardou', async () => {
+  const h = conta(servicoBase({
+    entrar: async (nick) => ({
+      sessao: { nick, nomeExibicao: 'ana', token: 'token' },
+      codigoRecuperacao: 'WXYZ-2345-6789-ABCD',
+    }),
+  }));
+  h.render();
+  h.flushEffects();
+  await settle();
+  botoes(h.render(), 'Entrar')[0].props.onPress();
+  campo(h.render(), 'Login').props.onChangeText('ana_login');
+  campo(h.render(), 'Senha').props.onChangeText('senha longa');
+  botoes(h.render(), 'Entrar').at(-1).props.onPress();
+  await settle();
+  // Código do primeiro login aparece uma vez, sem fechar antes de
+  // confirmar que guardou.
+  assert.match(text(h.render()), /Você entrou\. Este é seu código de recuperação/);
+  assert.match(text(h.render()), /WXYZ-2345-6789-ABCD/);
+  assert.ok(botoes(h.render(), 'Copiar código')[0]);
+  assert.ok(botoes(h.render(), 'Compartilhar')[0]);
+  const pronto = botoes(h.render(), 'Pronto, guardei o código')[0];
+  assert.equal(pronto.props.disabled, true);
+  botoes(h.render(), 'Guardei meu código de recuperação')[0].props.onPress();
+  assert.equal(
+    botoes(h.render(), 'Pronto, guardei o código')[0].props.disabled,
+    false,
+  );
+  botoes(h.render(), 'Pronto, guardei o código')[0].props.onPress();
+  assert.doesNotMatch(text(h.render()), /WXYZ-2345-6789-ABCD/);
+  assert.match(text(h.render()), /@ana/);
 });

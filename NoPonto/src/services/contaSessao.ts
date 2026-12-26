@@ -79,9 +79,9 @@ export type ContaSessao = {
   trocarSenha: (
     sessao: SessaoConta,
     senhaAtual: string,
-    codigoSeguranca: string,
+    codigoRecuperacao: string,
     novaSenha: string,
-  ) => Promise<{ sessao: SessaoConta; codigoSeguranca?: string }>;
+  ) => Promise<{ sessao: SessaoConta; codigoRecuperacao?: string }>;
   sair: (sessao: SessaoConta) => Promise<{ revogouNoServidor: boolean }>;
   apagarConta: (
     sessao: SessaoConta,
@@ -292,15 +292,15 @@ export function criarContaSessao(deps: {
     regenerarCodigoRecuperacao: (sessao, senhaAtual) =>
       deps.api.regenerarCodigoRecuperacao(sessao.token, senhaAtual),
 
-    async trocarSenha(sessao, senhaAtual, codigoSeguranca, novaSenha) {
+    async trocarSenha(sessao, senhaAtual, codigoRecuperacao, novaSenha) {
       const resposta = await deps.api.trocarSenha(
         sessao.token,
         senhaAtual,
-        normalizarCodigoRecuperacao(codigoSeguranca),
+        normalizarCodigoRecuperacao(codigoRecuperacao),
         novaSenha,
       );
       if (!resposta.token) {
-        return { sessao, codigoSeguranca: resposta.codigoSeguranca };
+        return { sessao, codigoRecuperacao: resposta.codigoRecuperacao };
       }
       const atualizada: SessaoConta = {
         ...sessao,
@@ -308,7 +308,7 @@ export function criarContaSessao(deps: {
         expiraEm: resposta.expiraEm ?? sessao.expiraEm,
       };
       await guardar(atualizada).catch(() => {});
-      return { sessao: atualizada, codigoSeguranca: resposta.codigoSeguranca };
+      return { sessao: atualizada, codigoRecuperacao: resposta.codigoRecuperacao };
     },
 
     async sair(sessao) {

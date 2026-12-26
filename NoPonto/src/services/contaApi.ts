@@ -14,11 +14,11 @@ export type SessaoContaResposta = {
   nomeExibicao?: string | null;
   token: string;
   expiraEm?: string;
-  // Só vem na criação e na recuperação, uma única vez. Nunca é
-  // guardado no aparelho junto da sessão.
+  // Só vem preenchido quando um código novo nasce: na criação, na
+  // recuperação e no primeiro login depois da aprovação (ou de conta
+  // antiga ainda sem código), uma única vez. Nunca é guardado no
+  // aparelho junto da sessão.
   codigoRecuperacao?: string;
-  // Nome atual do contrato para o codigo de seguranca gerado.
-  codigoSeguranca?: string;
 };
 
 // Cadastro acima do limite do beta (8 contas novas por dia) não
@@ -119,13 +119,13 @@ export type ContaApi = {
   trocarSenha: (
     token: string,
     senhaAtual: string,
-    codigoSeguranca: string,
+    codigoRecuperacao: string,
     novaSenha: string,
   ) => Promise<{
     token?: string;
     expiraEm?: string;
-    // Codigo novo gerado na troca, mostrado uma unica vez.
-    codigoSeguranca?: string;
+    // Código novo gerado na troca, mostrado uma única vez.
+    codigoRecuperacao?: string;
   }>;
   obterFavoritos: (token: string) => Promise<FavoritosContaResposta>;
   enviarFavoritos: (
@@ -159,9 +159,6 @@ const MENSAGENS_CODIGO: Record<string, string> = {
   // Conta criada acima do limite do beta, ainda sem aprovação:
   // entrar só funciona depois que a solicitação for aprovada.
   pendente_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
-  conta_pendente_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
-  aguardando_aprovacao: MENSAGEM_CONTA_PENDENTE_APROVACAO,
-  aprovacao_pendente: MENSAGEM_CONTA_PENDENTE_APROVACAO,
   senha_incorreta: "Senha atual incorreta. Confira e tente de novo.",
   limite_conta: "Muitas tentativas em pouco tempo.",
   sessao_invalida: "Sua sessão expirou. Entre de novo.",
@@ -265,27 +262,15 @@ function objeto(valor: unknown): Record<string, unknown> | null {
     : null;
 }
 
-// A marca de pendência pode vir como status da resposta ou como
-// código; nos dois casos ela vale mais que a falta do token.
+// Contrato da pendência: cadastro acima do limite responde 202 com
+// status pendente_aprovacao e sem token; login de conta ainda
+// pendente responde 403 com erro e status pendente_aprovacao.
 function pendenteAprovacao(valor: unknown): boolean {
   const corpo = objeto(valor);
   if (!corpo) return false;
-  if (corpo.pendente_aprovacao === true || corpo.pendenteAprovacao === true) {
-    return true;
-  }
-  const campos = [
-    corpo.status,
-    corpo.estado,
-    corpo.situacao,
-    corpo.erro,
-    corpo.codigo,
-  ];
-  return campos.some(
-    (campo) =>
-      campo === "pendente_aprovacao" ||
-      campo === "conta_pendente_aprovacao" ||
-      campo === "aguardando_aprovacao" ||
-      campo === "aprovacao_pendente",
+  return (
+    corpo.status === "pendente_aprovacao" ||
+    corpo.erro === "pendente_aprovacao"
   );
 }
 
@@ -330,12 +315,10 @@ function sessaoValida(valor: unknown): SessaoContaResposta {
         ? corpo.expiraEm
         : undefined,
     codigoRecuperacao:
-      typeof corpo.codigoSeguranca === "string" && corpo.codigoSeguranca.trim()
-        ? corpo.codigoSeguranca.trim()
-        : typeof corpo.codigoRecuperacao === "string" &&
-            corpo.codigoRecuperacao.trim()
-          ? corpo.codigoRecuperacao.trim()
-          : undefined,
+      typeof corpo.codigoRecuperacao === "string" &&
+      corpo.codigoRecuperacao.trim()
+        ? corpo.codigoRecuperacao.trim()
+        : undefined,
   };
 }
 
@@ -357,11 +340,9 @@ function favoritosValidos(valor: unknown): FavoritosContaResposta | null {
 function codigoRecuperacaoValido(valor: unknown): string {
   const corpo = objeto(valor);
   const codigo =
-    typeof corpo?.codigoSeguranca === "string" && corpo.codigoSeguranca.trim()
-      ? corpo.codigoSeguranca.trim()
-      : typeof corpo?.codigoRecuperacao === "string"
-        ? corpo.codigoRecuperacao.trim()
-        : "";
+    typeof corpo?.codigoRecuperacao === "string"
+      ? corpo.codigoRecuperacao.trim()
+      : "";
   if (!codigo) {
     throw new ErroConta(
       "O servidor respondeu de um jeito inesperado. Tente de novo em instantes.",
@@ -572,11 +553,11 @@ export function criarContaApi(
         }),
       );
     },
-    async trocarSenha(token, senhaAtual, codigoSeguranca, novaSenha) {
+    async trocarSenha(token, senhaAtual, codigoRecuperacao, novaSenha) {
       const corpo = objeto(
         await chamar("POST", "/conta/trocar-senha", {
           token,
-          corpo: { senhaAtual, codigoSeguranca, novaSenha },
+          corpo: { senhaAtual, codigoRecuperacao, novaSenha },
         }),
       );
       // O contrato não promete token novo; se vier, a sessão local
@@ -590,14 +571,11 @@ export function criarContaApi(
           typeof corpo?.expiraEm === "string" && corpo.expiraEm
             ? corpo.expiraEm
             : undefined,
-        codigoSeguranca:
-          typeof corpo?.codigoSeguranca === "string" &&
-          corpo.codigoSeguranca.trim()
-            ? corpo.codigoSeguranca.trim()
-            : typeof corpo?.codigoRecuperacao === "string" &&
-                corpo.codigoRecuperacao.trim()
-              ? corpo.codigoRecuperacao.trim()
-              : undefined,
+        codigoRecuperacao:
+          typeof corpo?.codigoRecuperacao === "string" &&
+          corpo.codigoRecuperacao.trim()
+            ? corpo.codigoRecuperacao.trim()
+            : undefined,
       };
     },
     async obterFavoritos(token) {
