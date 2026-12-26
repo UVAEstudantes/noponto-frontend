@@ -271,3 +271,53 @@ test("404 de perfil vira privado ou indisponível, sem expor nada", async () => 
   assert.equal(perfil.totalAvaliacoes, undefined);
   assert.equal(perfil.membroDesde, undefined);
 });
+
+test("favoritos públicos nascem desligados e vão no salvar", async () => {
+  assert.equal(PERFIL_PUBLICO_PADRAO.mostrarFavoritosPublico, false);
+  assert.equal(
+    interpretarPerfilPublicoConta({}).mostrarFavoritosPublico,
+    false,
+  );
+  assert.equal(
+    interpretarPerfilPublicoConta({ mostrarFavoritosPublico: true })
+      .mostrarFavoritosPublico,
+    true,
+  );
+  let corpo: Record<string, unknown> = {};
+  const api = criarPerfilPublicoApi(
+    async (_url, init) => {
+      corpo = JSON.parse(String(init.body)) as Record<string, unknown>;
+      return resposta(200, { ...corpo });
+    },
+    () => "https://api.exemplo/",
+  );
+  const salvo = await api.salvar("token", {
+    ...PERFIL_PUBLICO_PADRAO,
+    publico: true,
+    nomePerfil: "ana_no_rio",
+    mostrarFavoritosPublico: true,
+  });
+  assert.equal(corpo.mostrarFavoritosPublico, true);
+  assert.equal(salvo.mostrarFavoritosPublico, true);
+});
+
+test("favoritos só aparecem no perfil público de outra pessoa", () => {
+  const favoritos = [
+    { codigo: "838", nome: "Pavuna x Leblon", modal: "onibus" },
+    "855",
+    { semCodigo: true },
+  ];
+  const publico = interpretarPerfilUsuario(
+    { nomeExibicao: "ana", nomePerfil: "ana", favoritos },
+    "ana",
+  );
+  assert.deepEqual(publico.favoritos, [
+    { codigo: "838", nome: "Pavuna x Leblon", modal: "onibus" },
+    { codigo: "855", nome: "", modal: "onibus" },
+  ]);
+  const privado = interpretarPerfilUsuario(
+    { nomeExibicao: "ana", publico: false, favoritos },
+    "ana",
+  );
+  assert.equal(privado.favoritos, undefined);
+});

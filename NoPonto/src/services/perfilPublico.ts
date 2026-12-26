@@ -39,6 +39,9 @@ export type PerfilPublicoConta = {
   nomeExibicao?: string;
   trocaNomeObrigatoria?: boolean;
   publico: boolean;
+  // Favoritos só aparecem para outras pessoas com o perfil público
+  // e esta chave ligada; desligada é o padrão.
+  mostrarFavoritosPublico: boolean;
   instagram: string;
   avatarTipo: AvatarTipo;
   avatarCor: string;
@@ -48,6 +51,7 @@ export type PerfilPublicoConta = {
 export const PERFIL_PUBLICO_PADRAO: PerfilPublicoConta = {
   nomePerfil: "",
   publico: false,
+  mostrarFavoritosPublico: false,
   instagram: "",
   avatarTipo: "iniciais",
   avatarCor: CORES_AVATAR[0],
@@ -57,10 +61,20 @@ export const PERFIL_PUBLICO_PADRAO: PerfilPublicoConta = {
 // O que outra pessoa pode ver. Campos fora desta lista (login,
 // e-mail, localização) são descartados na leitura, mesmo que o
 // servidor os mande.
+// Linha favorita que a pessoa escolheu mostrar no perfil público.
+export type FavoritaPublica = {
+  codigo: string;
+  nome: string;
+  modal: string;
+};
+
 export type PerfilUsuario = {
   nomeExibicao: string;
   nomePerfil?: string;
   publico: boolean;
+  // Só vem preenchido em perfil público com a chave de favoritos
+  // ligada no servidor; privado nunca expõe favoritos.
+  favoritos?: FavoritaPublica[];
   instagram: string | null;
   avatarTipo: AvatarTipo;
   avatarCor: string;
@@ -262,11 +276,38 @@ export function interpretarPerfilPublicoConta(
     trocaNomeObrigatoria: registro.trocaNomeObrigatoria === true,
     // Sem o campo, o padrão é privado.
     publico: registro.publico === true,
+    mostrarFavoritosPublico: registro.mostrarFavoritosPublico === true,
     instagram: normalizarInstagram(texto(registro.instagram)),
     avatarTipo: avatarTipoValido(registro.avatarTipo),
     avatarCor: avatarCorValida(registro.avatarCor),
     avatarOpcao: avatarOpcaoValida(registro.avatarOpcao),
   };
+}
+
+function interpretarFavoritasPublicas(
+  valor: unknown,
+): FavoritaPublica[] | undefined {
+  if (!Array.isArray(valor)) return undefined;
+  const favoritas: FavoritaPublica[] = [];
+  for (const item of valor) {
+    if (typeof item === "string") {
+      const codigo = item.trim();
+      if (codigo) favoritas.push({ codigo, nome: "", modal: "onibus" });
+      continue;
+    }
+    const registro = objeto(item);
+    if (!registro) continue;
+    const codigo = texto(
+      registro.codigo ?? registro.linha ?? registro.linhaId ?? registro.id,
+    );
+    if (!codigo) continue;
+    favoritas.push({
+      codigo,
+      nome: texto(registro.nome ?? registro.destino ?? registro.titulo),
+      modal: texto(registro.modal).toLowerCase() || "onibus",
+    });
+  }
+  return favoritas;
 }
 
 export function interpretarPerfilUsuario(
@@ -302,6 +343,11 @@ export function interpretarPerfilUsuario(
       ? texto(registro.nomePerfil) || undefined
       : undefined,
     publico,
+    favoritos: publico
+      ? interpretarFavoritasPublicas(
+          registro.favoritos ?? registro.linhasFavoritas,
+        )
+      : undefined,
     // Perfil privado não expõe Instagram nem contagens, mesmo que
     // a resposta traga os campos.
     instagram: publico
@@ -493,6 +539,7 @@ export function criarPerfilPublicoApi(
           // Campo nulo limpa o guardado no servidor; avatarOpcao só
           // vai com avatar de opção, iniciais limpa a opção.
           publico: perfil.publico,
+          mostrarFavoritosPublico: perfil.mostrarFavoritosPublico,
           nomePerfil: perfil.nomePerfil.trim() || null,
           instagram: normalizarInstagram(perfil.instagram) || null,
           avatarTipo: perfil.avatarTipo,
