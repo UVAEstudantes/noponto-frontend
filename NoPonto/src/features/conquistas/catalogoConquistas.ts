@@ -215,13 +215,24 @@ export const trofeus: Trofeu[] = [
 ];
 
 // Feriados ocultos por ano: ativar o Radar no dia libera o daquele
-// ano (Natal 2026, Natal 2027...), escada anual de coleção.
-const FERIADOS: { chave: string; nome: string; descricao: string; xp: number; imagem: string }[] = [
-  { chave: "natal", nome: "Natal", descricao: "Radar ligado procurando o Papai Noel no ponto.", xp: 150, imagem: "ceuNota5" },
-  { chave: "ano-novo", nome: "Ano Novo", descricao: "Primeiro Radar do ano, promessa cumprida.", xp: 150, imagem: "aniversarioPonto" },
-  { chave: "carnaval", nome: "Carnaval", descricao: "Entre um bloco e outro, o Radar não dorme.", xp: 150, imagem: "diaTodosModais" },
-  { chave: "sao-joao", nome: "São João", descricao: "Pula fogueira, mas nao perde o ônibus.", xp: 120, imagem: "madrugadaPonto" },
-  { chave: "independencia", nome: "Independência", descricao: "Radar a postos no feriado da pátria.", xp: 120, imagem: "primeiroEmbarque" },
+// ano, escada anual de coleção. Na tela eles aparecem agrupados por
+// feriado, com nome enigmático e pista leve: o nome real e a
+// condição só aparecem depois de conquistar algum ano. Os ids dos
+// troféus por ano não mudam, para não perder o estado já salvo.
+const FERIADOS: {
+  chave: string;
+  nome: string;
+  nomeEnigmatico: string;
+  pista: string;
+  descricao: string;
+  xp: number;
+  imagem: string;
+}[] = [
+  { chave: "natal", nome: "Natal", nomeEnigmatico: "Uma estrela no ponto", pista: "Uma estrela aparece quando o ano já está cansado.", descricao: "Radar ligado procurando o Papai Noel no ponto.", xp: 150, imagem: "ceuNota5" },
+  { chave: "ano-novo", nome: "Ano Novo", nomeEnigmatico: "Página virada", pista: "Uma página vira e a cidade recomeça.", descricao: "Primeiro Radar do ano, promessa cumprida.", xp: 150, imagem: "aniversarioPonto" },
+  { chave: "carnaval", nome: "Carnaval", nomeEnigmatico: "Ritmo na rua", pista: "A rua muda de ritmo por alguns dias.", descricao: "Entre um bloco e outro, o Radar não dorme.", xp: 150, imagem: "diaTodosModais" },
+  { chave: "sao-joao", nome: "São João", nomeEnigmatico: "Bandeirinha no fio", pista: "Bandeirinhas no fio e cheiro de fogueira no ar.", descricao: "Pula fogueira, mas nao perde o ônibus.", xp: 120, imagem: "madrugadaPonto" },
+  { chave: "independencia", nome: "Independência", nomeEnigmatico: "Bandeira no vento", pista: "Uma bandeira tremula sobre a cidade.", descricao: "Radar a postos no feriado da pátria.", xp: 120, imagem: "primeiroEmbarque" },
 ];
 for (let ano = 2026; ano <= 2035; ano++) {
   for (const f of FERIADOS) {
@@ -236,6 +247,94 @@ for (let ano = 2026; ano <= 2035; ano++) {
     });
   }
 }
+
+// Famílias: escadas e coleções aparecem num card só na tela, com
+// nível atual, progresso e próxima meta, em vez de um card por
+// degrau (ou por ano, nos feriados). Os degraus continuam sendo os
+// troféus de sempre, com os mesmos ids: agrupar é só apresentação,
+// o estado salvo e o destaque não mudam.
+export type DegrauFamilia = {
+  trofeuId: string;
+  // Meta numérica do degrau quando existe (avaliações, ano).
+  meta?: number;
+  rotulo: string;
+};
+
+export type FamiliaConquistas = {
+  id: string;
+  // Nome do card. Nos feriados é o nome enigmático, nunca o feriado.
+  nome: string;
+  descricao: string;
+  tipo: "escada" | "colecao" | "feriado";
+  oculto?: boolean;
+  // Unidade da contagem da escada, para o "faltam X ...".
+  unidade?: string;
+  degraus: DegrauFamilia[];
+};
+
+export const familiasConquistas: FamiliaConquistas[] = [
+  {
+    id: "familia-avaliacoes",
+    nome: "Escada de avaliações",
+    descricao:
+      "Avalie linhas e paradas diferentes e suba degrau por degrau. Contam até 5 alvos novos por dia.",
+    tipo: "escada",
+    unidade: "avaliações em alvos diferentes",
+    degraus: [
+      { trofeuId: "primeira-parada", meta: 1, rotulo: "1 alvo diferente" },
+      { trofeuId: "olho-vivo", meta: 5, rotulo: "5 alvos diferentes" },
+      { trofeuId: "fiscal-de-linha", meta: 10, rotulo: "10 alvos diferentes" },
+      { trofeuId: "arquivo-vivo", meta: 25, rotulo: "25 alvos diferentes" },
+      { trofeuId: "cronista-do-ponto", meta: 50, rotulo: "50 alvos diferentes" },
+      { trofeuId: "lenda-das-avaliações", meta: 100, rotulo: "100 alvos diferentes" },
+    ],
+  },
+  {
+    id: "familia-modais",
+    nome: "Todos os caminhos",
+    descricao:
+      "Avalie pelo menos um alvo de cada modal: ônibus, BRT, trem, VLT, metrô e barcas.",
+    tipo: "colecao",
+    unidade: "modais avaliados",
+    degraus: [
+      { trofeuId: "de-busao", rotulo: "Ônibus" },
+      { trofeuId: "na-faixa-exclusiva", rotulo: "BRT" },
+      { trofeuId: "nos-trilhos", rotulo: "Trem" },
+      { trofeuId: "no-trilho-do-centro", rotulo: "VLT" },
+      { trofeuId: "debaixo-da-terra", rotulo: "Metrô" },
+      { trofeuId: "do-outro-lado-da-baia", rotulo: "Barcas" },
+      { trofeuId: "todos-os-caminhos", rotulo: "Seis modais completos" },
+    ],
+  },
+  // Um card por feriado, com os anos dentro como degraus.
+  ...FERIADOS.map(
+    (f): FamiliaConquistas => ({
+      id: `familia-feriado-${f.chave}`,
+      nome: f.nomeEnigmatico,
+      descricao: f.pista,
+      tipo: "feriado",
+      oculto: true,
+      unidade: "anos conquistados",
+      degraus: Array.from({ length: 10 }, (_, i) => {
+        const ano = 2026 + i;
+        return {
+          trofeuId: `feriado-${f.chave}-${ano}`,
+          meta: ano,
+          rotulo: `${ano}`,
+        };
+      }),
+    }),
+  ),
+];
+
+export const trofeuPorId = new Map(trofeus.map((t) => [t.id, t]));
+
+// Troféu que pertence a uma família não ganha card próprio na grade.
+export const familiaDoTrofeu = new Map<string, FamiliaConquistas>(
+  familiasConquistas.flatMap((familia) =>
+    familia.degraus.map((d) => [d.trofeuId, familia] as const),
+  ),
+);
 
 // Faixa visual da celebracao enquanto a raridade real ainda mede:
 // pelo XP do trofeu, com oculta sempre tratada a parte na tela.

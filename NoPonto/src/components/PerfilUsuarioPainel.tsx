@@ -25,7 +25,10 @@ import {
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
-import { FavoritaPerfil } from "@/src/features/perfil/ConteudoPerfil";
+import {
+  CabecalhoPerfilBanner,
+  FavoritaPerfil,
+} from "@/src/features/perfil/ConteudoPerfil";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import {
   DestaqueConquistas,
@@ -188,7 +191,15 @@ export default function PerfilUsuarioPainel({
             gap: 16,
           }}
         >
-          <View style={[card, { alignItems: "center", gap: 10, paddingVertical: 24 }]}>
+          <View style={[card, { padding: 0, overflow: "hidden" }]}>
+            <CabecalhoPerfilBanner
+              style={{
+                borderRadius: 0,
+                alignItems: "center",
+                gap: 10,
+                paddingVertical: 24,
+              }}
+            >
             <AvatarUsuario
               nome={nomeExibicao}
               avatarTipo={avatar?.avatarTipo ?? "iniciais"}
@@ -246,6 +257,7 @@ export default function PerfilUsuarioPainel({
                 </Text>
               </View>
             ) : null}
+            </CabecalhoPerfilBanner>
           </View>
 
           {!perfil && !erro ? (

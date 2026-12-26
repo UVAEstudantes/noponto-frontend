@@ -6,6 +6,17 @@ import { trofeus } from "./catalogoConquistas";
 export const CHAVE_CONQUISTAS = "@noponto/conquistas-v1";
 export const MAX_DESTAQUE = 3;
 
+// Versao da marca "celebracao ja vista". A versao 1 era o booleano
+// celebracaoVista: ele era gravado ao fechar a primeira celebracao,
+// mas a janela podia nunca ter aparecido de verdade (Modal atras de
+// outra janela, apresentacao recusada com outra janela aberta,
+// toque duplo drenando a fila). Quem esta abaixo da versao atual
+// reapresenta os conquistados uma unica vez, na fila persistida;
+// fechar uma celebracao exibida grava a versao atual e a
+// reapresentacao nao volta. Subir este numero e o jeito controlado
+// de reapresentar de novo se um dia precisar.
+export const VERSAO_CELEBRACAO_VISTA = 2;
+
 export type EstadoConquistas = {
   conquistados: string[];
   destaque: string[];
@@ -13,11 +24,10 @@ export type EstadoConquistas = {
   // app fechar ou outra janela estiver na frente, a celebracao
   // aparece na proxima abertura em vez de se perder.
   celebrar: string[];
-  // A fila de celebracao ja foi vista nesta versao do app. Sem esta
-  // marca, estado salvo com a fila vazia (ex.: a celebracao ficou
-  // atras de outra janela e nunca apareceu) semeia os conquistados
-  // mais uma vez, para a pessoa ver de verdade.
+  // Marca antiga (versao 1), mantida so para ler estado ja salvo e
+  // para uma eventual volta de versao do app nao re-celebrar tudo.
   celebracaoVista?: boolean;
+  celebracaoVistaVersao?: number;
 };
 
 export const estadoVazio: EstadoConquistas = {
@@ -27,6 +37,13 @@ export const estadoVazio: EstadoConquistas = {
 };
 
 const idsValidos = new Set(trofeus.map((t) => t.id));
+
+function versaoVistaDe(v: Partial<EstadoConquistas>): number {
+  if (typeof v.celebracaoVistaVersao === "number") {
+    return Math.max(0, Math.floor(v.celebracaoVistaVersao));
+  }
+  return v.celebracaoVista ? 1 : 0;
+}
 
 export function normalizarEstado(value: unknown): EstadoConquistas {
   if (!value || typeof value !== "object") return { ...estadoVazio };
@@ -40,21 +57,24 @@ export function normalizarEstado(value: unknown): EstadoConquistas {
         MAX_DESTAQUE,
       )
     : [];
-  // Migracao unica: estado antigo sem o campo celebrar semeia os ja
-  // conquistados, porque parte deles foi ganha antes de existir a
-  // celebracao global e nunca foi vista. Depois disso o campo existe
-  // (mesmo vazio) e nada re-celebra.
+  // Abaixo da versao atual da marca, a fila semeia os ja
+  // conquistados (uma vez: fechar a primeira exibida grava a versao
+  // atual e o resto da fila continua persistido). Na versao atual,
+  // so entra na fila quem foi concedido depois, via celebrar salvo.
+  const versao = versaoVistaDe(v);
   const filaSalva = Array.isArray(v.celebrar)
     ? v.celebrar.filter((id) => conquistados.includes(id))
     : [];
-  const celebrar = v.celebracaoVista
-    ? [...new Set(filaSalva)]
-    : [...new Set([...filaSalva, ...conquistados])];
+  const celebrar =
+    versao >= VERSAO_CELEBRACAO_VISTA
+      ? [...new Set(filaSalva)]
+      : [...new Set([...filaSalva, ...conquistados])];
   return {
     conquistados,
     destaque,
     celebrar,
-    celebracaoVista: v.celebracaoVista === true,
+    celebracaoVista: versao >= VERSAO_CELEBRACAO_VISTA,
+    celebracaoVistaVersao: versao,
   };
 }
 
@@ -67,6 +87,11 @@ export function normalizarEstado(value: unknown): EstadoConquistas {
 let estadoAtual: EstadoConquistas = { ...estadoVazio };
 const assinantes = new Set<() => void>();
 
+// Celebracoes fechadas nesta sessao: uma leitura ou um salvamento
+// velho (foto do estado de antes do fechamento) nao pode ressuscitar
+// na fila quem a pessoa acabou de ver e fechar.
+const fechadasNaSessao = new Set<string>();
+
 export function estadoConquistasAtual(): EstadoConquistas {
   return estadoAtual;
 }
@@ -78,8 +103,16 @@ export function assinarEstadoConquistas(ouvinte: () => void): () => void {
   };
 }
 
+function semFechadasNaSessao(estado: EstadoConquistas): EstadoConquistas {
+  if (!fechadasNaSessao.size) return estado;
+  return {
+    ...estado,
+    celebrar: estado.celebrar.filter((id) => !fechadasNaSessao.has(id)),
+  };
+}
+
 function publicarEstado(estado: EstadoConquistas): EstadoConquistas {
-  const normalizado = normalizarEstado(estado);
+  const normalizado = semFechadasNaSessao(normalizarEstado(estado));
   const mudou =
     JSON.stringify(normalizado) !== JSON.stringify(estadoAtual);
   estadoAtual = normalizado;
@@ -87,21 +120,64 @@ function publicarEstado(estado: EstadoConquistas): EstadoConquistas {
   return estadoAtual;
 }
 
-export async function carregarEstadoConquistas(): Promise<EstadoConquistas> {
-  try {
-    const raw = await AsyncStorage.getItem(CHAVE_CONQUISTAS);
-    return publicarEstado(
-      normalizarEstado(raw === null ? null : JSON.parse(raw)),
-    );
-  } catch {
-    return { ...estadoAtual };
-  }
+// Leitura e escrita serializadas na mesma cadeia: uma leitura que
+// comecou antes de uma concessao nao termina depois dela publicando
+// a foto velha (fila vazia) por cima da fila nova, que era um jeito
+// de a celebracao sumir sem aparecer ate a proxima abertura.
+let cadeiaEstado: Promise<unknown> = Promise.resolve();
+
+function enfileirarEstado<T>(tarefa: () => Promise<T>): Promise<T> {
+  const resultado = cadeiaEstado.then(tarefa, tarefa);
+  cadeiaEstado = resultado.catch(() => {});
+  return resultado;
 }
 
-export async function salvarEstadoConquistas(
+export function carregarEstadoConquistas(): Promise<EstadoConquistas> {
+  return enfileirarEstado(async () => {
+    try {
+      const raw = await AsyncStorage.getItem(CHAVE_CONQUISTAS);
+      return publicarEstado(
+        normalizarEstado(raw === null ? null : JSON.parse(raw)),
+      );
+    } catch {
+      return { ...estadoAtual };
+    }
+  });
+}
+
+export function salvarEstadoConquistas(
   estado: EstadoConquistas,
+  opcoes?: { filaExplicita?: boolean },
 ): Promise<EstadoConquistas> {
-  const normalizado = normalizarEstado(estado);
-  await AsyncStorage.setItem(CHAVE_CONQUISTAS, JSON.stringify(normalizado));
-  return publicarEstado(normalizado);
+  return enfileirarEstado(async () => {
+    let candidato = estado;
+    if (opcoes?.filaExplicita) {
+      // Fechamento de celebracao: a fila nova vale como esta, e o que
+      // saiu dela fica registrado para nao voltar por foto velha.
+      for (const id of estadoAtual.celebrar) {
+        if (!estado.celebrar.includes(id)) fechadasNaSessao.add(id);
+      }
+    } else {
+      // Salvamento comum (destaque, concessao) a partir de uma foto
+      // que pode estar velha: conquistados e fila so crescem, e a
+      // marca de vista nunca regride. Assim um toque em destaque com
+      // estado anterior a concessao nao apaga a celebracao pendente.
+      candidato = {
+        ...estado,
+        conquistados: [
+          ...new Set([...estadoAtual.conquistados, ...estado.conquistados]),
+        ],
+        celebrar: [
+          ...new Set([...estadoAtual.celebrar, ...estado.celebrar]),
+        ],
+        celebracaoVistaVersao: Math.max(
+          versaoVistaDe(estadoAtual),
+          versaoVistaDe(estado),
+        ),
+      };
+    }
+    const normalizado = semFechadasNaSessao(normalizarEstado(candidato));
+    await AsyncStorage.setItem(CHAVE_CONQUISTAS, JSON.stringify(normalizado));
+    return publicarEstado(normalizado);
+  });
 }

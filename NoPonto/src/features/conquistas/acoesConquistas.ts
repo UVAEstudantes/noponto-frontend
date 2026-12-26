@@ -4,6 +4,7 @@ import {
   carregarEstadoConquistas,
   estadoConquistasAtual,
   salvarEstadoConquistas,
+  VERSAO_CELEBRACAO_VISTA,
 } from "./estadoConquistas";
 import { lerSessaoGuardada } from "@/src/services/contaSessaoAparelho";
 import { colecaoFavoritos } from "@/src/services/favoritosAparelho";
@@ -42,17 +43,38 @@ export function celebracaoAtual(): Trofeu | null {
   return trofeus.find((trofeu) => trofeu.id === id) ?? null;
 }
 
-export function fecharCelebracaoAtual(): void {
+// Fechar so tira da fila o trofeu que estava na tela. Sem o id, um
+// toque duplo no "Boa!" (ou o voltar do Android junto do toque)
+// enfileirava dois fechamentos e o segundo drenava a proxima
+// celebracao sem ela aparecer. O id esperado trava isso: fechamento
+// repetido do mesmo trofeu e ignorado, e se a cabeca da fila ja
+// mudou, nada e removido.
+let fechandoCelebracaoId: string | null = null;
+
+export function fecharCelebracaoAtual(idEsperado?: string): void {
+  const id = idEsperado ?? estadoConquistasAtual().celebrar[0];
+  if (!id || fechandoCelebracaoId === id) return;
+  fechandoCelebracaoId = id;
   void enfileirar(async () => {
-    const estado = await carregarEstadoConquistas();
-    if (!estado.celebrar.length) return;
-    await salvarEstadoConquistas({
-      ...estado,
-      celebrar: estado.celebrar.slice(1),
-      // Fechou uma celebracao de verdade: a re-semeadura unica para.
-      celebracaoVista: true,
-    });
-    avisarCelebracao();
+    try {
+      const estado = await carregarEstadoConquistas();
+      if (estado.celebrar[0] !== id) return;
+      await salvarEstadoConquistas(
+        {
+          ...estado,
+          celebrar: estado.celebrar.slice(1),
+          // Fechou uma celebracao exibida: grava a versao atual da
+          // marca e a reapresentacao unica para. O resto da fila
+          // continua persistido, um de cada vez.
+          celebracaoVista: true,
+          celebracaoVistaVersao: VERSAO_CELEBRACAO_VISTA,
+        },
+        { filaExplicita: true },
+      );
+      avisarCelebracao();
+    } finally {
+      if (fechandoCelebracaoId === id) fechandoCelebracaoId = null;
+    }
   }).catch(() => {});
 }
 
@@ -67,23 +89,31 @@ function enfileirar<T>(tarefa: () => Promise<T>): Promise<T> {
   return resultado;
 }
 
+const idsDoCatalogo = new Set(trofeus.map((trofeu) => trofeu.id));
+
 async function concederAcoes(acoes: AcaoConquista[]): Promise<string[]> {
   const estado = await carregarEstadoConquistas();
   const conquistados = [...estado.conquistados];
   const novos: string[] = [];
   for (const acao of acoes) {
     for (const id of trofeusDaAcao(acao, conquistados)) {
+      // Id fora do catalogo (erro de digitacao numa regra) nao vira
+      // conquista fantasma: o estado normalizado descartaria o id e
+      // a celebracao nunca apareceria, sem sinal nenhum do erro.
+      if (!idsDoCatalogo.has(id)) continue;
       conquistados.push(id);
       novos.push(id);
     }
   }
   if (!novos.length) return [];
   // Concede e enfileira a celebracao no mesmo salvamento: nada se
-  // perde se o app fechar antes de a pessoa ver.
+  // perde se o app fechar antes de a pessoa ver. O aviso vai depois
+  // do salvamento, com a fila ja no estado compartilhado, para o
+  // hospedeiro mostrar na hora.
   await salvarEstadoConquistas({
     ...estado,
     conquistados,
-    celebrar: [...estado.celebrar, ...novos],
+    celebrar: [...new Set([...estado.celebrar, ...novos])],
   });
   avisarCelebracao();
   return novos;
@@ -221,7 +251,7 @@ type Progresso = {
 const CHAVE_PROGRESSO = "@noponto/conquistas-progresso-v1";
 const ESCADA: [number, string][] = [
   [5, "olho-vivo"], [10, "fiscal-de-linha"], [25, "arquivo-vivo"],
-  [50, "cronista-do-ponto"], [100, "lenda-das-avaliacoes"],
+  [50, "cronista-do-ponto"], [100, "lenda-das-avaliações"],
 ];
 const FIEL: Record<string, string> = {
   onibus: "busologo", brt: "fiel-da-faixa", trem: "ferroviario-de-coracao",
