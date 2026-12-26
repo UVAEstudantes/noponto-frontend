@@ -8,11 +8,11 @@ import Svg, {
   G,
   Image as SvgImage,
   Line,
-  Path,
   Rect,
   Text as SvgText,
 } from "react-native-svg";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
+import { AVATAR_OPCAO_IMAGENS } from "@/src/components/avatarOpcoesImagens";
 import { iniciaisPerfil } from "./perfilLocal";
 import {
   resolverCorBannerPerfil,
@@ -123,6 +123,13 @@ const APELIDOS_AVATAR: Record<string, string> = {
 
 function resolverImagemAvatar(dados: DadosPerfilCompartilhavel): string | null {
   if (dados.avatarTipo !== "opcao") return null;
+  // A foto escolhida e a mesma do seletor/comentarios/perfil
+  // (AVATAR_OPCAO_IMAGENS pelo codigo salvo). Casar o codigo com
+  // insignia de mesmo nome trocava a foto por outra cena.
+  const escolhida =
+    dados.avatarOpcao &&
+    (AVATAR_OPCAO_IMAGENS as Record<string, string>)[dados.avatarOpcao];
+  if (escolhida) return escolhida;
   const candidatas = [dados.avatarImagem, dados.avatarOpcao].filter(
     (v): v is string => !!v,
   );
@@ -246,10 +253,22 @@ export function CartaoPerfilCompartilhavel({
           strokeWidth={8}
         />
 
-        {/* Marca: pin dourado + nome do app. */}
+        {/* Marca: logo oficial do projeto (mesma do rodape do
+            app, na versao do tema) + nome do app. Nada de pin
+            desenhado a mao. */}
         <G>
-          <Path d="M96 142 L64 92 A38 38 0 1 1 128 92 Z" fill={DOURADO} />
-          <Circle cx={96} cy={88} r={17} fill={escuro ? fundoBanner : "#FFFFFF"} />
+          <SvgImage
+            href={
+              escuro
+                ? require("../../../assets/images/iconDarkMode.png")
+                : require("../../../assets/images/iconLigthMode.png")
+            }
+            x={52}
+            y={44}
+            width={96}
+            height={96}
+            preserveAspectRatio="xMidYMid meet"
+          />
           <SvgText x={152} y={104} fontSize={60} fontWeight="900" fill={cores.textoPrimario}>
             NoPonto
           </SvgText>
