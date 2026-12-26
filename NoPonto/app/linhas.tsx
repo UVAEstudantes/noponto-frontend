@@ -1,5 +1,6 @@
 import { useUserLocationWatch } from '@/src/hooks/useUserLocationWatch';import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import Skeleton from "@/src/components/ui/Skeleton";
+import { registrarAberturaLinha } from "@/src/features/conquistas/acoesConquistas";
 import SkeletonMapa from "@/src/components/ui/SkeletonMapa";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import { FormularioReporte } from "@/src/components/FormularioReporte";
@@ -933,6 +934,18 @@ const Linhas = () => {
     null,
   );
   const categoriaBusca = normalizarModal(modal) ?? "onibus";
+  // Sinal local das conquistas ocultas de abrir linha.
+  useEffect(() => {
+    if (!linhaSelecionada) return;
+    registrarAberturaLinha({
+      linhaId: String(linhaSelecionada.linha.id),
+      modal: categoriaBusca,
+      favorita: favoritos.linhas.some(
+        (item) => String(item.linhaId) === String(linhaSelecionada.linha.id),
+      ),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linhaSelecionada?.linha.id]);
   useEffect(() => {
     if (!jaFocou) return;
     let active = true;
@@ -1166,6 +1179,16 @@ const Linhas = () => {
       linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome, modalAtual, true);
   }, [linhaSelecionada, modalAtual, isFocused, garantirItinerario]);
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
+  useEffect(() => {
+    if (!linhaSelecionada || !sentidoSelecionado) return;
+    registrarAberturaLinha({
+      linhaId: String(linhaSelecionada.linha.id),
+      modal: categoriaBusca,
+      favorita: false,
+      sentidoId: sentidoSelecionado,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sentidoSelecionado]);
 
   // ─── Ao selecionar sentido: carrega POIs ─────────────────────────────────
   // Ligado por padrao; com EXPO_PUBLIC_POIS_LINHA_ENABLED=false a

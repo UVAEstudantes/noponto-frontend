@@ -145,6 +145,55 @@ export const trofeus: Trofeu[] = [
     oculto: true,
     imagem: "teimosoPonto",
   },
+  {
+    id: "nao-perde-o-bonde",
+    nome: "Não perde o bonde",
+    descricao: "Sua linha favorita, sempre no seu radar.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 60, oculto: true, imagem: "naoPerdeBonde",
+  },
+  {
+    id: "por-do-sol-na-baia",
+    nome: "Pôr do sol na baía",
+    descricao: "A baía dourada e você no horário certo.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 100, oculto: true, imagem: "porSolBaia",
+  },
+  {
+    id: "dia-de-todos-os-modais",
+    nome: "Dia de todos os modais",
+    descricao: "Um dia, seis jeitos de atravessar a cidade.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 150, oculto: true, imagem: "diaTodosModais",
+  },
+  {
+    id: "madrugada-no-ponto",
+    nome: "Madrugada no ponto",
+    descricao: "Três da manhã e você já de olho na linha.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 120, oculto: true, imagem: "madrugadaPonto",
+  },
+  {
+    id: "volta-completa",
+    nome: "Volta completa",
+    descricao: "Ida e volta da mesma linha, sem se perder.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 80, oculto: true, imagem: "voltaCompleta",
+  },
+  {
+    id: "olho-no-letreiro",
+    nome: "Olho no letreiro",
+    descricao: "Você já conhece os letreiros da cidade.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 80, oculto: true, imagem: "olhoLetreiro",
+  },
+  {
+    id: "aniversario-de-ponto",
+    nome: "Aniversário de ponto",
+    descricao: "Um ano de NoPonto. Parabéns pra você.",
+    comoPegar: "Descobrir do seu jeito.",
+    xp: 200, oculto: true, imagem: "aniversarioPonto",
+  },
 ];
 
 // Faixa visual da celebracao enquanto a raridade real ainda mede:
