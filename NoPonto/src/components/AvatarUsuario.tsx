@@ -6,6 +6,7 @@ import type {
   AvatarTipo,
 } from "@/src/services/perfilPublico";
 import { AVATAR_OPCAO_IMAGENS } from "./avatarOpcoesImagens";
+import { AvatarComBorda, useColecaoBordaPerfil, type ColecaoBordaPerfil } from "@/src/features/perfil/bordasPerfil";
 
 // Avatar de quem aparece no NoPonto: iniciais sobre a cor escolhida
 // ou uma das cinco imagens NoPonto. A mesma imagem aparece no
@@ -17,14 +18,19 @@ export default function AvatarUsuario({
   avatarCor,
   avatarOpcao = "onibus",
   tamanho = 44,
+  nivelBorda,
+  colecaoBorda,
 }: {
   nome: string;
   avatarTipo?: AvatarTipo;
   avatarCor: string;
   avatarOpcao?: AvatarOpcao;
   tamanho?: number;
+  nivelBorda?: number;
+  colecaoBorda?: ColecaoBordaPerfil;
 }) {
-  return (
+  const colecaoSalva = useColecaoBordaPerfil();
+  const avatar = (
     <View
       accessible
       accessibilityLabel={`Avatar de @${nome}`}
@@ -58,4 +64,6 @@ export default function AvatarUsuario({
       )}
     </View>
   );
+  if (!nivelBorda) return avatar;
+  return <AvatarComBorda tamanho={tamanho} nivel={nivelBorda} colecao={colecaoBorda ?? colecaoSalva}>{avatar}</AvatarComBorda>;
 }

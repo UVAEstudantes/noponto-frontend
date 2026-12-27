@@ -3,7 +3,7 @@ import { GatewayFooter } from "../src/components/GatewayStatus";
 import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Linking, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -20,6 +20,7 @@ import {
 import {
   CartaoNoPontoCompartilhavel,
   compartilharNoPonto,
+  PreviaCartaoNoPonto,
 } from "@/src/features/perfil/compartilharPerfil";
 import {
   ControlePuxarParaAtualizar,
@@ -675,6 +676,7 @@ const Configuracao = () => {
   // montado fora da tela para gerar o PNG na hora do toque.
   const svgCompartilharRef = useRef<any>(null);
   const [compartilhando, setCompartilhando] = useState(false);
+  const [previaCompartilhar, setPreviaCompartilhar] = useState(false);
   const compartilharApp = async () => {
     if (compartilhando) return;
     setCompartilhando(true);
@@ -1395,7 +1397,7 @@ const Configuracao = () => {
           accessibilityHint="Compartilha a imagem do NoPonto, com a logo, QR code e o link no texto"
           accessibilityState={{ disabled: compartilhando }}
           disabled={compartilhando}
-          onPress={() => void compartilharApp()}
+          onPress={() => setPreviaCompartilhar(true)}
           semEscala
           style={{
             marginTop: 10, padding: 16, borderRadius: 20, borderWidth: 1,
@@ -1442,6 +1444,35 @@ const Configuracao = () => {
           svgRef={svgCompartilharRef}
         />
 
+        <Modal transparent visible={previaCompartilhar} animationType="fade"
+          onRequestClose={() => { if (!compartilhando) setPreviaCompartilhar(false); }}>
+          <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.55)", alignItems: "center", justifyContent: "center", padding: 20 }}>
+            <Pressable style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
+              accessibilityLabel="Fechar prévia" onPress={() => { if (!compartilhando) setPreviaCompartilhar(false); }} />
+            <View accessibilityViewIsModal style={{ width: "100%", maxWidth: 360, borderRadius: 24, padding: 16, gap: 14,
+              backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.bordaSuave }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 18, fontWeight: "800" }}>Compartilhar o NoPonto</Text>
+              <View style={{ alignItems: "center" }}>
+                <PreviaCartaoNoPonto largura={300} dados={{ escuro: temaAtual === "escuro", cores: {
+                  fundoCard: cores.fundoCard, textoPrimario: cores.textoPrimario,
+                  textoSecundario: cores.textoSecundario, bordaSuave: cores.bordaSuave,
+                  fundoInput: cores.fundoInput, textoDestaque: cores.textoDestaque } }} />
+              </View>
+              <PressablePadrao accessibilityRole="button" disabled={compartilhando}
+                onPress={() => void compartilharApp()}
+                style={{ minHeight: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#FFC107" }}>
+                <Text style={{ color: "#302600", fontSize: 16, fontWeight: "800" }}>
+                  {compartilhando ? "Gerando imagem…" : "Compartilhar esta imagem"}
+                </Text>
+              </PressablePadrao>
+              <PressablePadrao accessibilityRole="button" disabled={compartilhando}
+                onPress={() => setPreviaCompartilhar(false)}
+                style={{ minHeight: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+                <Text style={{ color: cores.textoPrimario, fontSize: 15, fontWeight: "700" }}>Cancelar</Text>
+              </PressablePadrao>
+            </View>
+          </View>
+        </Modal>
         <TituloSecao
           cores={cores}
           titulo="Atualização e sobre"

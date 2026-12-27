@@ -27,20 +27,27 @@ import {
   fecharCelebracaoAtual,
 } from "./acoesConquistas";
 import { imagensInsignias } from "./imagensInsignias";
-import {
-  assinarSincronizacaoConquistas,
-  estadoSincronizacaoConquistas,
-  sincronizarConquistasConta,
-  type EstadoSincronizacaoConquistas,
-} from "./sincronizarConquistas";
-import { assinarMudancaSessaoConta } from "@/src/features/perfil/sessaoContaEventos";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
+import { MOLDURAS_CONQUISTA } from "@/src/features/perfil/bordasImagens";
 
-// Resumo das conquistas para aparecer fora da tela de conquistas:
-// perfil proprio e card publico do proprio perfil, a partir do
-// cache local sincronizado com a conta. Perfil de outra pessoa
-// usa o bloco que vem do servidor (GET /perfis/{nome}), nunca
-// este estado local.
+export function molduraConquista(trofeu: Trofeu): string {
+  const id = trofeu.id;
+  if (trofeu.oculto && /natal|ano-novo|carnaval|sao-joao|independencia|feriado/.test(id)) return MOLDURAS_CONQUISTA.feriado;
+  if (trofeu.oculto) return MOLDURAS_CONQUISTA.oculta;
+  if (/barca|baia|marinheiro|por-do-sol/.test(id)) return MOLDURAS_CONQUISTA.barca;
+  if (/onibus|busao|busologo|linha|fiscal|arquivo|cronista/.test(id)) return MOLDURAS_CONQUISTA.onibus;
+  if (/trem|ferroviario|trilho|metro|toupeira|vlt|brt|faixa/.test(id)) return MOLDURAS_CONQUISTA.trem;
+  if (/radar|rotina|bonde|volta|letreiro|colecionador|todos-os-caminhos/.test(id)) return MOLDURAS_CONQUISTA.rota;
+  if (/vigilante|guardiao|sentinela|compartilhar|passa/.test(id)) return MOLDURAS_CONQUISTA.estrela;
+  if (trofeu.xp >= 250) return MOLDURAS_CONQUISTA.cristo;
+  if (trofeu.xp >= 100) return MOLDURAS_CONQUISTA.louro;
+  return MOLDURAS_CONQUISTA.comum;
+}
+
+// Resumo local das conquistas para aparecer fora da tela de
+// conquistas: perfil proprio e card publico do proprio perfil.
+// Nesta fatia o estado e deste aparelho, sem servidor, entao nunca
+// mostrar isto no perfil de outra pessoa.
 
 export function useEstadoConquistas(): EstadoConquistas {
   const [estado, setEstado] = useState<EstadoConquistas>(
@@ -75,28 +82,6 @@ export function useEstadoConquistas(): EstadoConquistas {
   return estado;
 }
 
-// Estado da sincronizacao com a conta (status, XP/nivel do
-// servidor e raridade por id), para as telas mostrarem raridade
-// real e um aviso honesto quando esta so neste aparelho.
-export function useSincronizacaoConquistas(): EstadoSincronizacaoConquistas {
-  const [estado, setEstado] = useState<EstadoSincronizacaoConquistas>(
-    estadoSincronizacaoConquistas,
-  );
-  useEffect(() => {
-    let ativo = true;
-    const atualizar = () => {
-      if (ativo) setEstado(estadoSincronizacaoConquistas());
-    };
-    const desassinar = assinarSincronizacaoConquistas(atualizar);
-    atualizar();
-    return () => {
-      ativo = false;
-      desassinar();
-    };
-  }, []);
-  return estado;
-}
-
 // Toast da celebracao: garantia minima de que a conquista foi
 // vista, alem do modal. Insignia a esquerda, nome e +XP, por
 // cerca de 15s. Ele dispara assim que o trofeu entra na cabeca
@@ -113,9 +98,7 @@ function mostrarToastCelebracao(trofeu: Trofeu) {
     imagemEsquerdaUri: trofeu.imagem
       ? imagensInsignias[trofeu.imagem]
       : undefined,
-    contornoEsquerdaUri:
-      imagensInsignias[`contorno_${raridadeTrofeu(trofeu)}`] ??
-      imagensInsignias.contorno_oculto_0,
+    contornoEsquerdaUri: molduraConquista(trofeu),
   });
 }
 
@@ -131,27 +114,14 @@ export function CelebracaoConquistasHost() {
     const carregar = () =>
       void carregarEstadoConquistas().then(atualizar).catch(() => {});
     carregar();
-    // Abrir o app ja logado, entrar/criar conta e voltar ao app
-    // sincronizam as conquistas com a conta: e aqui, no
-    // hospedeiro global, que o login vira sincronizacao sem
-    // depender de abrir o Perfil. Sem conta ou offline, a
-    // chamada so marca o status e mantem o estado local.
-    void sincronizarConquistasConta();
-    const desassinarSessao = assinarMudancaSessaoConta(() => {
-      void sincronizarConquistasConta();
-    });
     // Voltar ao app tambem reapresenta pendentes: nada fica preso
     // atras da abertura ou de outra janela.
     const sub = AppState.addEventListener("change", (estadoApp) => {
-      if (estadoApp === "active") {
-        carregar();
-        void sincronizarConquistasConta();
-      }
+      if (estadoApp === "active") carregar();
     });
     return () => {
       desassinar();
       desassinarEstado();
-      desassinarSessao();
       sub.remove();
     };
   }, []);
@@ -289,26 +259,7 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
           <Text style={{ color: "#fff", fontSize: tamanho * 0.24, fontWeight: "900" }}>?</Text>
         </View>
       ) : null}
-      {/* Borda com relevo: sombra interna deslocada, contorno da
-          raridade e um filete de brilho no topo. Oculta cruza so
-          duas cores do degrade, no ciclo compartilhado. */}
-      <View style={{ position: "absolute", width: tamanho, height: tamanho,
-        top: tamanho * 0.022, opacity: 0.35 }}>
-        {contorno(imagensInsignias[`contorno_${raridade}`] ?? imagensInsignias.contorno_oculto_0)}
-      </View>
-      {oculta && !reduzido ? (
-        <>
-          {contorno(imagensInsignias.contorno_oculto_0,
-            cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.15, 1] }))}
-          {contorno(imagensInsignias.contorno_oculto_2,
-            cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.15, 1, 0.15] }))}
-        </>
-      ) : contorno(imagensInsignias[`contorno_${raridade}`] ?? imagensInsignias.contorno_oculto_0)}
-      <View pointerEvents="none" style={{ position: "absolute",
-        left: tamanho * 0.3, top: tamanho * 0.055, width: tamanho * 0.4,
-        height: tamanho * 0.09, borderRadius: 999,
-        backgroundColor: "rgba(255,255,255,.5)", opacity: 0.55,
-        transform: [{ rotate: "-14deg" }] }} />
+      {contorno(molduraConquista(trofeu), oculta && !reduzido ? cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.82, 1, 0.82] }) : undefined)}
     </View>
   );
 }
@@ -496,12 +447,10 @@ export function CelebracaoConquista({
     }
   }, [trofeuId, movimentoReduzido, iniciarEntrada]);
   useEffect(() => {
-    if (!trofeuId || tentativa >= 6) return;
-    // Tenta rapido no comeco e espacado depois, com teto: remontar
-    // o Modal para sempre disputava a apresentacao com as telas e
-    // podia deixar a aba vazia atras dele. Depois do teto, a fila
-    // continua persistida e volta na proxima abertura do app; o
-    // toast de 15s ja avisou a conquista.
+    if (!trofeuId) return;
+    // Tenta rapido no comeco e espacado depois, enquanto a
+    // celebracao estiver pendente e nao apresentada: quando a
+    // janela da frente fechar, a proxima tentativa apresenta.
     const timer = setTimeout(
       () => {
         if (apresentadoRef.current) return;

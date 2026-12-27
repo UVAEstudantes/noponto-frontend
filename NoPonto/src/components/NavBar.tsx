@@ -27,6 +27,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
+import { useEstadoConquistas } from "@/src/features/conquistas/ResumoConquistas";
+import { progressoNivel, xpDosConquistados } from "@/src/features/conquistas/catalogoConquistas";
 
 type TabRoute = "/perfil" | "/favoritos" | "/" | "/linhas" | "/configuracao";
 type TabItem = {
@@ -112,6 +114,8 @@ export default function NavBar() {
   // Foto da conta no icone Perfil (estilo Instagram): null sem
   // conta ou sem conexao, e ai fica o icone padrao.
   const avatarConta = useAvatarConta();
+  const conquistas = useEstadoConquistas();
+  const nivelBorda = progressoNivel(xpDosConquistados(conquistas.conquistados)).atual.nivel;
   const [mapFeedback, setMapFeedback] = useState(0);
   // Conquista oculta do botao do mapa: 25 toques dentro de 30s.
   // Conta so toque no botao central, sem atrapalhar a navegacao;
@@ -291,8 +295,8 @@ export default function NavBar() {
                       width: 28,
                       height: 28,
                       borderRadius: 14,
-                      borderWidth: 2,
-                      borderColor: active ? "#FFC107" : cores.bordaNav,
+                      borderWidth: active ? 2 : 0,
+                      borderColor: "#FFC107",
                       alignItems: "center",
                       justifyContent: "center",
                     }}
@@ -302,7 +306,8 @@ export default function NavBar() {
                       avatarTipo={avatarConta.avatarTipo}
                       avatarCor={avatarConta.avatarCor}
                       avatarOpcao={avatarConta.avatarOpcao}
-                      tamanho={24}
+                      tamanho={22}
+                      nivelBorda={nivelBorda}
                     />
                   </View>
                 ) : (
