@@ -21,6 +21,7 @@ import {
   Star,
 } from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
+import { imagemBordaPerfil, salvarColecaoBordaPerfil, useColecaoBordaPerfil } from "./bordasPerfil";
 import {
   BotaoDemo,
   PainelDemo,
@@ -53,12 +54,12 @@ import {
   BarraNivel,
   DestaqueConquistas,
   TagNivel,
+  molduraConquista,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 import {
   progressoNivel,
-  raridadeTrofeu,
   trofeus,
   xpDosConquistados,
 } from "@/src/features/conquistas/catalogoConquistas";
@@ -310,6 +311,7 @@ export default function PerfilPublicoConta() {
   const [leitura, setLeitura] = useState(0);
   const lock = useRef(false);
   const conquistas = useEstadoConquistas();
+  const colecaoBorda = useColecaoBordaPerfil();
   const [banner, setBanner] = useState<BannerPerfilId>("baia");
   const [corBanner, setCorBanner] = useState<CorBannerPerfilId>("dourado");
   const [compartilhando, setCompartilhando] = useState(false);
@@ -503,9 +505,7 @@ export default function PerfilPublicoConta() {
         nome: trofeu.nome,
         xp: trofeu.xp,
         imagem: trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined,
-        contorno:
-          imagensInsignias[`contorno_${raridadeTrofeu(trofeu)}`] ??
-          imagensInsignias.contorno_oculto_0,
+        contorno: molduraConquista(trofeu),
       })),
     escuro,
     cores,
@@ -599,7 +599,8 @@ export default function PerfilPublicoConta() {
             avatarTipo={salvo.avatarTipo}
             avatarCor={salvo.avatarCor}
             avatarOpcao={salvo.avatarOpcao}
-            tamanho={72}
+            tamanho={64}
+            nivelBorda={nivelCompartilhar.atual.nivel}
           />
           <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
             <Text
@@ -900,7 +901,8 @@ export default function PerfilPublicoConta() {
               avatarTipo={perfil.avatarTipo}
               avatarCor={perfil.avatarCor}
               avatarOpcao={perfil.avatarOpcao}
-              tamanho={84}
+              tamanho={76}
+              nivelBorda={nivelCompartilhar.atual.nivel}
             />
             <Text style={[secundario, { fontSize: 13 }]}>
               É assim que você aparece nos comentários e no perfil.
@@ -1121,6 +1123,32 @@ export default function PerfilPublicoConta() {
               </Text>
             </>
           )}
+
+          <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>Borda do perfil</Text>
+          <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+            A borda muda conforme seu nível. Escolha a coleção que combina com você.
+          </Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Coleção da borda do perfil"
+            style={{ flexDirection: "row", gap: 10 }}>
+            {(["a", "b"] as const).map((colecao) => {
+              const escolhida = colecaoBorda === colecao;
+              return (
+                <PressablePadrao key={colecao} accessibilityRole="radio"
+                  accessibilityLabel={`Coleção ${colecao.toUpperCase()} da borda`}
+                  accessibilityState={{ selected: escolhida }}
+                  onPress={() => salvarColecaoBordaPerfil(colecao)}
+                  style={{ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12,
+                    borderRadius: 16, borderWidth: 3,
+                    borderColor: escolhida ? "#FFC107" : cores.bordaSuave,
+                    backgroundColor: cores.fundoCard }}>
+                  <Image source={{ uri: imagemBordaPerfil(nivelCompartilhar.atual.nivel, colecao) }}
+                    style={{ width: 92, height: 92 }} resizeMode="contain" />
+                  <Text style={[texto, { fontWeight: "800" }]}>Coleção {colecao.toUpperCase()}</Text>
+                  <CheckSelecao selecionado={escolhida} tamanho={20} />
+                </PressablePadrao>
+              );
+            })}
+          </View>
 
           <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>
             Banner do perfil

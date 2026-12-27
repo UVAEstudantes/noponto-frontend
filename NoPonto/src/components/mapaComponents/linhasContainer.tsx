@@ -18,7 +18,6 @@ import {
   ArrowLeftRight,
   ArrowRight,
   ChevronDown,
-  ChevronRight,
   ChevronUp,
   Crosshair,
   Eye,
@@ -28,6 +27,7 @@ import {
   MoreVertical,
   Plus,
   SlidersHorizontal,
+  Star,
   Trash2,
 } from "lucide-react-native";
 import { hapticTick } from "@/src/utils/haptics";
@@ -341,11 +341,9 @@ function LinhaCard({
               onLongPress={(event) => event.stopPropagation()}
               style={({ pressed }) => ({ width: 40, height: 44, flexShrink: 0, marginLeft: 2,
                 alignItems: "center", justifyContent: "center", borderRadius: 12,
-                borderWidth: 1,
-                borderColor: misturar(linha.cor, cores.fundoPainel, pressed ? 0.65 : 0.4),
-                backgroundColor: misturar(linha.cor, cores.fundoPainel, pressed ? 0.3 : 0.14),
+                backgroundColor: pressed ? cores.fundoSecundario : "transparent",
                 transform: [{ scale: pressed ? 0.92 : 1 }] })}>
-              <Crosshair color={linha.cor} size={20} strokeWidth={2.2} />
+              <Crosshair color={cores.textoSecundario} size={20} strokeWidth={2} />
             </PressablePadrao>}
             {/* Tres pontinhos: opcoes rapidas sem abrir a personalizacao.
                 No modo remocao, a lixeira ocupa o mesmo espaco. */}
@@ -902,176 +900,43 @@ function LinhasContainer({
         </ScrollView>
       </Animated.View>}
 
-      {/* ── Opcoes rapidas da linha (tres pontinhos ou segurar) ─────── */}
-      <Modal transparent visible={Boolean(linhaOpcoes)} animationType="slide"
+      {/* Menu flutuante dos tres pontinhos, mesmo padrao de Rotinas:
+          card pequeno a direita, linhas icone + rotulo e destrutiva
+          separada. Nada de folha subindo da tela. */}
+      <Modal transparent visible={Boolean(linhaOpcoes)} animationType="fade"
         onRequestClose={() => setLinhaOpcoesId(null)}>
-        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" }}>
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.18)" }}>
           <Pressable style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }}
-            accessibilityLabel="Fechar opções rápidas"
-            onPress={() => setLinhaOpcoesId(null)} />
+            accessibilityLabel="Fechar opções rápidas" onPress={() => setLinhaOpcoesId(null)} />
           {linhaOpcoes && (() => {
-            const identidade = apresentarIdentidadeLinha({ codigo: linhaOpcoes.linhaCodigo,
-              nome: linhaOpcoes.modal === "onibus" || linhaOpcoes.modal === "brt"
-                ? linhaOpcoes.subtitulo || linhaOpcoes.nomeExibicao : linhaOpcoes.nomeExibicao,
-              modal: linhaOpcoes.modal });
             const favorita = favoritos.linhas.some((item) => item.linhaId === linhaOpcoes.linhaId);
             const fechar = () => setLinhaOpcoesId(null);
-            // Mini card dos tres pontinhos (padrao das Rotinas:
-            // linhas de icone + rotulo, destrutiva separada no fim):
-            // focar e favoritar lado a lado (estrela padrao do app),
-            // "Personalizar linha" abre o card grande de edicao e
-            // "Remover linha" pede confirmacao. Na visualizacao de
-            // favoritas nao ha linha de remover: desfavoritar ja e a
-            // remocao, com toast de desfazer.
-            const entrar = (ordem: number) => tutorial.reducedMotion
-              ? undefined : FadeInDown.delay(ordem * 55).duration(240);
-            const botaoRapido = {
-              minHeight: 88, borderRadius: 18, padding: 14, gap: 8,
-              justifyContent: "center" as const,
-            };
+            const acao = (rotulo: string, Icone: any, onPress: () => void, perigo = false, estrela = false) => (
+              <PressablePadrao semEscala accessibilityRole="button" accessibilityLabel={rotulo}
+                onPress={() => { hapticTick(); onPress(); }}
+                style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 14,
+                  paddingHorizontal: 18, paddingVertical: 15,
+                  backgroundColor: pressed ? cores.fundoSecundario : "transparent" })}>
+                {estrela ? <EstrelaFavorito marcada={favorita} tamanho={21} /> :
+                  <Icone size={21} color={perigo ? cores.perigo : cores.textoPrimario} strokeWidth={2} />}
+                <Text style={{ fontSize: 15, fontWeight: "700", color: perigo ? cores.perigo : cores.textoPrimario }}>{rotulo}</Text>
+              </PressablePadrao>
+            );
             return (
-              <View accessibilityViewIsModal style={{
-                backgroundColor: cores.fundoPainel, borderTopLeftRadius: 24,
-                borderTopRightRadius: 24, borderWidth: 1, borderColor: cores.borda,
-                borderBottomWidth: 0, paddingHorizontal: 16, paddingTop: 10,
-                paddingBottom: Math.max(20, insets.bottom + 12),
-              }}>
-                <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: cores.borda,
-                  alignSelf: "center", marginBottom: 14 }} />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 }}>
-                  <View style={[styles.iconeWrapper, { marginRight: 0,
-                    backgroundColor: misturar(linhaOpcoes.cor, cores.fundoSecundario, 0.25) }]}>
-                    <IconeModal modal={linhaOpcoes.modal} cor={linhaOpcoes.cor} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: "800", color: cores.textoPrimario }}>
-                      {identidade.titulo}
-                    </Text>
-                    {!!identidade.subtitulo && (
-                      <TextoDeslizante
-                        texto={identidade.subtitulo}
-                        style={{ fontSize: 12, marginTop: 1, lineHeight: 16, color: cores.textoSecundario }}
-                      />
-                    )}
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6,
-                      alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3,
-                      backgroundColor: cores.fundoSecundario }}>
-                      <View style={{ width: 7, height: 7, borderRadius: 4,
-                        backgroundColor: linhaOpcoes.ativa ? linhaOpcoes.cor : cores.iconeSecundario }} />
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: cores.textoSecundario }}>
-                        {linhaOpcoes.ativa ? "Visível no mapa" : "Oculta no mapa"}
-                      </Text>
-                    </View>
-                  </View>
-                  <BotaoFechar rotulo="Fechar opções rápidas" tamanho={32} onPress={fechar} />
-                </View>
-                <View style={{ gap: 10, marginTop: 6 }}>
-                  <View style={{ flexDirection: "row", gap: 10 }}>
-                    <Animated.View entering={entrar(0)} style={{ flex: 1 }}>
-                      <PressablePadrao semEscala accessibilityRole="button"
-                        accessibilityLabel="Focar no mapa"
-                        onPress={() => { hapticTick(); focarLinha(linhaOpcoes); fechar(); }}
-                        style={({ pressed }) => ({
-                          ...botaoRapido,
-                          backgroundColor: misturar(linhaOpcoes.cor, cores.fundoPainel, highlightAlpha),
-                          borderWidth: 1, borderColor: linhaOpcoes.cor,
-                          transform: [{ scale: pressed ? 0.97 : 1 }],
-                        })}>
-                        <Crosshair size={22} color={linhaOpcoes.cor} />
-                        <View>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
-                            Focar no mapa
-                          </Text>
-                          <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
-                            Só esta linha visível
-                          </Text>
-                        </View>
-                      </PressablePadrao>
-                    </Animated.View>
-                    <Animated.View entering={entrar(1)} style={{ flex: 1 }}>
-                      <PressablePadrao semEscala accessibilityRole="button"
-                        accessibilityLabel={favorita ? "Desfavoritar linha" : "Favoritar linha"}
-                        accessibilityState={{ selected: favorita, disabled: favoritos.status !== "pronto" }}
-                        disabled={favoritos.status !== "pronto"}
-                        onPress={() => { hapticTick(); alternarFavorita(linhaOpcoes); fechar(); }}
-                        style={({ pressed }) => ({
-                          ...botaoRapido,
-                          opacity: favoritos.status !== "pronto" ? 0.5 : 1,
-                          backgroundColor: favorita
-                            ? "rgba(255,193,7,.16)" : cores.fundoSecundario,
-                          borderWidth: 1,
-                          borderColor: favorita ? cores.fundoPrimario : cores.bordaSuave,
-                          transform: [{ scale: pressed ? 0.97 : 1 }],
-                        })}>
-                        <EstrelaFavorito marcada={favorita} tamanho={22} />
-                        <View>
-                          <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
-                            {favorita ? "Desfavoritar" : "Favoritar"}
-                          </Text>
-                          <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
-                            {favorita ? "Está nas suas favoritas" : "Guardar nas favoritas"}
-                          </Text>
-                        </View>
-                      </PressablePadrao>
-                    </Animated.View>
-                  </View>
-                  <Animated.View entering={entrar(2)}>
-                    <PressablePadrao semEscala accessibilityRole="button"
-                      accessibilityLabel="Personalizar linha"
-                      accessibilityHint="Abre visibilidade, sentido, paradas e cor da linha"
-                      onPress={() => { hapticTick(); fechar(); setLinhaConfigId(linhaOpcoes.linhaId); }}
-                      style={({ pressed }) => ({
-                        flexDirection: "row", alignItems: "center", gap: 12,
-                        minHeight: 62, paddingHorizontal: 14, borderRadius: 18,
-                        borderWidth: 1, borderColor: cores.bordaSuave,
-                        backgroundColor: pressed ? cores.fundoSecundario : cores.fundoPainel,
-                        transform: [{ scale: pressed ? 0.99 : 1 }],
-                      })}>
-                      <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
-                        justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-                        <SlidersHorizontal size={19} color={cores.iconePrimario} />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-                          Personalizar linha
-                        </Text>
-                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
-                          {linhaOpcoes.ativa ? "Ocultar" : "Mostrar"}, sentido, paradas e cor
-                        </Text>
-                      </View>
-                      <ChevronRight size={17} color={cores.iconeSecundario} />
-                    </PressablePadrao>
-                  </Animated.View>
-                  {!visualizacaoFavoritos && (
-                  <Animated.View entering={entrar(3)}>
-                    <PressablePadrao semEscala accessibilityRole="button"
-                      accessibilityLabel="Remover linha"
-                      accessibilityHint="Pede confirmação antes de tirar a linha da lista"
-                      onPress={() => { hapticTick(); fechar(); confirmarRemocao(linhaOpcoes); }}
-                      style={({ pressed }) => ({
-                        flexDirection: "row", alignItems: "center", gap: 12,
-                        minHeight: 62, paddingHorizontal: 14, borderRadius: 18,
-                        borderWidth: 1, borderColor: cores.bordaSuave,
-                        backgroundColor: pressed ? "rgba(239,68,68,.14)" : cores.fundoPainel,
-                        transform: [{ scale: pressed ? 0.99 : 1 }],
-                      })}>
-                      <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
-                        justifyContent: "center", backgroundColor: "rgba(239,68,68,.10)" }}>
-                        <Trash2 size={19} color={cores.perigo} />
-                      </View>
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "700", color: cores.perigo }}>
-                          Remover linha
-                        </Text>
-                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
-                          Tira a linha da lista deste modal
-                        </Text>
-                      </View>
-                    </PressablePadrao>
-                  </Animated.View>
-                  )}
-                </View>
-              </View>
+              <Animated.View entering={tutorial.reducedMotion ? undefined : FadeInDown.duration(180)}
+                accessibilityViewIsModal
+                style={{ position: "absolute", right: 18, bottom: Math.max(96, insets.bottom + 84), width: 248,
+                  borderRadius: 22, borderWidth: 1, borderColor: cores.borda,
+                  backgroundColor: cores.fundoPainel, overflow: "hidden", elevation: 16,
+                  shadowColor: cores.sombra, shadowOpacity: 0.22, shadowRadius: 18,
+                  shadowOffset: { width: 0, height: 8 } }}>
+                {acao(favorita ? "Desfavoritar" : "Favoritar", Star, () => { alternarFavorita(linhaOpcoes); fechar(); }, false, true)}
+                {acao("Personalizar linha", SlidersHorizontal, () => { fechar(); setLinhaConfigId(linhaOpcoes.linhaId); })}
+                {!visualizacaoFavoritos && <>
+                  <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
+                  {acao("Remover linha", Trash2, () => { fechar(); confirmarRemocao(linhaOpcoes); }, true)}
+                </>}
+              </Animated.View>
             );
           })()}
         </View>
