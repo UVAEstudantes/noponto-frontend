@@ -688,7 +688,7 @@ class RadarNativeNotificationModule : Module() {
   private fun seloLinhaRadar(item: RadarRemoteItem, stopName: String): String {
     numeroCorLinhaRadar(item)?.let { return it.first }
     destinoBarcaRadar(item, stopName)?.let { destino ->
-      return if (destino.length <= 12) "→ $destino" else "Barca"
+      return if (destino.length <= 12) destino else "Barca"
     }
     return item.code
   }

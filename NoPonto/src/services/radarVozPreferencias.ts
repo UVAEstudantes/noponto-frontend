@@ -13,7 +13,11 @@ export type RotaSaidaVozRadar = {
 const DIGITOS_POR_EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove"];
 
 export function formatarCodigoLinhaParaFala(text: string) {
-  return text.replace(/\b(linhas?)(\s+)(\d{3,})\b/giu, (_match, referencia: string, espaco: string, codigo: string) =>
+  return text
+    // Praca XV se fala Praca Quinze; o numeral romano nao vai cru
+    // para o motor de voz.
+    .replace(/\bPraça XV\b/giu, "Praça Quinze")
+    .replace(/\b(linhas?)(\s+)(\d{3,})\b/giu, (_match, referencia: string, espaco: string, codigo: string) =>
     referencia + espaco + [...codigo].map((digit) => DIGITOS_POR_EXTENSO[Number(digit)]).join(" "),
   );
 }

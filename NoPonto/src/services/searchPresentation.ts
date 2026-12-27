@@ -368,10 +368,12 @@ export function identidadeRadarLinha(linha: {
     const titulo = destino ? `Barca para ${destino}` : `Barca ${nomeLinha}`;
     return {
       categoria,
-      badge: destino && destino.length <= 12 ? `→ ${destino}` : "Barca",
+      badge: destino && destino.length <= 12 ? destino : "Barca",
       titulo,
       detalhe: `Linha ${nomeLinha} · saída pela grade`,
-      fala: titulo.toLocaleLowerCase("pt-BR"),
+      // XV e numeral romano: na voz vira Quinze, nunca "xis ve".
+      fala: titulo.toLocaleLowerCase("pt-BR")
+        .replace(/\bpraça xv\b/giu, "praça quinze"),
       notificacao: titulo,
       destino,
     };

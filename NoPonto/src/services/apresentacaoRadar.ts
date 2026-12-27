@@ -194,10 +194,10 @@ export function apresentarEventoBarca(evento: {
   if (evento.eventType === "DEPARTURE") {
     const para = destino ?? outraPonta;
     return { titulo: para ? `Saída para ${para}` : "Saída do terminal",
-      selo: "Saindo daqui", saida: true };
+      selo: "Saída programada", saida: true };
   }
   return { titulo: outraPonta ? `Chegada de ${outraPonta}` : "Chegada ao terminal",
-    selo: "Chegando aqui", saida: false };
+    selo: "Chegada programada", saida: false };
 }
 
 // Seletor de parada monitorada: o que todas as candidatas tem igual

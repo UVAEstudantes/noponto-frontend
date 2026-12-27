@@ -51,17 +51,17 @@ test("barca separa saida para o destino de chegada vinda da outra ponta", () => 
   assert.deepEqual(
     apresentarEventoBarca({ eventType: "DEPARTURE", destino: "Praça XV",
       nomeLinha: "Praça XV – Paquetá", nomeParada: "Paquetá" }),
-    { titulo: "Saída para Praça XV", selo: "Saindo daqui", saida: true },
+    { titulo: "Saída para Praça XV", selo: "Saída programada", saida: true },
   );
   assert.deepEqual(
     apresentarEventoBarca({ eventType: "ARRIVAL", destino: "Paquetá",
       nomeLinha: "Praça XV – Paquetá", nomeParada: "Paquetá" }),
-    { titulo: "Chegada de Praça XV", selo: "Chegando aqui", saida: false },
+    { titulo: "Chegada de Praça XV", selo: "Chegada programada", saida: false },
   );
   assert.deepEqual(
     apresentarEventoBarca({ eventType: "DEPARTURE", destino: "Arariboia",
       nomeLinha: "Praça XV – Arariboia", nomeParada: "Praça XV" }),
-    { titulo: "Saída para Arariboia", selo: "Saindo daqui", saida: true },
+    { titulo: "Saída para Arariboia", selo: "Saída programada", saida: true },
   );
 });
 test("foco ferroviário depende do ExpectedRun renderizado, sem aproximação por linha", () => {

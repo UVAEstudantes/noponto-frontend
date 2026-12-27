@@ -26,11 +26,11 @@ test("item da lista tem focar rapido e tres pontinhos sem vazar o toque", () => 
 });
 
 test("mini card tem favoritar, personalizar e remover com confirmacao", () => {
-  assert.match(fonte, /accessibilityLabel=\{favorita \? "Desfavoritar linha" : "Favoritar linha"\}/);
-  assert.match(fonte, /<EstrelaFavorito marcada=\{favorita\} tamanho=\{22\} \/>/);
-  assert.match(fonte, /accessibilityLabel="Personalizar linha"/);
+  assert.match(fonte, /favorita \? "Desfavoritar" : "Favoritar"/);
+  assert.match(fonte, /<EstrelaFavorito marcada=\{favorita\} tamanho=\{21\} \/>/);
+  assert.match(fonte, /"Personalizar linha", SlidersHorizontal/);
   assert.doesNotMatch(fonte, /Editar linha/);
-  assert.match(fonte, /accessibilityLabel="Remover linha"/);
+  assert.match(fonte, /"Remover linha", Trash2/);
   assert.match(fonte, /fechar\(\); confirmarRemocao\(linhaOpcoes\)/);
 });
 

@@ -309,10 +309,15 @@ export default function RadarParada({ bloqueadoPeloTutorial = false, radar, linh
             ? `${barca.titulo}, ${barca.selo.toLocaleLowerCase("pt-BR")}, ${tempoTexto ? `em ${tempoTexto}` : "horário indisponível"}${chegada.horarioPrevistoLocal ? `, às ${chegada.horarioPrevistoLocal}` : ''}`
             : `${apresentarIdentidadeLinha({codigo:evento.codigoLinha,modal:evento.modal}).titulo}, ${evento.eventType === "DEPARTURE" ? "saída" : "chegada"}, ${tempoTexto ? `em ${tempoTexto}` : "horário indisponível"}${destino ? `, destino ${destino}` : ''}${identidade ? `, ${identidade}` : ''}`,
           badge:<Text numberOfLines={1} style={{color:textoSobreCor(linha?.cor??cor),fontSize:16,fontWeight:'800'}}>{apresentarIdentidadeLinha({codigo:linha?.linhaCodigo??evento.codigoLinha,nome:linha?.nomeExibicao,modal:evento.modal}).titulo}</Text>,
-          title:minutos==null?'Sem previsão':barca?`${barca.titulo} em ${tempoTexto}`:evento.eventType==='DEPARTURE'?`Saída em ${tempoTexto}`:`Chega em ${tempoTexto}`,
+          title:barca?barca.titulo:minutos==null?'Sem previsão':evento.eventType==='DEPARTURE'?`Saída em ${tempoTexto}`:`Chega em ${tempoTexto}`,
           subtitle:barca?`${barca.selo}${chegada.horarioPrevistoLocal?` · ${chegada.horarioPrevistoLocal}`:''}`:destino,
           metadata:identidadeCurta?<Text numberOfLines={1} style={{fontSize:10,color:cores.textoSecundario,marginTop:2}}>{identidadeCurta}</Text>:undefined,
-          trailing:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
+          trailing:barca?<View style={{ alignItems: "flex-end", maxWidth: 110, marginLeft: 8 }}>
+            <Text numberOfLines={1} style={{ fontSize: barca.saida ? 20 : 15,
+              fontWeight: "800", color: barca.saida ? cores.textoPrimario : cores.textoSecundario }}>
+              {tempoTexto ?? "Sem previsão"}
+            </Text>
+          </View>:<View style={{ alignItems: "flex-end", maxWidth: 110 }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
               {rotuloQualidadeEvento(evento)}
             </Text>
