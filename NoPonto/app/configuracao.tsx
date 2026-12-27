@@ -1392,7 +1392,7 @@ const Configuracao = () => {
         <PressablePadrao
           accessibilityRole="button"
           accessibilityLabel="Compartilhar o NoPonto"
-          accessibilityHint="Compartilha a imagem do NoPonto, com a logo e o link"
+          accessibilityHint="Compartilha a imagem do NoPonto, com a logo, QR code e o link no texto"
           accessibilityState={{ disabled: compartilhando }}
           disabled={compartilhando}
           onPress={() => void compartilharApp()}
@@ -1419,7 +1419,7 @@ const Configuracao = () => {
               <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>
                 {compartilhando
                   ? "Gerando a imagem…"
-                  : "Passa pra frente: imagem com a logo e o link, pra quem vive esperando no ponto."}
+                  : "Passa pra frente: imagem com a logo e QR code, e o link no texto, pra quem vive esperando no ponto."}
               </Text>
             </View>
             <ArrowRight size={18} color={cores.iconeSecundario} />
