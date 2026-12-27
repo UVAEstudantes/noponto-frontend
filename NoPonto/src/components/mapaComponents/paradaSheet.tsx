@@ -1109,11 +1109,11 @@ const ParadaSheet = ({
                               {barca.selo}
                             </Text>
                           )}
-                          <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
+                          {!barca && <Text style={{ fontSize: 11, fontWeight: "700", paddingHorizontal: 6,
                             paddingVertical: 1, borderRadius: 999,
                             color: corStatus, backgroundColor: fundoStatus }}>
                             {c.qualidade}
-                          </Text>
+                          </Text>}
                           {statusLabel && (
                             <Text numberOfLines={1} style={{ fontSize: 11, color: cores.perigo, fontWeight: "700" }}>
                               {statusLabel}
@@ -1122,7 +1122,7 @@ const ParadaSheet = ({
                         </View>,
                     trailing:<View style={{ flexDirection: "row", alignItems: "center", gap: 2, marginLeft: 8, flexShrink: 0 }}>
                         <View style={{ alignItems: "flex-end" }}>
-                          <Text numberOfLines={1} style={{ fontSize: c.etaSeg == null ? 13 : 16, fontWeight: "800", color: textoPrimario }}>
+                          <Text numberOfLines={1} style={{ fontSize: c.etaSeg == null ? 13 : barca ? (barca.saida ? 18 : 14) : 16, fontWeight: "800", color: barca && !barca.saida ? cores.textoSecundario : textoPrimario }}>
                             {c.etaSeg == null ? 'Sem previsão' : etaLabel || horarioLabel}
                           </Text>
                           {!!etaLabel && !!c.horarioPrevistoLocal && (
