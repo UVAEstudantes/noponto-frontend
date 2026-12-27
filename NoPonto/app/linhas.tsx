@@ -143,6 +143,10 @@ import {
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import {
+  ControlePuxarParaAtualizar,
+  usePuxarParaAtualizar,
+} from "@/src/components/ui/PuxarParaAtualizar";
 import Animated, {
   cancelAnimation,
   FadeIn,
@@ -1179,6 +1183,31 @@ const Linhas = () => {
       linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome, modalAtual, true);
   }, [linhaSelecionada, modalAtual, isFocused, garantirItinerario]);
   const estadoPercurso = linhaSelecionada ? estadosItinerarios[linhaSelecionada.linha.id] : undefined;
+  // Puxar para atualizar: relê o itinerario da linha aberta da
+  // rede, as sugestoes de busca, o historico e os favoritos. Os
+  // veiculos ja vem em tempo real com a tela focada.
+  const { atualizando: atualizandoPuxando, aoPuxar } =
+    usePuxarParaAtualizar(async () => {
+      const tarefas: Promise<unknown>[] = [
+        buscarSugestoesBusca(categoriaBusca)
+          .then(setSugestoesBusca)
+          .catch(() => {}),
+        carregarHistoricoBusca().then(setHistoricoBusca).catch(() => {}),
+        Promise.resolve(favoritos.tentarNovamente()).catch(() => {}),
+      ];
+      if (linhaSelecionada && modalAtual) {
+        tarefas.push(
+          garantirItinerario(
+            linhaSelecionada.linha.id,
+            linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome,
+            modalAtual,
+            true,
+            { forcar: true },
+          ).catch(() => null),
+        );
+      }
+      await Promise.allSettled(tarefas);
+    });
   useEffect(() => {
     if (!linhaSelecionada || !sentidoSelecionado) return;
     registrarAberturaLinha({
@@ -1853,6 +1882,12 @@ const Linhas = () => {
         <FlatList
           ref={scrollRef}
           scrollEnabled={!buscaAtiva}
+          refreshControl={
+            <ControlePuxarParaAtualizar
+              atualizando={atualizandoPuxando}
+              aoPuxar={aoPuxar}
+            />
+          }
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           data={[{ key: "content" }]}

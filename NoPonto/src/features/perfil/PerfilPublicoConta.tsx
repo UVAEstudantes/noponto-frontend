@@ -540,8 +540,12 @@ export default function PerfilPublicoConta() {
       <View style={card}>
         {/* Banner sangrando ate as bordas do card (padding 16, raio
             20): nada de retangulo flutuando com margem torta dentro
-            do card. O paddingRight da linha reserva a direita para
-            a arte do banner nao ficar atras do nome. */}
+            do card. Igual ao perfil publico: a arte e um circulo de
+            136 dp ancorado a direita com -24 de sangria (112 dp
+            visiveis) e o paddingRight de 100 mais o padding de 16
+            do cabecalho reservam esse espaco, entao nome, nivel e
+            status nao ficam por cima da imagem. O nome continua
+            numa linha so, encolhendo se precisar. */}
         <CabecalhoPerfilBanner
           banner={banner}
           cor={corBanner}
@@ -555,7 +559,7 @@ export default function PerfilPublicoConta() {
           }}
         >
         <View style={{ gap: 10 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 64 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 100 }}>
           <AvatarUsuario
             nome={salvo.nomePerfil || sessao.nomeExibicao || "voce"}
             avatarTipo={salvo.avatarTipo}
@@ -579,6 +583,7 @@ export default function PerfilPublicoConta() {
                 alignItems: "center",
                 gap: 6,
                 alignSelf: "flex-start",
+                maxWidth: "100%",
                 borderRadius: 999,
                 paddingHorizontal: 10,
                 paddingVertical: 4,
@@ -598,6 +603,7 @@ export default function PerfilPublicoConta() {
               )}
               <Text
                 style={{
+                  flexShrink: 1,
                   color: cores.textoPrimario,
                   fontSize: 12,
                   lineHeight: 16,
@@ -611,7 +617,7 @@ export default function PerfilPublicoConta() {
         </View>
         {/* Apoio embaixo da linha, sem passar por cima da arte. */}
         <Text
-          style={[secundario, { fontSize: 13, lineHeight: 18, maxWidth: "68%" }]}
+          style={[secundario, { fontSize: 13, lineHeight: 18, maxWidth: "62%" }]}
         >
           {salvo.publico
             ? [
@@ -641,87 +647,85 @@ export default function PerfilPublicoConta() {
             </BotaoDemo>
           </View>
         )}
-        <PressablePadrao
-          accessibilityRole="button"
-          accessibilityLabel="Editar perfil"
-          onPress={() => {
-            setErro("");
-            setRascunho({ ...salvo });
-          }}
-          android_ripple={{ color: "rgba(127,127,127,.18)" }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            minHeight: 50,
-            borderRadius: 14,
-            backgroundColor: "#FFC107",
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-          }}
-        >
-          <Pencil size={18} color="#302600" />
-          <Text
+        {/* Personalizar e compartilhar lado a lado, limpos: dois
+            botoes da mesma altura, sem texto explicativo embaixo. */}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel="Editar perfil"
+            onPress={() => {
+              setErro("");
+              setRascunho({ ...salvo });
+            }}
+            android_ripple={{ color: "rgba(127,127,127,.18)" }}
             style={{
-              color: "#302600",
-              fontSize: 15,
-              lineHeight: 20,
-              fontWeight: "800",
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              minHeight: 48,
+              borderRadius: 14,
+              backgroundColor: "#FFC107",
+              paddingHorizontal: 12,
+              paddingVertical: 11,
             }}
           >
-            Editar perfil
-          </Text>
-        </PressablePadrao>
-        <PressablePadrao
-          accessibilityRole="button"
-          accessibilityLabel="Compartilhar perfil"
-          accessibilityHint="Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
-          accessibilityState={{ disabled: compartilhando }}
-          disabled={compartilhando}
-          onPress={() => void aoCompartilharPerfil()}
-          android_ripple={{ color: "rgba(127,127,127,.18)" }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 8,
-            minHeight: 50,
-            borderRadius: 14,
-            borderWidth: 1,
-            borderColor: cores.borda,
-            backgroundColor: cores.fundoCard,
-            paddingHorizontal: 14,
-            paddingVertical: 12,
-            opacity: compartilhando ? 0.65 : 1,
-          }}
-        >
-          {compartilhando ? (
-            <ActivityIndicator size="small" color={cores.textoDestaque} />
-          ) : (
-            <Share2 size={18} color={cores.textoDestaque} />
-          )}
-          <Text
+            <Pencil size={17} color="#302600" />
+            <Text
+              numberOfLines={1}
+              style={{
+                color: "#302600",
+                fontSize: 14,
+                lineHeight: 19,
+                fontWeight: "800",
+              }}
+            >
+              Editar perfil
+            </Text>
+          </PressablePadrao>
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel="Compartilhar perfil"
+            accessibilityHint="Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
+            accessibilityState={{ disabled: compartilhando }}
+            disabled={compartilhando}
+            onPress={() => void aoCompartilharPerfil()}
+            android_ripple={{ color: "rgba(127,127,127,.18)" }}
             style={{
-              color: cores.textoPrimario,
-              fontSize: 15,
-              lineHeight: 20,
-              fontWeight: "800",
+              flex: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+              minHeight: 48,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: cores.borda,
+              backgroundColor: cores.fundoCard,
+              paddingHorizontal: 12,
+              paddingVertical: 11,
+              opacity: compartilhando ? 0.65 : 1,
             }}
           >
-            {compartilhando ? "Gerando seu card…" : "Compartilhar perfil"}
-          </Text>
-        </PressablePadrao>
-        <Text
-          style={[
-            secundario,
-            { fontSize: 12, lineHeight: 16, textAlign: "center" },
-          ]}
-        >
-          {salvo.nomePerfil
-            ? "Imagem com seu @, nível e conquistas + link do NoPonto."
-            : "Imagem com seu nível e conquistas + link do NoPonto."}
-        </Text>
+            {compartilhando ? (
+              <ActivityIndicator size="small" color={cores.textoDestaque} />
+            ) : (
+              <Share2 size={17} color={cores.textoDestaque} />
+            )}
+            <Text
+              numberOfLines={1}
+              style={{
+                color: cores.textoPrimario,
+                fontSize: 14,
+                lineHeight: 19,
+                fontWeight: "800",
+              }}
+            >
+              {compartilhando ? "Gerando card…" : "Compartilhar"}
+            </Text>
+          </PressablePadrao>
+        </View>
         {/* Card em SVG fora da tela, so para gerar o PNG do
             compartilhamento (ver compartilharPerfil.tsx). */}
         <CartaoPerfilCompartilhavel

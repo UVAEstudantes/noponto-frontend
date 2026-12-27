@@ -15,3 +15,22 @@ export function assinarMudancaSessaoConta(ouvinte: () => void): () => void {
 export function avisarMudancaSessaoConta(): void {
   ouvintes.forEach((ouvinte) => ouvinte());
 }
+
+// Pedido para abrir as Configuracoes da conta a partir do botao
+// circular no topo do Perfil: quem ouve e o ContaPerfil montado
+// no Perfil (local="perfil"), dono do painel. O das
+// Configuracoes ignora, para nao abrir folha na aba errada.
+const ouvintesPedidoConfiguracoes = new Set<() => void>();
+
+export function pedirAberturaConfiguracoesConta(): void {
+  ouvintesPedidoConfiguracoes.forEach((ouvinte) => ouvinte());
+}
+
+export function assinarPedidoConfiguracoesConta(
+  ouvinte: () => void,
+): () => void {
+  ouvintesPedidoConfiguracoes.add(ouvinte);
+  return () => {
+    ouvintesPedidoConfiguracoes.delete(ouvinte);
+  };
+}

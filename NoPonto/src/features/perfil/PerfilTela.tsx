@@ -3,7 +3,7 @@ import Skeleton from "@/src/components/ui/Skeleton";
 import { ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useFocusEffect } from "expo-router";
-import { MessageCircle, Trophy } from "lucide-react-native";
+import { MessageCircle, Settings, Trophy } from "lucide-react-native";
 import { alturaTotalNavBar } from "../../constants/navegacao";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 import { BotaoDemo, useVisualDemo } from "@/src/components/demo/InterfaceDemo";
@@ -20,6 +20,16 @@ import {
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
 import { reconciliarConquistas } from "@/src/features/conquistas/acoesConquistas";
+import { carregarEstadoConquistas } from "@/src/features/conquistas/estadoConquistas";
+import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import {
+  ControlePuxarParaAtualizar,
+  usePuxarParaAtualizar,
+} from "@/src/components/ui/PuxarParaAtualizar";
+import {
+  avisarMudancaSessaoConta,
+  pedirAberturaConfiguracoesConta,
+} from "./sessaoContaEventos";
 
 // Tela Perfil: resumo e edicao do perfil publico/privado, conta,
 // linhas favoritas reais e opiniao abrindo o formulario de reporte
@@ -46,6 +56,17 @@ export default function PerfilTela() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []),
   );
+  // Puxar para atualizar: rele sessao/perfil publico (pelo aviso
+  // que os cards ja escutam), conquistas e favoritos, sem sair
+  // da tela nem reiniciar o app.
+  const { atualizando, aoPuxar } = usePuxarParaAtualizar(async () => {
+    avisarMudancaSessaoConta();
+    await Promise.allSettled([
+      reconciliarConquistas(),
+      carregarEstadoConquistas(),
+      Promise.resolve(favoritos.tentarNovamente()),
+    ]);
+  });
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -55,20 +76,60 @@ export default function PerfilTela() {
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        refreshControl={
+          <ControlePuxarParaAtualizar
+            atualizando={atualizando}
+            aoPuxar={aoPuxar}
+          />
+        }
         contentContainerStyle={{
           padding: 18,
           paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
           gap: 18,
         }}
       >
-        <View style={{ gap: 2 }}>
-          <Text
-            accessibilityRole="header"
-            style={[texto, { fontSize: 26, fontWeight: "800", lineHeight: 32 }]}
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "flex-start",
+            gap: 12,
+          }}
+        >
+          <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
+            <Text
+              accessibilityRole="header"
+              style={[texto, { fontSize: 26, fontWeight: "800", lineHeight: 32 }]}
+            >
+              Perfil
+            </Text>
+            <Text style={secundario}>Sua jornada pelo transporte público.</Text>
+          </View>
+          {/* Configuracoes da conta em botao circular no topo
+              direito, em vez da linha grande no meio da tela. */}
+          <PressablePadrao
+            accessibilityRole="button"
+            accessibilityLabel="Configurações da conta"
+            accessibilityHint="Nome de exibição, senha e código de segurança"
+            onPress={pedirAberturaConfiguracoesConta}
+            android_ripple={{
+              color: "rgba(127,127,127,.18)",
+              borderless: true,
+              radius: 24,
+            }}
+            style={{
+              width: 48,
+              height: 48,
+              borderRadius: 24,
+              flexShrink: 0,
+              alignItems: "center",
+              justifyContent: "center",
+              borderWidth: 1,
+              borderColor: cores.bordaSuave,
+              backgroundColor: cores.fundoCard,
+            }}
           >
-            Perfil
-          </Text>
-          <Text style={secundario}>Sua jornada pelo transporte público.</Text>
+            <Settings size={22} color={cores.textoDestaque} />
+          </PressablePadrao>
         </View>
         <PerfilPublicoConta />
         <ContaPerfil local="perfil" />

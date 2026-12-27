@@ -12,6 +12,10 @@ import { router } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import Skeleton from "@/src/components/ui/Skeleton";
+import {
+  ControlePuxarParaAtualizar,
+  usePuxarParaAtualizar,
+} from "@/src/components/ui/PuxarParaAtualizar";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import { assinarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
 import {
@@ -85,6 +89,18 @@ export default function RotinasTela() {
   // foco, sem um quadro de skeleton esperando a promessa resolver.
   const TelaRadarPronta = TelaRadar ?? telaRadarProgramadoPrecarregada();
 
+  // Puxar para atualizar enquanto o Radar ainda nao montou (ou
+  // fora do Android): tenta carregar a tela de novo. Com o Radar
+  // montado, quem atualiza e a lista dele.
+  const { atualizando, aoPuxar } = usePuxarParaAtualizar(async () => {
+    setCarregarRadar(true);
+    if (!radarRemotoHabilitado || TelaRadar) return;
+    const componente = await carregarTelaRadarProgramado().catch(
+      () => null,
+    );
+    if (componente) setTelaRadar(() => componente);
+  });
+
   const cabecalho = (
     <View style={{ gap: 6 }}>
       <Text
@@ -132,6 +148,12 @@ export default function RotinasTela() {
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <ControlePuxarParaAtualizar
+              atualizando={atualizando}
+              aoPuxar={aoPuxar}
+            />
+          }
           contentContainerStyle={{
             padding: 20,
             paddingBottom: alturaTotalNavBar(insets.bottom) + 24,

@@ -23,7 +23,6 @@ import {
   Lock,
   LogIn,
   LogOut,
-  Settings,
   ShieldCheck,
   Trash2,
   TriangleAlert,
@@ -52,6 +51,7 @@ import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import {
   assinarMudancaSessaoConta,
+  assinarPedidoConfiguracoesConta,
   avisarMudancaSessaoConta,
 } from "./sessaoContaEventos";
 
@@ -575,6 +575,21 @@ export default function ContaPerfil({
     disponibilidadeRef.current = "";
     setPainel(proximo);
   };
+
+  // Botao circular de configuracoes no topo do Perfil: abre este
+  // painel sem a linha grande que ocupava a tela. Sem conta, o
+  // mesmo botao leva a entrar/criar. So o exemplar do Perfil
+  // responde; o das Configuracoes fica quieto na aba dele.
+  useEffect(() => {
+    if (local !== "perfil") return;
+    return assinarPedidoConfiguracoesConta(() => {
+      if (carregando) return;
+      abrirPainel(sessao ? "opcoes" : "entrar");
+    });
+    // abrirPainel usa a sessao atual; reassinar quando ela muda
+    // mantem o pedido apontando para o painel certo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local, sessao, carregando]);
 
   const fecharPainel = () => {
     if (lock.current) return;
@@ -1347,9 +1362,11 @@ export default function ContaPerfil({
   );
 
   // No Perfil, acesso limpo: sem card de escudo, sem login privado
-  // e sem status de sincronizacao. Logado, uma linha leva as
-  // Configuracoes da conta; sem conta, criar/entrar direto. O card
-  // completo continua nas Configuracoes do app.
+  // e sem status de sincronizacao. Logado, nada aqui: as
+  // Configuracoes da conta abrem pelo botao circular no topo da
+  // tela (pedirAberturaConfiguracoesConta). Sem conta,
+  // criar/entrar direto. O card completo continua nas
+  // Configuracoes do app.
   const acessoPerfil = (
     <View style={{ gap: 10 }}>
 
@@ -1372,37 +1389,7 @@ export default function ContaPerfil({
             </BotaoConta>
           </View>
         </View>
-      ) : sessao ? (
-        <PressablePadrao
-          accessibilityRole="button"
-          accessibilityLabel="Configurações da conta"
-          onPress={() => abrirPainel("opcoes")}
-          android_ripple={{ color: "rgba(127,127,127,.14)" }}
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 12,
-            minHeight: 60,
-            borderRadius: 16,
-            borderWidth: 1,
-            borderColor: cores.bordaSuave,
-            backgroundColor: cores.fundoCard,
-            paddingHorizontal: 14,
-            paddingVertical: 10,
-          }}
-        >
-          <Settings size={22} color={cores.textoDestaque} />
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text style={[texto, { fontSize: 16, fontWeight: "800" }]}>
-              Configurações da conta
-            </Text>
-            <Text style={[secundario, { fontSize: 13 }]}>
-              Nome de exibição, senha e código de segurança
-            </Text>
-          </View>
-          <ChevronRight size={20} color={cores.textoSecundario} />
-        </PressablePadrao>
-      ) : (
+      ) : sessao ? null : (
         <View style={card}>
           <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
             Conta NoPonto
