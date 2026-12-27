@@ -13,6 +13,8 @@ import { MapPinned, type LucideIcon } from "lucide-react-native";
 import React, { useEffect, useRef, useState } from "react";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import NavBarIcon from "./NavBarIcon";
+import AvatarUsuario from "./AvatarUsuario";
+import { useAvatarConta } from "@/src/features/perfil/useAvatarConta";
 import {
   Animated,
   DeviceEventEmitter,
@@ -107,6 +109,9 @@ export function NavBarIndicator({
 
 export default function NavBar() {
   const pathname = usePathname();
+  // Foto da conta no icone Perfil (estilo Instagram): null sem
+  // conta ou sem conexao, e ai fica o icone padrao.
+  const avatarConta = useAvatarConta();
   const [mapFeedback, setMapFeedback] = useState(0);
   // Conquista oculta do botao do mapa: 25 toques dentro de 30s.
   // Conta so toque no botao central, sem atrapalhar a navegacao;
@@ -277,6 +282,27 @@ export default function NavBar() {
                       Icon={tab.Icon}
                       active={active}
                       feedback={mapFeedback}
+                    />
+                  </View>
+                ) : tab.href === "/perfil" && avatarConta ? (
+                  <View
+                    pointerEvents="none"
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: 14,
+                      borderWidth: 2,
+                      borderColor: active ? "#FFC107" : cores.bordaNav,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <AvatarUsuario
+                      nome={avatarConta.nome}
+                      avatarTipo={avatarConta.avatarTipo}
+                      avatarCor={avatarConta.avatarCor}
+                      avatarOpcao={avatarConta.avatarOpcao}
+                      tamanho={24}
                     />
                   </View>
                 ) : (

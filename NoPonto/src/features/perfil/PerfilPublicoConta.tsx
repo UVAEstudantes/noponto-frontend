@@ -4,8 +4,10 @@ import {
   ActivityIndicator,
   Image,
   Keyboard,
+  ScrollView,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -43,7 +45,10 @@ import {
   type PerfilPublicoConta as PerfilPublico,
 } from "@/src/services/perfilPublico";
 import { hapticConfirmacao } from "@/src/utils/haptics";
-import { assinarMudancaSessaoConta } from "./sessaoContaEventos";
+import {
+  assinarMudancaSessaoConta,
+  avisarMudancaAvatarConta,
+} from "./sessaoContaEventos";
 import {
   BarraNivel,
   DestaqueConquistas,
@@ -77,7 +82,10 @@ import {
 import {
   CartaoPerfilCompartilhavel,
   compartilharPerfil,
+  ESTILOS_CARTAO_PERFIL,
+  PreviaCartaoPerfil,
   type DadosPerfilCompartilhavel,
+  type EstiloCartaoPerfil,
 } from "./compartilharPerfil";
 
 // O banner mora no ConteudoPerfil (compartilhado com o perfil
@@ -305,6 +313,13 @@ export default function PerfilPublicoConta() {
   const [banner, setBanner] = useState<BannerPerfilId>("baia");
   const [corBanner, setCorBanner] = useState<CorBannerPerfilId>("dourado");
   const [compartilhando, setCompartilhando] = useState(false);
+  // Escolha do desenho do card antes de compartilhar: a previa de
+  // cada estilo fica visivel no painel e so o escolhido vai para
+  // a folha de compartilhamento.
+  const [escolhendoCartao, setEscolhendoCartao] = useState(false);
+  const [estiloCartao, setEstiloCartao] =
+    useState<EstiloCartaoPerfil>("classico");
+  const { width: larguraTela } = useWindowDimensions();
   const lockCompartilhar = useRef(false);
   const svgCompartilharRef = useRef<any>(null);
   useEffect(() => {
@@ -416,6 +431,9 @@ export default function PerfilPublicoConta() {
     try {
       const confirmado = await perfilPublicoApi.salvar(sessao.token, rascunho);
       setSalvo(confirmado);
+      // A barra inferior mostra o avatar da conta: avisa para ela
+      // reler sem precisar fechar e abrir o app.
+      avisarMudancaAvatarConta();
       setRascunho(null);
       mostrarToast({
         tipo: "sucesso",
@@ -503,6 +521,7 @@ export default function PerfilPublicoConta() {
         svgCompartilharRef,
       );
       if (resultado.compartilhado) {
+        setEscolhendoCartao(false);
         void registrarAcaoConquista({ tipo: "compartilhar" });
         if (resultado.imagemFalhou) {
           mostrarToast({
@@ -702,10 +721,10 @@ export default function PerfilPublicoConta() {
           <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel="Compartilhar perfil"
-            accessibilityHint="Compartilha a imagem do seu perfil, com nível e conquistas, e o link do NoPonto"
+            accessibilityHint="Abre a escolha do desenho da imagem do seu perfil, com nível e conquistas, para compartilhar com o link do NoPonto"
             accessibilityState={{ disabled: compartilhando }}
             disabled={compartilhando}
-            onPress={() => void aoCompartilharPerfil()}
+            onPress={() => setEscolhendoCartao(true)}
             android_ripple={{ color: "rgba(127,127,127,.18)" }}
             style={{
               flex: 1,
@@ -737,7 +756,7 @@ export default function PerfilPublicoConta() {
                 fontWeight: "800",
               }}
             >
-              {compartilhando ? "Gerando card…" : "Compartilhar"}
+              Compartilhar
             </Text>
           </PressablePadrao>
         </View>
@@ -746,8 +765,105 @@ export default function PerfilPublicoConta() {
         <CartaoPerfilCompartilhavel
           dados={dadosCompartilhar}
           svgRef={svgCompartilharRef}
+          estilo={estiloCartao}
         />
       </View>
+
+      {escolhendoCartao && (
+        <PainelDemo
+          titulo="Compartilhar perfil"
+          amplo
+          onFechar={() => {
+            if (!compartilhando) setEscolhendoCartao(false);
+          }}
+          rodape={
+            <View style={{ gap: 8 }}>
+              <BotaoDemo
+                disabled={compartilhando}
+                onPress={() => void aoCompartilharPerfil()}
+              >
+                {compartilhando
+                  ? "Gerando imagem…"
+                  : "Compartilhar esta imagem"}
+              </BotaoDemo>
+              <BotaoDemo
+                secundario
+                disabled={compartilhando}
+                onPress={() => setEscolhendoCartao(false)}
+              >
+                Cancelar
+              </BotaoDemo>
+            </View>
+          }
+        >
+          <Text style={secundario}>
+            Escolha o desenho do card. A imagem vai com seu @, nível,
+            XP e conquistas, e o link do NoPonto vai junto no texto.
+          </Text>
+          {/* Previas lado a lado, rolaveis: e o mesmo SVG que vira
+              o PNG, entao o que aparece aqui e o que compartilha. */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
+          >
+            {ESTILOS_CARTAO_PERFIL.map((estilo) => {
+              const escolhido = estiloCartao === estilo.id;
+              const larguraPrevia = Math.min(232, larguraTela * 0.6);
+              return (
+                <PressablePadrao
+                  key={estilo.id}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`Card ${estilo.rotulo}. ${estilo.descricao}`}
+                  accessibilityState={{
+                    selected: escolhido,
+                    disabled: compartilhando,
+                  }}
+                  disabled={compartilhando}
+                  onPress={() => setEstiloCartao(estilo.id)}
+                  android_ripple={{ color: "rgba(127,127,127,.18)" }}
+                  style={{
+                    width: larguraPrevia + 20,
+                    gap: 8,
+                    padding: 10,
+                    borderRadius: 18,
+                    borderWidth: escolhido ? 3 : 1,
+                    borderColor: escolhido ? "#FFC107" : cores.bordaSuave,
+                    backgroundColor: escolhido
+                      ? escuro
+                        ? "rgba(255,193,7,.10)"
+                        : "#FFF7D6"
+                      : cores.fundoCard,
+                  }}
+                >
+                  <PreviaCartaoPerfil
+                    dados={dadosCompartilhar}
+                    estilo={estilo.id}
+                    largura={larguraPrevia}
+                  />
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <CheckSelecao selecionado={escolhido} tamanho={22} />
+                    <Text
+                      style={[texto, { fontWeight: "800", flex: 1 }]}
+                    >
+                      {estilo.rotulo}
+                    </Text>
+                  </View>
+                  <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
+                    {estilo.descricao}
+                  </Text>
+                </PressablePadrao>
+              );
+            })}
+          </ScrollView>
+        </PainelDemo>
+      )}
 
       {rascunho && (
         <PainelDemo
