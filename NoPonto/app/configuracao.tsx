@@ -3,7 +3,7 @@ import { GatewayFooter } from "../src/components/GatewayStatus";
 import { useTutorial } from "@/src/components/tutorial/TutorialProvider";
 import { useTema } from "@/src/hooks/useTema";
 import React, { useEffect, useRef, useState, type ReactNode } from "react";
-import { Linking, ScrollView, Share, Text, View } from "react-native";
+import { ActivityIndicator, Linking, ScrollView, Text, View } from "react-native";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,7 +13,19 @@ import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import CheckSelecao from "@/src/components/ui/CheckSelecao";
 import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
-import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
+import {
+  reconciliarConquistas,
+  registrarAcaoConquista,
+} from "@/src/features/conquistas/acoesConquistas";
+import {
+  CartaoNoPontoCompartilhavel,
+  compartilharNoPonto,
+} from "@/src/features/perfil/compartilharPerfil";
+import {
+  ControlePuxarParaAtualizar,
+  usePuxarParaAtualizar,
+} from "@/src/components/ui/PuxarParaAtualizar";
+import { avisarMudancaSessaoConta } from "@/src/features/perfil/sessaoContaEventos";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import {
   ArrowRight,
@@ -658,6 +670,51 @@ const Configuracao = () => {
   const resumoTemaAtual =
     temaAtual === "escuro" ? "modo escuro ativo" : "modo claro ativo";
 
+  // Compartilhar o NoPonto com imagem (logo oficial + link no
+  // card), igual ao compartilhar perfil. O card em SVG fica
+  // montado fora da tela para gerar o PNG na hora do toque.
+  const svgCompartilharRef = useRef<any>(null);
+  const [compartilhando, setCompartilhando] = useState(false);
+  const compartilharApp = async () => {
+    if (compartilhando) return;
+    setCompartilhando(true);
+    try {
+      const resultado = await compartilharNoPonto(svgCompartilharRef);
+      if (resultado.compartilhado) {
+        void registrarAcaoConquista({ tipo: "compartilhar" });
+      }
+      if (resultado.imagemFalhou && resultado.compartilhado) {
+        mostrarToast({
+          tipo: "neutro",
+          titulo: "Compartilhado sem a imagem",
+          descricao:
+            "Neste aparelho foi só o texto com o link do NoPonto.",
+        });
+      }
+    } catch {
+      mostrarToast({
+        tipo: "erro",
+        titulo: "Não foi possível compartilhar",
+        descricao: "Tente de novo em instantes.",
+      });
+    } finally {
+      setCompartilhando(false);
+    }
+  };
+
+  // Puxar para atualizar: relê as preferencias salvas, a sessao
+  // da conta (pelo aviso que o card escuta) e as conquistas.
+  const { atualizando, aoPuxar } = usePuxarParaAtualizar(async () => {
+    avisarMudancaSessaoConta();
+    const [teclado, mapa] = await Promise.all([
+      carregarModoTecladoPesquisa().catch(() => null),
+      carregarPreferenciasMapa().catch(() => null),
+      reconciliarConquistas(),
+    ]);
+    if (teclado) setModoTeclado(teclado);
+    if (mapa) setPreferenciasMapa(mapa);
+  });
+
   return (
     <SafeAreaView
       edges={["top", "left", "right"]}
@@ -666,6 +723,12 @@ const Configuracao = () => {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         style={{ flex: 1 }}
+        refreshControl={
+          <ControlePuxarParaAtualizar
+            atualizando={atualizando}
+            aoPuxar={aoPuxar}
+          />
+        }
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingTop: 16,
@@ -1329,39 +1392,55 @@ const Configuracao = () => {
         <PressablePadrao
           accessibilityRole="button"
           accessibilityLabel="Compartilhar o NoPonto"
-          onPress={() => {
-            void Share.share({
-              title: "NoPonto",
-              message:
-                "Uso o NoPonto para saber onde está meu transporte no Rio: ônibus, BRT, VLT, trem, metrô e barcas, com Radar de espera. Vale conhecer! https://uvaestudantes.github.io/noponto-website/",
-            }).then((resultado) => {
-              if (resultado.action === Share.sharedAction) {
-                void registrarAcaoConquista({ tipo: "compartilhar" });
-              }
-            }).catch(() => {});
-          }}
+          accessibilityHint="Compartilha a imagem do NoPonto, com a logo e o link"
+          accessibilityState={{ disabled: compartilhando }}
+          disabled={compartilhando}
+          onPress={() => void compartilharApp()}
           semEscala
           style={{
             marginTop: 10, padding: 16, borderRadius: 20, borderWidth: 1,
             borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard,
+            opacity: compartilhando ? 0.65 : 1,
           }}
         >
           <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
             <View style={{ width: 44, height: 44, borderRadius: 14, alignItems: "center",
               justifyContent: "center", backgroundColor: cores.fundoPrimarioSuave, flexShrink: 0 }}>
-              <Share2 size={22} color={cores.textoDestaque} />
+              {compartilhando ? (
+                <ActivityIndicator size="small" color={cores.textoDestaque} />
+              ) : (
+                <Share2 size={22} color={cores.textoDestaque} />
+              )}
             </View>
             <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
               <Text style={{ color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>
                 Compartilhar o NoPonto
               </Text>
               <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 18 }}>
-                Passa pra frente: manda pra quem vive esperando no ponto.
+                {compartilhando
+                  ? "Gerando a imagem…"
+                  : "Passa pra frente: imagem com a logo e o link, pra quem vive esperando no ponto."}
               </Text>
             </View>
             <ArrowRight size={18} color={cores.iconeSecundario} />
           </View>
         </PressablePadrao>
+        {/* Card em SVG fora da tela, so para gerar o PNG do
+            compartilhamento (ver compartilharPerfil.tsx). */}
+        <CartaoNoPontoCompartilhavel
+          dados={{
+            escuro: temaAtual === "escuro",
+            cores: {
+              fundoCard: cores.fundoCard,
+              textoPrimario: cores.textoPrimario,
+              textoSecundario: cores.textoSecundario,
+              bordaSuave: cores.bordaSuave,
+              fundoInput: cores.fundoInput,
+              textoDestaque: cores.textoDestaque,
+            },
+          }}
+          svgRef={svgCompartilharRef}
+        />
 
         <TituloSecao
           cores={cores}

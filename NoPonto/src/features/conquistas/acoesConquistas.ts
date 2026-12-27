@@ -1,5 +1,12 @@
 import { trofeus, type Trofeu } from "./catalogoConquistas";
-import { trofeusDaAcao, type AcaoConquista } from "./regrasConquistas";
+import {
+  trofeusDaAcao,
+  trofeusDeAberturaDeLinhas,
+  trofeusDeCompartilhamentos,
+  trofeusDeFavoritas,
+  trofeusDeRadaresAtivos,
+  type AcaoConquista,
+} from "./regrasConquistas";
 import {
   carregarEstadoConquistas,
   estadoConquistasAtual,
@@ -155,14 +162,27 @@ export function reconciliarConquistas(): Promise<string[]> {
       }
     }
     await colecaoFavoritos.hidratar().catch(() => {});
-    if (colecaoFavoritos.getSnapshot().linhas.length > 0) {
+    const totalFavoritas = colecaoFavoritos.getSnapshot().linhas.length;
+    if (totalFavoritas > 0) {
       acoes.push({ tipo: "favoritar" });
+      // Comuns por contagem: quem ja tinha as favoritas antes
+      // desta fatia recebe na reconciliacao, sem precisar
+      // favoritar de novo.
+      for (const id of trofeusDeFavoritas(totalFavoritas)) {
+        acoes.push({ tipo: "oculta", id });
+      }
     }
     const programacoes = await carregarSnapshotProgramacoes().catch(
       () => null,
     );
-    if (programacoes?.lista.some((item) => item.estado === "ativa")) {
+    const radaresAtivos =
+      programacoes?.lista.filter((item) => item.estado === "ativa")
+        .length ?? 0;
+    if (radaresAtivos > 0) {
       acoes.push({ tipo: "radar" });
+      for (const id of trofeusDeRadaresAtivos(radaresAtivos)) {
+        acoes.push({ tipo: "oculta", id });
+      }
     }
     return acoes.length ? concederAcoes(acoes) : [];
   }).catch(() => []);
@@ -233,6 +253,14 @@ export function registrarAberturaLinha(dados: {
       ids.push("volta-completa");
     }
     if (sinais.linhasAbertas.length >= 10) ids.push("olho-no-letreiro");
+    // Comuns visiveis da mesma abertura: primeira linha, 25
+    // diferentes e 3 modais no dia, com a meta no catalogo.
+    ids.push(
+      ...trofeusDeAberturaDeLinhas({
+        linhasDiferentes: sinais.linhasAbertas.length,
+        modaisHoje: sinais.modaisHoje.length,
+      }),
+    );
     if (ids.length) {
       await concederAcoes(ids.map((id) => ({ tipo: "oculta" as const, id })));
     }
@@ -247,6 +275,7 @@ type Progresso = {
   avaliacoesHoje: number;
   trocasTema: number;
   tutoriais: number;
+  compartilhamentos: number;
 };
 const CHAVE_PROGRESSO = "@noponto/conquistas-progresso-v1";
 const ESCADA: [number, string][] = [
@@ -258,7 +287,7 @@ const FIEL: Record<string, string> = {
   vlt: "carioca-do-trilho", metro: "toupeira-oficial", barca: "marinheiro-de-baia",
 };
 async function lerProgresso(): Promise<Progresso> {
-  const base: Progresso = { avaliados: {}, diaAvaliacoes: "", avaliacoesHoje: 0, trocasTema: 0, tutoriais: 0 };
+  const base: Progresso = { avaliados: {}, diaAvaliacoes: "", avaliacoesHoje: 0, trocasTema: 0, tutoriais: 0, compartilhamentos: 0 };
   try {
     const raw = await AsyncStorage.getItem(CHAVE_PROGRESSO);
     return raw ? { ...base, ...JSON.parse(raw) } : base;
@@ -290,9 +319,28 @@ async function progressoDaAcao(acao: AcaoConquista): Promise<string[]> {
   if (acao.tipo === "radar") {
     const feriado = feriadoDeHoje();
     if (feriado) ids.push(feriado);
+    // Dose dupla e guardiao da rotina contam os Radares ativos
+    // de verdade no snapshot, nao quantas vezes a acao disparou.
+    const programacoes = await carregarSnapshotProgramacoes().catch(
+      () => null,
+    );
+    const ativos =
+      programacoes?.lista.filter((item) => item.estado === "ativa")
+        .length ?? 0;
+    ids.push(...trofeusDeRadaresAtivos(ativos));
     return ids;
   }
-  if (acao.tipo !== "avaliar" && acao.tipo !== "tema" && acao.tipo !== "tutorial") return ids;
+  if (acao.tipo === "favoritar") {
+    await colecaoFavoritos.hidratar().catch(() => {});
+    return trofeusDeFavoritas(colecaoFavoritos.getSnapshot().linhas.length);
+  }
+  if (
+    acao.tipo !== "avaliar" &&
+    acao.tipo !== "tema" &&
+    acao.tipo !== "tutorial" &&
+    acao.tipo !== "compartilhar"
+  )
+    return ids;
   const prog = await lerProgresso();
   const hoje = new Date().toISOString().slice(0, 10);
   if (acao.tipo === "tema") {
@@ -301,6 +349,9 @@ async function progressoDaAcao(acao: AcaoConquista): Promise<string[]> {
   } else if (acao.tipo === "tutorial") {
     prog.tutoriais += 1;
     if (prog.tutoriais >= 5) ids.push("repetente-voluntario");
+  } else if (acao.tipo === "compartilhar") {
+    prog.compartilhamentos = (prog.compartilhamentos ?? 0) + 1;
+    ids.push(...trofeusDeCompartilhamentos(prog.compartilhamentos));
   } else if (acao.nova && acao.publicada && acao.alvoId) {
     const chave = `${acao.tipoAlvo ?? "linha"}:${acao.alvoId}`;
     if (!(chave in prog.avaliados)) {

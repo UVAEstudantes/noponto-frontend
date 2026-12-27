@@ -27,7 +27,6 @@ import {
   MoreVertical,
   Plus,
   SlidersHorizontal,
-  Star,
   Trash2,
 } from "lucide-react-native";
 import { hapticTick } from "@/src/utils/haptics";
@@ -886,38 +885,17 @@ function LinhasContainer({
               modal: linhaOpcoes.modal });
             const favorita = favoritos.linhas.some((item) => item.linhaId === linhaOpcoes.linhaId);
             const fechar = () => setLinhaOpcoesId(null);
-            const opcoes: { chave: string; rotulo: string; detalhe?: string;
-              Icone: typeof Eye; perigo?: boolean; acao: () => void }[] = [
-              ...(!visualizacaoFavoritos ? [{
-                chave: "focar", rotulo: "Focar no mapa",
-                detalhe: "Só esta linha visível", Icone: Crosshair,
-                acao: () => { focarLinha(linhaOpcoes); fechar(); },
-              }] : []),
-              {
-                chave: "visibilidade",
-                rotulo: linhaOpcoes.ativa ? "Ocultar do mapa" : "Mostrar no mapa",
-                detalhe: linhaOpcoes.ativa ? "Continua na sua lista" : undefined,
-                Icone: linhaOpcoes.ativa ? EyeOff : Eye,
-                acao: () => { aoToggleAtiva(linhaOpcoes.linhaId); fechar(); },
-              },
-              ...(!visualizacaoFavoritos ? [{
-                chave: "favoritar",
-                rotulo: favorita ? "Desfavoritar" : "Favoritar",
-                Icone: Star,
-                acao: () => { alternarFavorita(linhaOpcoes); fechar(); },
-              }] : []),
-              {
-                chave: "personalizar", rotulo: "Personalizar linha",
-                detalhe: "Sentido, paradas e cor", Icone: SlidersHorizontal,
-                acao: () => { fechar(); setLinhaConfigId(linhaOpcoes.linhaId); },
-              },
-              {
-                chave: "remover",
-                rotulo: visualizacaoFavoritos ? "Desfavoritar linha" : "Remover da lista",
-                Icone: Trash2, perigo: true,
-                acao: () => { fechar(); confirmarRemocao(linhaOpcoes); },
-              },
-            ];
+            // Opcoes limpas: so dois botoes rapidos lado a lado
+            // (focar e favoritar, com a estrela padrao do app).
+            // Todo o resto -- ocultar/mostrar, sentido, paradas,
+            // cor e remover -- mora no card de edicao detalhado,
+            // aberto pela linha "Editar linha" abaixo.
+            const entrar = (ordem: number) => tutorial.reducedMotion
+              ? undefined : FadeInDown.delay(ordem * 55).duration(240);
+            const botaoRapido = {
+              minHeight: 88, borderRadius: 18, padding: 14, gap: 8,
+              justifyContent: "center" as const,
+            };
             return (
               <View accessibilityViewIsModal style={{
                 backgroundColor: cores.fundoPainel, borderTopLeftRadius: 24,
@@ -954,109 +932,82 @@ function LinhasContainer({
                   </View>
                   <BotaoFechar rotulo="Fechar opções rápidas" tamanho={32} onPress={fechar} />
                 </View>
-                {(() => {
-                  // Acoes do mapa em tiles grandes lado a lado; o resto
-                  // agrupado num cartao so, remover separado no fim.
-                  const primarias = opcoes.filter((o) => o.chave === "focar" || o.chave === "visibilidade");
-                  const secundarias = opcoes.filter((o) => o.chave === "favoritar" || o.chave === "personalizar");
-                  const remover = opcoes.find((o) => o.chave === "remover");
-                  const entrar = (ordem: number) => tutorial.reducedMotion
-                    ? undefined : FadeInDown.delay(ordem * 55).duration(240);
-                  return (
-                    <View style={{ gap: 10, marginTop: 6 }}>
-                      <View style={{ flexDirection: "row", gap: 10 }}>
-                        {primarias.map((opcao, indice) => (
-                          <Animated.View key={opcao.chave} entering={entrar(indice)} style={{ flex: 1 }}>
-                            <PressablePadrao semEscala accessibilityRole="button"
-                              accessibilityLabel={opcao.rotulo}
-                              onPress={() => { hapticTick(); opcao.acao(); }}
-                              style={({ pressed }) => ({
-                                minHeight: 92, borderRadius: 18, padding: 14, gap: 8,
-                                justifyContent: "center",
-                                backgroundColor: opcao.chave === "focar"
-                                  ? misturar(linhaOpcoes.cor, cores.fundoPainel, highlightAlpha)
-                                  : cores.fundoSecundario,
-                                borderWidth: 1,
-                                borderColor: opcao.chave === "focar" ? linhaOpcoes.cor : cores.bordaSuave,
-                                transform: [{ scale: pressed ? 0.97 : 1 }],
-                              })}>
-                              <opcao.Icone size={22}
-                                color={opcao.chave === "focar" ? linhaOpcoes.cor : cores.iconePrimario} />
-                              <View>
-                                <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
-                                  {opcao.rotulo}
-                                </Text>
-                                {!!opcao.detalhe && (
-                                  <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
-                                    {opcao.detalhe}
-                                  </Text>
-                                )}
-                              </View>
-                            </PressablePadrao>
-                          </Animated.View>
-                        ))}
+                <View style={{ gap: 10, marginTop: 6 }}>
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <Animated.View entering={entrar(0)} style={{ flex: 1 }}>
+                      <PressablePadrao semEscala accessibilityRole="button"
+                        accessibilityLabel="Focar no mapa"
+                        onPress={() => { hapticTick(); focarLinha(linhaOpcoes); fechar(); }}
+                        style={({ pressed }) => ({
+                          ...botaoRapido,
+                          backgroundColor: misturar(linhaOpcoes.cor, cores.fundoPainel, highlightAlpha),
+                          borderWidth: 1, borderColor: linhaOpcoes.cor,
+                          transform: [{ scale: pressed ? 0.97 : 1 }],
+                        })}>
+                        <Crosshair size={22} color={linhaOpcoes.cor} />
+                        <View>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
+                            Focar no mapa
+                          </Text>
+                          <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
+                            Só esta linha visível
+                          </Text>
+                        </View>
+                      </PressablePadrao>
+                    </Animated.View>
+                    <Animated.View entering={entrar(1)} style={{ flex: 1 }}>
+                      <PressablePadrao semEscala accessibilityRole="button"
+                        accessibilityLabel={favorita ? "Desfavoritar linha" : "Favoritar linha"}
+                        accessibilityState={{ selected: favorita }}
+                        onPress={() => { hapticTick(); alternarFavorita(linhaOpcoes); fechar(); }}
+                        style={({ pressed }) => ({
+                          ...botaoRapido,
+                          backgroundColor: favorita
+                            ? "rgba(255,193,7,.16)" : cores.fundoSecundario,
+                          borderWidth: 1,
+                          borderColor: favorita ? cores.fundoPrimario : cores.bordaSuave,
+                          transform: [{ scale: pressed ? 0.97 : 1 }],
+                        })}>
+                        <EstrelaFavorito marcada={favorita} tamanho={22} />
+                        <View>
+                          <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>
+                            {favorita ? "Desfavoritar" : "Favoritar"}
+                          </Text>
+                          <Text style={{ fontSize: 11, marginTop: 2, lineHeight: 14, color: cores.textoSecundario }}>
+                            {favorita ? "Está nas suas favoritas" : "Guardar nas favoritas"}
+                          </Text>
+                        </View>
+                      </PressablePadrao>
+                    </Animated.View>
+                  </View>
+                  <Animated.View entering={entrar(2)}>
+                    <PressablePadrao semEscala accessibilityRole="button"
+                      accessibilityLabel="Editar linha"
+                      accessibilityHint="Ocultar ou mostrar, sentido, paradas, cor e remover"
+                      onPress={() => { hapticTick(); fechar(); setLinhaConfigId(linhaOpcoes.linhaId); }}
+                      style={({ pressed }) => ({
+                        flexDirection: "row", alignItems: "center", gap: 12,
+                        minHeight: 62, paddingHorizontal: 14, borderRadius: 18,
+                        borderWidth: 1, borderColor: cores.bordaSuave,
+                        backgroundColor: pressed ? cores.fundoSecundario : cores.fundoPainel,
+                        transform: [{ scale: pressed ? 0.99 : 1 }],
+                      })}>
+                      <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
+                        justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+                        <SlidersHorizontal size={19} color={cores.iconePrimario} />
                       </View>
-                      {secundarias.length > 0 && (
-                        <Animated.View entering={entrar(2)} style={{
-                          borderRadius: 18, borderWidth: 1, borderColor: cores.bordaSuave,
-                          backgroundColor: cores.fundoPainel, overflow: "hidden",
-                        }}>
-                          {secundarias.map((opcao, indice) => (
-                            <PressablePadrao semEscala key={opcao.chave} accessibilityRole="button"
-                              accessibilityLabel={opcao.rotulo}
-                              onPress={() => { hapticTick(); opcao.acao(); }}
-                              style={({ pressed }) => ({
-                                flexDirection: "row", alignItems: "center", gap: 12,
-                                minHeight: 58, paddingHorizontal: 14,
-                                borderTopWidth: indice > 0 ? 1 : 0,
-                                borderTopColor: cores.bordaSuave,
-                                backgroundColor: pressed ? cores.fundoSecundario : "transparent",
-                                transform: [{ scale: pressed ? 0.99 : 1 }],
-                              })}>
-                              <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
-                                justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-                                <opcao.Icone size={19}
-                                  color={opcao.chave === "favoritar" && favorita
-                                    ? cores.fundoPrimario : cores.iconePrimario}
-                                  fill={opcao.chave === "favoritar" && favorita
-                                    ? cores.fundoPrimario : "transparent"} />
-                              </View>
-                              <View style={{ flex: 1, minWidth: 0 }}>
-                                <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-                                  {opcao.rotulo}
-                                </Text>
-                                {!!opcao.detalhe && (
-                                  <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
-                                    {opcao.detalhe}
-                                  </Text>
-                                )}
-                              </View>
-                              <ChevronRight size={17} color={cores.iconeSecundario} />
-                            </PressablePadrao>
-                          ))}
-                        </Animated.View>
-                      )}
-                      {remover && (
-                        <Animated.View entering={entrar(3)}>
-                          <PressablePadrao semEscala accessibilityRole="button"
-                            accessibilityLabel={remover.rotulo}
-                            onPress={() => { hapticTick(); remover.acao(); }}
-                            style={({ pressed }) => ({
-                              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9,
-                              minHeight: 52, borderRadius: 16,
-                              backgroundColor: pressed ? "rgba(239,68,68,.18)" : "rgba(239,68,68,.10)",
-                              transform: [{ scale: pressed ? 0.98 : 1 }],
-                            })}>
-                            <remover.Icone size={18} color={cores.perigo} />
-                            <Text style={{ fontSize: 14, fontWeight: "800", color: cores.perigo }}>
-                              {remover.rotulo}
-                            </Text>
-                          </PressablePadrao>
-                        </Animated.View>
-                      )}
-                    </View>
-                  );
-                })()}
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
+                          Editar linha
+                        </Text>
+                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                          {linhaOpcoes.ativa ? "Ocultar" : "Mostrar"}, sentido, paradas e cor
+                        </Text>
+                      </View>
+                      <ChevronRight size={17} color={cores.iconeSecundario} />
+                    </PressablePadrao>
+                  </Animated.View>
+                </View>
               </View>
             );
           })()}
@@ -1158,7 +1109,7 @@ function LinhasContainer({
               <View style={{ marginTop: 14, gap: 8 }}>
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   {[
-                    { title: "Visibilidade", subtitle: "Mostrar no mapa", active: linhaConfig.ativa,
+                    { title: "Visibilidade", subtitle: linhaConfig.ativa ? "Ocultar do mapa" : "Mostrar no mapa", active: linhaConfig.ativa,
                       icon: linhaConfig.ativa ? Eye : EyeOff, action: () => aoToggleAtiva(linhaConfig.linhaId) },
                     { title: "Paradas", subtitle: "Mostrar paradas da linha", active: linhaConfig.mostrarParadas,
                       icon: linhaConfig.mostrarParadas ? MapPin : MapPinOff,
