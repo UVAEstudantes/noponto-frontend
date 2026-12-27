@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { RefreshControl } from "react-native";
+import { RefreshControl, type ViewStyle } from "react-native";
 import { useTema } from "@/src/hooks/useTema";
 
 // Puxar para atualizar padrao do app (Perfil, Configuracoes, Linhas
@@ -37,9 +37,18 @@ export function usePuxarParaAtualizar(
 export function ControlePuxarParaAtualizar({
   atualizando,
   aoPuxar,
+  style,
+  children,
 }: {
   atualizando: boolean;
   aoPuxar: () => void;
+  // No Android, o ScrollView/FlatList clona o elemento de
+  // refreshControl injetando style e a propria lista como children
+  // (o RefreshControl vira o pai da rolagem). Sem repassar os dois,
+  // o conteudo da tela e descartado e a aba abre vazia: foi o que
+  // aconteceu com Perfil, Rotinas, Linhas e Mais.
+  style?: ViewStyle;
+  children?: React.ReactNode;
 }) {
   const { cores } = useTema();
   return (
@@ -49,6 +58,9 @@ export function ControlePuxarParaAtualizar({
       tintColor={cores.iconePrimario}
       colors={[cores.iconePrimario]}
       progressBackgroundColor={cores.fundoCard}
-    />
+      style={style}
+    >
+      {children}
+    </RefreshControl>
   );
 }
