@@ -20,8 +20,8 @@ test("barca em B anuncia a saida para A, pelo destino", () => {
     destinos: "Arariboia · Praça XV", paradaNome: "Arariboia",
   });
   assert.equal(emArariboia.titulo, "Barca para Praça XV");
-  assert.equal(emArariboia.fala, "barca para Praça XV");
-  assert.equal(emArariboia.badge, "→ Praça XV");
+  assert.equal(emArariboia.fala, "barca para praça quinze");
+  assert.equal(emArariboia.badge, "Praça XV");
 
   const naPracaXV = identidadeRadarLinha({
     codigo: "BARCA-ARARIBOIA", nome: "Arariboia", modal: "barca",

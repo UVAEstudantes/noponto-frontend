@@ -547,6 +547,12 @@ internal class RadarVoicePlaybackService : Service() {
     }
   }
 
+  // Praca XV se fala Praca Quinze: o numeral romano nao vai cru
+  // para o motor de voz, nem no destino nem no nome do terminal.
+  private fun textoParaFala(texto: String): String =
+    texto.replace(Regex("(?i)\\bPraça XV\\b"), "Praça Quinze")
+      .replace(Regex("(?i)\\bPraca XV\\b"), "Praça Quinze")
+
   private fun speechText(items: List<SpeechItem>, stopName: String, style: String, now: Long): String {
     fun eta(item: SpeechItem): String {
       val remaining = item.predictedAt - now
@@ -607,7 +613,7 @@ internal class RadarVoicePlaybackService : Service() {
       } else description(second)
       "${description(first, true)} e $secondText"
     }
-    if (style == "brief") return "$brief."
+    if (style == "brief") return textoParaFala("$brief.")
 
     fun clause(item: SpeechItem, includeArticle: Boolean): String {
       if (item.isRail || item.modal?.lowercase() in setOf("vlt", "barca", "barcas", "metro")) return description(item)
@@ -632,10 +638,10 @@ internal class RadarVoicePlaybackService : Service() {
         else -> "${clause(first, true)} e ${clause(second, false)} ${if (items.any { it.isRail }) "na estação" else "à parada"} $stopName"
       }
     }
-    return when (style) {
+    return textoParaFala(when (style) {
       "detailed" -> "Atenção. $text. Prepare-se para o embarque."
       else -> "$text."
-    }
+    })
   }
 
 

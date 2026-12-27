@@ -10,6 +10,8 @@ import {
 test("pronuncia códigos longos algarismo por algarismo sem alterar minutos", () => {
   assert.equal(formatarCodigoLinhaParaFala("Linha 838 em 3 minutos; linha 11 em 2 minutos."),
     "Linha oito três oito em 3 minutos; linha 11 em 2 minutos.");
+  assert.equal(formatarCodigoLinhaParaFala("Barca para Praça XV no terminal Praça XV."),
+    "Barca para Praça Quinze no terminal Praça Quinze.");
 });
 
 test("preferências novas usam janela de 7 minutos e frequência equilibrada", () => {
