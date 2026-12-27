@@ -20,6 +20,7 @@ import {
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
 import { reconciliarConquistas } from "@/src/features/conquistas/acoesConquistas";
+import { sincronizarConquistasConta } from "@/src/features/conquistas/sincronizarConquistas";
 import { carregarEstadoConquistas } from "@/src/features/conquistas/estadoConquistas";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import {
@@ -51,10 +52,16 @@ export default function PerfilTela() {
   // releitura do armazenamento ao focar.
   useFocusEffect(
     useCallback(() => {
-      void reconciliarConquistas();
+      // Abrir o Perfil sincroniza as conquistas com a conta
+      // (depois da reconciliacao local, para o fato reconhecido
+      // agora ja entrar no mesmo envio; a fila da sincronizacao
+      // junta as chamadas repetidas).
+      void reconciliarConquistas().then(() =>
+        sincronizarConquistasConta(),
+      );
       if (favoritos.status === "erro") void favoritos.tentarNovamente();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []),
+    }, [favoritos.status]),
   );
   // Puxar para atualizar: rele sessao/perfil publico (pelo aviso
   // que os cards ja escutam), conquistas e favoritos, sem sair
@@ -62,7 +69,7 @@ export default function PerfilTela() {
   const { atualizando, aoPuxar } = usePuxarParaAtualizar(async () => {
     avisarMudancaSessaoConta();
     await Promise.allSettled([
-      reconciliarConquistas(),
+      reconciliarConquistas().then(() => sincronizarConquistasConta()),
       carregarEstadoConquistas(),
       Promise.resolve(favoritos.tentarNovamente()),
     ]);
@@ -73,6 +80,7 @@ export default function PerfilTela() {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        style={{ flex: 1 }}
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"

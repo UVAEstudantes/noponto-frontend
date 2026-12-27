@@ -14,6 +14,10 @@ import SeloTuristica from "@/src/components/seloTuristica";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
+import {
+  CHAVE_BANNER_PERFIL,
+  CHAVE_COR_BANNER_PERFIL,
+} from "@/src/services/conquistasConta";
 
 // Banner do cabecalho do perfil, compartilhado pelo perfil proprio
 // e pelo perfil publico de outra pessoa: as 5 artes reaproveitam as
@@ -25,8 +29,8 @@ import EstrelaFavorito from "@/src/components/ui/EstrelaFavorito";
 // cara de desfocado. Aqui a arte fica num circulo de 136 dp
 // ancorado na direita, sem opacidade nem veu: amplia bem menos,
 // a cena aparece inteira e o nome/nivel ficam sobre o fundo solido
-// do tema, legiveis nos dois temas. Quem nao tem banner salvo
-// (perfil de outra pessoa) cai no padrao "baia".
+// do tema, legiveis nos dois temas. Quem nao tem banner (perfil
+// de outra pessoa sem o bloco do servidor) cai no padrao "baia".
 export const BANNERS_PERFIL = [
   { id: "baia", rotulo: "Baía", imagem: "barcas" },
   { id: "ceu", rotulo: "Céu de nota 5", imagem: "ceuNota5" },
@@ -167,13 +171,13 @@ export function ehCorBannerPerfilId(
   return CORES_BANNER_PERFIL.some((c) => c.id === valor);
 }
 
-// Arte e cor do banner sao preferencia deste aparelho (ainda nao
-// vao para o servidor): as chaves moram aqui para Editar perfil e
-// o card publico do proprio perfil lerem exatamente o mesmo
-// lugar. Perfil de outra pessoa nao tem essas chaves e usa o
-// padrao baia/dourado.
-export const CHAVE_BANNER_PERFIL = "@noponto/banner-perfil-v1";
-export const CHAVE_COR_BANNER_PERFIL = "@noponto/cor-banner-perfil-v1";
+// Arte e cor do banner sao escolha da conta, sincronizada com o
+// servidor; neste aparelho ficam nas chaves abaixo (definidas no
+// servico de conquistas da conta, reexportadas aqui para quem ja
+// importava desta tela). Perfil de outra pessoa mostra o banner
+// que veio no bloco de conquistas do perfil publico dela; sem o
+// bloco (servidor antigo), cai no padrao baia/dourado.
+export { CHAVE_BANNER_PERFIL, CHAVE_COR_BANNER_PERFIL };
 
 const LADO_ARTE_BANNER = 136;
 

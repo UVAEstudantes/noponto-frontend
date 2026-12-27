@@ -42,6 +42,7 @@ import {
   DestaqueConquistas,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
+import { assinarBannerCorPerfil } from "@/src/features/conquistas/sincronizarConquistas";
 import {
   progressoNivel,
   xpDosConquistados,
@@ -56,10 +57,12 @@ import {
 // Perfil de outra pessoa em tela propria, aberto ao tocar no avatar
 // ou no @ do comentario. Privado mostra so avatar, @ e o aviso de
 // privacidade. Publico mostra apenas informacoes seguras: Instagram
-// (se a pessoa colocou), desde quando usa, quantas avaliacoes fez e
-// as linhas favoritas, se ela ligou a chave de favoritos publicos.
-// Login e localizacao nunca aparecem aqui. O proprio perfil nao
-// mostra o botao de denunciar.
+// (se a pessoa colocou), desde quando usa, quantas avaliacoes fez,
+// as linhas favoritas, se ela ligou a chave de favoritos publicos,
+// e as conquistas reais da conta dela (banner, cor, nivel, XP e
+// destaque do bloco conquistas de GET /perfis/{nome}). Login e
+// localizacao nunca aparecem aqui. O proprio perfil nao mostra o
+// botao de denunciar.
 
 function membroDesdeTexto(valor?: string): string | null {
   if (!valor) return null;
@@ -98,9 +101,9 @@ export default function PerfilUsuarioPainel({
   const [meuNome, setMeuNome] = useState<string | null>(null);
   const conquistas = useEstadoConquistas();
   // Banner/cor salvos neste aparelho: so valem quando o card e o
-  // do proprio perfil (ver uso no CabecalhoPerfilBanner). Outra
-  // pessoa usa o padrao, porque a escolha ainda nao vai para o
-  // servidor; nada privado entra aqui, e so preferencia visual.
+  // do proprio perfil e o servidor nao mandou o bloco de
+  // conquistas. Outra pessoa mostra o banner/cor reais da conta
+  // dela, vindos no bloco; sem bloco (servidor antigo), o padrao.
   const [bannerSalvo, setBannerSalvo] = useState<BannerPerfilId>("baia");
   const [corBannerSalva, setCorBannerSalva] =
     useState<CorBannerPerfilId>("dourado");
@@ -117,6 +120,15 @@ export default function PerfilUsuarioPainel({
       })
       .catch(() => {});
   }, []);
+
+  useEffect(
+    () =>
+      assinarBannerCorPerfil((bannerServidor, corServidor) => {
+        if (ehBannerPerfilId(bannerServidor)) setBannerSalvo(bannerServidor);
+        if (ehCorBannerPerfilId(corServidor)) setCorBannerSalva(corServidor);
+      }),
+    [],
+  );
 
   useEffect(() => {
     let ativo = true;
@@ -166,12 +178,48 @@ export default function PerfilUsuarioPainel({
   const avatar = perfil?.publico ? perfil : (avatarInicial ?? perfil);
   const desde = membroDesdeTexto(perfil?.membroDesde);
   const favoritos = perfil?.publico ? (perfil.favoritos ?? []) : [];
-  // Nivel so aparece no proprio perfil publico (igual a antes);
-  // calculado aqui para a pilula do cabecalho poder quebrar de
-  // linha em vez de sobrepor a arte do banner.
+  // Conquistas reais da conta mostrada, quando o servidor manda
+  // o bloco. Sem bloco, so o proprio perfil mostra nivel/destaque
+  // (do cache local sincronizado); de outra pessoa, nada e
+  // inventado a partir do estado deste aparelho.
+  const conquistasServidor = perfil?.publico
+    ? perfil.conquistas
+    : undefined;
   const nivelProprio = progressoNivel(
     xpDosConquistados(conquistas.conquistados),
   );
+  const nivelMostrado = conquistasServidor
+    ? {
+        nivel: conquistasServidor.nivel,
+        titulo: conquistasServidor.tituloNivel,
+      }
+    : ehMeuPerfil
+      ? {
+          nivel: nivelProprio.atual.nivel,
+          titulo: nivelProprio.atual.titulo,
+        }
+      : null;
+  const bannerMostrado: BannerPerfilId =
+    conquistasServidor && ehBannerPerfilId(conquistasServidor.banner)
+      ? conquistasServidor.banner
+      : ehMeuPerfil
+        ? bannerSalvo
+        : "baia";
+  const corMostrada: CorBannerPerfilId =
+    conquistasServidor && ehCorBannerPerfilId(conquistasServidor.corBanner)
+      ? conquistasServidor.corBanner
+      : ehMeuPerfil
+        ? corBannerSalva
+        : "dourado";
+  const estadoDestaqueMostrado = conquistasServidor
+    ? {
+        conquistados: conquistasServidor.conquistadas.map((c) => c.id),
+        destaque: conquistasServidor.destaque,
+        celebrar: [],
+      }
+    : ehMeuPerfil
+      ? conquistas
+      : null;
 
   return (
     <Modal
@@ -239,8 +287,8 @@ export default function PerfilUsuarioPainel({
                 pouco) em vez de cortar, nos dois temas: o fundo
                 vem da paleta do banner e o texto, do tema. */}
             <CabecalhoPerfilBanner
-              banner={ehMeuPerfil ? bannerSalvo : "baia"}
-              cor={ehMeuPerfil ? corBannerSalva : "dourado"}
+              banner={bannerMostrado}
+              cor={corMostrada}
               style={{ borderRadius: 0, paddingVertical: 20 }}
             >
               <View
@@ -278,14 +326,14 @@ export default function PerfilUsuarioPainel({
                       {perfil.nomePerfil}
                     </Text>
                   ) : null}
-                  {ehMeuPerfil && perfil?.publico ? (
+                  {nivelMostrado && perfil?.publico ? (
                     // Mesma pilula dourada da TagNivel, mas com
                     // quebra de linha: titulo longo ("Lenda do
                     // transporte") nao cabe numa linha na coluna
                     // ao lado da arte e a TagNivel cortaria/
                     // sobreporia. Aqui ela cresce para baixo.
                     <View
-                      accessibilityLabel={`Nível ${nivelProprio.atual.nivel}, ${nivelProprio.atual.titulo}`}
+                      accessibilityLabel={`Nível ${nivelMostrado.nivel}, ${nivelMostrado.titulo}`}
                       style={{
                         flexDirection: "row",
                         alignItems: "center",
@@ -308,8 +356,7 @@ export default function PerfilUsuarioPainel({
                           fontWeight: "800",
                         }}
                       >
-                        Nível {nivelProprio.atual.nivel} ·{" "}
-                        {nivelProprio.atual.titulo}
+                        Nível {nivelMostrado.nivel} · {nivelMostrado.titulo}
                       </Text>
                     </View>
                   ) : null}
@@ -444,7 +491,37 @@ export default function PerfilUsuarioPainel({
                   </View>
                 ) : null}
               </View>
-              {ehMeuPerfil && conquistas.destaque.length > 0 ? (
+              {conquistasServidor ? (
+                <View style={card}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <Trophy size={20} color="#B48200" />
+                    <Text
+                      style={[texto, { fontSize: 18, fontWeight: "800" }]}
+                    >
+                      Conquistas
+                    </Text>
+                  </View>
+                  <Text style={secundario}>
+                    Nível {conquistasServidor.nivel} ·{" "}
+                    {conquistasServidor.tituloNivel} ·{" "}
+                    {conquistasServidor.xp} XP ·{" "}
+                    {conquistasServidor.conquistadas.length}{" "}
+                    {conquistasServidor.conquistadas.length === 1
+                      ? "conquista"
+                      : "conquistas"}
+                  </Text>
+                  {estadoDestaqueMostrado &&
+                  estadoDestaqueMostrado.destaque.length > 0 ? (
+                    <DestaqueConquistas estado={estadoDestaqueMostrado} />
+                  ) : null}
+                </View>
+              ) : ehMeuPerfil && conquistas.destaque.length > 0 ? (
                 <View style={card}>
                   <DestaqueConquistas estado={conquistas} />
                 </View>
@@ -474,6 +551,7 @@ export default function PerfilUsuarioPainel({
               {!perfil.instagram &&
               perfil.totalAvaliacoes === undefined &&
               !desde &&
+              !conquistasServidor &&
               favoritos.length === 0 ? (
                 <View style={card}>
                   <Text style={secundario}>

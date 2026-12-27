@@ -14,6 +14,7 @@ import {
   VERSAO_CELEBRACAO_VISTA,
 } from "./estadoConquistas";
 import { lerSessaoGuardada } from "@/src/services/contaSessaoAparelho";
+import { sincronizarConquistasConta } from "./sincronizarConquistas";
 import { colecaoFavoritos } from "@/src/services/favoritosAparelho";
 import { carregarSnapshotProgramacoes } from "@/src/services/radarProgramacoesCache";
 
@@ -123,6 +124,10 @@ async function concederAcoes(acoes: AcaoConquista[]): Promise<string[]> {
     celebrar: [...new Set([...estado.celebrar, ...novos])],
   });
   avisarCelebracao();
+  // Ganhou conquista: sincroniza com a conta sem esperar abrir o
+  // Perfil. Sem conta/offline, fica local e a proxima chamada
+  // (login, perfil, outro ganho) manda tudo junto.
+  void sincronizarConquistasConta();
   return novos;
 }
 

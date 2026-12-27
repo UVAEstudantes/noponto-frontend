@@ -123,6 +123,7 @@ const ConteudoLayout = () => {
         {!carregandoTema && (
           <>
             <Tabs
+              detachInactiveScreens={false}
               tabBar={() => null}
               backBehavior="history"
               screenOptions={{
@@ -141,7 +142,10 @@ const ConteudoLayout = () => {
                   Agora cada aba monta no primeiro foco, na frente da
                   pessoa, e continua montada depois (estado e rolagem
                   preservados); o custo e so a primeira visita de cada
-                  aba pagar a propria montagem. */}
+                  aba pagar a propria montagem. detachInactiveScreens
+                  desligado: no Android, destacar a cena inativa fazia
+                  Perfil, Rotinas, Linhas e Mais voltarem vazias ao
+                  tocar, enquanto o Mapa seguia normal. */}
               <Tabs.Screen name="index" />
               <Tabs.Screen name="perfil" />
               <Tabs.Screen name="favoritos" />
