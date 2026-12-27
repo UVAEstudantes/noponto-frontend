@@ -38,7 +38,15 @@ import {
   type EstadoConquistas,
 } from "./estadoConquistas";
 import { reconciliarConquistas } from "./acoesConquistas";
-import { InsigniaArte } from "./ResumoConquistas";
+import {
+  InsigniaArte,
+  useSincronizacaoConquistas,
+} from "./ResumoConquistas";
+import {
+  carregarRaridadesConquistas,
+  sincronizarConquistasConta,
+} from "./sincronizarConquistas";
+import { textoRaridade } from "@/src/services/conquistasConta";
 
 type Aba = "conquistados" | "proximos" | "ocultos";
 
@@ -65,11 +73,15 @@ function Insignia({
   conquistado,
   tamanho = 92,
   interativa = true,
+  raridadeTexto = "raridade ainda medindo",
 }: {
   trofeu: Trofeu;
   conquistado: boolean;
   tamanho?: number;
   interativa?: boolean;
+  // Raridade real do servidor quando ja mede; antes disso, o
+  // "ainda medindo" honesto.
+  raridadeTexto?: string;
 }) {
   const { cores } = useVisualDemo();
   const reduzido = useMovimentoReduzido();
@@ -199,7 +211,7 @@ function Insignia({
               alignSelf: "stretch",
             }}
           >
-            raridade ainda medindo
+            {raridadeTexto}
           </Text>
         </View>,
         costas,
@@ -243,6 +255,11 @@ export default function ConquistasTela() {
   // entao destaque/progresso atualizam dentro do modal aberto.
   const [selecionado, setSelecionado] = useState<ItemGrade | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const sincronizacao = useSincronizacaoConquistas();
+  const raridadeDe = useCallback(
+    (id: string) => textoRaridade(sincronizacao.raridadePorId[id]),
+    [sincronizacao.raridadePorId],
+  );
 
   useEffect(() => {
     let ativo = true;
@@ -253,8 +270,13 @@ export default function ConquistasTela() {
     // Abrir as conquistas reconhece o que ja e verdade neste
     // aparelho (conta logada, favorita, Radar ativo); o resto entra
     // sozinho quando a acao real acontece, sem registro manual.
-    void reconciliarConquistas().then(atualizar);
+    void reconciliarConquistas()
+      .then(() => sincronizarConquistasConta())
+      .then(atualizar);
     void carregarEstadoConquistas().then(atualizar);
+    // Raridade do catalogo inteiro (publica, sem login): tambem
+    // nas ainda nao desbloqueadas. Falha mantem "ainda medindo".
+    void carregarRaridadesConquistas();
     return () => {
       ativo = false;
       desassinar();
@@ -263,9 +285,12 @@ export default function ConquistasTela() {
 
   const persistir = useCallback((novo: EstadoConquistas) => {
     setEstado(novo);
-    void salvarEstadoConquistas(novo).catch(() =>
-      setAviso("Não deu para salvar neste aparelho."),
-    );
+    // Mudar o destaque salva aqui e sincroniza com a conta; sem
+    // conta ou offline, a escolha fica local e vai na proxima
+    // sincronizacao (ela difere da base confirmada).
+    void salvarEstadoConquistas(novo)
+      .then(() => sincronizarConquistasConta())
+      .catch(() => setAviso("Não deu para salvar neste aparelho."));
   }, []);
 
   const xp = xpDosConquistados(estado.conquistados);
@@ -579,6 +604,7 @@ export default function ConquistasTela() {
               trofeu={resumo.representante}
               conquistado={resumo.conquistados.length > 0}
               tamanho={110}
+              raridadeTexto={raridadeDe(resumo.representante.id)}
             />
             <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
               Toque na insígnia para girar e ver XP e raridade.
@@ -669,7 +695,12 @@ export default function ConquistasTela() {
                     gap: 10,
                   }}
                 >
-                  <Insignia trofeu={degrau.trofeu} conquistado tamanho={52} />
+                  <Insignia
+                    trofeu={degrau.trofeu}
+                    conquistado
+                    tamanho={52}
+                    raridadeTexto={raridadeDe(degrau.trofeu.id)}
+                  />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={[texto, { fontWeight: "800", fontSize: 13 }]}>
                       {degrau.trofeu.nome}
@@ -700,6 +731,7 @@ export default function ConquistasTela() {
                     trofeu={degrau.trofeu}
                     conquistado={degrau.conquistado}
                     tamanho={52}
+                    raridadeTexto={raridadeDe(degrau.trofeu.id)}
                   />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={[texto, { fontWeight: "800", fontSize: 13 }]}>
@@ -738,7 +770,12 @@ export default function ConquistasTela() {
     return (
       <>
         <View style={{ alignItems: "center", gap: 6 }}>
-          <Insignia trofeu={trofeu} conquistado={conquistado} tamanho={110} />
+          <Insignia
+            trofeu={trofeu}
+            conquistado={conquistado}
+            tamanho={110}
+            raridadeTexto={raridadeDe(trofeu.id)}
+          />
           <Text style={[secundario, { fontSize: 12, textAlign: "center" }]}>
             Toque na insígnia para girar e ver XP e raridade.
           </Text>
@@ -746,7 +783,7 @@ export default function ConquistasTela() {
         <Text style={[secundario, { textAlign: "center" }]}>
           {oculto
             ? "Troféu oculto · ??? XP"
-            : `${trofeu.xp} XP · raridade ainda medindo${conquistado ? " · conquistado" : ""}`}
+            : `${trofeu.xp} XP · ${raridadeDe(trofeu.id)}${conquistado ? " · conquistado" : ""}`}
         </Text>
         <Text style={[secundario, { lineHeight: 20 }]}>
           {oculto
@@ -825,7 +862,13 @@ export default function ConquistasTela() {
               Conquistas
             </Text>
             <Text style={secundario}>
-              Troféus e XP salvos neste aparelho, ainda sem servidor.
+              {sincronizacao.status === "sincronizado"
+                ? "Troféus, XP, nível e destaque guardados na sua conta."
+                : sincronizacao.status === "sincronizando"
+                  ? "Sincronizando troféus e XP com a sua conta…"
+                  : sincronizacao.status === "sem-conta"
+                    ? "Troféus e XP salvos neste aparelho. Entre na conta para guardar na conta e levar para outro aparelho."
+                    : "Troféus e XP salvos neste aparelho; a sincronização com a conta tenta de novo ao abrir o Perfil ou ganhar uma conquista."}
             </Text>
           </View>
         </View>
@@ -880,7 +923,11 @@ export default function ConquistasTela() {
                   style={{ alignItems: "center", gap: 4, flex: 1, minWidth: 0 }}
                 >
                   {trofeu ? (
-                    <Insignia trofeu={trofeu} conquistado />
+                    <Insignia
+                      trofeu={trofeu}
+                      conquistado
+                      raridadeTexto={raridadeDe(trofeu.id)}
+                    />
                   ) : (
                     <View
                       accessibilityLabel={`Espaço ${i + 1} do destaque vazio`}
