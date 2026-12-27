@@ -77,6 +77,14 @@ export function trofeusDaAcao(
     case "compartilhar":
       conceder("passa-pra-frente");
       break;
+    case "tema":
+      // Comum e visivel: a primeira troca de tema ja conta. A
+      // oculta das 20 trocas continua existindo por cima.
+      conceder("mudou-de-roupa");
+      break;
+    case "tutorial":
+      conceder("aluno-aplicado");
+      break;
     case "oculta":
       conceder(acao.id);
       break;
@@ -96,3 +104,37 @@ export function trofeusDaAcao(
   return novos;
 }
 
+
+// Conquistas comuns por contagem, com a meta visivel no catalogo:
+// quem chama passa o total real ja medido neste aparelho (linhas
+// favoritas salvas, Radares programados ativos, linhas diferentes
+// abertas, modais abertos hoje) e recebe os degraus alcancados.
+// Puras, para testar sem armazenamento nem tela.
+export function trofeusDeFavoritas(totalFavoritas: number): string[] {
+  const ids: string[] = [];
+  if (totalFavoritas >= 5) ids.push("colecionador-de-linhas");
+  if (totalFavoritas >= 10) ids.push("mao-cheia-de-estrelas");
+  return ids;
+}
+
+export function trofeusDeRadaresAtivos(totalAtivos: number): string[] {
+  const ids: string[] = [];
+  if (totalAtivos >= 2) ids.push("radar-em-dose-dupla");
+  if (totalAtivos >= 3) ids.push("guardiao-da-rotina");
+  return ids;
+}
+
+export function trofeusDeAberturaDeLinhas(dados: {
+  linhasDiferentes: number;
+  modaisHoje: number;
+}): string[] {
+  const ids: string[] = [];
+  if (dados.linhasDiferentes >= 1) ids.push("pe-na-rua");
+  if (dados.linhasDiferentes >= 25) ids.push("explorador-de-linhas");
+  if (dados.modaisHoje >= 3) ids.push("turista-dos-modais");
+  return ids;
+}
+
+export function trofeusDeCompartilhamentos(total: number): string[] {
+  return total >= 3 ? ["boca-a-boca"] : [];
+}

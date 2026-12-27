@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ehNumeroRepetido, trofeusDaAcao } from "./regrasConquistas";
+import {
+  ehNumeroRepetido,
+  trofeusDaAcao,
+  trofeusDeAberturaDeLinhas,
+  trofeusDeCompartilhamentos,
+  trofeusDeFavoritas,
+  trofeusDeRadaresAtivos,
+} from "./regrasConquistas";
 
 test("conta, favoritar e radar concedem o trofeu de cada acao", () => {
   assert.deepEqual(trofeusDaAcao({ tipo: "conta" }, []), [
@@ -70,4 +77,40 @@ test("nota 5 e numero repetido sao os ocultos da avaliacao", () => {
   assert.equal(ehNumeroRepetido("SV866"), false);
   assert.equal(ehNumeroRepetido("TREM-SANTA-CRUZ"), false);
   assert.equal(ehNumeroRepetido(null), false);
+});
+
+test("tema e tutorial concedem a comum visivel de cada acao", () => {
+  assert.deepEqual(trofeusDaAcao({ tipo: "tema" }, []), ["mudou-de-roupa"]);
+  assert.deepEqual(trofeusDaAcao({ tipo: "tutorial" }, []), [
+    "aluno-aplicado",
+  ]);
+  assert.deepEqual(trofeusDaAcao({ tipo: "tema" }, ["mudou-de-roupa"]), []);
+});
+
+test("comuns por contagem so entram na meta visivel", () => {
+  assert.deepEqual(trofeusDeFavoritas(4), []);
+  assert.deepEqual(trofeusDeFavoritas(5), ["colecionador-de-linhas"]);
+  assert.deepEqual(trofeusDeFavoritas(10), [
+    "colecionador-de-linhas",
+    "mao-cheia-de-estrelas",
+  ]);
+  assert.deepEqual(trofeusDeRadaresAtivos(1), []);
+  assert.deepEqual(trofeusDeRadaresAtivos(3), [
+    "radar-em-dose-dupla",
+    "guardiao-da-rotina",
+  ]);
+  assert.deepEqual(
+    trofeusDeAberturaDeLinhas({ linhasDiferentes: 0, modaisHoje: 0 }),
+    [],
+  );
+  assert.deepEqual(
+    trofeusDeAberturaDeLinhas({ linhasDiferentes: 1, modaisHoje: 2 }),
+    ["pe-na-rua"],
+  );
+  assert.deepEqual(
+    trofeusDeAberturaDeLinhas({ linhasDiferentes: 25, modaisHoje: 3 }),
+    ["pe-na-rua", "explorador-de-linhas", "turista-dos-modais"],
+  );
+  assert.deepEqual(trofeusDeCompartilhamentos(2), []);
+  assert.deepEqual(trofeusDeCompartilhamentos(3), ["boca-a-boca"]);
 });

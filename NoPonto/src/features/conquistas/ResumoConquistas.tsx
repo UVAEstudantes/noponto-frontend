@@ -27,6 +27,7 @@ import {
   fecharCelebracaoAtual,
 } from "./acoesConquistas";
 import { imagensInsignias } from "./imagensInsignias";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 
 // Resumo local das conquistas para aparecer fora da tela de
 // conquistas: perfil proprio e card publico do proprio perfil.
@@ -66,6 +67,28 @@ export function useEstadoConquistas(): EstadoConquistas {
   return estado;
 }
 
+// Toast da celebracao: garantia minima de que a conquista foi
+// vista, alem do modal. Insignia a esquerda, nome e +XP, por
+// cerca de 15s. Ele dispara assim que o trofeu entra na cabeca
+// da fila (se outra janela atrasar o modal, o toast ja avisa) e
+// de novo ao fechar o modal, porque atras dele o tempo do toast
+// correria sem a pessoa ver: assim os 15s inteiros ficam
+// visiveis depois da celebracao grande.
+function mostrarToastCelebracao(trofeu: Trofeu) {
+  const faixa = faixaCelebracao(trofeu);
+  mostrarToast({
+    titulo: trofeu.nome,
+    descricao: `${faixa.rotulo} · +${trofeu.xp} XP`,
+    duracaoMs: 15000,
+    imagemEsquerdaUri: trofeu.imagem
+      ? imagensInsignias[trofeu.imagem]
+      : undefined,
+    contornoEsquerdaUri:
+      imagensInsignias[`contorno_${raridadeTrofeu(trofeu)}`] ??
+      imagensInsignias.contorno_oculto_0,
+  });
+}
+
 // Hospedeiro global da celebracao: montado uma vez no layout, mostra
 // a fila de trofeus recem-ganhos venha o desbloqueio de onde vier
 // (favoritar no mapa, avaliar em Linhas, conta no Perfil...).
@@ -90,12 +113,23 @@ export function CelebracaoConquistasHost() {
     };
   }, []);
   const trofeu = celebracaoAtual();
+  const trofeuId = trofeu?.id ?? null;
+  const toastMostradoRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (!trofeu || toastMostradoRef.current === trofeu.id) return;
+    toastMostradoRef.current = trofeu.id;
+    mostrarToastCelebracao(trofeu);
+    // So a cabeca da fila importa; o objeto troca a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trofeuId]);
   return (
     <CelebracaoConquista
       trofeu={trofeu}
       // Fecha so o trofeu exibido: toque duplo nao drena o proximo.
       aoFechar={() => {
-        if (trofeu) fecharCelebracaoAtual(trofeu.id);
+        if (!trofeu) return;
+        fecharCelebracaoAtual(trofeu.id);
+        mostrarToastCelebracao(trofeu);
       }}
     />
   );
@@ -120,6 +154,7 @@ export function TagNivel({
         alignItems: "center",
         gap: 5,
         alignSelf: centralizada ? "center" : "flex-start",
+        maxWidth: "100%",
         justifyContent: "center",
         borderRadius: 999,
         paddingHorizontal: 10,
@@ -130,6 +165,7 @@ export function TagNivel({
       <Trophy size={13} color={cores.textoSobrePrimario} />
       <Text
         style={{
+          flexShrink: 1,
           color: cores.textoSobrePrimario,
           fontSize: 12,
           lineHeight: 16,
@@ -417,10 +453,12 @@ export function CelebracaoConquista({
     }
   }, [trofeuId, movimentoReduzido, iniciarEntrada]);
   useEffect(() => {
-    if (!trofeuId) return;
-    // Tenta rapido no comeco e espacado depois, enquanto a
-    // celebracao estiver pendente e nao apresentada: quando a
-    // janela da frente fechar, a proxima tentativa apresenta.
+    if (!trofeuId || tentativa >= 6) return;
+    // Tenta rapido no comeco e espacado depois, com teto: remontar
+    // o Modal para sempre disputava a apresentacao com as telas e
+    // podia deixar a aba vazia atras dele. Depois do teto, a fila
+    // continua persistida e volta na proxima abertura do app; o
+    // toast de 15s ja avisou a conquista.
     const timer = setTimeout(
       () => {
         if (apresentadoRef.current) return;

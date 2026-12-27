@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   Text,
   View,
@@ -12,6 +13,10 @@ import { router } from "expo-router";
 import { useIsFocused } from "@react-navigation/native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import Skeleton from "@/src/components/ui/Skeleton";
+import {
+  ControlePuxarParaAtualizar,
+  usePuxarParaAtualizar,
+} from "@/src/components/ui/PuxarParaAtualizar";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import { assinarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
 import {
@@ -35,6 +40,10 @@ export default function RotinasTela() {
   const scrollRef = useRef<ScrollView>(null);
   const [TelaRadar, setTelaRadar] = useState<TelaRadarProgramado | null>(null);
   const [carregarRadar, setCarregarRadar] = useState(false);
+  // Falha ao importar a tela do Radar nao vira skeleton eterno:
+  // depois de duas tentativas a tela diz o que houve e oferece
+  // tentar de novo (o puxar para atualizar tambem tenta).
+  const [falhasRadar, setFalhasRadar] = useState(0);
   const focado = useIsFocused();
   const insets = useSafeAreaInsets();
 
@@ -63,6 +72,7 @@ export default function RotinasTela() {
   useEffect(() => {
     if (!carregarRadar || !radarRemotoHabilitado || TelaRadar) return;
     let ativo = true;
+    let tentativas = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const carregar = () => {
       void carregarTelaRadarProgramado()
@@ -70,9 +80,12 @@ export default function RotinasTela() {
           if (ativo) setTelaRadar(() => componente);
         })
         .catch(() => {
-          // Sem travar no skeleton: tenta de novo enquanto a aba
-          // estiver em uso e tambem no proximo foco.
-          if (ativo && focado) timer = setTimeout(carregar, 5000);
+          if (!ativo) return;
+          setFalhasRadar((n) => n + 1);
+          // Uma nova tentativa automatica; depois disso, quem
+          // decide e a pessoa, pelo botao ou puxando para atualizar.
+          tentativas += 1;
+          if (focado && tentativas < 2) timer = setTimeout(carregar, 5000);
         });
     };
     carregar();
@@ -84,6 +97,21 @@ export default function RotinasTela() {
   // Componente aquecido na abertura entra ja no render do primeiro
   // foco, sem um quadro de skeleton esperando a promessa resolver.
   const TelaRadarPronta = TelaRadar ?? telaRadarProgramadoPrecarregada();
+
+  // Puxar para atualizar enquanto o Radar ainda nao montou (ou
+  // fora do Android): tenta carregar a tela de novo. Com o Radar
+  // montado, quem atualiza e a lista dele.
+  const { atualizando, aoPuxar } = usePuxarParaAtualizar(async () => {
+    setCarregarRadar(true);
+    if (!radarRemotoHabilitado || TelaRadar) return;
+    const componente = await carregarTelaRadarProgramado().catch(
+      () => null,
+    );
+    if (componente) {
+      setFalhasRadar(0);
+      setTelaRadar(() => componente);
+    }
+  });
 
   const cabecalho = (
     <View style={{ gap: 6 }}>
@@ -132,6 +160,12 @@ export default function RotinasTela() {
         <ScrollView
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
+          refreshControl={
+            <ControlePuxarParaAtualizar
+              atualizando={atualizando}
+              aoPuxar={aoPuxar}
+            />
+          }
           contentContainerStyle={{
             padding: 20,
             paddingBottom: alturaTotalNavBar(insets.bottom) + 24,
@@ -151,7 +185,36 @@ export default function RotinasTela() {
                 ? "Alertas automáticos na sua parada"
                 : "Disponível na versão Android do NoPonto."}
             </Text>
-            {radarRemotoHabilitado && (
+            {radarRemotoHabilitado && falhasRadar >= 2 ? (
+              <View style={[card, { gap: 10 }]}>
+                <Text style={[texto, { fontSize: 17, fontWeight: "800" }]}>
+                  O Radar Programado não carregou
+                </Text>
+                <Text style={secundario}>
+                  Suas programações continuam salvas. Toque em tentar de
+                  novo ou puxe a tela para baixo para atualizar.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setFalhasRadar(0);
+                    setCarregarRadar(true);
+                    aoPuxar();
+                  }}
+                  style={{
+                    minHeight: 48,
+                    borderRadius: 13,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor: "#FFC107",
+                  }}
+                >
+                  <Text style={{ fontWeight: "800", color: "#302600" }}>
+                    Tentar de novo
+                  </Text>
+                </Pressable>
+              </View>
+            ) : radarRemotoHabilitado && (
               <View accessibilityLabel="Carregando Radar Programado" style={{ gap: 16 }}>
                 <Skeleton style={{ height: 18, width: "55%", borderRadius: 7 }} />
                 {[0, 1].map((i) => (

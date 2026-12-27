@@ -284,10 +284,14 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       linhaCodigo: string,
       modal: ModalApiTransporte,
       incluirParadas: boolean = false,
+      // Puxar para atualizar em Linhas: relê da rede mesmo com o
+      // itinerario em cache, sem apagar o que esta na tela se a
+      // releitura falhar.
+      opcoes?: { forcar?: boolean },
     ): Promise<ItinerarioLinha | null> => {
       pedidosRef.current.set(linhaId, { codigo: linhaCodigo, modal, paradas: incluirParadas });
       const carregado = itinerariosRef.current[linhaId];
-      if (carregado?.incluiParadas) return carregado;
+      if (carregado?.incluiParadas && !opcoes?.forcar) return carregado;
       // Uma falha compartilhada termina a tentativa; não dispara um segundo pedido em cascata.
       if (emAndamentoRef.current[linhaId]) return emAndamentoRef.current[linhaId]!;
       registrarEstado(linhaId, { estado: "carregando" });
@@ -367,7 +371,11 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       })()
         .then((itinerario) => {
           if (!montadoRef.current || !pedidosRef.current.has(linhaId)) return itinerario;
-          registrarEstado(linhaId, { estado: itinerario ? "pronto" : "indisponivel" });
+          registrarEstado(linhaId, {
+            estado: itinerario || itinerariosRef.current[linhaId]
+              ? "pronto"
+              : "indisponivel",
+          });
           if (itinerario) itinerariosRef.current[linhaId] = itinerario;
 
           setItinerariosPorId((prev) => {
@@ -380,10 +388,13 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
         })
         .catch((err) => {
           console.error(`Erro ao carregar itinerário ${linhaId}:`, err);
-          if (pedidosRef.current.has(linhaId)) registrarEstado(linhaId, {
-            estado: "erro", mensagem: "Itinerário temporariamente indisponível.",
-          });
-          return null;
+          // Releitura forcada que falhou nao derruba o itinerario
+          // que ja estava na tela.
+          if (pedidosRef.current.has(linhaId)) registrarEstado(linhaId,
+            itinerariosRef.current[linhaId]
+              ? { estado: "pronto" }
+              : { estado: "erro", mensagem: "Itinerário temporariamente indisponível." });
+          return itinerariosRef.current[linhaId] ?? null;
         })
         .finally(() => {
           delete emAndamentoRef.current[linhaId];

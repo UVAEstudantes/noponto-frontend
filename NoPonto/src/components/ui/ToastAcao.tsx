@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Dimensions, Easing, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, Dimensions, Easing, Image, PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 import { Portal } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertCircle, Check, Info } from "lucide-react-native";
@@ -19,6 +19,12 @@ export interface ToastAcaoDados {
   acaoSecundariaRotulo?: string;
   onAcaoSecundaria?: () => void;
   duracaoMs?: number;
+  // Insignia a esquerda do texto (celebracao de conquista):
+  // imagem circular da arte + contorno pin da raridade por cima,
+  // nas mesmas proporcoes do InsigniaArte. Sem isto, o toast usa
+  // o icone de tipo de sempre.
+  imagemEsquerdaUri?: string;
+  contornoEsquerdaUri?: string;
 }
 
 // Fila de um toast so: o novo substitui o anterior, como os demais
@@ -139,7 +145,26 @@ export function ToastAcaoHost() {
             ],
           }]}
         >
-          {toast.tipo ? (
+          {toast.imagemEsquerdaUri ? (
+            <View style={styles.insignia}>
+              <Image
+                source={{ uri: toast.imagemEsquerdaUri }}
+                accessibilityIgnoresInvertColors
+                accessible={false}
+                style={styles.insigniaArte}
+                resizeMode="cover"
+              />
+              {toast.contornoEsquerdaUri ? (
+                <Image
+                  source={{ uri: toast.contornoEsquerdaUri }}
+                  accessibilityIgnoresInvertColors
+                  accessible={false}
+                  style={styles.insigniaContorno}
+                  resizeMode="contain"
+                />
+              ) : null}
+            </View>
+          ) : toast.tipo ? (
             <View style={[styles.iconeTipo, {
               backgroundColor: toast.tipo === "sucesso" ? cores.sucesso
                 : toast.tipo === "erro" ? cores.perigo : cores.fundoSecundario,
@@ -201,6 +226,11 @@ const styles = StyleSheet.create({
   },
   textos: { flex: 1, gap: 4 },
   iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  insignia: { width: 56, height: 56, flexShrink: 0 },
+  insigniaArte: {
+    position: "absolute", width: 36, height: 36, left: 10, top: 6.5, borderRadius: 18,
+  },
+  insigniaContorno: { position: "absolute", width: 56, height: 56 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },
   descricao: { fontSize: 12, lineHeight: 17 },
   acao: { minHeight: 48, minWidth: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },

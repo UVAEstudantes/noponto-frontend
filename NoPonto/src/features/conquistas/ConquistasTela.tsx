@@ -155,35 +155,48 @@ function Insignia({
         frente,
       )}
       {face(
+        // Verso proporcional ao tamanho da insignia: nas pequenas
+        // (52 dp dos degraus de familia) a fonte fixa de antes
+        // estourava o quadrado e quebrava XP e raridade. XP fica
+        // numa linha encolhendo se precisar; a raridade quebra em
+        // ate duas linhas curtas, sem sair do verso.
         <View
           style={{
             width: tamanho * 0.92,
             height: tamanho * 0.92,
-            borderRadius: 18,
-            borderWidth: 3,
+            borderRadius: Math.max(10, tamanho * 0.2),
+            borderWidth: tamanho < 70 ? 2 : 3,
             borderColor: "#FFC107",
             backgroundColor: cores.fundoCard,
             alignItems: "center",
             justifyContent: "center",
-            padding: 6,
+            padding: Math.max(3, tamanho * 0.06),
             gap: 2,
           }}
         >
           <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
             style={{
               color: cores.textoPrimario,
-              fontSize: 15,
+              fontSize: Math.min(17, Math.max(9, tamanho * 0.17)),
+              lineHeight: Math.min(21, Math.max(11, tamanho * 0.21)),
               fontWeight: "800",
               textAlign: "center",
+              alignSelf: "stretch",
             }}
           >
             {trofeu.oculto && !conquistado ? "??? XP" : `${trofeu.xp} XP`}
           </Text>
           <Text
+            numberOfLines={2}
             style={{
               color: cores.textoSecundario,
-              fontSize: 10,
+              fontSize: Math.min(11, Math.max(7.5, tamanho * 0.11)),
+              lineHeight: Math.min(14, Math.max(9.5, tamanho * 0.14)),
               textAlign: "center",
+              alignSelf: "stretch",
             }}
           >
             raridade ainda medindo

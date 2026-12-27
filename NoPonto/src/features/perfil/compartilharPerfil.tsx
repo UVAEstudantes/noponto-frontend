@@ -1,6 +1,5 @@
 import React from "react";
 import { Platform, Share, View } from "react-native";
-import * as FileSystem from "expo-file-system";
 import Svg, {
   Circle,
   ClipPath,
@@ -491,7 +490,17 @@ async function gravarPngNoCache(base64: string): Promise<string> {
   // File/Paths, a antiga cacheDirectory/writeAsStringAsync. As
   // duas moram no mesmo pacote ja instalado; usar a que existir
   // evita depender da versao exata sem adicionar dependencia.
-  const fs: any = FileSystem as any;
+  // Require sob demanda, igual ao expo-sharing abaixo: modulo
+  // nativo nao entra no carregamento das telas Perfil e
+  // Configuracoes; se o APK nao tiver a parte nativa, so o
+  // compartilhar com imagem cai para texto + link.
+  let fs: any;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    fs = require("expo-file-system") as any;
+  } catch {
+    throw new Error("Armazenamento temporário indisponível neste aparelho.");
+  }
   if (fs.File && fs.Paths?.cache) {
     const arquivo = new fs.File(fs.Paths.cache, nome);
     try {
@@ -548,12 +557,15 @@ function carregarExpoSharing(): ModuloExpoSharing | null {
   }
 }
 
-export async function compartilharPerfil(
-  dados: DadosPerfilCompartilhavel,
-  svgRef: { current: any },
-): Promise<ResultadoCompartilharPerfil> {
-  const message = mensagemCompartilhar(dados);
-  const title = "Meu perfil no NoPonto";
+async function entregarCompartilhamento({
+  message,
+  title,
+  svgRef,
+}: {
+  message: string;
+  title: string;
+  svgRef: { current: any };
+}): Promise<ResultadoCompartilharPerfil> {
   let uriImagem: string | null = null;
   let imagemFalhou = false;
   try {
@@ -614,4 +626,129 @@ export async function compartilharPerfil(
       imagemFalhou: true,
     };
   }
+}
+
+export async function compartilharPerfil(
+  dados: DadosPerfilCompartilhavel,
+  svgRef: { current: any },
+): Promise<ResultadoCompartilharPerfil> {
+  return entregarCompartilhamento({
+    message: mensagemCompartilhar(dados),
+    title: "Meu perfil no NoPonto",
+    svgRef,
+  });
+}
+
+// Compartilhar o proprio NoPonto, tambem com imagem: mesmo
+// desenho de card do perfil (logo oficial do projeto, frase
+// breve, modais e link desenhados), para a folha de
+// compartilhamento nao ir so com texto. A entrega e a mesma do
+// perfil, com o mesmo fallback honesto para texto + link quando
+// a imagem nao gera ou o APK antigo nao tem o expo-sharing.
+export const MENSAGEM_COMPARTILHAR_NOPONTO =
+  "Uso o NoPonto para saber onde está meu transporte no Rio: " +
+  "ônibus, BRT, VLT, trem, metrô e barcas, com Radar de espera. " +
+  `Vale conhecer! ${LINK_NOPONTO}`;
+
+export type DadosNoPontoCompartilhavel = {
+  escuro: boolean;
+  cores: DadosPerfilCompartilhavel["cores"];
+};
+
+const MODAIS_CARTAO = [
+  { rotulo: "Ônibus", cor: "#FFC107" },
+  { rotulo: "BRT", cor: "#E63946" },
+  { rotulo: "VLT", cor: "#2563EB" },
+  { rotulo: "Trem", cor: "#15803D" },
+  { rotulo: "Metrô", cor: "#7C3AED" },
+  { rotulo: "Barcas", cor: "#38BDF8" },
+];
+
+export function CartaoNoPontoCompartilhavel({
+  dados,
+  svgRef,
+}: {
+  dados: DadosNoPontoCompartilhavel;
+  svgRef: { current: any };
+}) {
+  const { cores, escuro } = dados;
+  const fundoTopo = escuro ? "#17212D" : "#FFF3CF";
+  const linkCurto = LINK_NOPONTO.replace(/^https:\/\//, "").replace(/\/$/, "");
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={{ position: "absolute", left: -2200, top: 0, width: 360, height: 450 }}
+    >
+      <Svg ref={svgRef} width={360} height={450} viewBox={`0 0 ${LARGURA} ${ALTURA}`}>
+        <Defs>
+          <ClipPath id="clipCartaoNoPonto">
+            <Rect x={56} y={48} width={968} height={1254} rx={64} />
+          </ClipPath>
+        </Defs>
+        <Rect x={0} y={0} width={LARGURA} height={ALTURA} fill={escuro ? "#0B0F14" : "#EFF1F4"} />
+        <Rect x={64} y={60} width={968} height={1254} rx={64} fill="#000000" opacity={0.08} />
+        <G clipPath="url(#clipCartaoNoPonto)">
+          <Rect x={56} y={48} width={968} height={1254} fill={cores.fundoCard} />
+          <Rect x={56} y={48} width={968} height={560} fill={fundoTopo} />
+          <Circle cx={130} cy={30} r={300} fill={escuro ? "rgba(255,193,7,.13)" : "rgba(255,193,7,.38)"} />
+          <Path d="M56 548 Q420 636 1024 526 L1024 608 L56 608 Z" fill={fundoTopo} />
+          {/* Logo oficial do projeto, a mesma do rodape do card
+              de perfil, no par claro/escuro do tema atual. */}
+          <SvgImage
+            href={
+              escuro
+                ? require("../../../assets/images/iconDarkMode.png")
+                : require("../../../assets/images/iconLigthMode.png")
+            }
+            x={390}
+            y={118}
+            width={300}
+            height={300}
+            preserveAspectRatio="xMidYMid meet"
+          />
+          <SvgText x={540} y={508} fontSize={104} fontWeight="900" fill={cores.textoPrimario} textAnchor="middle">
+            NoPonto
+          </SvgText>
+          <SvgText x={540} y={726} fontSize={47} fontWeight="800" fill={cores.textoPrimario} textAnchor="middle">
+            Onde está seu transporte no Rio,
+          </SvgText>
+          <SvgText x={540} y={788} fontSize={47} fontWeight="800" fill={cores.textoPrimario} textAnchor="middle">
+            sem perder o ponto.
+          </SvgText>
+          <SvgText x={540} y={862} fontSize={33} fill={cores.textoSecundario} textAnchor="middle">
+            Mapa ao vivo, horários e Radar de espera
+          </SvgText>
+          <Line x1={190} y1={962} x2={890} y2={962} stroke={cores.bordaSuave} strokeWidth={6} strokeDasharray="2 18" strokeLinecap="round" />
+          {MODAIS_CARTAO.map((modal, i) => (
+            <G key={modal.rotulo}>
+              <Circle cx={230 + i * 124} cy={962} r={26} fill={modal.cor} />
+              <SvgText x={230 + i * 124} y={1032} fontSize={27} fontWeight="700" fill={cores.textoSecundario} textAnchor="middle">
+                {modal.rotulo}
+              </SvgText>
+            </G>
+          ))}
+          <Path d="M56 1185 Q420 1125 1024 1195 L1024 1302 L56 1302 Z" fill={fundoTopo} />
+          <Rect x={272} y={1198} width={535} height={66} rx={33} fill={cores.fundoCard} opacity={0.82} />
+          <Circle cx={309} cy={1231} r={12} fill="none" stroke={cores.textoPrimario} strokeWidth={3} />
+          <Path d="M297 1231 H321 M309 1219 C301 1228 301 1234 309 1243 C317 1234 317 1228 309 1219" fill="none" stroke={cores.textoPrimario} strokeWidth={2.5} />
+          <SvgText x={567} y={1240} fontSize={23} fontWeight="700" fill={cores.textoPrimario} textAnchor="middle">
+            {linkCurto}
+          </SvgText>
+        </G>
+        <Rect x={56} y={48} width={968} height={1254} rx={64} fill="none" stroke={cores.bordaSuave} strokeWidth={2} />
+      </Svg>
+    </View>
+  );
+}
+
+export async function compartilharNoPonto(
+  svgRef: { current: any },
+): Promise<ResultadoCompartilharPerfil> {
+  return entregarCompartilhamento({
+    message: MENSAGEM_COMPARTILHAR_NOPONTO,
+    title: "NoPonto",
+    svgRef,
+  });
 }

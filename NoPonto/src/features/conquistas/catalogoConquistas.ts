@@ -210,6 +210,20 @@ export const trofeus: Trofeu[] = [
   { id: "toupeira-oficial", nome: "Toupeira oficial", descricao: "Debaixo da terra você se acha fácil.", comoPegar: "Avaliar 5 linhas de metrô sem avaliar outro modal.", xp: 100, imagem: "metro" },
   { id: "marinheiro-de-baia", nome: "Marinheiro de baía", descricao: "A travessia já faz parte da rotina.", comoPegar: "Avaliar 5 linhas de barcas sem avaliar outro modal.", xp: 100, imagem: "barcas" },
   { id: "passa-pra-frente", nome: "Passa pra frente", descricao: "Coisa boa a gente compartilha.", comoPegar: "Compartilhar o NoPonto com alguém.", xp: 40, imagem: "compartilhar" },
+  // Comuns novas, todas visiveis e automaticas: a meta aparece no
+  // comoPegar e o desbloqueio vem de sinal real deste aparelho
+  // (abrir linha, favoritar, Radar ativo, tema, tutorial e
+  // compartilhar), sem registro manual e sem servidor.
+  { id: "pe-na-rua", nome: "Pé na rua", descricao: "Primeira linha aberta. A cidade começou a se revelar.", comoPegar: "Abrir sua primeira linha em Linhas e Horários.", xp: 20, imagem: "olhoLetreiro" },
+  { id: "explorador-de-linhas", nome: "Explorador de linhas", descricao: "Vinte e cinco linhas depois, o mapa já é seu quintal.", comoPegar: "Abrir 25 linhas diferentes em Linhas e Horários.", xp: 120, imagem: "todosCaminhos" },
+  { id: "turista-dos-modais", nome: "Turista dos modais", descricao: "Três jeitos de andar pela cidade no mesmo dia.", comoPegar: "Abrir linhas de 3 modais diferentes no mesmo dia.", xp: 60, imagem: "diaTodosModais" },
+  { id: "colecionador-de-linhas", nome: "Colecionador de linhas", descricao: "Cinco favoritas guardadas com carinho.", comoPegar: "Ter 5 linhas favoritas salvas.", xp: 80, imagem: "linhaCoracao" },
+  { id: "mao-cheia-de-estrelas", nome: "Mão cheia de estrelas", descricao: "Dez favoritas: sua constelação particular do Rio.", comoPegar: "Ter 10 linhas favoritas salvas.", xp: 150, imagem: "ceuNota5" },
+  { id: "radar-em-dose-dupla", nome: "Radar em dose dupla", descricao: "Dois avisos cuidando dos seus horários.", comoPegar: "Ter 2 Radares programados ativos ao mesmo tempo.", xp: 80, imagem: "radarLigado" },
+  { id: "guardiao-da-rotina", nome: "Guardião da rotina", descricao: "Três Radares ativos e nenhum ponto te pega de surpresa.", comoPegar: "Ter 3 Radares programados ativos ao mesmo tempo.", xp: 120, imagem: "radarLigado" },
+  { id: "mudou-de-roupa", nome: "Mudou de roupa", descricao: "Tema novo, mesmo ponto de sempre.", comoPegar: "Escolher um tema nas Configurações.", xp: 20, imagem: "interruptor" },
+  { id: "aluno-aplicado", nome: "Aluno aplicado", descricao: "Tutorial inteiro, sem pular nenhuma parte.", comoPegar: "Concluir a jornada do tutorial.", xp: 30, imagem: "tutorial" },
+  { id: "boca-a-boca", nome: "Boca a boca", descricao: "Três compartilhamentos: o ponto inteiro já sabe.", comoPegar: "Compartilhar o NoPonto ou seu perfil 3 vezes.", xp: 80, imagem: "compartilhar" },
   { id: "interruptor-cansado", nome: "Interruptor cansado", descricao: "Liga, desliga, liga... a lâmpada pediu arrego.", comoPegar: "Descobrir do seu jeito.", xp: 90, oculto: true, imagem: "interruptor" },
   { id: "repetente-voluntario", nome: "Repetente voluntário", descricao: "Viu o tutorial cinco vezes. Nota dez em paciência.", comoPegar: "Descobrir do seu jeito.", xp: 90, oculto: true, imagem: "tutorial" },
 ];

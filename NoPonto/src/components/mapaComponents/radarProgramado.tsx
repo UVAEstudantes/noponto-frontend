@@ -36,6 +36,7 @@ import SeletorData from './radarProgramado/SeletorData';
 import SeletorHorario from './radarProgramado/SeletorHorario';
 import { router } from 'expo-router';
 import PressablePadrao from '../ui/PressablePadrao';
+import { ControlePuxarParaAtualizar, usePuxarParaAtualizar } from '../ui/PuxarParaAtualizar';
 import { alturaTotalNavBar } from '../../constants/navegacao';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { solicitarEscolhaParadaProgramacao } from '../../services/escolhaParadaProgramacao';
@@ -795,8 +796,19 @@ export default function RadarProgramado({
       })),
     }));
   }, [lista, nomesParadas, nomesLinhas, linhasParada, entrada.linhas, entrada.paradaAberta]);
+  // Puxar para atualizar na lista de Rotinas: mesma sincronizacao
+  // forcada do botao de atualizar. Com o formulario aberto nao
+  // entra, para o gesto nao competir com a edicao.
+  const { atualizando: atualizandoPuxando, aoPuxar } =
+    usePuxarParaAtualizar(() => sincronizar(false, true));
   return <View style={{flex:1,backgroundColor:cores.fundoApp}}>
-        <ScrollView ref={rolagem} style={{flex:1}} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:18,paddingBottom:24,gap:16}}>
+        <ScrollView ref={rolagem} style={{flex:1}} overScrollMode="never" keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:20,paddingTop:18,paddingBottom:24,gap:16}}
+          refreshControl={!draft ? (
+            <ControlePuxarParaAtualizar
+              atualizando={atualizandoPuxando}
+              aoPuxar={aoPuxar}
+            />
+          ) : undefined}>
           {cabecalho}
           <View style={{flexDirection:'row',alignItems:'center',gap:6}}>
             {!!draft && iconButton('Voltar para a lista de programações',ArrowLeft,back)}
