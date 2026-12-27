@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { Pressable, Text, View } from "react-native";
 import { registrarErroDiagnostico } from "../services/diagnostico";
+import { useTema } from "../hooks/useTema";
 
 // Fronteira de erro por aba (ErrorBoundary do expo-router): se uma
 // tela principal quebrar ao montar, ela mostra saida com tentar de
@@ -13,6 +14,7 @@ export function FronteiraErroTela({
   error: Error;
   retry: () => Promise<void>;
 }) {
+  const { cores } = useTema();
   useEffect(() => {
     registrarErroDiagnostico(error, "erro de tela (aba)");
   }, [error]);
@@ -24,9 +26,15 @@ export function FronteiraErroTela({
         justifyContent: "center",
         padding: 28,
         gap: 14,
+        backgroundColor: cores.fundoApp,
       }}
     >
-      <Text style={{ fontSize: 17, fontWeight: "700", textAlign: "center" }}>
+      <Text style={{
+          fontSize: 17,
+          fontWeight: "700",
+          textAlign: "center",
+          color: cores.textoPrimario,
+        }}>
         Esta tela não carregou
       </Text>
       <Text
@@ -34,7 +42,7 @@ export function FronteiraErroTela({
           fontSize: 14,
           lineHeight: 20,
           textAlign: "center",
-          opacity: 0.75,
+          color: cores.textoSecundario,
         }}
       >
         Toque em tentar de novo. Se continuar, feche e abra o app; seus

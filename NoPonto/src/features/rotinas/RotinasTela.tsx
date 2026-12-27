@@ -110,6 +110,8 @@ export default function RotinasTela() {
     if (componente) {
       setFalhasRadar(0);
       setTelaRadar(() => componente);
+    } else {
+      setFalhasRadar((n) => n + 1);
     }
   });
 
@@ -197,7 +199,6 @@ export default function RotinasTela() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => {
-                    setFalhasRadar(0);
                     setCarregarRadar(true);
                     aoPuxar();
                   }}

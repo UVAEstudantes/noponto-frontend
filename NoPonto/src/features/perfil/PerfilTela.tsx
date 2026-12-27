@@ -61,7 +61,7 @@ export default function PerfilTela() {
       );
       if (favoritos.status === "erro") void favoritos.tentarNovamente();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []),
+    }, [favoritos.status]),
   );
   // Puxar para atualizar: rele sessao/perfil publico (pelo aviso
   // que os cards ja escutam), conquistas e favoritos, sem sair
