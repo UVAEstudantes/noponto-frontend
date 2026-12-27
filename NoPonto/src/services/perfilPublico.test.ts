@@ -323,3 +323,61 @@ test("favoritos só aparecem no perfil público de outra pessoa", () => {
   );
   assert.equal(privado.favoritos, undefined);
 });
+
+test("conquistas reais só aparecem no perfil público de outra pessoa", () => {
+  const conquistas = {
+    conquistadas: [
+      {
+        id: "barcas",
+        xp: 30,
+        raridade: {
+          status: "ainda_medindo",
+          percentual: null,
+          faixa: null,
+          amostraMinima: 30,
+        },
+      },
+    ],
+    destaque: ["barcas"],
+    xp: 30,
+    nivel: 1,
+    tituloNivel: "Turista",
+    xpProximoNivel: 100,
+    banner: "farol",
+    corBanner: "coral",
+  };
+  const publico = interpretarPerfilUsuario(
+    { nomeExibicao: "ana", nomePerfil: "ana", conquistas },
+    "ana",
+  );
+  assert.equal(publico.conquistas?.banner, "farol");
+  assert.equal(publico.conquistas?.corBanner, "coral");
+  assert.equal(publico.conquistas?.xp, 30);
+  assert.deepEqual(publico.conquistas?.destaque, ["barcas"]);
+  // Privado não expõe conquista, XP, nível, banner nem destaque.
+  const privado = interpretarPerfilUsuario(
+    { nomeExibicao: "ana", publico: false, conquistas },
+    "ana",
+  );
+  assert.equal(privado.conquistas, undefined);
+  // Servidor antigo, sem o bloco: undefined, sem inventar nível.
+  const antigo = interpretarPerfilUsuario(
+    { nomeExibicao: "ana", nomePerfil: "ana" },
+    "ana",
+  );
+  assert.equal(antigo.conquistas, undefined);
+});
+
+test("banner e cor do próprio perfil são lidos quando o servidor manda", () => {
+  const perfil = interpretarPerfilPublicoConta({
+    nomePerfil: "ana",
+    publico: true,
+    banner: "trilhos",
+    corBanner: "roxo",
+  });
+  assert.equal(perfil.banner, "trilhos");
+  assert.equal(perfil.corBanner, "roxo");
+  const semBanner = interpretarPerfilPublicoConta({ nomePerfil: "ana" });
+  assert.equal(semBanner.banner, undefined);
+  assert.equal(semBanner.corBanner, undefined);
+});

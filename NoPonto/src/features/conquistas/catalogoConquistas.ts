@@ -1,6 +1,7 @@
-// Catalogo inicial de trofeus. Nesta fatia o estado e local, neste
-// aparelho: nada aqui finge dado de servidor. Raridade so entra quando
-// houver contas suficientes para medir, por isso "ainda medindo".
+// Catalogo de trofeus do app, espelhado no servidor (ids e XP).
+// O estado mora na conta e neste aparelho como cache; a raridade
+// real vem do servidor e so sai do "ainda medindo" quando houver
+// contas suficientes para medir.
 
 export type Trofeu = {
   id: string;

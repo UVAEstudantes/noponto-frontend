@@ -59,6 +59,10 @@ import {
 } from "@/src/features/conquistas/catalogoConquistas";
 import { registrarAcaoConquista } from "@/src/features/conquistas/acoesConquistas";
 import {
+  assinarBannerCorPerfil,
+  registrarEscolhaBannerCor,
+} from "@/src/features/conquistas/sincronizarConquistas";
+import {
   BANNERS_PERFIL,
   CabecalhoPerfilBanner,
   CHAVE_BANNER_PERFIL,
@@ -281,10 +285,11 @@ function LinhaChave({
 
 // Banner do card do perfil: artes, cores e desenho em
 // ConteudoPerfil (CabecalhoPerfilBanner), atras do nome/nivel.
-// Arte e cor ficam salvas neste aparelho, cada uma na sua chave
-// (CHAVE_BANNER_PERFIL e CHAVE_COR_BANNER_PERFIL, definidas no
-// ConteudoPerfil para o card publico ler as mesmas); ainda nao
-// vao para o servidor, entao outra pessoa ve o padrao.
+// Arte e cor sao escolha da conta: ficam nas chaves locais
+// (CHAVE_BANNER_PERFIL e CHAVE_COR_BANNER_PERFIL) e sincronizam
+// pelo PUT /conta/conquistas, entao outra pessoa ve o banner
+// escolhido no perfil publico. Sem conta ou offline, a escolha
+// fica neste aparelho e vai na proxima sincronizacao.
 
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
@@ -310,13 +315,23 @@ export default function PerfilPublicoConta() {
       if (ehCorBannerPerfilId(valor)) setCorBanner(valor);
     }).catch(() => {});
   }, []);
+  // Banner/cor adotados do servidor (troca feita em outro
+  // aparelho) atualizam o card sem remontar a tela.
+  useEffect(
+    () =>
+      assinarBannerCorPerfil((bannerServidor, corServidor) => {
+        if (ehBannerPerfilId(bannerServidor)) setBanner(bannerServidor);
+        if (ehCorBannerPerfilId(corServidor)) setCorBanner(corServidor);
+      }),
+    [],
+  );
   const escolherBanner = (id: BannerPerfilId) => {
     setBanner(id);
-    void AsyncStorage.setItem(CHAVE_BANNER_PERFIL, id).catch(() => {});
+    registrarEscolhaBannerCor({ banner: id });
   };
   const escolherCorBanner = (id: CorBannerPerfilId) => {
     setCorBanner(id);
-    void AsyncStorage.setItem(CHAVE_COR_BANNER_PERFIL, id).catch(() => {});
+    registrarEscolhaBannerCor({ cor: id });
   };
 
   useEffect(() => {
@@ -430,7 +445,7 @@ export default function PerfilPublicoConta() {
   };
 
   // Dados do card compartilhável: só o que já aparece no perfil
-  // (@ salvo, avatar, banner deste aparelho, nível e destaque das
+  // (@ salvo, avatar, banner da conta, nível e destaque das
   // conquistas). Login, Instagram e favoritos não entram na
   // imagem nem na mensagem, mesmo com o perfil público.
   const xpCompartilhar = xpDosConquistados(conquistas.conquistados);
@@ -996,8 +1011,8 @@ export default function PerfilPublicoConta() {
           </Text>
           <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
             Aparece atrás do seu nome e nível no card do perfil. A
-            arte e a cor ficam salvas neste aparelho; por enquanto,
-            outras pessoas veem o banner padrão.
+            arte e a cor ficam guardadas na sua conta: com o perfil
+            público, outras pessoas veem o banner que você escolheu.
           </Text>
           <View accessibilityRole="radiogroup" accessibilityLabel="Banner do perfil"
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>

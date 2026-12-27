@@ -1,8 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { trofeus } from "./catalogoConquistas";
 
-// Estado local das conquistas, neste aparelho. Quando o servidor
-// entrar, esta camada vira cache e a fonte da verdade muda de lugar.
+// Estado local das conquistas, neste aparelho: cache da conta
+// quando ha login (a sincronizacao adota a resposta unida do
+// servidor por cima daqui) e fonte inteira quando nao ha conta
+// ou o servidor nao responde. Nada aqui se perde por falha de
+// rede: o que foi ganho offline sincroniza na proxima chamada.
 export const CHAVE_CONQUISTAS = "@noponto/conquistas-v1";
 export const MAX_DESTAQUE = 3;
 
@@ -147,11 +150,16 @@ export function carregarEstadoConquistas(): Promise<EstadoConquistas> {
 
 export function salvarEstadoConquistas(
   estado: EstadoConquistas,
-  opcoes?: { filaExplicita?: boolean },
+  opcoes?: { filaExplicita?: boolean; substituir?: boolean },
 ): Promise<EstadoConquistas> {
   return enfileirarEstado(async () => {
     let candidato = estado;
-    if (opcoes?.filaExplicita) {
+    if (opcoes?.substituir) {
+      // Troca de conta neste aparelho: vale exatamente o estado
+      // adotado da conta nova, sem unir com o da anterior (que
+      // continua guardado nela, no servidor).
+      candidato = estado;
+    } else if (opcoes?.filaExplicita) {
       // Fechamento de celebracao: a fila nova vale como esta, e o que
       // saiu dela fica registrado para nao voltar por foto velha.
       for (const id of estadoAtual.celebrar) {

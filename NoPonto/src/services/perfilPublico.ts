@@ -1,5 +1,15 @@
 import { gateway } from "./gateway";
 import { registrarEventoDiagnostico } from "./diagnostico";
+import {
+  ehBannerServidorId,
+  ehCorBannerServidorId,
+  interpretarConquistasPublicas,
+  type BannerPerfilServidorId,
+  type ConquistasPublicasServidor,
+  type CorBannerPerfilServidorId,
+} from "./conquistasConta";
+
+export type { ConquistasPublicasServidor } from "./conquistasConta";
 
 // Perfil público/privado e denúncias. O perfil nasce privado: só
 // vira público quando a pessoa liga a chave e escolhe um nome de
@@ -46,6 +56,12 @@ export type PerfilPublicoConta = {
   avatarTipo: AvatarTipo;
   avatarCor: string;
   avatarOpcao: AvatarOpcao;
+  // Banner/cor guardados na conta, quando o servidor ja os manda
+  // na leitura do proprio perfil. Quem manda na escolha e a
+  // sincronizacao de conquistas (PUT /conta/conquistas); aqui e
+  // so leitura, para nao desfazer troca pendente deste aparelho.
+  banner?: BannerPerfilServidorId;
+  corBanner?: CorBannerPerfilServidorId;
 };
 
 export const PERFIL_PUBLICO_PADRAO: PerfilPublicoConta = {
@@ -81,6 +97,11 @@ export type PerfilUsuario = {
   avatarOpcao: AvatarOpcao;
   membroDesde?: string;
   totalAvaliacoes?: number;
+  // Conquistas reais daquela conta (destaque, XP, nivel, banner
+  // e cor), so com o perfil publico ligado. Servidor antigo nao
+  // manda o bloco: fica undefined e a tela nao inventa nivel
+  // nem destaque de outra pessoa.
+  conquistas?: ConquistasPublicasServidor;
 };
 
 // Motivos fechados do backend, separados por tipo de alvo. A lista
@@ -281,6 +302,12 @@ export function interpretarPerfilPublicoConta(
     avatarTipo: avatarTipoValido(registro.avatarTipo),
     avatarCor: avatarCorValida(registro.avatarCor),
     avatarOpcao: avatarOpcaoValida(registro.avatarOpcao),
+    banner: ehBannerServidorId(registro.banner)
+      ? registro.banner
+      : undefined,
+    corBanner: ehCorBannerServidorId(registro.corBanner)
+      ? registro.corBanner
+      : undefined,
   };
 }
 
@@ -327,7 +354,8 @@ export function interpretarPerfilUsuario(
       texto(registro.membroDesdeMesAno) !== "" ||
       registro.avaliacoes !== undefined ||
       registro.totalAvaliacoes !== undefined ||
-      registro.total !== undefined);
+      registro.total !== undefined ||
+      registro.conquistas !== undefined);
   const total = Number(
     registro.avaliacoes ??
       registro.totalAvaliacoes ??
@@ -366,6 +394,11 @@ export function interpretarPerfilUsuario(
       publico && Number.isFinite(total) && total >= 0
         ? Math.floor(total)
         : undefined,
+    // Privado nao expoe conquista, XP, nivel, banner nem
+    // destaque, mesmo que a resposta traga o bloco.
+    conquistas: publico
+      ? interpretarConquistasPublicas(registro.conquistas)
+      : undefined,
   };
 }
 
