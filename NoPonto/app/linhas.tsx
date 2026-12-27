@@ -2191,3 +2191,5 @@ const Linhas = () => {
 };
 
 export default Linhas;
+
+export { FronteiraErroTela as ErrorBoundary } from "@/src/components/FronteiraErroTela";

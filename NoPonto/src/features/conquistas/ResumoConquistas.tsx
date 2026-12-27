@@ -453,10 +453,12 @@ export function CelebracaoConquista({
     }
   }, [trofeuId, movimentoReduzido, iniciarEntrada]);
   useEffect(() => {
-    if (!trofeuId) return;
-    // Tenta rapido no comeco e espacado depois, enquanto a
-    // celebracao estiver pendente e nao apresentada: quando a
-    // janela da frente fechar, a proxima tentativa apresenta.
+    if (!trofeuId || tentativa >= 6) return;
+    // Tenta rapido no comeco e espacado depois, com teto: remontar
+    // o Modal para sempre disputava a apresentacao com as telas e
+    // podia deixar a aba vazia atras dele. Depois do teto, a fila
+    // continua persistida e volta na proxima abertura do app; o
+    // toast de 15s ja avisou a conquista.
     const timer = setTimeout(
       () => {
         if (apresentadoRef.current) return;

@@ -1,6 +1,5 @@
 import React from "react";
 import { Platform, Share, View } from "react-native";
-import * as FileSystem from "expo-file-system";
 import Svg, {
   Circle,
   ClipPath,
@@ -491,7 +490,17 @@ async function gravarPngNoCache(base64: string): Promise<string> {
   // File/Paths, a antiga cacheDirectory/writeAsStringAsync. As
   // duas moram no mesmo pacote ja instalado; usar a que existir
   // evita depender da versao exata sem adicionar dependencia.
-  const fs: any = FileSystem as any;
+  // Require sob demanda, igual ao expo-sharing abaixo: modulo
+  // nativo nao entra no carregamento das telas Perfil e
+  // Configuracoes; se o APK nao tiver a parte nativa, so o
+  // compartilhar com imagem cai para texto + link.
+  let fs: any;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    fs = require("expo-file-system") as any;
+  } catch {
+    throw new Error("Armazenamento temporário indisponível neste aparelho.");
+  }
   if (fs.File && fs.Paths?.cache) {
     const arquivo = new fs.File(fs.Paths.cache, nome);
     try {
