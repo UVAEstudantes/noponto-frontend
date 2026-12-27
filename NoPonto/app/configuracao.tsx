@@ -1461,3 +1461,5 @@ const Configuracao = () => {
 };
 
 export default Configuracao;
+
+export { FronteiraErroTela as ErrorBoundary } from "@/src/components/FronteiraErroTela";

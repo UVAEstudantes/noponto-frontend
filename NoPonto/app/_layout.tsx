@@ -14,7 +14,7 @@ import { ProvedorTema } from "@/src/context/ProvedorTema";
 import { ProvedorIndicadores } from "@/src/context/ProvedorIndicadores";
 import { useTema } from "@/src/hooks/useTema";
 import { StatusBar } from "expo-status-bar";
-import { router, Tabs, usePathname } from "expo-router";
+import { Tabs, usePathname } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import * as SplashScreen from "expo-splash-screen";
 import * as NavigationBar from "expo-navigation-bar";
@@ -22,7 +22,7 @@ import StartupOverlay, {
   StartupPendingOverlay,
 } from "@/src/components/startup/StartupOverlay";
 import { StartupContext } from "@/src/components/startup/StartupContext";
-import { InteractionManager, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 import Constants from "expo-constants";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Provider as PaperProvider } from "react-native-paper";
@@ -65,12 +65,6 @@ const ConteudoLayout = () => {
     carregandoAbertura,
   } = useTema();
   const [opening, setOpening] = useState(!startupSession.noPontoStartupStarted);
-  // Abas fora do mapa so montam depois da abertura: montar Linhas,
-  // Rotinas, Perfil e Configuracoes atras do video disputava CPU/GPU
-  // com a decodificacao e o video engasgava. Depois que a abertura
-  // sai, elas aquecem fora de interacao e a primeira visita continua
-  // sem montar nada; toque antes disso monta na hora (lazy normal).
-  const [abasAquecidas, setAbasAquecidas] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const reportMapReady = useCallback(() => setMapReady(true), []);
   const completeOpening = useCallback(() => {
@@ -111,21 +105,6 @@ const ConteudoLayout = () => {
   }, [temaAtual]);
 
   useEffect(() => { tutorial.setReady(!opening && !carregandoTema); }, [opening, carregandoTema, tutorial.setReady]);
-  // Depois da abertura e fora de interacao, aquece as outras abas e
-  // pre-carrega a casca de Linhas, para o toque nao pagar a primeira
-  // montagem. O mapa e a localizacao de Linhas so montam no primeiro
-  // foco (ver app/linhas.tsx).
-  useEffect(() => {
-    if (opening || carregandoTema || abasAquecidas) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tarefa = InteractionManager.runAfterInteractions(() => {
-      timer = setTimeout(() => {
-        setAbasAquecidas(true);
-        router.prefetch("/linhas");
-      }, 900);
-    });
-    return () => { tarefa.cancel(); if (timer) clearTimeout(timer); };
-  }, [opening, carregandoTema, abasAquecidas]);
 
   return (
     <View
@@ -153,19 +132,21 @@ const ConteudoLayout = () => {
               }}
             >
               {/* Sem fade: a tela destino aparece no toque, sem cross-fade
-                  segurando as duas cenas. As outras abas aquecem depois
-                  da abertura (lazy vira false em abasAquecidas), nunca
-                  atras do video; congeladas fora de foco, a primeira
-                  visita nao monta nada. Mapa e Linhas nao congelam: a
-                  arvore congelada nao processa o blur e quebraria a
-                  pausa dos loops do mapa e o gating de foco da
-                  localizacao unificada. Neles quem pausa e o
-                  setMapAtivo do MapaOSM. */}
+                  segurando as duas cenas. Correcao 1.8.5: nada de aquecer
+                  as abas em segundo plano (lazy virando false depois da
+                  abertura) nem congelar fora de foco (freezeOnBlur). Na
+                  1.8.4/OTA, Perfil, Rotinas, Linhas e Configuracoes
+                  montadas assim atras do mapa chegavam vazias no
+                  aparelho e nunca pintavam, enquanto o Mapa abria.
+                  Agora cada aba monta no primeiro foco, na frente da
+                  pessoa, e continua montada depois (estado e rolagem
+                  preservados); o custo e so a primeira visita de cada
+                  aba pagar a propria montagem. */}
               <Tabs.Screen name="index" />
-              <Tabs.Screen name="perfil" options={{ freezeOnBlur: true, lazy: !abasAquecidas }} />
-              <Tabs.Screen name="favoritos" options={{ freezeOnBlur: true, lazy: !abasAquecidas }} />
-              <Tabs.Screen name="linhas" options={{ lazy: !abasAquecidas }} />
-              <Tabs.Screen name="configuracao" options={{ freezeOnBlur: true, lazy: !abasAquecidas }} />
+              <Tabs.Screen name="perfil" />
+              <Tabs.Screen name="favoritos" />
+              <Tabs.Screen name="linhas" />
+              <Tabs.Screen name="configuracao" />
             </Tabs>
 
             <NavBar />
@@ -181,7 +162,7 @@ const ConteudoLayout = () => {
       <RadarProgramadoGlobal ready={!opening && !carregandoTema} mapaPronto={mapReady} />
       <ReportesPendentes ready={!opening && !carregandoTema} />
       <ToastAcaoHost />
-      <CelebracaoConquistasHost />
+      {!opening && !carregandoTema && <CelebracaoConquistasHost />}
       {opening &&
         (carregandoAbertura ? (
           <StartupPendingOverlay />
