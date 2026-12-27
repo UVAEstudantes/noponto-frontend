@@ -160,6 +160,7 @@ export default function RotinasTela() {
         />
       ) : (
         <ScrollView
+          style={{ flex: 1 }}
           ref={scrollRef}
           keyboardShouldPersistTaps="handled"
           refreshControl={

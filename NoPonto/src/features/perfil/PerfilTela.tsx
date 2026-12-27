@@ -80,6 +80,7 @@ export default function PerfilTela() {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        style={{ flex: 1 }}
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
