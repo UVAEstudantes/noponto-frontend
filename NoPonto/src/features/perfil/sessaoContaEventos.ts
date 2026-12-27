@@ -34,3 +34,21 @@ export function assinarPedidoConfiguracoesConta(
     ouvintesPedidoConfiguracoes.delete(ouvinte);
   };
 }
+
+// Aviso local de que o avatar da conta mudou neste aparelho
+// (salvou em Editar perfil). A barra inferior, que mostra a foto
+// da conta no icone Perfil, escuta e relê o perfil, sem esperar
+// trocar de aba nem reabrir o app. Entrar/sair continua pelo
+// aviso de sessao acima.
+const ouvintesAvatar = new Set<() => void>();
+
+export function assinarMudancaAvatarConta(ouvinte: () => void): () => void {
+  ouvintesAvatar.add(ouvinte);
+  return () => {
+    ouvintesAvatar.delete(ouvinte);
+  };
+}
+
+export function avisarMudancaAvatarConta(): void {
+  ouvintesAvatar.forEach((ouvinte) => ouvinte());
+}

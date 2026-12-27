@@ -11,6 +11,7 @@ import Interruptor from "@/src/components/ui/Interruptor";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
 import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import EstadoFavoritos from "@/src/components/estadoFavoritos";
+import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import { useFavoritos } from "@/src/hooks/useFavoritos";
 import {
   ArrowLeft,
@@ -236,6 +237,7 @@ interface LinhaCardProps {
   aoToggleAtiva: () => void;
   aoAbrirConfig: () => void;
   aoAbrirOpcoes: () => void;
+  aoFocar: () => void;
   isLast: boolean;
   favorita: boolean;
   favoritosProntos: boolean;
@@ -249,6 +251,7 @@ function LinhaCard({
   aoToggleAtiva,
   aoAbrirConfig,
   aoAbrirOpcoes,
+  aoFocar,
   isLast,
   favorita, favoritosProntos, aoToggleFavorita,
 }: LinhaCardProps) {
@@ -281,18 +284,18 @@ function LinhaCard({
   // Segurar abre as opcoes rapidas, igual aos tres pontinhos.
   function handleLongPress() { hapticTick(); aoAbrirOpcoes(); }
 
-  // Toque na linha abre as opcoes rapidas (focar, ocultar, favoritar,
-  // personalizar, remover). No passo do tutorial que ensina os
-  // controles, o toque abre direto a personalizacao daquele passo.
-  const tutorialControles = tutorial.step === "lineControls"
-    && tutorial.lineId === linha.linhaId;
+  // Toque na linha abre a personalizacao completa (visibilidade,
+  // sentido, paradas e cor), como o tutorial ensina. Acesso rapido
+  // sem abrir nada: estrela (favoritar) e mira (focar) na propria
+  // linha; os tres pontinhos (ou segurar) abrem o mini card com
+  // favoritar, personalizar e remover.
 
   return (
     <Animated.View>
       <Animated.View style={animStyle}>
           {/* ── Card normal ── */}
           <Pressable
-            onPress={modoRemocao ? undefined : tutorialControles ? aoAbrirConfig : aoAbrirOpcoes}
+            onPress={modoRemocao ? undefined : aoAbrirConfig}
             onLongPress={modoRemocao ? undefined : handleLongPress}
             onPressIn={modoRemocao ? undefined : handlePressIn}
             onPressOut={modoRemocao ? undefined : handlePressOut}
@@ -326,6 +329,24 @@ function LinhaCard({
             <TutorialTarget kind="line" enabled={tutorial.step === "lineFavorite" && tutorial.lineId === linha.linhaId}>
             <BotaoFavorito favorita={favorita} disabled={!favoritosProntos} nome={codigo} onPress={aoToggleFavorita} />
             </TutorialTarget>
+            {/* Focar (acesso rapido): mira na cor da linha, sem abrir
+                card nenhum. Some no modo remocao, onde o toque da
+                linha esta desligado e so a lixeira importa. */}
+            {!modoRemocao && <PressablePadrao
+              accessibilityRole="button" accessibilityLabel={`Focar linha ${codigo} no mapa`}
+              accessibilityHint="Mostra só esta linha no mapa"
+              onPress={(event) => { event.stopPropagation(); hapticTick(); aoFocar(); }}
+              onPressIn={(event) => event.stopPropagation()}
+              onPressOut={(event) => event.stopPropagation()}
+              onLongPress={(event) => event.stopPropagation()}
+              style={({ pressed }) => ({ width: 40, height: 44, flexShrink: 0, marginLeft: 2,
+                alignItems: "center", justifyContent: "center", borderRadius: 12,
+                borderWidth: 1,
+                borderColor: misturar(linha.cor, cores.fundoPainel, pressed ? 0.65 : 0.4),
+                backgroundColor: misturar(linha.cor, cores.fundoPainel, pressed ? 0.3 : 0.14),
+                transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+              <Crosshair color={linha.cor} size={20} strokeWidth={2.2} />
+            </PressablePadrao>}
             {/* Tres pontinhos: opcoes rapidas sem abrir a personalizacao.
                 No modo remocao, a lixeira ocupa o mesmo espaco. */}
             {modoRemocao ? <PressablePadrao
@@ -340,7 +361,7 @@ function LinhaCard({
               onPress={(event) => { event.stopPropagation(); hapticTick(); aoAbrirOpcoes(); }}
               onPressIn={(event) => event.stopPropagation()}
               onPressOut={(event) => event.stopPropagation()}
-              style={({ pressed }) => ({ width: 40, height: 44, flexShrink: 0,
+              style={({ pressed }) => ({ width: 40, height: 44, flexShrink: 0, marginLeft: 2,
                 alignItems: "center", justifyContent: "center", borderRadius: 12,
                 backgroundColor: pressed ? cores.fundoSecundario : "transparent",
                 transform: [{ scale: pressed ? 0.92 : 1 }] })}>
@@ -366,7 +387,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
   },
   iconeWrapper: {
     width: 42,
@@ -374,7 +395,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    marginRight: 10,
   },
   textos: {
     flex: 1,
@@ -599,11 +620,19 @@ function LinhasContainer({
   // devolve o mapa como estava. Sem o callback, cai no comportamento
   // antigo de desligar as demais.
   const focarLinha = (linha: LinhaSelecionadaInfo) => {
-    if (aoFocarLinha) { aoFocarLinha(linha); return; }
-    todasLinhasSelecionadas.forEach((outra) => {
-      if (outra.linhaId !== linha.linhaId && outra.ativa) aoToggleAtiva(outra.linhaId);
-    });
-    if (!linha.ativa) aoToggleAtiva(linha.linhaId);
+    if (aoFocarLinha) aoFocarLinha(linha);
+    else {
+      todasLinhasSelecionadas.forEach((outra) => {
+        if (outra.linhaId !== linha.linhaId && outra.ativa) aoToggleAtiva(outra.linhaId);
+      });
+      if (!linha.ativa) aoToggleAtiva(linha.linhaId);
+    }
+    // Toast neutro (padrao do app): confirma o foco mesmo com a
+    // lista fechando e o banner do modo foco aparecendo embaixo.
+    const titulo = apresentarIdentidadeLinha({ codigo: linha.linhaCodigo,
+      nome: linha.subtitulo || linha.nomeExibicao, modal: linha.modal }).titulo;
+    mostrarToast({ tipo: "neutro", titulo: `Focando na linha ${titulo}`,
+      descricao: "Só ela fica visível no mapa. Saia do foco para ver as outras." });
   };
   const alternarFavorita = (linha: LinhaSelecionadaInfo) => {
     if (favoritos.linhas.some((item) => item.linhaId === linha.linhaId))
@@ -830,6 +859,7 @@ function LinhasContainer({
                   aoToggleAtiva={() => aoToggleAtiva(favorita.linhaId)}
                   aoAbrirConfig={() => { setLinhaConfigId(favorita.linhaId); if (tutorial.step === "lineControls" && tutorial.lineId === favorita.linhaId) tutorial.advance("next"); }}
                   aoAbrirOpcoes={() => setLinhaOpcoesId(favorita.linhaId)}
+                  aoFocar={() => focarLinha(config)}
                 />
               </TutorialTarget>;
             })}
@@ -863,6 +893,7 @@ function LinhasContainer({
                 aoToggleAtiva={() => aoToggleAtiva(linha.linhaId)}
                 aoAbrirConfig={() => { setLinhaConfigId(linha.linhaId); if (tutorial.step === "lineControls" && tutorial.lineId === linha.linhaId) tutorial.advance("next"); }}
                 aoAbrirOpcoes={() => setLinhaOpcoesId(linha.linhaId)}
+                aoFocar={() => focarLinha(linha)}
               />
               </TutorialTarget>
             ))
@@ -885,11 +916,13 @@ function LinhasContainer({
               modal: linhaOpcoes.modal });
             const favorita = favoritos.linhas.some((item) => item.linhaId === linhaOpcoes.linhaId);
             const fechar = () => setLinhaOpcoesId(null);
-            // Opcoes limpas: so dois botoes rapidos lado a lado
-            // (focar e favoritar, com a estrela padrao do app).
-            // Todo o resto -- ocultar/mostrar, sentido, paradas,
-            // cor e remover -- mora no card de edicao detalhado,
-            // aberto pela linha "Editar linha" abaixo.
+            // Mini card dos tres pontinhos (padrao das Rotinas:
+            // linhas de icone + rotulo, destrutiva separada no fim):
+            // focar e favoritar lado a lado (estrela padrao do app),
+            // "Personalizar linha" abre o card grande de edicao e
+            // "Remover linha" pede confirmacao. Na visualizacao de
+            // favoritas nao ha linha de remover: desfavoritar ja e a
+            // remocao, com toast de desfazer.
             const entrar = (ordem: number) => tutorial.reducedMotion
               ? undefined : FadeInDown.delay(ordem * 55).duration(240);
             const botaoRapido = {
@@ -958,10 +991,12 @@ function LinhasContainer({
                     <Animated.View entering={entrar(1)} style={{ flex: 1 }}>
                       <PressablePadrao semEscala accessibilityRole="button"
                         accessibilityLabel={favorita ? "Desfavoritar linha" : "Favoritar linha"}
-                        accessibilityState={{ selected: favorita }}
+                        accessibilityState={{ selected: favorita, disabled: favoritos.status !== "pronto" }}
+                        disabled={favoritos.status !== "pronto"}
                         onPress={() => { hapticTick(); alternarFavorita(linhaOpcoes); fechar(); }}
                         style={({ pressed }) => ({
                           ...botaoRapido,
+                          opacity: favoritos.status !== "pronto" ? 0.5 : 1,
                           backgroundColor: favorita
                             ? "rgba(255,193,7,.16)" : cores.fundoSecundario,
                           borderWidth: 1,
@@ -982,8 +1017,8 @@ function LinhasContainer({
                   </View>
                   <Animated.View entering={entrar(2)}>
                     <PressablePadrao semEscala accessibilityRole="button"
-                      accessibilityLabel="Editar linha"
-                      accessibilityHint="Ocultar ou mostrar, sentido, paradas, cor e remover"
+                      accessibilityLabel="Personalizar linha"
+                      accessibilityHint="Abre visibilidade, sentido, paradas e cor da linha"
                       onPress={() => { hapticTick(); fechar(); setLinhaConfigId(linhaOpcoes.linhaId); }}
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center", gap: 12,
@@ -998,7 +1033,7 @@ function LinhasContainer({
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>
                         <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-                          Editar linha
+                          Personalizar linha
                         </Text>
                         <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
                           {linhaOpcoes.ativa ? "Ocultar" : "Mostrar"}, sentido, paradas e cor
@@ -1007,6 +1042,34 @@ function LinhasContainer({
                       <ChevronRight size={17} color={cores.iconeSecundario} />
                     </PressablePadrao>
                   </Animated.View>
+                  {!visualizacaoFavoritos && (
+                  <Animated.View entering={entrar(3)}>
+                    <PressablePadrao semEscala accessibilityRole="button"
+                      accessibilityLabel="Remover linha"
+                      accessibilityHint="Pede confirmação antes de tirar a linha da lista"
+                      onPress={() => { hapticTick(); fechar(); confirmarRemocao(linhaOpcoes); }}
+                      style={({ pressed }) => ({
+                        flexDirection: "row", alignItems: "center", gap: 12,
+                        minHeight: 62, paddingHorizontal: 14, borderRadius: 18,
+                        borderWidth: 1, borderColor: cores.bordaSuave,
+                        backgroundColor: pressed ? "rgba(239,68,68,.14)" : cores.fundoPainel,
+                        transform: [{ scale: pressed ? 0.99 : 1 }],
+                      })}>
+                      <View style={{ width: 38, height: 38, borderRadius: 12, alignItems: "center",
+                        justifyContent: "center", backgroundColor: "rgba(239,68,68,.10)" }}>
+                        <Trash2 size={19} color={cores.perigo} />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={{ fontSize: 14, fontWeight: "700", color: cores.perigo }}>
+                          Remover linha
+                        </Text>
+                        <Text style={{ fontSize: 12, marginTop: 1, color: cores.textoSecundario }}>
+                          Tira a linha da lista deste modal
+                        </Text>
+                      </View>
+                    </PressablePadrao>
+                  </Animated.View>
+                  )}
                 </View>
               </View>
             );
@@ -1236,12 +1299,24 @@ function LinhasContainer({
           )}
         </View>
       </Modal>
-      <Confirmacao visivel={!!remocao} titulo="Remover linha?" variante="destrutiva" confirmarTexto="Remover"
-        descricao={`A linha ${remocao?.linhaCodigo ?? ""} será removida da sua lista. Você poderá adicioná-la novamente depois.`}
+      <Confirmacao visivel={!!remocao}
+        titulo={remocao?.favorita ? "Remover das favoritas?" : "Remover linha?"}
+        variante="destrutiva" confirmarTexto="Remover"
+        descricao={remocao?.favorita
+          ? `A linha ${remocao.linhaCodigo} sairá das suas favoritas. Você poderá desfazer logo depois.`
+          : `A linha ${remocao?.linhaCodigo ?? ""} será removida da sua lista. Você poderá adicioná-la novamente depois.`}
         onCancelar={() => setRemocao(null)} onConfirmar={() => {
           if (!remocao) return;
-          if (remocao.favorita) favoritos.removerComDesfazer(remocao.linhaId); else aoRemoverLinha(remocao.linhaId);
-          setLinhaConfigId(null); tutorial.setLineModalOpen(false); setRemocao(null);
+          // Favorita: removerComDesfazer ja mostra toast neutro com
+          // Desfazer. Linha da lista: toast neutro aqui (sem desfazer,
+          // a lista nao expoe restaurar para este container).
+          if (remocao.favorita) favoritos.removerComDesfazer(remocao.linhaId);
+          else {
+            aoRemoverLinha(remocao.linhaId);
+            mostrarToast({ tipo: "neutro", titulo: `Linha removida: ${remocao.linhaCodigo}`,
+              descricao: "Você pode adicioná-la novamente pela busca." });
+          }
+          setLinhaConfigId(null); setLinhaOpcoesId(null); tutorial.setLineModalOpen(false); setRemocao(null);
         }}/>
     </>
   );
