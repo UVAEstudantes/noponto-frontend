@@ -1880,6 +1880,7 @@ const Linhas = () => {
         </View>
 
         <FlatList
+          style={{ flex: 1 }}
           ref={scrollRef}
           scrollEnabled={!buscaAtiva}
           refreshControl={

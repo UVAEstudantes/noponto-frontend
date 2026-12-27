@@ -61,7 +61,7 @@ export default function PerfilTela() {
       );
       if (favoritos.status === "erro") void favoritos.tentarNovamente();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []),
+    }, [favoritos.status]),
   );
   // Puxar para atualizar: rele sessao/perfil publico (pelo aviso
   // que os cards ja escutam), conquistas e favoritos, sem sair
@@ -80,6 +80,7 @@ export default function PerfilTela() {
       style={{ flex: 1, backgroundColor: cores.fundoApp }}
     >
       <ScrollView
+        style={{ flex: 1 }}
         ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
