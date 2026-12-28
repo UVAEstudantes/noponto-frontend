@@ -156,6 +156,9 @@ export default function PerfilTela() {
           <BotaoDemo onPress={() => router.push("/conquistas")}>
             Ver conquistas
           </BotaoDemo>
+          <BotaoDemo secundario onPress={() => router.push("/prateleira")}>
+            Ver prateleira de imagens
+          </BotaoDemo>
         </View>
         <TutorialTarget
           kind="chapter7"
