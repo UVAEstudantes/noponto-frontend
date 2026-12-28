@@ -6,6 +6,7 @@ import {
   GEOMETRIA_BORDA_PERFIL,
   type ColecaoBordaPerfil,
 } from "./bordasImagens";
+import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 
 export type { ColecaoBordaPerfil };
 
@@ -121,6 +122,8 @@ export function AvatarComBorda({
   colecao: ColecaoBordaPerfil;
   children: React.ReactNode;
 }) {
+  const nivelLimpo = Math.min(8, Math.max(1, Math.floor(nivel || 1)));
+  const bordaUri = useImagemPrateleira(`moldura-perfil-${colecao}-${nivelLimpo}`, imagemBordaPerfil(nivel, colecao));
   const externo = tamanho * GEOMETRIA_BORDA_PERFIL.externo;
   const foto = externo * GEOMETRIA_BORDA_PERFIL.foto;
   return (
@@ -148,7 +151,7 @@ export function AvatarComBorda({
         {children}
       </View>
       <Image
-        source={{ uri: imagemBordaPerfil(nivel, colecao) }}
+        source={{ uri: bordaUri }}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
         style={{ position: "absolute", width: externo, height: externo }}

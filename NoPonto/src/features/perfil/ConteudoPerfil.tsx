@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
+import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
@@ -191,6 +192,8 @@ export function FundoBannerPerfil({
   const { escuro } = useVisualDemo();
   const opcao =
     BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
+  const codigoBanner = { baia: "banner-barcas", ceu: "banner-ceuNota5", busao: "banner-onibus", trilhos: "banner-trem", farol: "banner-porSolBaia" }[opcao.id];
+  const bannerUri = useImagemPrateleira(codigoBanner, imagensInsignias[opcao.imagem]);
   const paleta = escuro
     ? resolverCorBannerPerfil(cor).escuro
     : resolverCorBannerPerfil(cor).claro;
@@ -238,7 +241,7 @@ export function FundoBannerPerfil({
       >
         {/* Quadro quadrado igual a arte: cover nao corta nada da cena. */}
         <Image
-          source={{ uri: imagensInsignias[opcao.imagem] }}
+          source={{ uri: bannerUri }}
           accessibilityIgnoresInvertColors
           accessible={false}
           style={{ width: "100%", height: "100%" }}

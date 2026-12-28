@@ -6,6 +6,10 @@ import { useTema } from '../hooks/useTema';
 import {
   baixarOta,
   carregarUpdates,
+  consumirToastOtaAtualizou,
+  marcarOtaAtualizou,
+  otaAutomaticaAtiva,
+  salvarOtaAutomatica,
   identidadeOta,
   otaDisponivel,
   reiniciarComOta,
@@ -13,6 +17,7 @@ import {
 } from '../services/atualizacaoOta';
 import { mostrarToast } from './ui/ToastAcao';
 import { BarraProgressoDownload } from './AtualizacaoApp';
+import Interruptor from './ui/Interruptor';
 
 type Fase = 'ocioso' | 'verificando' | 'baixando' | 'reiniciando';
 type ResultadoVerificacao = 'disponivel' | 'sem-novidade' | 'erro';
@@ -27,7 +32,7 @@ function useFluxoOta() {
   const [erro, setErro] = useState<string | null>(null);
   const ocupado = useRef(false);
 
-  const baixarEAplicar = useCallback(async () => {
+  const baixarEAplicar = useCallback(async (automatico = false) => {
     if (ocupado.current) return;
     ocupado.current = true;
     setErro(null);
@@ -42,9 +47,14 @@ function useFluxoOta() {
         });
         return;
       }
-      setFase('reiniciando');
-      // Pausa curta para a confirmacao ser vista antes do reinicio.
-      await new Promise((resolve) => setTimeout(resolve, 1100));
+      await marcarOtaAtualizou();
+      if (automatico) {
+        mostrarToast({ tipo: 'sucesso', titulo: 'NoPonto atualizado', descricao: 'Reiniciando com a atualização rápida.' });
+        await new Promise((resolve) => setTimeout(resolve, 900));
+      } else {
+        setFase('reiniciando');
+        await new Promise((resolve) => setTimeout(resolve, 1100));
+      }
       await reiniciarComOta();
     } catch {
       setFase('ocioso');
@@ -120,8 +130,12 @@ function AtualizacaoOtaHostInterno({ ready }: { ready: boolean }) {
   useEffect(() => {
     if (!ready || verificou.current || !otaDisponivel()) return;
     verificou.current = true;
-    void verificar().then((resultado) => {
+    void consumirToastOtaAtualizou().then((atualizou) => {
+      if (atualizou) mostrarToast({ tipo: 'sucesso', titulo: 'App atualizado', descricao: 'A atualização rápida foi aplicada.' });
+    });
+    void verificar().then(async (resultado) => {
       if (resultado !== 'disponivel') return;
+      if (await otaAutomaticaAtiva()) { void baixarEAplicar(true); return; }
       mostrarToast({
         titulo: 'Atualização disponível',
         descricao: 'Atualiza dentro do app, sem baixar APK novo.',
@@ -171,6 +185,8 @@ function AtualizacaoOtaConfiguracaoInterno() {
   const { cores } = useTema();
   const { fase, erro, progresso, baixarEAplicar, verificar } = useFluxoOta();
   const identidade = identidadeOta();
+  const [automatica, setAutomatica] = useState(false);
+  useEffect(() => { void otaAutomaticaAtiva().then(setAutomatica); }, []);
 
   const aoVerificar = async () => {
     const resultado = await verificar();
@@ -188,6 +204,13 @@ function AtualizacaoOtaConfiguracaoInterno() {
       <Text style={[styles.descricao, { color: cores.textoSecundario }]}>
         Correções de tela e comportamento chegam por atualização rápida, sem baixar APK novo.
       </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: cores.textoPrimario, fontWeight: '700', fontSize: 15 }}>Atualização automática</Text>
+          <Text style={[styles.descricao, { color: cores.textoSecundario }]}>Baixa em segundo plano ao abrir o app e avisa quando atualizar.</Text>
+        </View>
+        <Interruptor valor={automatica} rotulo="Atualização automática" onAlternar={(valor) => { setAutomatica(valor); void salvarOtaAutomatica(valor); }} />
+      </View>
       {!!identidade && (
         <Text style={[styles.identidade, { color: cores.textoSecundario }]}>
           Canal {identidade.canal ?? 'sem canal'} · Runtime {identidade.runtimeVersion ?? 'sem runtime'}

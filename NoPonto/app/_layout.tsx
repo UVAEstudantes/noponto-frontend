@@ -31,6 +31,7 @@ import { instalarCapturaErrosDiagnostico } from "@/src/services/diagnosticoApp";
 import { registrarCanalECategoriaAvisoPrevio } from "@/src/services/avisoPrevioCanalCategoria";
 import { garantirEnrollmentsPush } from "@/src/services/pushEnrollment";
 import { iniciarSincronizacaoFavoritos } from "@/src/services/favoritosAparelho";
+import { iniciarPrateleiraAutomatica } from "@/src/features/prateleira/prateleiraAparelho";
 import { funcionalidadeDaRota, registrarEventoDiagnostico } from "@/src/services/diagnostico";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -87,6 +88,7 @@ const ConteudoLayout = () => {
   useEffect(() => {
     if (opening || enrollmentsFeitos.current) return;
     enrollmentsFeitos.current = true;
+    iniciarPrateleiraAutomatica();
     void (async () => {
       if (Platform.OS === 'android' && Constants.expoConfig?.extra?.radarRemoteEnabled === true) {
         const m = await import('../src/services/radarRemotoAndroid').catch(() => null);
