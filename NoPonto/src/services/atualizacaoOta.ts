@@ -6,6 +6,7 @@
 // no projeto. Import estatico quebra na abertura qualquer dev client
 // antigo (Cannot find native module 'ExpoUpdates'), entao o modulo e
 // carregado sob demanda e a ausencia dele apenas desliga o OTA.
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { registrarEventoDiagnostico } from './diagnostico';
 
 type ModuloUpdates = typeof import('expo-updates');
@@ -73,4 +74,23 @@ export async function reiniciarComOta(): Promise<void> {
   if (!updates) return;
   registrarEventoDiagnostico('ota reiniciando com pacote novo', 'ota');
   await updates.reloadAsync();
+}
+
+const CHAVE_OTA_AUTOMATICA = '@noponto/ota-automatica-v1';
+const CHAVE_OTA_PENDENTE_TOAST = '@noponto/ota-atualizou-toast-v1';
+
+export async function otaAutomaticaAtiva(): Promise<boolean> {
+  return (await AsyncStorage.getItem(CHAVE_OTA_AUTOMATICA).catch(() => null)) === '1';
+}
+export async function salvarOtaAutomatica(ativa: boolean): Promise<void> {
+  await AsyncStorage.setItem(CHAVE_OTA_AUTOMATICA, ativa ? '1' : '0').catch(() => {});
+}
+export async function marcarOtaAtualizou(): Promise<void> {
+  await AsyncStorage.setItem(CHAVE_OTA_PENDENTE_TOAST, '1').catch(() => {});
+}
+export async function consumirToastOtaAtualizou(): Promise<boolean> {
+  const valor = await AsyncStorage.getItem(CHAVE_OTA_PENDENTE_TOAST).catch(() => null);
+  if (valor !== '1') return false;
+  await AsyncStorage.removeItem(CHAVE_OTA_PENDENTE_TOAST).catch(() => {});
+  return true;
 }
