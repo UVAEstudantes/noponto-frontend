@@ -59,8 +59,17 @@ let sincronizacaoEmAndamento: Promise<ResultadoPrateleira> | null = null;
 let tentouSincronizar = false;
 
 function publicarUris(itens: ItemPrateleiraResolvido[]) {
-  const proximas = { ...urisPrateleira };
-  for (const r of itens) if (r.uri) proximas[r.item.codigo] = r.uri;
+  // So arte que veio do site (baixada agora ou do cache da ultima
+  // sincronizacao) entra no mapa. Item de reserva e a arte local
+  // embutida: publica-la aqui faria a tela tratar a reserva como
+  // sincronizada (o respiro do canvas e diferente, ver
+  // geometriaMoldura) e esconderia a troca quando o site chegar.
+  // O mapa e substituido, nao somado: item que saiu do catalogo
+  // nao fica valendo pela copia antiga.
+  const proximas: Record<string, string> = {};
+  for (const r of itens) {
+    if (r.uri && r.origem !== "reserva") proximas[r.item.codigo] = r.uri;
+  }
   urisPrateleira = proximas;
   ouvintesPrateleira.forEach((o) => o());
 }
@@ -78,11 +87,13 @@ export function iniciarPrateleiraAutomatica() {
   void sincronizarPrateleira().catch(() => {});
 }
 
-export function useImagemPrateleira(
-  codigo: string | undefined,
-  reservaLocal: string | undefined,
-): string | undefined {
-  const [, setVersao] = useState(0);
+/**
+ * Re-renderiza quando a prateleira sincroniza. Para telas que leem
+ * varios codigos de uma vez com uriPrateleira (editar perfil, dados
+ * do card de compartilhar), sem um hook por imagem.
+ */
+export function useVersaoPrateleira(): number {
+  const [versao, setVersao] = useState(0);
   useEffect(() => {
     const ouvir = () => setVersao((v) => v + 1);
     ouvintesPrateleira.add(ouvir);
@@ -93,7 +104,36 @@ export function useImagemPrateleira(
     }
     return () => { ouvintesPrateleira.delete(ouvir); };
   }, []);
-  return (codigo ? urisPrateleira[codigo] : undefined) ?? reservaLocal;
+  return versao;
+}
+
+export type ImagemPrateleira = {
+  uri: string | undefined;
+  /** true quando a arte veio do site (cache ou download), nao da reserva local. */
+  sincronizada: boolean;
+};
+
+/**
+ * Arte da prateleira com a origem: quem desenha avatar/insignia/
+ * banner precisa saber se veio do site, porque o canvas do site
+ * tem respiro transparente e o encaixe compensa (geometriaMoldura).
+ */
+export function useImagemPrateleiraOrigem(
+  codigo: string | undefined,
+  reservaLocal: string | undefined,
+): ImagemPrateleira {
+  useVersaoPrateleira();
+  const sincronizada = codigo ? urisPrateleira[codigo] : undefined;
+  return sincronizada
+    ? { uri: sincronizada, sincronizada: true }
+    : { uri: reservaLocal, sincronizada: false };
+}
+
+export function useImagemPrateleira(
+  codigo: string | undefined,
+  reservaLocal: string | undefined,
+): string | undefined {
+  return useImagemPrateleiraOrigem(codigo, reservaLocal).uri;
 }
 
 function pastaCache(): string | null {

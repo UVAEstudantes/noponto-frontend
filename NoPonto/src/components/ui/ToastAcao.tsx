@@ -7,6 +7,7 @@ import BotaoFechar from "./BotaoFechar";
 import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { deveFecharArrasto, duracaoToastMs } from "./toastLogica";
+import { encaixeCirculoMoldura } from "@/src/features/perfil/geometriaMoldura";
 
 export interface ToastAcaoDados {
   // Verde so para sucesso, neutro para desativar/remover/descartar e
@@ -24,6 +25,10 @@ export interface ToastAcaoDados {
   // nas mesmas proporcoes do InsigniaArte. Sem isto, o toast usa
   // o icone de tipo de sempre.
   imagemEsquerdaUri?: string;
+  // Arte vinda da prateleira do site: o encaixe compensa o
+  // respiro do canvas para o circulo do meio ficar do mesmo
+  // tamanho da grade de conquistas.
+  imagemEsquerdaSincronizada?: boolean;
   contornoEsquerdaUri?: string;
 }
 
@@ -147,13 +152,41 @@ export function ToastAcaoHost() {
         >
           {toast.imagemEsquerdaUri ? (
             <View style={styles.insignia}>
-              <Image
-                source={{ uri: toast.imagemEsquerdaUri }}
-                accessibilityIgnoresInvertColors
-                accessible={false}
-                style={styles.insigniaArte}
-                resizeMode="cover"
-              />
+              {(() => {
+                const encaixe = encaixeCirculoMoldura(
+                  56,
+                  !!toast.imagemEsquerdaSincronizada,
+                );
+                return (
+                  <View
+                    style={{
+                      position: "absolute",
+                      width: encaixe.diametro,
+                      height: encaixe.diametro,
+                      left: (56 - encaixe.diametro) / 2,
+                      top:
+                        encaixe.topo +
+                        (encaixe.ladoImagem - encaixe.diametro) / 2,
+                      borderRadius: encaixe.diametro / 2,
+                      overflow: "hidden",
+                    }}
+                  >
+                    <Image
+                      source={{ uri: toast.imagemEsquerdaUri }}
+                      accessibilityIgnoresInvertColors
+                      accessible={false}
+                      style={{
+                        position: "absolute",
+                        width: encaixe.ladoImagem,
+                        height: encaixe.ladoImagem,
+                        left: (encaixe.diametro - encaixe.ladoImagem) / 2,
+                        top: (encaixe.diametro - encaixe.ladoImagem) / 2,
+                      }}
+                      resizeMode="cover"
+                    />
+                  </View>
+                );
+              })()}
               {toast.contornoEsquerdaUri ? (
                 <Image
                   source={{ uri: toast.contornoEsquerdaUri }}
@@ -227,12 +260,8 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   insignia: { width: 56, height: 56, flexShrink: 0 },
-  // Mesma geometria padrao das molduras de conquista
-  // (GEOMETRIA_MOLDURA_CONQUISTA em bordasImagens): imagem com
-  // 55,5% da caixa, centro em 47,5% da altura.
-  insigniaArte: {
-    position: "absolute", width: 31, height: 31, left: 12.5, top: 11, borderRadius: 15.5,
-  },
+  // Circulo do meio pela regra unica (geometriaMoldura): 60% da
+  // caixa de 56, centro em 47,5% da altura, igual a grade.
   insigniaContorno: { position: "absolute", width: 56, height: 56 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },
   descricao: { fontSize: 12, lineHeight: 17 },
