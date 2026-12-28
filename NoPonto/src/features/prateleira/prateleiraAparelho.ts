@@ -25,7 +25,8 @@ import { RESERVA_PRATELEIRA } from "./reservaPrateleira";
 // só então substitui: download quebrado não apaga a arte que já
 // funcionava. Item que sai do catálogo tem o arquivo apagado.
 
-const CHAVE_INDICE = "@noponto/prateleira-indice-v1";
+const CHAVE_INDICE = "@noponto/prateleira-indice-v2";
+const VERSAO_CATALOGO_MINIMA = 4;
 const PASTA = "prateleira/";
 const TAMANHO_MAXIMO = 2 * 1024 * 1024;
 const TEMPO_LIMITE_MS = 10000;
@@ -76,7 +77,7 @@ async function lerIndice(): Promise<IndiceCachePrateleira | null> {
           }
         : null,
     );
-    if (!catalogo || !valor.arquivos || typeof valor.arquivos !== "object") {
+    if (!catalogo || catalogo.versaoCatalogo < VERSAO_CATALOGO_MINIMA || !valor.arquivos || typeof valor.arquivos !== "object") {
       return null;
     }
     const arquivos: Record<string, ArquivoCachePrateleira> = {};
@@ -131,11 +132,15 @@ async function baixarItem(
   const nome = nomeArquivoCache(item);
   const temporario = `${pasta}${nome}.baixando`;
   try {
+    if (item.link.startsWith("data:image/webp;base64,")) {
+      await FileSystem.writeAsStringAsync(temporario, item.link.split(",", 2)[1], { encoding: FileSystem.EncodingType.Base64 });
+    } else {
     const resultado = await FileSystem.downloadAsync(
       `${item.link}?v=${item.versao}`,
       temporario,
     );
     if (resultado.status !== 200) throw new Error(`HTTP ${resultado.status}`);
+    }
     const info = await FileSystem.getInfoAsync(temporario);
     if (!info.exists || info.isDirectory || !info.size || info.size > TAMANHO_MAXIMO) {
       throw new Error("arquivo fora do tamanho esperado");
@@ -220,7 +225,7 @@ export async function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
     let falhas = 0;
     for (const item of catalogo.itens) {
       if (item.formato !== "svg") {
-        itens.push({ item, uri: `${item.link}?v=${item.versao}`, origem: "baixado" });
+        itens.push({ item, uri: item.link.startsWith("data:") ? item.link : `${item.link}?v=${item.versao}`, origem: "baixado" });
         continue;
       }
       try {
