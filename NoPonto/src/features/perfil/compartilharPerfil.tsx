@@ -1504,6 +1504,7 @@ function DesenhoCartaoNoPonto({ dados }: { dados: DadosNoPontoCompartilhavel }) 
       cores,
     },
     id: "noponto",
+    geometria: GEOMETRIA_PADRAO_V6,
     paletaBanner: resolverCorBannerPerfil(undefined).claro,
     nomeExibido: "",
     rotuloNivel: "",
