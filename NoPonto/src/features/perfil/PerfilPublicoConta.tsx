@@ -106,6 +106,7 @@ import {
 } from "./compartilharPerfil";
 import {
   uriPrateleira,
+  useGeometriaPadraoPrateleira,
   useImagemPrateleiraOrigem,
   useVersaoPrateleira,
 } from "@/src/features/prateleira/prateleiraAparelho";
@@ -356,10 +357,12 @@ function PreviaBannerPerfil({
     codigoBannerPerfil(opcao.id),
     imagensInsignias[opcao.imagem],
   );
-  // Mesmo enquadramento circular do cabecalho: cena preenchendo o
-  // circulo fixo, com o respiro do canvas do site compensado.
+  // Mesmo enquadramento do cabecalho, arte do site (editar
+  // perfil le a prateleira sincronizada): disco de 708/768
+  // preenchendo o circulo fixo, sem recorte extra.
   const diametro = 62;
-  const encaixe = encaixeBanner(diametro, sincronizada);
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeBanner(diametro, sincronizada, geometria);
   return (
     <View
       style={{
@@ -373,7 +376,7 @@ function PreviaBannerPerfil({
           width: diametro,
           height: diametro,
           borderRadius: diametro / 2,
-          overflow: "hidden",
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
         }}
       >
         <Image

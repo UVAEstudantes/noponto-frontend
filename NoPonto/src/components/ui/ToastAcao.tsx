@@ -8,6 +8,7 @@ import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { deveFecharArrasto, duracaoToastMs } from "./toastLogica";
 import { encaixeCirculoMoldura } from "@/src/features/perfil/geometriaMoldura";
+import { useGeometriaPadraoPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 
 export interface ToastAcaoDados {
   // Verde so para sucesso, neutro para desativar/remover/descartar e
@@ -25,9 +26,8 @@ export interface ToastAcaoDados {
   // nas mesmas proporcoes do InsigniaArte. Sem isto, o toast usa
   // o icone de tipo de sempre.
   imagemEsquerdaUri?: string;
-  // Arte vinda da prateleira do site: o encaixe compensa o
-  // respiro do canvas para o circulo do meio ficar do mesmo
-  // tamanho da grade de conquistas.
+  // Arte vinda da prateleira do site (geometria v6): entra na
+  // mesma caixa do contorno, sem zoom nem recorte, igual a grade.
   imagemEsquerdaSincronizada?: boolean;
   contornoEsquerdaUri?: string;
 }
@@ -48,6 +48,7 @@ export function mostrarToast(dados: ToastAcaoDados) {
 // (ex. Desfazer) e o mesmo visual do HealthToast.
 export function ToastAcaoHost() {
   const { cores } = useTema();
+  const geometria = useGeometriaPadraoPrateleira();
   const insets = useSafeAreaInsets();
   const movimentoReduzido = useMovimentoReduzido();
   const [toast, setToast] = useState<(ToastAcaoDados & { id: number }) | null>(null);
@@ -156,19 +157,22 @@ export function ToastAcaoHost() {
                 const encaixe = encaixeCirculoMoldura(
                   56,
                   !!toast.imagemEsquerdaSincronizada,
+                  geometria,
                 );
+                // Site: mesma caixa do contorno (56), sem recorte.
+                // Reserva: disco visivel recortado, centrado.
                 return (
                   <View
                     style={{
                       position: "absolute",
-                      width: encaixe.diametro,
-                      height: encaixe.diametro,
-                      left: (56 - encaixe.diametro) / 2,
-                      top:
-                        encaixe.topo +
-                        (encaixe.ladoImagem - encaixe.diametro) / 2,
-                      borderRadius: encaixe.diametro / 2,
-                      overflow: "hidden",
+                      width: encaixe.ladoImagem,
+                      height: encaixe.ladoImagem,
+                      left: encaixe.esquerda,
+                      top: encaixe.topo,
+                      borderRadius: encaixe.semRecorte
+                        ? 0
+                        : encaixe.diametro / 2,
+                      overflow: encaixe.semRecorte ? "visible" : "hidden",
                     }}
                   >
                     <Image
@@ -179,8 +183,8 @@ export function ToastAcaoHost() {
                         position: "absolute",
                         width: encaixe.ladoImagem,
                         height: encaixe.ladoImagem,
-                        left: (encaixe.diametro - encaixe.ladoImagem) / 2,
-                        top: (encaixe.diametro - encaixe.ladoImagem) / 2,
+                        left: 0,
+                        top: 0,
                       }}
                       resizeMode="cover"
                     />
@@ -260,8 +264,8 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   insignia: { width: 56, height: 56, flexShrink: 0 },
-  // Circulo do meio pela regra unica (geometriaMoldura): 60% da
-  // caixa de 56, centro em 47,5% da altura, igual a grade.
+  // Geometria v6 (geometriaMoldura): disco/abertura de 450/768
+  // da caixa de 56, centro em 0,5/0,5, igual a grade.
   insigniaContorno: { position: "absolute", width: 56, height: 56 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },
   descricao: { fontSize: 12, lineHeight: 17 },

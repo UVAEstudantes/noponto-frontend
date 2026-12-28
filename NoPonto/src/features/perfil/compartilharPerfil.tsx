@@ -25,12 +25,15 @@ import {
 } from "./ConteudoPerfil";
 import {
   GEOMETRIA_MOLDURA,
-  encaixeAvatarSolto,
+  GEOMETRIA_PADRAO_V6,
   encaixeBanner,
   encaixeCirculoMoldura,
+  type GeometriaPadraoPrateleira,
 } from "./geometriaMoldura";
+import { codigoFundoCard } from "@/src/features/prateleira/catalogoPrateleira";
 import {
   uriPrateleira,
+  useGeometriaPadraoPrateleira,
   useImagemPrateleira,
   useImagemPrateleiraOrigem,
 } from "@/src/features/prateleira/prateleiraAparelho";
@@ -80,8 +83,8 @@ export type DestaqueCompartilhavel = {
   nome: string;
   xp?: number;
   imagem?: string;
-  // Imagem vinda da prateleira do site (respiro no canvas): o
-  // encaixe compensa para o circulo do meio ficar fixo.
+  // Imagem vinda da prateleira do site (geometria v6): entra na
+  // mesma caixa do contorno, sem zoom nem recorte extra.
   imagemSincronizada?: boolean;
   contorno?: string;
 };
@@ -462,6 +465,7 @@ type ContextoCartao = {
   nomeExibido: string;
   rotuloNivel: string;
   imagemAvatar: { uri: string; sincronizada: boolean } | null;
+  geometria: GeometriaPadraoPrateleira;
   destaques: DestaqueCompartilhavel[];
   fracao: number;
   linkCurto: string;
@@ -470,10 +474,12 @@ type ContextoCartao = {
 function contextoCartao(
   dados: DadosPerfilCompartilhavel,
   id: string,
+  geometria: GeometriaPadraoPrateleira = GEOMETRIA_PADRAO_V6,
 ): ContextoCartao {
   return {
     dados,
     id,
+    geometria,
     paletaBanner: dados.escuro
       ? resolverCorBannerPerfil(dados.corBanner).escuro
       : resolverCorBannerPerfil(dados.corBanner).claro,
@@ -506,28 +512,31 @@ function AvatarCartao({
     `moldura-perfil-${escolhaBorda.colecao}-${nivelBorda}`,
     imagemBordaPerfil(nivelBorda, escolhaBorda.colecao),
   );
-  // Regra unica (geometriaMoldura): o circulo do meio mede 60% da
-  // caixa da moldura e o avatar preenche esse circulo exato, no
-  // centro em 47,5% da caixa. Antes a moldura media 1,34x o raio
-  // (nao o diametro) e o avatar vazava quadrado atras da arte.
-  const caixaMoldura = (raio * 2) / GEOMETRIA_MOLDURA.abertura;
-  const encaixe = imagemAvatar
-    ? encaixeAvatarSolto(raio * 2, imagemAvatar.sincronizada)
-    : null;
+  // Geometria v6 (geometriaMoldura): disco/abertura de 450/768
+  // da caixa, centro em 0,5/0,5. Avatar do site e moldura na
+  // mesma caixa quadrada, mesmo tamanho e centro, avatar atras e
+  // moldura por cima, sem zoom de respiro e sem recorte extra.
+  // Reserva local entra recortada no disco visivel.
+  const caixaMoldura = (raio * 2) / ctx.geometria.fracaoAbertura;
+  const encaixe = encaixeCirculoMoldura(
+    caixaMoldura,
+    !!imagemAvatar?.sincronizada,
+    ctx.geometria,
+  );
   return (
     <G>
       <Ellipse cx={cx} cy={cy + raio * 1.3} rx={raio * 1.02} ry={20} fill="#000000" opacity={0.16} />
-      {imagemAvatar && encaixe ? (
+      {imagemAvatar ? (
         <>
           <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundo} />
           <SvgImage
             href={imagemAvatar.uri}
-            x={cx - raio + encaixe.deslocamento}
-            y={cy - raio + encaixe.deslocamento}
+            x={cx - caixaMoldura / 2 + encaixe.esquerda}
+            y={cy - caixaMoldura / 2 + encaixe.topo}
             width={encaixe.ladoImagem}
             height={encaixe.ladoImagem}
             preserveAspectRatio="xMidYMid slice"
-            clipPath={`url(#${id}-avatar)`}
+            clipPath={encaixe.semRecorte ? undefined : `url(#${id}-avatar)`}
           />
         </>
       ) : (
@@ -547,7 +556,7 @@ function AvatarCartao({
       )}
       <SvgImage href={bordaUri}
         x={cx - caixaMoldura / 2}
-        y={cy - caixaMoldura * GEOMETRIA_MOLDURA.centroY}
+        y={cy - caixaMoldura / 2}
         width={caixaMoldura} height={caixaMoldura}
         preserveAspectRatio="xMidYMid meet" />
     </G>
@@ -571,15 +580,24 @@ function ArteBannerCartao({
       <Circle cx={cx} cy={cy} r={raio + 10} fill="#FFFFFF" />
       <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundoArte} />
       {dados.bannerImagem ? (
-        <SvgImage
-          href={dados.bannerImagem}
-          x={cx - raio + encaixeBanner(raio * 2, !!dados.bannerSincronizada).deslocamento}
-          y={cy - raio + encaixeBanner(raio * 2, !!dados.bannerSincronizada).deslocamento}
-          width={encaixeBanner(raio * 2, !!dados.bannerSincronizada).ladoImagem}
-          height={encaixeBanner(raio * 2, !!dados.bannerSincronizada).ladoImagem}
-          preserveAspectRatio="xMidYMid slice"
-          clipPath={`url(#${id}-banner)`}
-        />
+        (() => {
+          const encaixe = encaixeBanner(
+            raio * 2,
+            !!dados.bannerSincronizada,
+            ctx.geometria,
+          );
+          return (
+            <SvgImage
+              href={dados.bannerImagem}
+              x={cx - raio + encaixe.deslocamento}
+              y={cy - raio + encaixe.deslocamento}
+              width={encaixe.ladoImagem}
+              height={encaixe.ladoImagem}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath={encaixe.semRecorte ? undefined : `url(#${id}-banner)`}
+            />
+          );
+        })()
       ) : (
         <SvgText
           x={cx}
@@ -698,8 +716,8 @@ function DefsCartao({
             <ClipPath key={i} id={`${id}-destaque${i}`}>
               <Circle
                 cx={destaques.centros[i]}
-                cy={destaques.topo + destaques.tamanho * GEOMETRIA_MOLDURA.centroY}
-                r={(destaques.tamanho * GEOMETRIA_MOLDURA.abertura) / 2}
+                cy={destaques.topo + destaques.tamanho / 2}
+                r={(destaques.tamanho * ctx.geometria.fracaoAbertura) / 2}
               />
             </ClipPath>
           ))
@@ -797,9 +815,8 @@ const PALETAS_CARTAO: Record<EstiloCartaoPerfil, PaletaCartao> = {
 // entao foto, destaques e QR nunca mudam de tamanho entre eles.
 const AVATAR_CX = 268;
 const AVATAR_CY = 292;
-// Raio do circulo do meio: a caixa da moldura continua com o
-// tamanho de antes (397) e o avatar preenche 60% dela, pela regra
-// unica, sem vazar atras da arte.
+// Raio do disco visivel: a caixa da moldura continua com o
+// tamanho de antes (397) e o disco mede 450/768 dela (v6).
 const AVATAR_RAIO = (397 * GEOMETRIA_MOLDURA.abertura) / 2;
 const CHIP_LARGURA = 452;
 const CHIP_ALTURA = 196;
@@ -841,8 +858,8 @@ function DefsCartaoPerfil({
         <ClipPath key={i} id={`${id}-destaque${i}`}>
           <Circle
             cx={esquerdaChip(i, quantidade) + 14 + INSIGNIA_TAMANHO / 2}
-            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY}
-            r={(INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.abertura) / 2}
+            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO / 2}
+            r={(INSIGNIA_TAMANHO * ctx.geometria.fracaoAbertura) / 2}
           />
         </ClipPath>
       ))}
@@ -983,10 +1000,10 @@ function CenarioCartao({
   );
 }
 
-// Destaques encaixados: chip de tamanho padrao, insignia no
-// tamanho padrao do app com o circulo do meio da regra unica
-// (60% da caixa, igual a grade e a moldura de avatar) e nome ao
-// lado, nunca embaixo estourando o chip.
+// Destaques encaixados: chip de tamanho padrao, insignia e
+// contorno na mesma caixa (geometria v6, igual a grade e a
+// moldura de avatar) e nome ao lado, nunca embaixo estourando
+// o chip.
 function DestaquesChips({
   ctx,
   paleta,
@@ -1023,6 +1040,7 @@ function DestaquesChips({
         const encaixe = encaixeCirculoMoldura(
           INSIGNIA_TAMANHO,
           !!destaque.imagemSincronizada,
+          ctx.geometria,
         );
         const lado = encaixe.diametro;
         const palavras = truncar(destaque.nome, 34).split(" ");
@@ -1039,8 +1057,8 @@ function DestaquesChips({
           <G key={`${destaque.nome}-${i}`}>
             <Rect x={x} y={CHIP_TOPO + 10} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill="#000000" opacity={0.12} />
             <Rect x={x} y={CHIP_TOPO} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
-            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY} r={lado / 2} fill={ctx.paletaBanner.fundo} />
-            <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO * 0.56} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
+            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO / 2} r={lado / 2} fill={ctx.paletaBanner.fundo} />
+            <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO / 2 + 22} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
               ★
             </SvgText>
             {destaque.imagem ? (
@@ -1051,7 +1069,7 @@ function DestaquesChips({
                 width={encaixe.ladoImagem}
                 height={encaixe.ladoImagem}
                 preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${id}-destaque${i})`}
+                clipPath={encaixe.semRecorte ? undefined : `url(#${id}-destaque${i})`}
               />
             ) : null}
             {destaque.contorno ? (
@@ -1064,7 +1082,7 @@ function DestaquesChips({
                 preserveAspectRatio="xMidYMid meet"
               />
             ) : (
-              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
+              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO / 2} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
             )}
             {linhas.map((linha, j) => (
               <SvgText key={linha} x={nomeX} y={nomeY + j * 44} fontSize={34} fontWeight="800" fill={paleta.texto}>
@@ -1092,12 +1110,14 @@ function DesenhoCartaoPerfil({
   estilo: EstiloCartaoPerfil;
   id: string;
 }) {
-  const ctx = contextoCartao(dados, id);
+  const geometria = useGeometriaPadraoPrateleira();
+  const ctx = contextoCartao(dados, id, geometria);
   const paleta = PALETAS_CARTAO[estilo];
-  // Fundo do estilo vindo do catalogo do site (fundo-card-<estilo>),
-  // quando publicado e sincronizado; sem ele, vale o cenario
-  // desenhado no app, que e a reserva local de cada estilo.
-  const fundoSite = useImagemPrateleira(`fundo-card-${estilo}`, undefined);
+  // Fundo do estilo vindo do catalogo v6 do site, nos codigos
+  // publicados (fundo-card-mapa-escuro, -rio-claro, -classico,
+  // -onibus-noite, -medalha, -rota-rio); sem ele sincronizado,
+  // vale o cenario desenhado no app, reserva local do estilo.
+  const fundoSite = useImagemPrateleira(codigoFundoCard(estilo), undefined);
   const { nomeExibido } = ctx;
   const fonteNome =
     nomeExibido.length <= 14 ? 68 : nomeExibido.length <= 20 ? 58 : nomeExibido.length <= 27 ? 48 : 40;
@@ -1484,6 +1504,7 @@ function DesenhoCartaoNoPonto({ dados }: { dados: DadosNoPontoCompartilhavel }) 
       cores,
     },
     id: "noponto",
+    geometria: GEOMETRIA_PADRAO_V6,
     paletaBanner: resolverCorBannerPerfil(undefined).claro,
     nomeExibido: "",
     rotuloNivel: "",
