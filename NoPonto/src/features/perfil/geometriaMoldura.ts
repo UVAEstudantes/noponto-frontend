@@ -1,95 +1,136 @@
-// Regra unica de tamanho do circulo do meio das molduras.
+// Geometria padrao exata das artes do site (catalogo v6).
 //
-// Vale para avatar com borda de perfil e para insignia dentro da
-// moldura de conquista, em qualquer tela (perfil, editar perfil,
-// grade de conquistas, toast de celebracao e card de compartilhar):
-// o circulo visivel do meio mede sempre 60% da caixa da moldura,
-// centrado em 47,5% da altura da caixa. Antes cada lugar tinha um
-// numero (0,60 no perfil, 0,555 na conquista, 0,644 e 0,746 no
-// card) e o avatar vazava da moldura no card e ficava quadrado no
-// seletor.
+// Canvas quadrado de 768x768, centro em 384,384: o disco do
+// avatar/insignia e a abertura da moldura (perfil e conquista)
+// medem 450px de diametro, ou seja 450/768 = 0,5859375 da caixa,
+// centrados em 0,5/0,5. Fora do disco a arte e transparente.
 //
-// A arte sincronizada do site (prateleira) vem com respiro
-// transparente: a cena circular mede 86,5% do canvas do avatar e
-// da insignia (medido no catalogo v5: avatar 296px com cena de
-// 256px, insignia 222px com cena de 192px) e 80,7% no banner
-// (890px com cena de 718px). No avatar do site o respiro e um
-// quadrado com cantos pretos em volta da cena; sem compensar, o
-// canto preto aparece dentro do recorte redondo. Por isso a
-// imagem sincronizada entra ampliada por 1/respiro e recortada
-// no circulo exato do meio: a cena preenche o circulo, sem canto
-// quadrado e sem fundo vazando. A reserva local embutida ja e a
-// cena cheia no canvas, entao entra sem ampliacao, no mesmo
-// circulo visivel. Tamanho visivel nao muda com a origem.
+// Encaixe, sem zoom de respiro e sem recorte extra: avatar/
+// insignia e moldura sao desenhados na MESMA caixa quadrada, com
+// o mesmo tamanho e o mesmo centro, avatar atras e moldura por
+// cima. O disco de 450 cai exatamente na abertura de 450.
+//
+// Quando o catalogo sincronizado traz `geometriaPadrao`, ela e
+// lida e passada para ca (ver catalogoPrateleira e
+// prateleiraAparelho); sem ela, vale o padrao v6 embutido abaixo,
+// que e o mesmo numero. A reserva local embutida nao segue o
+// canvas do site (cena cheia no quadrado), entao ela entra
+// recortada no disco visivel, do mesmo diametro final.
+
+import type { GeometriaPadraoPrateleira } from "@/src/features/prateleira/catalogoPrateleira";
+
+export type { GeometriaPadraoPrateleira };
+
+/** Padrao do catalogo v6, usado ate a prateleira sincronizar. */
+export const GEOMETRIA_PADRAO_V6: GeometriaPadraoPrateleira = {
+  canvasQuadrado: 768,
+  centroX: 384,
+  centroY: 384,
+  diametroAbertura: 450,
+  diametroDisco: 450,
+  diametroDiscoBanner: 708,
+  fracaoAbertura: 450 / 768,
+  fracaoDisco: 450 / 768,
+  fracaoCentroX: 0.5,
+  fracaoCentroY: 0.5,
+  fracaoDiscoBanner: 708 / 768,
+};
 
 export const GEOMETRIA_MOLDURA = {
-  // Diametro do circulo do meio em relacao a caixa da moldura.
-  abertura: 0.6,
-  // Centro do circulo do meio em relacao a altura da caixa.
-  centroY: 0.475,
+  // Diametro do circulo do meio em relacao a caixa da moldura:
+  // 450/768 do catalogo v6, nao mais os 60% estimados da v5.
+  abertura: GEOMETRIA_PADRAO_V6.fracaoAbertura,
+  disco: GEOMETRIA_PADRAO_V6.fracaoDisco,
+  // Centro do circulo do meio: meio exato da caixa, nos dois eixos.
+  centroX: 0.5,
+  centroY: 0.5,
   // Caixa externa da borda de perfil em relacao ao tamanho
   // pedido do avatar (o layout das telas ja reserva esse espaco).
   externoAvatar: 1.34,
-  // Fracao do canvas que a cena circular ocupa na arte do site.
-  respiroArteSite: 0.865,
-  respiroBannerSite: 0.807,
 } as const;
 
 export type EncaixeCirculo = {
   /** Diametro visivel do circulo do meio, em dp. */
   diametro: number;
-  /** Lado da caixa da imagem (maior que o circulo se do site). */
+  /** Lado da caixa da imagem: a caixa inteira se do site. */
   ladoImagem: number;
   /** Posicao da imagem dentro da caixa da moldura. */
   esquerda: number;
   topo: number;
+  /** true quando a arte do site ja vem em disco: nao recortar. */
+  semRecorte: boolean;
 };
 
 /**
  * Encaixe da imagem (avatar ou insignia) dentro da caixa da
- * moldura: circulo do meio sempre do mesmo tamanho, imagem
- * centrada nele e recortada por quem desenha (borderRadius ou
- * clipPath com `diametro`).
+ * moldura. Arte do site: mesma caixa quadrada da moldura, mesmo
+ * tamanho e mesmo centro, sem recorte extra (o disco de 450 ja
+ * casa com a abertura de 450). Reserva local: cena cheia
+ * recortada no disco visivel, no mesmo centro.
  */
 export function encaixeCirculoMoldura(
   caixaMoldura: number,
   sincronizada: boolean,
+  geometria: GeometriaPadraoPrateleira = GEOMETRIA_PADRAO_V6,
 ): EncaixeCirculo {
-  const diametro = caixaMoldura * GEOMETRIA_MOLDURA.abertura;
-  const ladoImagem = sincronizada
-    ? diametro / GEOMETRIA_MOLDURA.respiroArteSite
-    : diametro;
+  const diametro = caixaMoldura * geometria.fracaoAbertura;
+  if (sincronizada) {
+    return {
+      diametro,
+      ladoImagem: caixaMoldura,
+      esquerda: 0,
+      topo: 0,
+      semRecorte: true,
+    };
+  }
   return {
     diametro,
-    ladoImagem,
-    esquerda: (caixaMoldura - ladoImagem) / 2,
-    topo: caixaMoldura * GEOMETRIA_MOLDURA.centroY - ladoImagem / 2,
+    ladoImagem: diametro,
+    esquerda: caixaMoldura * geometria.fracaoCentroX - diametro / 2,
+    topo: caixaMoldura * geometria.fracaoCentroY - diametro / 2,
+    semRecorte: false,
   };
 }
 
 /**
  * Encaixe do avatar solto (sem moldura) num circulo de diametro
- * fixo: mesma compensacao do respiro do site, para o avatar ser
- * redondo e do mesmo tamanho no seletor, nos comentarios e na
- * barra, venha a arte do site ou da reserva local.
+ * fixo. Arte do site: a caixa da imagem e maior que o disco
+ * (disco = 450/768 da caixa), centrada e sem recorte, porque fora
+ * do disco ela e transparente; assim o disco visivel mede
+ * exatamente o diametro pedido. Reserva local: imagem no
+ * diametro, recortada redonda por quem desenha.
  */
 export function encaixeAvatarSolto(
   diametro: number,
   sincronizada: boolean,
-): { ladoImagem: number; deslocamento: number } {
+  geometria: GeometriaPadraoPrateleira = GEOMETRIA_PADRAO_V6,
+): { ladoImagem: number; deslocamento: number; semRecorte: boolean } {
   const ladoImagem = sincronizada
-    ? diametro / GEOMETRIA_MOLDURA.respiroArteSite
+    ? diametro / geometria.fracaoDisco
     : diametro;
-  return { ladoImagem, deslocamento: (diametro - ladoImagem) / 2 };
+  return {
+    ladoImagem,
+    deslocamento: (diametro - ladoImagem) / 2,
+    semRecorte: sincronizada,
+  };
 }
 
-/** Mesmo encaixe para a cena circular do banner do perfil. */
+/**
+ * Mesmo encaixe para a cena circular do banner do perfil: no
+ * catalogo v6 o disco do banner mede 708px no canvas de 768,
+ * centrado em 384,384, transparente fora dele.
+ */
 export function encaixeBanner(
   diametro: number,
   sincronizada: boolean,
-): { ladoImagem: number; deslocamento: number } {
+  geometria: GeometriaPadraoPrateleira = GEOMETRIA_PADRAO_V6,
+): { ladoImagem: number; deslocamento: number; semRecorte: boolean } {
   const ladoImagem = sincronizada
-    ? diametro / GEOMETRIA_MOLDURA.respiroBannerSite
+    ? diametro / geometria.fracaoDiscoBanner
     : diametro;
-  return { ladoImagem, deslocamento: (diametro - ladoImagem) / 2 };
+  return {
+    ladoImagem,
+    deslocamento: (diametro - ladoImagem) / 2,
+    semRecorte: sincronizada,
+  };
 }

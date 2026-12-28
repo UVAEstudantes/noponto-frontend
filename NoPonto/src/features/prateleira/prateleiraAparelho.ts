@@ -9,6 +9,7 @@ import {
   URL_CATALOGO_PRATELEIRA,
   type ArquivoCachePrateleira,
   type CatalogoPrateleira,
+  type GeometriaPadraoPrateleira,
   type IndiceCachePrateleira,
   type ItemPrateleira,
 } from "./catalogoPrateleira";
@@ -54,15 +55,22 @@ export type ResultadoPrateleira = {
 // As telas do app (avatar, banner, molduras e insignias) leem daqui;
 // sem entrada, cada tela usa a arte local embutida.
 let urisPrateleira: Record<string, string> = {};
+// Geometria padrao do ultimo catalogo sincronizado (v6: canvas
+// 768, centro 384, disco/abertura de 450). Sem sincronizar, quem
+// desenha usa o padrao embutido de geometriaMoldura.
+let geometriaPrateleira: GeometriaPadraoPrateleira | undefined;
 const ouvintesPrateleira = new Set<() => void>();
 let sincronizacaoEmAndamento: Promise<ResultadoPrateleira> | null = null;
 let tentouSincronizar = false;
 
-function publicarUris(itens: ItemPrateleiraResolvido[]) {
+function publicarUris(
+  itens: ItemPrateleiraResolvido[],
+  geometria?: GeometriaPadraoPrateleira,
+) {
   // So arte que veio do site (baixada agora ou do cache da ultima
   // sincronizacao) entra no mapa. Item de reserva e a arte local
   // embutida: publica-la aqui faria a tela tratar a reserva como
-  // sincronizada (o respiro do canvas e diferente, ver
+  // sincronizada (o canvas dela nao e o do site, ver
   // geometriaMoldura) e esconderia a troca quando o site chegar.
   // O mapa e substituido, nao somado: item que saiu do catalogo
   // nao fica valendo pela copia antiga.
@@ -71,7 +79,27 @@ function publicarUris(itens: ItemPrateleiraResolvido[]) {
     if (r.uri && r.origem !== "reserva") proximas[r.item.codigo] = r.uri;
   }
   urisPrateleira = proximas;
+  if (geometria) geometriaPrateleira = geometria;
   ouvintesPrateleira.forEach((o) => o());
+}
+
+/** Geometria do ultimo catalogo sincronizado, se houver. */
+export function geometriaPadraoPrateleira():
+  | GeometriaPadraoPrateleira
+  | undefined {
+  return geometriaPrateleira;
+}
+
+/**
+ * Geometria padrao do catalogo, re-renderizando quando a
+ * prateleira sincroniza. Undefined ate sincronizar: quem desenha
+ * cai no padrao v6 embutido (geometriaMoldura).
+ */
+export function useGeometriaPadraoPrateleira():
+  | GeometriaPadraoPrateleira
+  | undefined {
+  useVersaoPrateleira();
+  return geometriaPrateleira;
 }
 
 export function uriPrateleira(codigo: string): string | undefined {
@@ -115,8 +143,9 @@ export type ImagemPrateleira = {
 
 /**
  * Arte da prateleira com a origem: quem desenha avatar/insignia/
- * banner precisa saber se veio do site, porque o canvas do site
- * tem respiro transparente e o encaixe compensa (geometriaMoldura).
+ * banner precisa saber se veio do site, porque so a arte do site
+ * segue a geometria padrao de mesma caixa (geometriaMoldura); a
+ * reserva local entra recortada no disco visivel.
  */
 export function useImagemPrateleiraOrigem(
   codigo: string | undefined,
@@ -152,6 +181,8 @@ async function lerIndice(): Promise<IndiceCachePrateleira | null> {
       valor.catalogo
         ? {
             versaoCatalogo: valor.catalogo.versaoCatalogo,
+            geometriaPadrao: (valor.catalogo as { geometriaPadrao?: unknown })
+              .geometriaPadrao,
             itens: valor.catalogo.itens?.map((item) => ({
               ...item,
               // No índice o link já está absoluto; a interpretação
@@ -295,7 +326,7 @@ export async function lerPrateleiraGuardada(): Promise<ResultadoPrateleira> {
     if (resolvido) itens.push(resolvido);
   }
   if (!itens.length) return reserva();
-  publicarUris(itens);
+  publicarUris(itens, indice.catalogo.geometriaPadrao);
   return { itens, origem: "cache", atualizadoEm: indice.atualizadoEm, falhas: 0 };
 }
 
@@ -338,7 +369,7 @@ async function sincronizarPrateleiraInterno(): Promise<ResultadoPrateleira> {
       }
     }
     if (!itens.length) return reserva();
-    publicarUris(itens);
+    publicarUris(itens, catalogo.geometriaPadrao);
     return { itens, origem: "rede", atualizadoEm: Date.now(), falhas };
   }
 
@@ -434,17 +465,38 @@ async function sincronizarPrateleiraInterno(): Promise<ResultadoPrateleira> {
   // de 3 MB; guardar isso no AsyncStorage falhava em silencio e a
   // copia nunca existia. No indice vai so o metadado, com link
   // relativo placeholder; a arte fica nos arquivos baixados.
-  const catalogoIndice: CatalogoPrateleira = {
+  const catalogoIndice = {
     versaoCatalogo: catalogo.versaoCatalogo,
+    // Geometria guardada no formato do site, para a leitura do
+    // indice passar pela mesma interpretacao da rede.
+    geometriaPadrao: catalogo.geometriaPadrao
+      ? {
+          canvasQuadrado: [
+            catalogo.geometriaPadrao.canvasQuadrado,
+            catalogo.geometriaPadrao.canvasQuadrado,
+          ],
+          centro: [
+            catalogo.geometriaPadrao.centroX,
+            catalogo.geometriaPadrao.centroY,
+          ],
+          molduraPerfil: {
+            diametroAbertura: catalogo.geometriaPadrao.diametroAbertura,
+          },
+          avatar: { diametroDisco: catalogo.geometriaPadrao.diametroDisco },
+          banner: {
+            diametroDisco: catalogo.geometriaPadrao.diametroDiscoBanner,
+          },
+        }
+      : undefined,
     itens: catalogo.itens.map((item) => ({
       ...item,
       link: `assets/${item.tipo}/${item.codigo}.${item.formato}`,
     })),
-  };
+  } as unknown as CatalogoPrateleira;
   const indice: IndiceCachePrateleira = { catalogo: catalogoIndice, arquivos, atualizadoEm };
   await AsyncStorage.setItem(CHAVE_INDICE, JSON.stringify(indice)).catch(
     () => {},
   );
-  publicarUris(itens);
+  publicarUris(itens, catalogo.geometriaPadrao);
   return { itens, origem: "rede", atualizadoEm, falhas };
 }

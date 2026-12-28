@@ -39,6 +39,7 @@ import { MOLDURAS_CONQUISTA } from "@/src/features/perfil/bordasImagens";
 import { encaixeCirculoMoldura } from "@/src/features/perfil/geometriaMoldura";
 import {
   uriPrateleira,
+  useGeometriaPadraoPrateleira,
   useImagemPrateleira,
   useImagemPrateleiraOrigem,
 } from "@/src/features/prateleira/prateleiraAparelho";
@@ -263,13 +264,12 @@ export function TagNivel({
 }
 
 
-// Arte da insignia: imagem circular da conquista dentro da moldura
-// da categoria. Regra unica (geometriaMoldura): circulo do meio
-// com 60% da caixa e centro em 47,5% da altura, o mesmo circulo
-// da moldura de avatar, entao a imagem entra sempre do mesmo
-// tamanho, sob a borda interna, sem vazar nem deixar anel vazio.
-// Arte do site entra ampliada pelo respiro do canvas e recortada
-// no circulo; a reserva local entra no mesmo circulo visivel. Oculta anima degrade na
+// Arte da insignia dentro da moldura da categoria, geometria
+// v6 (geometriaMoldura): canvas 768, centro 384, disco/abertura
+// de 450 (0,5859375 da caixa, centro 0,5/0,5). Arte do site e
+// moldura na mesma caixa quadrada, mesmo tamanho e centro,
+// insignia atras e moldura por cima, sem zoom nem recorte extra;
+// a reserva local entra recortada no mesmo disco visivel. Oculta anima degrade na
 // borda (quadros de cor em crossfade), salvo movimento reduzido.
 // Ciclo unico compartilhado por todas as bordas ocultas: uma so
 // animacao nativa para a grade inteira, em vez de uma por insignia.
@@ -304,10 +304,11 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
     imagemLocal,
   );
   const molduraUri = useImagemPrateleira(`moldura-conquista-${codigoMolduraConquista(trofeu)}`, molduraConquista(trofeu));
-  const encaixe = encaixeCirculoMoldura(tamanho, sincronizada);
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeCirculoMoldura(tamanho, sincronizada, geometria);
   const lado = encaixe.diametro;
   const esquerda = (tamanho - lado) / 2;
-  const topo = encaixe.topo + (encaixe.ladoImagem - lado) / 2;
+  const topo = (tamanho - lado) / 2;
   const misteriosa = oculta && !conquistado;
   const contorno = (uri: string, opacidade?: Animated.AnimatedInterpolation<number>) => (
     <Animated.Image source={{ uri }} accessibilityIgnoresInvertColors
@@ -323,14 +324,16 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
       shadowOffset: { width: 0, height: tamanho * 0.045 }, elevation: 5,
     }}>
       {imagem ? (
-        <View style={{ position: "absolute", width: lado, height: lado,
-          left: esquerda, top: topo, borderRadius: lado / 2,
-          overflow: "hidden", opacity: misteriosa ? 0.16 : 1 }}>
+        <View style={{ position: "absolute",
+          width: encaixe.ladoImagem, height: encaixe.ladoImagem,
+          left: encaixe.esquerda, top: encaixe.topo,
+          borderRadius: encaixe.semRecorte ? 0 : lado / 2,
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
+          opacity: misteriosa ? 0.16 : 1 }}>
           <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
             style={{ position: "absolute",
               width: encaixe.ladoImagem, height: encaixe.ladoImagem,
-              left: (lado - encaixe.ladoImagem) / 2,
-              top: (lado - encaixe.ladoImagem) / 2 }}
+              left: 0, top: 0 }}
             resizeMode="cover" />
         </View>
       ) : (

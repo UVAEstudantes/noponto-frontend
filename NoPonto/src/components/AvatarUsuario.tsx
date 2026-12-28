@@ -6,7 +6,10 @@ import type {
   AvatarTipo,
 } from "@/src/services/perfilPublico";
 import { AVATAR_OPCAO_IMAGENS } from "./avatarOpcoesImagens";
-import { useImagemPrateleiraOrigem } from "@/src/features/prateleira/prateleiraAparelho";
+import {
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
 import {
   AvatarComBorda,
   nivelBordaResolvido,
@@ -22,12 +25,13 @@ import {
 // ou uma das cinco imagens NoPonto. A mesma imagem aparece no
 // seletor, nos comentários e no perfil.
 //
-// Tamanho fixo: o avatar visivel e sempre um circulo de diametro
-// exato (o tamanho pedido, ou o circulo do meio da moldura quando
-// tem borda), recortado redondo. A arte do site vem num quadrado
-// com cantos pretos e respiro em volta da cena; o encaixe amplia
-// pelo respiro e o recorte tira o canto, entao nunca aparece
-// avatar quadrado nem fundo vazando atras da moldura.
+// Tamanho fixo, geometria do catalogo v6 (canvas 768, centro
+// 384, disco de 450 = 0,5859375 da caixa, transparente fora):
+// com borda, avatar e moldura ocupam a mesma caixa quadrada, no
+// mesmo tamanho e centro, avatar atras e moldura por cima, sem
+// zoom de respiro e sem recorte extra. Sem borda, o disco visivel
+// mede o tamanho pedido. A reserva local (cena cheia) entra
+// recortada no mesmo disco.
 
 export default function AvatarUsuario({
   nome,
@@ -47,42 +51,69 @@ export default function AvatarUsuario({
   colecaoBorda?: ColecaoBordaPerfil;
 }) {
   const escolhaSalva = useEscolhaBordaPerfil();
+  const geometria = useGeometriaPadraoPrateleira();
   const { uri: avatarUri, sincronizada } = useImagemPrateleiraOrigem(
     `avatar-${avatarOpcao}`,
     AVATAR_OPCAO_IMAGENS[avatarOpcao],
   );
-  // Com borda, o circulo visivel e o do meio da moldura (60% da
-  // caixa externa); sem borda, e o tamanho pedido. Nos dois casos
-  // o desenho interno ja nasce nesse diametro, sem escala depois.
-  const diametro = nivelBorda
-    ? tamanho * GEOMETRIA_MOLDURA.externoAvatar * GEOMETRIA_MOLDURA.abertura
-    : tamanho;
-  const encaixe = encaixeAvatarSolto(diametro, sincronizada);
+  // Com borda, a caixa e a da moldura (externoAvatar x tamanho) e
+  // o disco visivel e 450/768 dela; sem borda, o disco e o
+  // tamanho pedido. Arte do site com borda: a imagem ocupa a
+  // caixa inteira da moldura, atras dela, sem recorte.
+  const caixaMoldura = tamanho * GEOMETRIA_MOLDURA.externoAvatar;
+  const fracaoDisco = geometria?.fracaoDisco ?? GEOMETRIA_MOLDURA.disco;
+  const diametro = nivelBorda ? caixaMoldura * fracaoDisco : tamanho;
+  const mesmaCaixa = !!nivelBorda && avatarTipo === "opcao" && sincronizada;
+  const encaixe = encaixeAvatarSolto(diametro, sincronizada, geometria);
   const avatar = (
     <View
       accessible
       accessibilityLabel={`Avatar de @${nome}`}
-      style={{
-        width: diametro,
-        height: diametro,
-        borderRadius: diametro / 2,
-        backgroundColor: avatarCor,
-        alignItems: "center",
-        justifyContent: "center",
-        overflow: "hidden",
-      }}
+      style={
+        mesmaCaixa
+          ? {
+              width: caixaMoldura,
+              height: caixaMoldura,
+              alignItems: "center",
+              justifyContent: "center",
+            }
+          : {
+              width: diametro,
+              height: diametro,
+              borderRadius: diametro / 2,
+              backgroundColor: avatarCor,
+              alignItems: "center",
+              justifyContent: "center",
+              // Arte do site ja vem em disco transparente: sem
+              // recorte extra. Reserva/iniciais recortam redondo.
+              overflow:
+                avatarTipo === "opcao" && sincronizada
+                  ? "visible"
+                  : "hidden",
+            }
+      }
     >
       {avatarTipo === "opcao" ? (
         <Image
           source={{ uri: avatarUri }}
           resizeMode="cover"
-          style={{
-            position: "absolute",
-            width: encaixe.ladoImagem,
-            height: encaixe.ladoImagem,
-            left: encaixe.deslocamento,
-            top: encaixe.deslocamento,
-          }}
+          style={
+            mesmaCaixa
+              ? {
+                  position: "absolute",
+                  width: caixaMoldura,
+                  height: caixaMoldura,
+                  left: 0,
+                  top: 0,
+                }
+              : {
+                  position: "absolute",
+                  width: encaixe.ladoImagem,
+                  height: encaixe.ladoImagem,
+                  left: encaixe.deslocamento,
+                  top: encaixe.deslocamento,
+                }
+          }
         />
       ) : (
         <Text

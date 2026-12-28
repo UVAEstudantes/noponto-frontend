@@ -8,7 +8,10 @@ import {
 } from "react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
-import { useImagemPrateleiraOrigem } from "@/src/features/prateleira/prateleiraAparelho";
+import {
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
 import { encaixeBanner } from "./geometriaMoldura";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
@@ -210,7 +213,8 @@ export function FundoBannerPerfil({
     codigoBannerPerfil(opcao.id),
     imagensInsignias[opcao.imagem],
   );
-  const encaixe = encaixeBanner(LADO_ARTE_BANNER, sincronizada);
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeBanner(LADO_ARTE_BANNER, sincronizada, geometria);
   const paleta = escuro
     ? resolverCorBannerPerfil(cor).escuro
     : resolverCorBannerPerfil(cor).claro;
@@ -253,13 +257,13 @@ export function FundoBannerPerfil({
           borderWidth: 3,
           borderColor: paleta.bordaArte,
           backgroundColor: paleta.fundoArte,
-          overflow: "hidden",
+          // Arte do site ja vem em disco transparente (708/768):
+          // sem recorte extra. Reserva local recorta no circulo.
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
         }}
       >
-        {/* Cena circular preenchendo o circulo fixo de 136: a arte
-            do site entra ampliada pelo respiro do canvas e
-            recortada pelo circulo, sem anel de fundo vazando; a
-            reserva local entra no mesmo circulo. */}
+        {/* Disco do banner preenchendo o circulo fixo de 136,
+            centrado; reserva local no mesmo circulo visivel. */}
         <Image
           source={{ uri: bannerUri }}
           accessibilityIgnoresInvertColors
