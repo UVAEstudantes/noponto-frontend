@@ -128,7 +128,7 @@ export function interpretarCatalogoPrateleira(
     const altura = inteiro(item.altura, 1, 8000) ?? 512;
     if (
       !codigo ||
-      !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(codigo) ||
+      !/^[a-z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*$/.test(codigo) ||
       codigos.has(codigo) ||
       !nome ||
       !colecao ||
@@ -145,8 +145,12 @@ export function interpretarCatalogoPrateleira(
 
     // Link relativo ao catálogo, resolvido e conferido: precisa cair
     // dentro de assets/<tipo>/ do próprio site e bater com o formato.
-    const linkBruto = texto(item.link, 300);
+    const linkBruto = texto(item.link, 3000000);
     if (!linkBruto) continue;
+    if (linkBruto.startsWith("data:image/webp;base64,") && formato === "webp") {
+      itens.push({ codigo, nome, tipo, nivel, colecao, versao, link: linkBruto, ativo: true, formato, largura, altura });
+      continue;
+    }
     let link: string;
     try {
       link = new URL(linkBruto, URL_CATALOGO_PRATELEIRA).toString();
