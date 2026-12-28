@@ -25,7 +25,11 @@ export type TipoPrateleira =
   | "banner"
   | "moldura-perfil"
   | "moldura-conquista"
-  | "insignia";
+  | "insignia"
+  // Fundo do card de compartilhar perfil, um por estilo, nos
+  // codigos do catalogo v6 (ver CODIGOS_FUNDO_CARD abaixo). Sem
+  // o fundo sincronizado, o card usa o cenario desenhado no app.
+  | "fundo-card";
 
 export const TIPOS_PRATELEIRA: TipoPrateleira[] = [
   "avatar",
@@ -33,6 +37,7 @@ export const TIPOS_PRATELEIRA: TipoPrateleira[] = [
   "moldura-perfil",
   "moldura-conquista",
   "insignia",
+  "fundo-card",
 ];
 
 export type FormatoPrateleira = "svg" | "png" | "webp";
@@ -52,10 +57,51 @@ export type ItemPrateleira = {
   altura: number;
 };
 
+/**
+ * Geometria padrao das artes, como o site publica em
+ * `geometriaPadrao` (catalogo v6: canvas 768, centro 384,384,
+ * disco do avatar/insignia e abertura das molduras com 450px,
+ * disco do banner com 708px). As fracoes sao derivadas aqui para
+ * quem desenha nao refazer a conta em cada tela.
+ */
+export type GeometriaPadraoPrateleira = {
+  canvasQuadrado: number;
+  centroX: number;
+  centroY: number;
+  diametroAbertura: number;
+  diametroDisco: number;
+  diametroDiscoBanner: number;
+  fracaoAbertura: number;
+  fracaoDisco: number;
+  fracaoCentroX: number;
+  fracaoCentroY: number;
+  fracaoDiscoBanner: number;
+};
+
 export type CatalogoPrateleira = {
   versaoCatalogo: number;
   itens: ItemPrateleira[];
+  /** Ausente em catalogo antigo: vale o padrao embutido no app. */
+  geometriaPadrao?: GeometriaPadraoPrateleira;
 };
+
+/**
+ * Codigo do fundo do card por estilo do card de compartilhar,
+ * exatamente como publicado no catalogo v6. Os ids internos dos
+ * estilos (mapa, rio, noite, rota) nao sao os sufixos do site.
+ */
+export const CODIGOS_FUNDO_CARD: Record<string, string> = {
+  mapa: "fundo-card-mapa-escuro",
+  rio: "fundo-card-rio-claro",
+  classico: "fundo-card-classico",
+  noite: "fundo-card-onibus-noite",
+  medalha: "fundo-card-medalha",
+  rota: "fundo-card-rota-rio",
+};
+
+export function codigoFundoCard(estilo: string): string {
+  return CODIGOS_FUNDO_CARD[estilo] ?? `fundo-card-${estilo}`;
+}
 
 /** Arquivo já baixado neste aparelho, por código do item. */
 export type ArquivoCachePrateleira = {
@@ -82,6 +128,86 @@ function texto(valor: unknown, maximo: number): string | null {
   return limpo && limpo.length <= maximo ? limpo : null;
 }
 
+function parNumerico(valor: unknown): [number, number] | null {
+  if (!Array.isArray(valor) || valor.length !== 2) return null;
+  const [a, b] = valor;
+  return typeof a === "number" &&
+    typeof b === "number" &&
+    Number.isFinite(a) &&
+    Number.isFinite(b) &&
+    a > 0 &&
+    b > 0
+    ? [a, b]
+    : null;
+}
+
+function numeroPositivo(valor: unknown): number | null {
+  return typeof valor === "number" && Number.isFinite(valor) && valor > 0
+    ? valor
+    : null;
+}
+
+function campoObjeto(valor: unknown, campo: string): unknown {
+  return valor && typeof valor === "object" && !Array.isArray(valor)
+    ? (valor as Record<string, unknown>)[campo]
+    : undefined;
+}
+
+/**
+ * Le a `geometriaPadrao` do catalogo por whitelist. Qualquer
+ * campo fora do esperado descarta a geometria inteira (o app cai
+ * no padrao v6 embutido), nunca derruba o catalogo: arte nova com
+ * geometria estranha nao pode quebrar a prateleira.
+ */
+export function interpretarGeometriaPadrao(
+  valor: unknown,
+): GeometriaPadraoPrateleira | undefined {
+  const canvas = parNumerico(campoObjeto(valor, "canvasQuadrado"));
+  const centro = parNumerico(campoObjeto(valor, "centro"));
+  if (!canvas || canvas[0] !== canvas[1] || !centro) return undefined;
+  const lado = canvas[0];
+  const abertura =
+    numeroPositivo(
+      campoObjeto(campoObjeto(valor, "molduraPerfil"), "diametroAbertura"),
+    ) ??
+    numeroPositivo(
+      campoObjeto(campoObjeto(valor, "molduraConquista"), "diametroAbertura"),
+    );
+  const disco =
+    numeroPositivo(campoObjeto(campoObjeto(valor, "avatar"), "diametroDisco")) ??
+    numeroPositivo(
+      campoObjeto(campoObjeto(valor, "insignia"), "diametroDisco"),
+    );
+  const discoBanner = numeroPositivo(
+    campoObjeto(campoObjeto(valor, "banner"), "diametroDisco"),
+  );
+  if (!abertura || !disco || !discoBanner) return undefined;
+  // Centro dentro do canvas e discos menores que o canvas: fora
+  // disso a geometria nao descreve o encaixe de mesma caixa.
+  if (
+    centro[0] > lado ||
+    centro[1] > lado ||
+    abertura > lado ||
+    disco > lado ||
+    discoBanner > lado
+  ) {
+    return undefined;
+  }
+  return {
+    canvasQuadrado: lado,
+    centroX: centro[0],
+    centroY: centro[1],
+    diametroAbertura: abertura,
+    diametroDisco: disco,
+    diametroDiscoBanner: discoBanner,
+    fracaoAbertura: abertura / lado,
+    fracaoDisco: disco / lado,
+    fracaoCentroX: centro[0] / lado,
+    fracaoCentroY: centro[1] / lado,
+    fracaoDiscoBanner: discoBanner / lado,
+  };
+}
+
 function inteiro(valor: unknown, minimo: number, maximo: number): number | null {
   return typeof valor === "number" &&
     Number.isInteger(valor) &&
@@ -101,7 +227,11 @@ export function interpretarCatalogoPrateleira(
   valor: unknown,
 ): CatalogoPrateleira | null {
   if (!valor || typeof valor !== "object" || Array.isArray(valor)) return null;
-  const bruto = valor as { versaoCatalogo?: unknown; itens?: unknown };
+  const bruto = valor as {
+    versaoCatalogo?: unknown;
+    itens?: unknown;
+    geometriaPadrao?: unknown;
+  };
   const versaoCatalogo = inteiro(bruto.versaoCatalogo, 1, 100000);
   if (versaoCatalogo === null || !Array.isArray(bruto.itens)) return null;
 
@@ -177,7 +307,11 @@ export function interpretarCatalogoPrateleira(
       altura,
     });
   }
-  return itens.length ? { versaoCatalogo, itens } : null;
+  if (!itens.length) return null;
+  const geometriaPadrao = interpretarGeometriaPadrao(bruto.geometriaPadrao);
+  return geometriaPadrao
+    ? { versaoCatalogo, itens, geometriaPadrao }
+    : { versaoCatalogo, itens };
 }
 
 /** Nome do arquivo em cache: código + versão, nunca o nome do site. */

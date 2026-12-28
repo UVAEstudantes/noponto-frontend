@@ -35,11 +35,14 @@ import {
 } from "./sincronizarConquistas";
 import { assinarMudancaSessaoConta } from "@/src/features/perfil/sessaoContaEventos";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
+import { MOLDURAS_CONQUISTA } from "@/src/features/perfil/bordasImagens";
+import { encaixeCirculoMoldura } from "@/src/features/perfil/geometriaMoldura";
 import {
-  GEOMETRIA_MOLDURA_CONQUISTA,
-  MOLDURAS_CONQUISTA,
-} from "@/src/features/perfil/bordasImagens";
-import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
+  uriPrateleira,
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
 
 export function codigoMolduraConquista(trofeu: Trofeu): string {
   const id = trofeu.id;
@@ -143,10 +146,17 @@ function mostrarToastCelebracao(trofeu: Trofeu) {
     titulo: trofeu.nome,
     descricao: `${faixa.rotulo} · +${trofeu.xp} XP`,
     duracaoMs: 15000,
+    // Mesma arte sincronizada da grade; reserva local so sem site.
     imagemEsquerdaUri: trofeu.imagem
-      ? imagensInsignias[trofeu.imagem]
+      ? (uriPrateleira(`insignia-${trofeu.imagem}`) ??
+        imagensInsignias[trofeu.imagem])
       : undefined,
-    contornoEsquerdaUri: molduraConquista(trofeu),
+    imagemEsquerdaSincronizada: trofeu.imagem
+      ? !!uriPrateleira(`insignia-${trofeu.imagem}`)
+      : false,
+    contornoEsquerdaUri:
+      uriPrateleira(`moldura-conquista-${codigoMolduraConquista(trofeu)}`) ??
+      molduraConquista(trofeu),
   });
 }
 
@@ -254,12 +264,12 @@ export function TagNivel({
 }
 
 
-// Arte da insignia: imagem circular da conquista dentro da moldura
-// da categoria. Todas as molduras tem a mesma geometria padrao
-// (GEOMETRIA_MOLDURA_CONQUISTA: mesmo centro e mesmo diametro de
-// abertura em qualquer tamanho), entao a imagem entra sempre do
-// mesmo tamanho, sob a borda interna, sem vazar nem deixar anel
-// vazio. Oculta anima degrade na
+// Arte da insignia dentro da moldura da categoria, geometria
+// v6 (geometriaMoldura): canvas 768, centro 384, disco/abertura
+// de 450 (0,5859375 da caixa, centro 0,5/0,5). Arte do site e
+// moldura na mesma caixa quadrada, mesmo tamanho e centro,
+// insignia atras e moldura por cima, sem zoom nem recorte extra;
+// a reserva local entra recortada no mesmo disco visivel. Oculta anima degrade na
 // borda (quadros de cor em crossfade), salvo movimento reduzido.
 // Ciclo unico compartilhado por todas as bordas ocultas: uma so
 // animacao nativa para a grade inteira, em vez de uma por insignia.
@@ -289,11 +299,16 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
     if (oculta && !reduzido) garantirCicloOculto();
   }, [oculta, reduzido]);
   const imagemLocal = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
-  const imagem = useImagemPrateleira(trofeu.imagem ? `insignia-${trofeu.imagem}` : undefined, imagemLocal);
+  const { uri: imagem, sincronizada } = useImagemPrateleiraOrigem(
+    trofeu.imagem ? `insignia-${trofeu.imagem}` : undefined,
+    imagemLocal,
+  );
   const molduraUri = useImagemPrateleira(`moldura-conquista-${codigoMolduraConquista(trofeu)}`, molduraConquista(trofeu));
-  const lado = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.imagem;
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeCirculoMoldura(tamanho, sincronizada, geometria);
+  const lado = encaixe.diametro;
   const esquerda = (tamanho - lado) / 2;
-  const topo = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.centroY - lado / 2;
+  const topo = (tamanho - lado) / 2;
   const misteriosa = oculta && !conquistado;
   const contorno = (uri: string, opacidade?: Animated.AnimatedInterpolation<number>) => (
     <Animated.Image source={{ uri }} accessibilityIgnoresInvertColors
@@ -309,11 +324,18 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
       shadowOffset: { width: 0, height: tamanho * 0.045 }, elevation: 5,
     }}>
       {imagem ? (
-        <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
-          style={{ position: "absolute", width: lado, height: lado,
-            left: esquerda, top: topo, borderRadius: lado / 2,
-            opacity: misteriosa ? 0.16 : 1 }}
-          resizeMode="cover" />
+        <View style={{ position: "absolute",
+          width: encaixe.ladoImagem, height: encaixe.ladoImagem,
+          left: encaixe.esquerda, top: encaixe.topo,
+          borderRadius: encaixe.semRecorte ? 0 : lado / 2,
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
+          opacity: misteriosa ? 0.16 : 1 }}>
+          <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
+            style={{ position: "absolute",
+              width: encaixe.ladoImagem, height: encaixe.ladoImagem,
+              left: 0, top: 0 }}
+            resizeMode="cover" />
+        </View>
       ) : (
         <View style={{ position: "absolute", width: lado, height: lado,
           left: esquerda, top: topo, borderRadius: lado / 2,

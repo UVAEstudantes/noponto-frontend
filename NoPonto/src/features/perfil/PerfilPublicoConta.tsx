@@ -67,6 +67,7 @@ import {
   BarraNivel,
   DestaqueConquistas,
   TagNivel,
+  codigoMolduraConquista,
   molduraConquista,
   useEstadoConquistas,
 } from "@/src/features/conquistas/ResumoConquistas";
@@ -85,6 +86,7 @@ import {
 import {
   BANNERS_PERFIL,
   CabecalhoPerfilBanner,
+  codigoBannerPerfil,
   CHAVE_BANNER_PERFIL,
   CHAVE_COR_BANNER_PERFIL,
   CORES_BANNER_PERFIL,
@@ -102,6 +104,13 @@ import {
   type DadosPerfilCompartilhavel,
   type EstiloCartaoPerfil,
 } from "./compartilharPerfil";
+import {
+  uriPrateleira,
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleiraOrigem,
+  useVersaoPrateleira,
+} from "@/src/features/prateleira/prateleiraAparelho";
+import { encaixeBanner } from "./geometriaMoldura";
 
 // O banner mora no ConteudoPerfil (compartilhado com o perfil
 // publico de outra pessoa); reexportado aqui para quem ja importava
@@ -314,8 +323,84 @@ function LinhaChave({
 // escolhido no perfil publico. Sem conta ou offline, a escolha
 // fica neste aparelho e vai na proxima sincronizacao.
 
+
+// Previas do editor na arte sincronizada do site (prateleira),
+// com a reserva local so enquanto nao sincronizou: trocar a arte
+// no site muda o seletor sem APK, igual ao perfil e ao card.
+function PreviaMolduraPerfil({
+  nivel,
+  colecao,
+}: {
+  nivel: number;
+  colecao: "a" | "b";
+}) {
+  const { uri } = useImagemPrateleiraOrigem(
+    `moldura-perfil-${colecao}-${nivel}`,
+    imagemBordaPerfil(nivel, colecao),
+  );
+  return (
+    <Image
+      source={{ uri }}
+      accessibilityIgnoresInvertColors
+      style={{ width: 64, height: 64 }}
+      resizeMode="contain"
+    />
+  );
+}
+
+function PreviaBannerPerfil({
+  opcao,
+}: {
+  opcao: (typeof BANNERS_PERFIL)[number];
+}) {
+  const { uri, sincronizada } = useImagemPrateleiraOrigem(
+    codigoBannerPerfil(opcao.id),
+    imagensInsignias[opcao.imagem],
+  );
+  // Mesmo enquadramento do cabecalho, arte do site (editar
+  // perfil le a prateleira sincronizada): disco de 708/768
+  // preenchendo o circulo fixo, sem recorte extra.
+  const diametro = 62;
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeBanner(diametro, sincronizada, geometria);
+  return (
+    <View
+      style={{
+        height: 68,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          width: diametro,
+          height: diametro,
+          borderRadius: diametro / 2,
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
+        }}
+      >
+        <Image
+          source={{ uri }}
+          accessibilityIgnoresInvertColors
+          style={{
+            position: "absolute",
+            width: encaixe.ladoImagem,
+            height: encaixe.ladoImagem,
+            left: encaixe.deslocamento,
+            top: encaixe.deslocamento,
+          }}
+          resizeMode="cover"
+        />
+      </View>
+    </View>
+  );
+}
+
 export default function PerfilPublicoConta() {
   const { cores, texto, secundario, card, escuro } = useVisualDemo();
+  // Rele as artes do site quando a prateleira sincroniza, para o
+  // editor e os dados do card trocarem da reserva para o site.
+  useVersaoPrateleira();
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvo, setSalvo] = useState<PerfilPublico>(PERFIL_PUBLICO_PADRAO);
@@ -540,7 +625,12 @@ export default function PerfilPublicoConta() {
     avatarCor: salvo.avatarCor,
     avatarOpcao: salvo.avatarOpcao,
     avatarImagem: imagemOpcaoAvatar ?? null,
-    bannerImagem: imagensInsignias[bannerCompartilhar.imagem],
+    bannerImagem:
+      uriPrateleira(codigoBannerPerfil(bannerCompartilhar.id)) ??
+      imagensInsignias[bannerCompartilhar.imagem],
+    bannerSincronizada: !!uriPrateleira(
+      codigoBannerPerfil(bannerCompartilhar.id),
+    ),
     corBanner,
     nivel: nivelCompartilhar.atual.nivel,
     tituloNivel: nivelCompartilhar.atual.titulo,
@@ -556,8 +646,17 @@ export default function PerfilPublicoConta() {
       .map((trofeu) => ({
         nome: trofeu.nome,
         xp: trofeu.xp,
-        imagem: trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined,
-        contorno: molduraConquista(trofeu),
+        imagem: trofeu.imagem
+          ? (uriPrateleira(`insignia-${trofeu.imagem}`) ??
+            imagensInsignias[trofeu.imagem])
+          : undefined,
+        imagemSincronizada: trofeu.imagem
+          ? !!uriPrateleira(`insignia-${trofeu.imagem}`)
+          : false,
+        contorno:
+          uriPrateleira(
+            `moldura-conquista-${codigoMolduraConquista(trofeu)}`,
+          ) ?? molduraConquista(trofeu),
       })),
     escuro,
     cores,
@@ -1285,13 +1384,9 @@ export default function PerfilPublicoConta() {
                         opacity: desbloqueada ? 1 : 0.45,
                       }}
                     >
-                      <Image
-                        source={{
-                          uri: imagemBordaPerfil(nivelOpcao.nivel, colecao),
-                        }}
-                        accessibilityIgnoresInvertColors
-                        style={{ width: 64, height: 64 }}
-                        resizeMode="contain"
+                      <PreviaMolduraPerfil
+                        nivel={nivelOpcao.nivel}
+                        colecao={colecao}
                       />
                       <Text
                         numberOfLines={2}
@@ -1346,10 +1441,7 @@ export default function PerfilPublicoConta() {
                   style={{ width: "31%", borderRadius: 14, overflow: "hidden",
                     borderWidth: 3, borderColor: escolhida ? paletaPrevia.bordaArte : "transparent",
                     backgroundColor: paletaPrevia.fundo }}>
-                  {/* Previa no mesmo enquadramento do banner: cena
-                      circular inteira, sem corte nem ampliacao. */}
-                  <Image source={{ uri: imagensInsignias[opcao.imagem] }} accessibilityIgnoresInvertColors
-                    style={{ width: "100%", height: 68 }} resizeMode="contain" />
+                  <PreviaBannerPerfil opcao={opcao} />
                   <Text style={[secundario, { fontSize: 11, textAlign: "center", paddingVertical: 4,
                     fontWeight: escolhida ? "800" : "600" }]}>{opcao.rotulo}</Text>
                 </PressablePadrao>

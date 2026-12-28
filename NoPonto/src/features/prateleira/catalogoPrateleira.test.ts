@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  codigoFundoCard,
   interpretarCatalogoPrateleira,
   nomeArquivoCache,
   planejarSincronizacao,
@@ -113,4 +114,76 @@ test("svg seguro: desenho entra, script e referência externa não", () => {
   assert.equal(svgSeguro("<svg><script>alert(1)</script></svg>"), false);
   assert.equal(svgSeguro('<svg><image href="https://exemplo.com/x.png"/></svg>'), false);
   assert.equal(svgSeguro("não é svg"), false);
+});
+
+test("catálogo: fundo do card entra pelo tipo fundo-card", () => {
+  const catalogo = interpretarCatalogoPrateleira({
+    versaoCatalogo: 6,
+    itens: [
+      {
+        codigo: "fundo-card-classico",
+        nome: "Fundo clássico do card",
+        tipo: "fundo-card",
+        nivel: 1,
+        colecao: "card",
+        versao: 1,
+        link: "assets/fundo-card/classico.webp",
+        ativo: true,
+        formato: "webp",
+        largura: 1620,
+        altura: 1080,
+      },
+    ],
+  });
+  assert.deepEqual(
+    catalogo?.itens.map((item) => item.codigo),
+    ["fundo-card-classico"],
+  );
+});
+
+test("catálogo v6: geometriaPadrao é lida com as frações exatas", () => {
+  const catalogo = interpretarCatalogoPrateleira({
+    versaoCatalogo: 6,
+    geometriaPadrao: {
+      canvasQuadrado: [768, 768],
+      centro: [384, 384],
+      molduraPerfil: { diametroAbertura: 450, raioAbertura: 225, centroAbertura: [384, 384] },
+      molduraConquista: { diametroAbertura: 450, raioAbertura: 225, centroAbertura: [384, 384] },
+      avatar: { diametroDisco: 450, raioDisco: 225, centroDisco: [384, 384], formatoDisco: "circulo" },
+      insignia: { diametroDisco: 450, raioDisco: 225, centroDisco: [384, 384], formatoDisco: "circulo" },
+      banner: { diametroDisco: 708, centroDisco: [384, 384] },
+      fundoCard: { canvas: [1620, 1080], proporcao: "3:2" },
+    },
+    itens: [itemSite],
+  });
+  const geometria = catalogo?.geometriaPadrao;
+  assert.equal(geometria?.canvasQuadrado, 768);
+  assert.equal(geometria?.centroX, 384);
+  assert.equal(geometria?.centroY, 384);
+  assert.equal(geometria?.diametroAbertura, 450);
+  assert.equal(geometria?.diametroDisco, 450);
+  assert.equal(geometria?.fracaoAbertura, 0.5859375);
+  assert.equal(geometria?.fracaoDisco, 0.5859375);
+  assert.equal(geometria?.fracaoCentroX, 0.5);
+  assert.equal(geometria?.fracaoCentroY, 0.5);
+  assert.equal(geometria?.fracaoDiscoBanner, 708 / 768);
+});
+
+test("geometriaPadrao inválida não derruba o catálogo", () => {
+  const catalogo = interpretarCatalogoPrateleira({
+    versaoCatalogo: 6,
+    geometriaPadrao: { canvasQuadrado: [768, 512], centro: [384, 384] },
+    itens: [itemSite],
+  });
+  assert.equal(catalogo?.itens.length, 1);
+  assert.equal(catalogo?.geometriaPadrao, undefined);
+});
+
+test("fundo do card: códigos do catálogo v6 por estilo", () => {
+  assert.equal(codigoFundoCard("mapa"), "fundo-card-mapa-escuro");
+  assert.equal(codigoFundoCard("rio"), "fundo-card-rio-claro");
+  assert.equal(codigoFundoCard("classico"), "fundo-card-classico");
+  assert.equal(codigoFundoCard("noite"), "fundo-card-onibus-noite");
+  assert.equal(codigoFundoCard("medalha"), "fundo-card-medalha");
+  assert.equal(codigoFundoCard("rota"), "fundo-card-rota-rio");
 });

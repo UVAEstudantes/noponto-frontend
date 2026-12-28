@@ -8,7 +8,11 @@ import {
 } from "react-native";
 import { useVisualDemo } from "@/src/components/demo/InterfaceDemo";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
-import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
+import {
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
+import { encaixeBanner } from "./geometriaMoldura";
 import { iniciaisPerfil, PerfilLocal } from "./perfilLocal";
 import { apresentarIdentidadeLinha } from "@/src/services/searchPresentation";
 import SeloTuristica from "@/src/components/seloTuristica";
@@ -40,6 +44,19 @@ export const BANNERS_PERFIL = [
   { id: "farol", rotulo: "Farol", imagem: "vigilante" },
 ] as const;
 export type BannerPerfilId = (typeof BANNERS_PERFIL)[number]["id"];
+
+// Codigo do banner na prateleira do site. Editar perfil, cabecalho
+// e card de compartilhar leem a arte sincronizada por este codigo;
+// a reserva local (imagensInsignias) so entra sem site/cache.
+export function codigoBannerPerfil(id: BannerPerfilId): string {
+  return {
+    baia: "banner-barcas",
+    ceu: "banner-ceuNota5",
+    busao: "banner-onibus",
+    trilhos: "banner-trem",
+    farol: "banner-porSolBaia",
+  }[id];
+}
 
 // Cor do fundo do banner, escolhida junto da arte em Editar
 // perfil. Cada cor tem par claro/escuro proprio (fundo, mancha
@@ -192,8 +209,12 @@ export function FundoBannerPerfil({
   const { escuro } = useVisualDemo();
   const opcao =
     BANNERS_PERFIL.find((b) => b.id === banner) ?? BANNERS_PERFIL[0];
-  const codigoBanner = { baia: "banner-barcas", ceu: "banner-ceuNota5", busao: "banner-onibus", trilhos: "banner-trem", farol: "banner-porSolBaia" }[opcao.id];
-  const bannerUri = useImagemPrateleira(codigoBanner, imagensInsignias[opcao.imagem]);
+  const { uri: bannerUri, sincronizada } = useImagemPrateleiraOrigem(
+    codigoBannerPerfil(opcao.id),
+    imagensInsignias[opcao.imagem],
+  );
+  const geometria = useGeometriaPadraoPrateleira();
+  const encaixe = encaixeBanner(LADO_ARTE_BANNER, sincronizada, geometria);
   const paleta = escuro
     ? resolverCorBannerPerfil(cor).escuro
     : resolverCorBannerPerfil(cor).claro;
@@ -236,15 +257,24 @@ export function FundoBannerPerfil({
           borderWidth: 3,
           borderColor: paleta.bordaArte,
           backgroundColor: paleta.fundoArte,
-          overflow: "hidden",
+          // Arte do site ja vem em disco transparente (708/768):
+          // sem recorte extra. Reserva local recorta no circulo.
+          overflow: encaixe.semRecorte ? "visible" : "hidden",
         }}
       >
-        {/* Quadro quadrado igual a arte: cover nao corta nada da cena. */}
+        {/* Disco do banner preenchendo o circulo fixo de 136,
+            centrado; reserva local no mesmo circulo visivel. */}
         <Image
           source={{ uri: bannerUri }}
           accessibilityIgnoresInvertColors
           accessible={false}
-          style={{ width: "100%", height: "100%" }}
+          style={{
+            position: "absolute",
+            width: encaixe.ladoImagem,
+            height: encaixe.ladoImagem,
+            left: encaixe.deslocamento,
+            top: encaixe.deslocamento,
+          }}
           resizeMode="cover"
         />
       </View>

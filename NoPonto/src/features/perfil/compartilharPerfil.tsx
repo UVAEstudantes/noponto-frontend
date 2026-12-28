@@ -23,6 +23,20 @@ import {
   resolverCorBannerPerfil,
   type CorBannerPerfilId,
 } from "./ConteudoPerfil";
+import {
+  GEOMETRIA_MOLDURA,
+  GEOMETRIA_PADRAO_V6,
+  encaixeBanner,
+  encaixeCirculoMoldura,
+  type GeometriaPadraoPrateleira,
+} from "./geometriaMoldura";
+import { codigoFundoCard } from "@/src/features/prateleira/catalogoPrateleira";
+import {
+  uriPrateleira,
+  useGeometriaPadraoPrateleira,
+  useImagemPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
 
 // Compartilhar perfil e o proprio NoPonto com imagem: os cards sao
 // desenhados em SVG (react-native-svg, ja no app), rasterizados
@@ -69,6 +83,9 @@ export type DestaqueCompartilhavel = {
   nome: string;
   xp?: number;
   imagem?: string;
+  // Imagem vinda da prateleira do site (geometria v6): entra na
+  // mesma caixa do contorno, sem zoom nem recorte extra.
+  imagemSincronizada?: boolean;
   contorno?: string;
 };
 
@@ -84,6 +101,7 @@ export type DadosPerfilCompartilhavel = {
   // iniciais.
   avatarImagem?: string | null;
   bannerImagem?: string;
+  bannerSincronizada?: boolean;
   // Cor do banner escolhida em Editar perfil; sem ela, dourado.
   corBanner?: CorBannerPerfilId;
   nivel: number;
@@ -151,15 +169,22 @@ const APELIDOS_AVATAR: Record<string, string> = {
   dooutroladodabaia: "barcas",
 };
 
-function resolverImagemAvatar(dados: DadosPerfilCompartilhavel): string | null {
+function resolverImagemAvatar(
+  dados: DadosPerfilCompartilhavel,
+): { uri: string; sincronizada: boolean } | null {
   if (dados.avatarTipo !== "opcao") return null;
-  // A foto escolhida e a mesma do seletor/comentarios/perfil
-  // (AVATAR_OPCAO_IMAGENS pelo codigo salvo). Casar o codigo com
-  // insignia de mesmo nome trocava a foto por outra cena.
+  // A foto escolhida e a mesma do seletor/comentarios/perfil, na
+  // arte sincronizada do site quando houver (mesmo codigo da
+  // prateleira); a reserva local so entra sem site/cache. Casar o
+  // codigo com insignia de mesmo nome trocava a foto por outra cena.
+  const doSite = dados.avatarOpcao
+    ? uriPrateleira(`avatar-${dados.avatarOpcao}`)
+    : undefined;
+  if (doSite) return { uri: doSite, sincronizada: true };
   const escolhida =
     dados.avatarOpcao &&
     (AVATAR_OPCAO_IMAGENS as Record<string, string>)[dados.avatarOpcao];
-  if (escolhida) return escolhida;
+  if (escolhida) return { uri: escolhida, sincronizada: false };
   const candidatas = [dados.avatarImagem, dados.avatarOpcao].filter(
     (v): v is string => !!v,
   );
@@ -170,11 +195,13 @@ function resolverImagemAvatar(dados: DadosPerfilCompartilhavel): string | null {
     ]),
   );
   for (const candidata of candidatas) {
-    if (/^(data:|https?:|file:)/.test(candidata)) return candidata;
+    if (/^(data:|https?:|file:)/.test(candidata))
+      return { uri: candidata, sincronizada: false };
     const apelido = APELIDOS_AVATAR[normalizarChave(candidata)];
-    if (apelido && imagensInsignias[apelido]) return imagensInsignias[apelido];
+    if (apelido && imagensInsignias[apelido])
+      return { uri: imagensInsignias[apelido], sincronizada: false };
     const direta = porChaveNormalizada.get(normalizarChave(candidata));
-    if (direta) return direta;
+    if (direta) return { uri: direta, sincronizada: false };
   }
   return null;
 }
@@ -437,7 +464,8 @@ type ContextoCartao = {
   };
   nomeExibido: string;
   rotuloNivel: string;
-  imagemAvatar: string | null;
+  imagemAvatar: { uri: string; sincronizada: boolean } | null;
+  geometria: GeometriaPadraoPrateleira;
   destaques: DestaqueCompartilhavel[];
   fracao: number;
   linkCurto: string;
@@ -446,10 +474,12 @@ type ContextoCartao = {
 function contextoCartao(
   dados: DadosPerfilCompartilhavel,
   id: string,
+  geometria: GeometriaPadraoPrateleira = GEOMETRIA_PADRAO_V6,
 ): ContextoCartao {
   return {
     dados,
     id,
+    geometria,
     paletaBanner: dados.escuro
       ? resolverCorBannerPerfil(dados.corBanner).escuro
       : resolverCorBannerPerfil(dados.corBanner).claro,
@@ -477,9 +507,22 @@ function AvatarCartao({
 }) {
   const { dados, id, imagemAvatar, paletaBanner } = ctx;
   const escolhaBorda = useEscolhaBordaPerfil();
-  // Mesmo encaixe do AvatarComBorda do perfil: a moldura mede
-  // 1,34x o diametro da foto e a foto ocupa a abertura interna,
-  // sem anel extra vazando por tras da arte.
+  const nivelBorda = nivelBordaResolvido(escolhaBorda, dados.nivel);
+  const { uri: bordaUri } = useImagemPrateleiraOrigem(
+    `moldura-perfil-${escolhaBorda.colecao}-${nivelBorda}`,
+    imagemBordaPerfil(nivelBorda, escolhaBorda.colecao),
+  );
+  // Geometria v6 (geometriaMoldura): disco/abertura de 450/768
+  // da caixa, centro em 0,5/0,5. Avatar do site e moldura na
+  // mesma caixa quadrada, mesmo tamanho e centro, avatar atras e
+  // moldura por cima, sem zoom de respiro e sem recorte extra.
+  // Reserva local entra recortada no disco visivel.
+  const caixaMoldura = (raio * 2) / ctx.geometria.fracaoAbertura;
+  const encaixe = encaixeCirculoMoldura(
+    caixaMoldura,
+    !!imagemAvatar?.sincronizada,
+    ctx.geometria,
+  );
   return (
     <G>
       <Ellipse cx={cx} cy={cy + raio * 1.3} rx={raio * 1.02} ry={20} fill="#000000" opacity={0.16} />
@@ -487,13 +530,13 @@ function AvatarCartao({
         <>
           <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundo} />
           <SvgImage
-            href={imagemAvatar}
-            x={cx - raio}
-            y={cy - raio}
-            width={raio * 2}
-            height={raio * 2}
+            href={imagemAvatar.uri}
+            x={cx - caixaMoldura / 2 + encaixe.esquerda}
+            y={cy - caixaMoldura / 2 + encaixe.topo}
+            width={encaixe.ladoImagem}
+            height={encaixe.ladoImagem}
             preserveAspectRatio="xMidYMid slice"
-            clipPath={`url(#${id}-avatar)`}
+            clipPath={encaixe.semRecorte ? undefined : `url(#${id}-avatar)`}
           />
         </>
       ) : (
@@ -511,8 +554,10 @@ function AvatarCartao({
           </SvgText>
         </>
       )}
-      <SvgImage href={imagemBordaPerfil(nivelBordaResolvido(escolhaBorda, dados.nivel), escolhaBorda.colecao)}
-        x={cx - raio * 1.34} y={cy - raio * 1.34} width={raio * 2.68} height={raio * 2.68}
+      <SvgImage href={bordaUri}
+        x={cx - caixaMoldura / 2}
+        y={cy - caixaMoldura / 2}
+        width={caixaMoldura} height={caixaMoldura}
         preserveAspectRatio="xMidYMid meet" />
     </G>
   );
@@ -535,15 +580,24 @@ function ArteBannerCartao({
       <Circle cx={cx} cy={cy} r={raio + 10} fill="#FFFFFF" />
       <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundoArte} />
       {dados.bannerImagem ? (
-        <SvgImage
-          href={dados.bannerImagem}
-          x={cx - raio}
-          y={cy - raio}
-          width={raio * 2}
-          height={raio * 2}
-          preserveAspectRatio="xMidYMid slice"
-          clipPath={`url(#${id}-banner)`}
-        />
+        (() => {
+          const encaixe = encaixeBanner(
+            raio * 2,
+            !!dados.bannerSincronizada,
+            ctx.geometria,
+          );
+          return (
+            <SvgImage
+              href={dados.bannerImagem}
+              x={cx - raio + encaixe.deslocamento}
+              y={cy - raio + encaixe.deslocamento}
+              width={encaixe.ladoImagem}
+              height={encaixe.ladoImagem}
+              preserveAspectRatio="xMidYMid slice"
+              clipPath={encaixe.semRecorte ? undefined : `url(#${id}-banner)`}
+            />
+          );
+        })()
       ) : (
         <SvgText
           x={cx}
@@ -662,8 +716,8 @@ function DefsCartao({
             <ClipPath key={i} id={`${id}-destaque${i}`}>
               <Circle
                 cx={destaques.centros[i]}
-                cy={destaques.topo + destaques.tamanho * 0.438}
-                r={(destaques.tamanho * 0.644) / 2}
+                cy={destaques.topo + destaques.tamanho / 2}
+                r={(destaques.tamanho * ctx.geometria.fracaoAbertura) / 2}
               />
             </ClipPath>
           ))
@@ -761,7 +815,9 @@ const PALETAS_CARTAO: Record<EstiloCartaoPerfil, PaletaCartao> = {
 // entao foto, destaques e QR nunca mudam de tamanho entre eles.
 const AVATAR_CX = 268;
 const AVATAR_CY = 292;
-const AVATAR_RAIO = 148;
+// Raio do disco visivel: a caixa da moldura continua com o
+// tamanho de antes (397) e o disco mede 450/768 dela (v6).
+const AVATAR_RAIO = (397 * GEOMETRIA_MOLDURA.abertura) / 2;
 const CHIP_LARGURA = 452;
 const CHIP_ALTURA = 196;
 const CHIP_TOPO = 620;
@@ -802,8 +858,8 @@ function DefsCartaoPerfil({
         <ClipPath key={i} id={`${id}-destaque${i}`}>
           <Circle
             cx={esquerdaChip(i, quantidade) + 14 + INSIGNIA_TAMANHO / 2}
-            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO * 0.438}
-            r={(INSIGNIA_TAMANHO * 0.644) / 2}
+            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO / 2}
+            r={(INSIGNIA_TAMANHO * ctx.geometria.fracaoAbertura) / 2}
           />
         </ClipPath>
       ))}
@@ -944,9 +1000,10 @@ function CenarioCartao({
   );
 }
 
-// Destaques encaixados: chip de tamanho padrao, insignia no
-// tamanho padrao do app (164, imagem 0,644 dentro do contorno)
-// e nome ao lado, nunca embaixo estourando o chip.
+// Destaques encaixados: chip de tamanho padrao, insignia e
+// contorno na mesma caixa (geometria v6, igual a grade e a
+// moldura de avatar) e nome ao lado, nunca embaixo estourando
+// o chip.
 function DestaquesChips({
   ctx,
   paleta,
@@ -980,7 +1037,12 @@ function DestaquesChips({
         const x = esquerdaChip(i, quantidade);
         const badgeX = x + 14;
         const badgeY = CHIP_TOPO + 10;
-        const lado = INSIGNIA_TAMANHO * 0.644;
+        const encaixe = encaixeCirculoMoldura(
+          INSIGNIA_TAMANHO,
+          !!destaque.imagemSincronizada,
+          ctx.geometria,
+        );
+        const lado = encaixe.diametro;
         const palavras = truncar(destaque.nome, 34).split(" ");
         const linhas =
           destaque.nome.length <= 13 || palavras.length === 1
@@ -995,19 +1057,19 @@ function DestaquesChips({
           <G key={`${destaque.nome}-${i}`}>
             <Rect x={x} y={CHIP_TOPO + 10} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill="#000000" opacity={0.12} />
             <Rect x={x} y={CHIP_TOPO} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
-            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2} fill={ctx.paletaBanner.fundo} />
-            <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO * 0.56} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
+            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO / 2} r={lado / 2} fill={ctx.paletaBanner.fundo} />
+            <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO / 2 + 22} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
               ★
             </SvgText>
             {destaque.imagem ? (
               <SvgImage
                 href={destaque.imagem}
-                x={badgeX + INSIGNIA_TAMANHO * 0.178}
-                y={badgeY + INSIGNIA_TAMANHO * 0.116}
-                width={lado}
-                height={lado}
+                x={badgeX + encaixe.esquerda}
+                y={badgeY + encaixe.topo}
+                width={encaixe.ladoImagem}
+                height={encaixe.ladoImagem}
                 preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${id}-destaque${i})`}
+                clipPath={encaixe.semRecorte ? undefined : `url(#${id}-destaque${i})`}
               />
             ) : null}
             {destaque.contorno ? (
@@ -1020,7 +1082,7 @@ function DestaquesChips({
                 preserveAspectRatio="xMidYMid meet"
               />
             ) : (
-              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
+              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO / 2} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
             )}
             {linhas.map((linha, j) => (
               <SvgText key={linha} x={nomeX} y={nomeY + j * 44} fontSize={34} fontWeight="800" fill={paleta.texto}>
@@ -1048,8 +1110,14 @@ function DesenhoCartaoPerfil({
   estilo: EstiloCartaoPerfil;
   id: string;
 }) {
-  const ctx = contextoCartao(dados, id);
+  const geometria = useGeometriaPadraoPrateleira();
+  const ctx = contextoCartao(dados, id, geometria);
   const paleta = PALETAS_CARTAO[estilo];
+  // Fundo do estilo vindo do catalogo v6 do site, nos codigos
+  // publicados (fundo-card-mapa-escuro, -rio-claro, -classico,
+  // -onibus-noite, -medalha, -rota-rio); sem ele sincronizado,
+  // vale o cenario desenhado no app, reserva local do estilo.
+  const fundoSite = useImagemPrateleira(codigoFundoCard(estilo), undefined);
   const { nomeExibido } = ctx;
   const fonteNome =
     nomeExibido.length <= 14 ? 68 : nomeExibido.length <= 20 ? 58 : nomeExibido.length <= 27 ? 48 : 40;
@@ -1057,7 +1125,25 @@ function DesenhoCartaoPerfil({
     <G>
       <DefsCartaoPerfil ctx={ctx} paleta={paleta} />
       <Rect x={0} y={0} width={PERFIL_LARGURA} height={PERFIL_ALTURA} fill={`url(#${id}-fundo)`} />
-      <CenarioCartao ctx={ctx} estilo={estilo} />
+      {fundoSite ? (
+        <>
+          <SvgImage
+            href={fundoSite}
+            x={0}
+            y={0}
+            width={PERFIL_LARGURA}
+            height={PERFIL_ALTURA}
+            preserveAspectRatio="xMidYMid slice"
+          />
+          {/* No classico a arte do banner faz parte do conteudo,
+              nao do fundo: continua aparecendo sobre o fundo do site. */}
+          {estilo === "classico" ? (
+            <ArteBannerCartao ctx={ctx} cx={1392} cy={292} raio={148} />
+          ) : null}
+        </>
+      ) : (
+        <CenarioCartao ctx={ctx} estilo={estilo} />
+      )}
       <AvatarCartao ctx={ctx} cx={AVATAR_CX} cy={AVATAR_CY} raio={AVATAR_RAIO} />
       <SvgText x={510} y={212} fontSize={fonteNome} fontWeight="900" fill={paleta.texto}>
         {nomeExibido}
@@ -1418,6 +1504,7 @@ function DesenhoCartaoNoPonto({ dados }: { dados: DadosNoPontoCompartilhavel }) 
       cores,
     },
     id: "noponto",
+    geometria: GEOMETRIA_PADRAO_V6,
     paletaBanner: resolverCorBannerPerfil(undefined).claro,
     nomeExibido: "",
     rotuloNivel: "",

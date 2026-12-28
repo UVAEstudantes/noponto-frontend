@@ -7,6 +7,8 @@ import BotaoFechar from "./BotaoFechar";
 import { useTema } from "@/src/hooks/useTema";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
 import { deveFecharArrasto, duracaoToastMs } from "./toastLogica";
+import { encaixeCirculoMoldura } from "@/src/features/perfil/geometriaMoldura";
+import { useGeometriaPadraoPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 
 export interface ToastAcaoDados {
   // Verde so para sucesso, neutro para desativar/remover/descartar e
@@ -24,6 +26,9 @@ export interface ToastAcaoDados {
   // nas mesmas proporcoes do InsigniaArte. Sem isto, o toast usa
   // o icone de tipo de sempre.
   imagemEsquerdaUri?: string;
+  // Arte vinda da prateleira do site (geometria v6): entra na
+  // mesma caixa do contorno, sem zoom nem recorte, igual a grade.
+  imagemEsquerdaSincronizada?: boolean;
   contornoEsquerdaUri?: string;
 }
 
@@ -43,6 +48,7 @@ export function mostrarToast(dados: ToastAcaoDados) {
 // (ex. Desfazer) e o mesmo visual do HealthToast.
 export function ToastAcaoHost() {
   const { cores } = useTema();
+  const geometria = useGeometriaPadraoPrateleira();
   const insets = useSafeAreaInsets();
   const movimentoReduzido = useMovimentoReduzido();
   const [toast, setToast] = useState<(ToastAcaoDados & { id: number }) | null>(null);
@@ -147,13 +153,44 @@ export function ToastAcaoHost() {
         >
           {toast.imagemEsquerdaUri ? (
             <View style={styles.insignia}>
-              <Image
-                source={{ uri: toast.imagemEsquerdaUri }}
-                accessibilityIgnoresInvertColors
-                accessible={false}
-                style={styles.insigniaArte}
-                resizeMode="cover"
-              />
+              {(() => {
+                const encaixe = encaixeCirculoMoldura(
+                  56,
+                  !!toast.imagemEsquerdaSincronizada,
+                  geometria,
+                );
+                // Site: mesma caixa do contorno (56), sem recorte.
+                // Reserva: disco visivel recortado, centrado.
+                return (
+                  <View
+                    style={{
+                      position: "absolute",
+                      width: encaixe.ladoImagem,
+                      height: encaixe.ladoImagem,
+                      left: encaixe.esquerda,
+                      top: encaixe.topo,
+                      borderRadius: encaixe.semRecorte
+                        ? 0
+                        : encaixe.diametro / 2,
+                      overflow: encaixe.semRecorte ? "visible" : "hidden",
+                    }}
+                  >
+                    <Image
+                      source={{ uri: toast.imagemEsquerdaUri }}
+                      accessibilityIgnoresInvertColors
+                      accessible={false}
+                      style={{
+                        position: "absolute",
+                        width: encaixe.ladoImagem,
+                        height: encaixe.ladoImagem,
+                        left: 0,
+                        top: 0,
+                      }}
+                      resizeMode="cover"
+                    />
+                  </View>
+                );
+              })()}
               {toast.contornoEsquerdaUri ? (
                 <Image
                   source={{ uri: toast.contornoEsquerdaUri }}
@@ -227,12 +264,8 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   insignia: { width: 56, height: 56, flexShrink: 0 },
-  // Mesma geometria padrao das molduras de conquista
-  // (GEOMETRIA_MOLDURA_CONQUISTA em bordasImagens): imagem com
-  // 55,5% da caixa, centro em 47,5% da altura.
-  insigniaArte: {
-    position: "absolute", width: 31, height: 31, left: 12.5, top: 11, borderRadius: 15.5,
-  },
+  // Geometria v6 (geometriaMoldura): disco/abertura de 450/768
+  // da caixa de 56, centro em 0,5/0,5, igual a grade.
   insigniaContorno: { position: "absolute", width: 56, height: 56 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },
   descricao: { fontSize: 12, lineHeight: 17 },

@@ -39,6 +39,10 @@ const SECOES: Record<TipoPrateleira, { titulo: string; descricao: string }> = {
     descricao: "Centro transparente para a insígnia.",
   },
   insignia: { titulo: "Insígnias", descricao: "Pin completo da conquista." },
+  "fundo-card": {
+    titulo: "Fundos do card",
+    descricao: "Fundo do card de compartilhar perfil, um por estilo.",
+  },
 };
 
 function textoOrigem(resultado: ResultadoPrateleira): string {
@@ -238,7 +242,7 @@ export default function PrateleiraTela() {
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
               {itens.map((resolvido) => {
-                const banner = tipo === "banner";
+                const banner = tipo === "banner" || tipo === "fundo-card";
                 return (
                   <View
                     key={resolvido.item.codigo}

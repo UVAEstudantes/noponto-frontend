@@ -3,9 +3,9 @@ import React, { useEffect, useState } from "react";
 import { Image, View } from "react-native";
 import {
   BORDAS_PERFIL,
-  GEOMETRIA_BORDA_PERFIL,
   type ColecaoBordaPerfil,
 } from "./bordasImagens";
+import { GEOMETRIA_MOLDURA } from "./geometriaMoldura";
 import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 
 export type { ColecaoBordaPerfil };
@@ -107,10 +107,12 @@ export function imagemBordaPerfil(nivel: number, colecao: ColecaoBordaPerfil) {
   return BORDAS_PERFIL[colecao][i];
 }
 
-// Avatar no centro da abertura, borda por cima. Todas as artes tem
-// a mesma geometria (GEOMETRIA_BORDA_PERFIL): a caixa externa mantem
-// 1,34x o tamanho pedido, como antes, e a foto ocupa a abertura
-// padrao sem vazar pelos vaos da moldura nem deixar anel vazio.
+// Avatar atras, borda por cima, na mesma caixa quadrada
+// (geometriaMoldura, catalogo v6): caixa externa de 1,34x o
+// tamanho pedido, disco/abertura de 450/768 da caixa, centro em
+// 0,5/0,5. Quem chama desenha o avatar do site na caixa inteira
+// (sem recorte extra) ou a reserva/iniciais no disco visivel;
+// aqui ele so e centrado, sem escala nem recorte novo.
 export function AvatarComBorda({
   tamanho,
   nivel,
@@ -124,8 +126,7 @@ export function AvatarComBorda({
 }) {
   const nivelLimpo = Math.min(8, Math.max(1, Math.floor(nivel || 1)));
   const bordaUri = useImagemPrateleira(`moldura-perfil-${colecao}-${nivelLimpo}`, imagemBordaPerfil(nivel, colecao));
-  const externo = tamanho * GEOMETRIA_BORDA_PERFIL.externo;
-  const foto = externo * GEOMETRIA_BORDA_PERFIL.foto;
+  const externo = tamanho * GEOMETRIA_MOLDURA.externoAvatar;
   return (
     <View
       pointerEvents="none"
@@ -136,16 +137,18 @@ export function AvatarComBorda({
         justifyContent: "center",
       }}
     >
+      {/* Mesmo centro da caixa da moldura, sem recorte extra: o
+          filho do site ja e a caixa inteira em disco transparente;
+          reserva/iniciais ja vem no disco visivel recortado. */}
       <View
         style={{
           position: "absolute",
-          width: tamanho,
-          height: tamanho,
-          left: (externo - tamanho) / 2,
-          top: externo * GEOMETRIA_BORDA_PERFIL.centroY - tamanho / 2,
-          borderRadius: tamanho / 2,
-          overflow: "hidden",
-          transform: [{ scale: foto / tamanho }],
+          width: externo,
+          height: externo,
+          left: 0,
+          top: 0,
+          alignItems: "center",
+          justifyContent: "center",
         }}
       >
         {children}
