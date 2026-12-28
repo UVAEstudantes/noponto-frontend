@@ -227,8 +227,11 @@ const styles = StyleSheet.create({
   textos: { flex: 1, gap: 4 },
   iconeTipo: { width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   insignia: { width: 56, height: 56, flexShrink: 0 },
+  // Mesma geometria padrao das molduras de conquista
+  // (GEOMETRIA_MOLDURA_CONQUISTA em bordasImagens): imagem com
+  // 55,5% da caixa, centro em 47,5% da altura.
   insigniaArte: {
-    position: "absolute", width: 36, height: 36, left: 10, top: 6.5, borderRadius: 18,
+    position: "absolute", width: 31, height: 31, left: 12.5, top: 11, borderRadius: 15.5,
   },
   insigniaContorno: { position: "absolute", width: 56, height: 56 },
   titulo: { fontSize: 14, lineHeight: 19, fontWeight: "700" },

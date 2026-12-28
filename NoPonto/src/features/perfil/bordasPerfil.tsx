@@ -1,44 +1,158 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useEffect, useState } from "react";
 import { Image, View } from "react-native";
-import { BORDAS_PERFIL, type ColecaoBordaPerfil } from "./bordasImagens";
+import {
+  BORDAS_PERFIL,
+  GEOMETRIA_BORDA_PERFIL,
+  type ColecaoBordaPerfil,
+} from "./bordasImagens";
 
 export type { ColecaoBordaPerfil };
-const CHAVE = "@noponto/colecao-borda-perfil-v1";
-let atual: ColecaoBordaPerfil = "a";
+
+// Escolha da borda do perfil: colecao (A com placa do nivel, B sem
+// placa) e, opcionalmente, um nivel abaixo do atual ja desbloqueado.
+// nivel null = acompanha o nivel atual (padrao e o comportamento de
+// quem nunca escolheu uma borda antiga). A escolha fica neste
+// aparelho, como a colecao ja ficava; outra pessoa so ve a borda
+// quando o servidor passar a mandar a escolha no perfil publico.
+export type EscolhaBordaPerfil = {
+  colecao: ColecaoBordaPerfil;
+  nivel: number | null;
+};
+
+const CHAVE = "@noponto/escolha-borda-perfil-v2";
+const CHAVE_ANTIGA = "@noponto/colecao-borda-perfil-v1";
+let atual: EscolhaBordaPerfil = { colecao: "a", nivel: null };
+let carregou = false;
 const ouvintes = new Set<() => void>();
-export function useColecaoBordaPerfil() {
-  const [colecao, setColecao] = useState(atual);
-  useEffect(() => {
-    const ouvir = () => setColecao(atual);
-    ouvintes.add(ouvir);
-    AsyncStorage.getItem(CHAVE).then((v) => {
-      if (v === "a" || v === "b") { atual = v; ouvintes.forEach((o) => o()); }
-    }).catch(() => {});
-    return () => { ouvintes.delete(ouvir); };
-  }, []);
-  return colecao;
-}
-export function salvarColecaoBordaPerfil(colecao: ColecaoBordaPerfil) {
-  atual = colecao;
+
+function avisar() {
   ouvintes.forEach((o) => o());
-  void AsyncStorage.setItem(CHAVE, colecao).catch(() => {});
 }
+
+function interpretar(valor: string | null): EscolhaBordaPerfil | null {
+  if (!valor) return null;
+  try {
+    const bruto = JSON.parse(valor) as Partial<EscolhaBordaPerfil>;
+    if (bruto.colecao !== "a" && bruto.colecao !== "b") return null;
+    const nivel =
+      typeof bruto.nivel === "number" && Number.isFinite(bruto.nivel)
+        ? Math.min(8, Math.max(1, Math.floor(bruto.nivel)))
+        : null;
+    return { colecao: bruto.colecao, nivel };
+  } catch {
+    return null;
+  }
+}
+
+function carregarUmaVez() {
+  if (carregou) return;
+  carregou = true;
+  AsyncStorage.getItem(CHAVE)
+    .then(async (valor) => {
+      const escolha = interpretar(valor);
+      if (escolha) {
+        atual = escolha;
+        avisar();
+        return;
+      }
+      // Migracao: quem ja tinha escolhido a colecao mantem a colecao,
+      // acompanhando o nivel atual como antes.
+      const antiga = await AsyncStorage.getItem(CHAVE_ANTIGA).catch(
+        () => null,
+      );
+      if (antiga === "a" || antiga === "b") {
+        atual = { colecao: antiga, nivel: null };
+        avisar();
+      }
+    })
+    .catch(() => {});
+}
+
+export function useEscolhaBordaPerfil(): EscolhaBordaPerfil {
+  const [escolha, setEscolha] = useState(atual);
+  useEffect(() => {
+    const ouvir = () => setEscolha(atual);
+    ouvintes.add(ouvir);
+    carregarUmaVez();
+    ouvir();
+    return () => {
+      ouvintes.delete(ouvir);
+    };
+  }, []);
+  return escolha;
+}
+
+export function salvarEscolhaBordaPerfil(escolha: EscolhaBordaPerfil) {
+  atual = escolha;
+  avisar();
+  void AsyncStorage.setItem(CHAVE, JSON.stringify(escolha)).catch(() => {});
+}
+
+// Nivel da borda que aparece: o escolhido, nunca acima do nivel
+// atual (borda de nivel nao desbloqueado nao aparece, mesmo se a
+// escolha veio de uma conta com mais XP neste aparelho).
+export function nivelBordaResolvido(
+  escolha: EscolhaBordaPerfil,
+  nivelAtual: number,
+): number {
+  const teto = Math.min(8, Math.max(1, Math.floor(nivelAtual || 1)));
+  if (!escolha.nivel) return teto;
+  return Math.min(teto, Math.max(1, Math.floor(escolha.nivel)));
+}
+
 export function imagemBordaPerfil(nivel: number, colecao: ColecaoBordaPerfil) {
   const i = Math.min(8, Math.max(1, Math.floor(nivel || 1))) - 1;
   return BORDAS_PERFIL[colecao][i];
 }
-// Avatar no centro, borda por cima. A arte tem respiro proprio;
-// o avatar ocupa a abertura interna sem cobrir o detalhe.
-export function AvatarComBorda({ tamanho, nivel, colecao, children }: {
-  tamanho: number; nivel: number; colecao: ColecaoBordaPerfil; children: React.ReactNode;
+
+// Avatar no centro da abertura, borda por cima. Todas as artes tem
+// a mesma geometria (GEOMETRIA_BORDA_PERFIL): a caixa externa mantem
+// 1,34x o tamanho pedido, como antes, e a foto ocupa a abertura
+// padrao sem vazar pelos vaos da moldura nem deixar anel vazio.
+export function AvatarComBorda({
+  tamanho,
+  nivel,
+  colecao,
+  children,
+}: {
+  tamanho: number;
+  nivel: number;
+  colecao: ColecaoBordaPerfil;
+  children: React.ReactNode;
 }) {
-  const externo = tamanho * 1.34;
+  const externo = tamanho * GEOMETRIA_BORDA_PERFIL.externo;
+  const foto = externo * GEOMETRIA_BORDA_PERFIL.foto;
   return (
-    <View pointerEvents="none" style={{ width: externo, height: externo, alignItems: "center", justifyContent: "center" }}>
-      <View style={{ width: tamanho, height: tamanho, borderRadius: tamanho / 2, overflow: "hidden" }}>{children}</View>
-      <Image source={{ uri: imagemBordaPerfil(nivel, colecao) }} resizeMode="contain"
-        style={{ position: "absolute", width: externo, height: externo }} />
+    <View
+      pointerEvents="none"
+      style={{
+        width: externo,
+        height: externo,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: tamanho,
+          height: tamanho,
+          left: (externo - tamanho) / 2,
+          top: externo * GEOMETRIA_BORDA_PERFIL.centroY - tamanho / 2,
+          borderRadius: tamanho / 2,
+          overflow: "hidden",
+          transform: [{ scale: foto / tamanho }],
+        }}
+      >
+        {children}
+      </View>
+      <Image
+        source={{ uri: imagemBordaPerfil(nivel, colecao) }}
+        resizeMode="contain"
+        accessibilityIgnoresInvertColors
+        style={{ position: "absolute", width: externo, height: externo }}
+      />
     </View>
   );
 }

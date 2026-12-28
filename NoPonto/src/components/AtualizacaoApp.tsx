@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTema } from '../hooks/useTema';
+import { useMovimentoReduzido } from './demo/InterfaceDemo';
 import { formatarBytes, type AtualizacaoApk } from '../services/atualizacaoApk';
 import {
   ErroAtualizacao,
@@ -28,6 +29,135 @@ type Estado =
   | { tipo: 'pronto'; uriApk: string; aviso?: string }
   | { tipo: 'instalando'; uriApk: string }
   | { tipo: 'erro'; mensagem: string; uriApk?: string };
+
+// Barra do download com faixa de luz e sombra indo e voltando dentro
+// do preenchimento (shimmer), para o download parecer vivo mesmo
+// quando o percentual demora a andar, como na conferencia do arquivo.
+// E a mesma barra do download do APK e do OTA (AtualizacaoOta).
+// A faixa nunca passa do preenchimento: nao finge progresso alem do
+// baixado. Sem gradiente novo nem dependencia: sao tres camadas
+// translucidas (sombra, luz suave, luz forte) inclinadas, no mesmo
+// Animated com driver nativo do resto do app. Com movimento reduzido
+// a faixa nem entra e a barra fica como era.
+export function BarraProgressoDownload({
+  percentual,
+  corPreenchimento,
+  corTrilha,
+  temaEscuro,
+  altura = 6,
+  raio = 3,
+}: {
+  percentual: number;
+  corPreenchimento: string;
+  corTrilha: string;
+  temaEscuro: boolean;
+  // Geometria de quem chama: a barra do APK e fina, a do OTA e mais
+  // alta e redonda; o shimmer e o mesmo nas duas.
+  altura?: number;
+  raio?: number;
+}) {
+  const movimentoReduzido = useMovimentoReduzido();
+  const [larguraTrilha, setLarguraTrilha] = useState(0);
+  const faixa = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (movimentoReduzido) {
+      faixa.stopAnimation();
+      faixa.setValue(0);
+      return;
+    }
+    const animacao = Animated.loop(
+      Animated.sequence([
+        Animated.timing(faixa, {
+          toValue: 1,
+          duration: 1100,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(faixa, {
+          toValue: 0,
+          duration: 1100,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    animacao.start();
+    return () => animacao.stop();
+  }, [movimentoReduzido, faixa]);
+
+  const larguraPreenchimento = (larguraTrilha * percentual) / 100;
+  const larguraFaixa = Math.max(28, Math.min(72, larguraPreenchimento * 0.45));
+  // No escuro o preenchimento e o amarelo da marca: luz branca aparece
+  // bem e a sombra so marca a borda da faixa. No claro o preenchimento
+  // e ambar escuro: a luz precisa ser um pouco mais fraca para nao
+  // estourar e a sombra um pouco mais forte para continuar visivel.
+  const corLuzForte = temaEscuro ? 'rgba(255,255,255,0.55)' : 'rgba(255,255,255,0.45)';
+  const corLuzSuave = temaEscuro ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.22)';
+  const corSombra = temaEscuro ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.28)';
+
+  return (
+    <View
+      style={[
+        styles.trilhaProgresso,
+        { backgroundColor: corTrilha, height: altura, borderRadius: raio },
+      ]}
+      accessibilityRole="progressbar"
+      accessibilityValue={{ min: 0, max: 100, now: percentual }}
+      onLayout={evento => setLarguraTrilha(evento.nativeEvent.layout.width)}
+    >
+      <View
+        style={[
+          styles.preenchimentoProgresso,
+          { width: `${percentual}%`, backgroundColor: corPreenchimento, borderRadius: raio },
+        ]}
+      >
+        {!movimentoReduzido && larguraTrilha > 0 && (
+          <Animated.View
+            pointerEvents="none"
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[
+              styles.faixaShimmer,
+              {
+                width: larguraFaixa,
+                opacity: faixa.interpolate({
+                  inputRange: [0, 0.15, 0.85, 1],
+                  outputRange: [0, 1, 1, 0],
+                }),
+                transform: [
+                  {
+                    translateX: faixa.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-larguraFaixa, larguraPreenchimento],
+                    }),
+                  },
+                  { skewX: '-18deg' },
+                ],
+              },
+            ]}
+          >
+            <View style={[styles.camadaShimmer, { backgroundColor: corSombra }]} />
+            <View
+              style={[
+                styles.camadaShimmer,
+                styles.luzSuaveShimmer,
+                { backgroundColor: corLuzSuave },
+              ]}
+            />
+            <View
+              style={[
+                styles.camadaShimmer,
+                styles.luzForteShimmer,
+                { backgroundColor: corLuzForte },
+              ]}
+            />
+          </Animated.View>
+        )}
+      </View>
+    </View>
+  );
+}
 
 export function FluxoAtualizacao({
   atualizacao,
@@ -232,18 +362,12 @@ export function FluxoAtualizacao({
         accessibilityLiveRegion="polite"
       >
         {texto(rotulo)}
-        <View
-          style={[styles.trilhaProgresso, { backgroundColor: cores.bordaSuave }]}
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: percentual }}
-        >
-          <View
-            style={[
-              styles.preenchimentoProgresso,
-              { width: `${percentual}%`, backgroundColor: destaque },
-            ]}
-          />
-        </View>
+        <BarraProgressoDownload
+          percentual={percentual}
+          corPreenchimento={destaque}
+          corTrilha={cores.bordaSuave}
+          temaEscuro={temaAtual === 'escuro'}
+        />
         {progresso.etapa === 'baixando' &&
           botaoSecundario('Cancelar download', () => controleRef.current.cancelar())}
       </View>
@@ -324,11 +448,10 @@ const styles = StyleSheet.create({
   textoBotaoPrincipal: { fontSize: 14, fontWeight: '700', color: '#1A1A1A' },
   textoBotaoPrincipalGrande: { fontSize: 15 },
   textoBotaoSecundario: { fontSize: 13, fontWeight: '700' },
-  trilhaProgresso: {
-    alignSelf: 'stretch',
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  preenchimentoProgresso: { height: '100%', borderRadius: 3 },
+  trilhaProgresso: { alignSelf: 'stretch', overflow: 'hidden' },
+  preenchimentoProgresso: { height: '100%', overflow: 'hidden' },
+  faixaShimmer: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+  camadaShimmer: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 },
+  luzSuaveShimmer: { left: '15%', right: '15%' },
+  luzForteShimmer: { left: '32%', right: '32%' },
 });

@@ -4,15 +4,19 @@ import Svg, {
   Circle,
   ClipPath,
   Defs,
+  Ellipse,
   G,
   Image as SvgImage,
   Line,
+  LinearGradient,
   Path,
+  RadialGradient,
   Rect,
+  Stop,
   Text as SvgText,
 } from "react-native-svg";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
-import { imagemBordaPerfil, useColecaoBordaPerfil } from "./bordasPerfil";
+import { imagemBordaPerfil, nivelBordaResolvido, useEscolhaBordaPerfil } from "./bordasPerfil";
 import { AVATAR_OPCAO_IMAGENS } from "@/src/components/avatarOpcoesImagens";
 import { iniciaisPerfil } from "./perfilLocal";
 import {
@@ -48,6 +52,10 @@ export const LINK_NOPONTO =
 
 const LARGURA = 1080;
 const ALTURA = 1350;
+// Card de perfil em paisagem 3:2, como as referencias aprovadas;
+// o card do proprio NoPonto continua retrato 1080x1350.
+const PERFIL_LARGURA = 1620;
+const PERFIL_ALTURA = 1080;
 const DOURADO = "#FFC107";
 const SOBRE_DOURADO = "#302600";
 // Disco escuro atras da logo oficial colorida
@@ -178,39 +186,51 @@ function corValida(cor: string | undefined): string {
 // ----------------------------------------------------------------
 // QR code do site, sem dependencia nova: nao ha biblioteca de QR
 // no package.json, entao a matriz de modulos foi gerada uma vez,
-// localmente, para LINK_NOPONTO (correcao de erro M, 29x29) e
+// localmente, para LINK_NOPONTO (correcao de erro H, 41x41) e
 // fica embutida aqui como dados. Se o link mudar, a matriz precisa
 // ser regerada -- ela nao e calculada em tempo de execucao.
 const QR_MODULOS = [
-  "11111110001011001011101111111",
-  "10000010101001111100001000001",
-  "10111010000010001001101011101",
-  "10111010111011100101001011101",
-  "10111010010000101111001011101",
-  "10000010110110110010101000001",
-  "11111110101010101010101111111",
-  "00000000011100010001000000000",
-  "11111011110111111100110101010",
-  "01100100101011001001101110001",
-  "10011111001001111000110110000",
-  "00101000100100101010101111010",
-  "11110010011111000100000001100",
-  "10111100110111001111101110001",
-  "10111011011000110010000111100",
-  "11011101100000101010110010010",
-  "01111011010011100100100001100",
-  "11111101100100101001101110101",
-  "10011011000011111000000000100",
-  "10111101111000101001100110010",
-  "10100010101001100101111110111",
-  "00000000100100000010100011111",
-  "11111110101000111111101011100",
-  "10000010010010101011100010010",
-  "10111010111111100110111110110",
-  "10111010111100001111000101101",
-  "10111010101001011100011111110",
-  "10000010111110010010100111010",
-  "11111110111001100101010111100",
+  "11111110100110000001100101010011001111111",
+  "10000010001010100110101100110101001000001",
+  "10111010000000010001100001111000001011101",
+  "10111010100110101000101111110101001011101",
+  "10111010010101011100001011111001001011101",
+  "10000010011110010011011101010111101000001",
+  "11111110101010101010101010101010101111111",
+  "00000000010010011111000000100110100000000",
+  "00101110100100010010110111000100010001001",
+  "00011001101011011011010010001010101001101",
+  "11011110001100000011101001000010001100111",
+  "00001101101011101010101110100110110010000",
+  "11101111011111110011000101000101101001000",
+  "01010000001110100010110001110011110000011",
+  "00111011101011111000000001000101101010111",
+  "00010001100011110010111111010110101000000",
+  "11101111001110011110010000001111001100000",
+  "10101001011001111001111001001000101000111",
+  "00100111100001101001001101100100111011011",
+  "01011100101010001101011010011000100101000",
+  "00111011001001110100011110101001111010011",
+  "10110001111101000100001001101100101100011",
+  "00001111111011001111010110000100101100111",
+  "10101000101101000110011001001110100010010",
+  "10011011001100100011111100100101111000001",
+  "00101101010001110110110000001100011000011",
+  "10011010000110111110011000000000010000111",
+  "11011000000101010110110011111100111010001",
+  "00110010010011001110100011001101010101001",
+  "00011101110100111110101101011001010001011",
+  "10001010000001001001110010111000000001111",
+  "01100001001101010110110110001111011010011",
+  "10000110111110010110000110011100111110010",
+  "00000000110001000111110000101111100010101",
+  "11111110001100010001101001000011101011011",
+  "10000010101101000110011001001110100010010",
+  "10111010111000110011011100100010111110011",
+  "10111010001011000110011111101110110010001",
+  "10111010111110100111000011101011000111101",
+  "10000010011101001011100000110111110101010",
+  "11111110001111001110000101011100110110011",
 ];
 
 // Um Path so com todos os modulos escuros (retangulos de 1x1 na
@@ -236,12 +256,17 @@ function QrNoPonto({
   // sem ela a camera nao le o codigo encostado na arte.
   const modulos = QR_MODULOS.length + 8;
   const escala = tamanho / modulos;
+  // Logo oficial no centro, sobre halo branco: a correcao H da
+  // matriz aguenta a oclusao (disco de 22% do lado do QR).
+  const raioLogo = tamanho * 0.11;
   return (
     <G>
       <Rect x={x} y={y} width={tamanho} height={tamanho} rx={tamanho * 0.07} fill="#FFFFFF" />
       <G transform={`translate(${x + 4 * escala} ${y + 4 * escala}) scale(${escala})`}>
         <Path d={QR_CAMINHO} fill="#111315" />
       </G>
+      <Circle cx={x + tamanho / 2} cy={y + tamanho / 2} r={raioLogo * 1.22} fill="#FFFFFF" />
+      <LogoNoPonto cx={x + tamanho / 2} cy={y + tamanho / 2} raio={raioLogo} />
     </G>
   );
 }
@@ -444,19 +469,20 @@ function AvatarCartao({
   cx,
   cy,
   raio,
-  anel = "#FFFFFF",
 }: {
   ctx: ContextoCartao;
   cx: number;
   cy: number;
   raio: number;
-  anel?: string;
 }) {
   const { dados, id, imagemAvatar, paletaBanner } = ctx;
-  const colecaoBorda = useColecaoBordaPerfil();
+  const escolhaBorda = useEscolhaBordaPerfil();
+  // Mesmo encaixe do AvatarComBorda do perfil: a moldura mede
+  // 1,34x o diametro da foto e a foto ocupa a abertura interna,
+  // sem anel extra vazando por tras da arte.
   return (
     <G>
-      <Circle cx={cx} cy={cy} r={raio + 10} fill={anel} />
+      <Ellipse cx={cx} cy={cy + raio * 1.3} rx={raio * 1.02} ry={20} fill="#000000" opacity={0.16} />
       {imagemAvatar ? (
         <>
           <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundo} />
@@ -485,7 +511,7 @@ function AvatarCartao({
           </SvgText>
         </>
       )}
-      <SvgImage href={imagemBordaPerfil(dados.nivel, colecaoBorda)}
+      <SvgImage href={imagemBordaPerfil(nivelBordaResolvido(escolhaBorda, dados.nivel), escolhaBorda.colecao)}
         x={cx - raio * 1.34} y={cy - raio * 1.34} width={raio * 2.68} height={raio * 2.68}
         preserveAspectRatio="xMidYMid meet" />
     </G>
@@ -553,7 +579,7 @@ function PilulaNivel({
   y: number;
   centralizada?: boolean;
 }) {
-  const largura = Math.min(460, 88 + ctx.rotuloNivel.length * 14);
+  const largura = Math.min(620, 88 + ctx.rotuloNivel.length * 15);
   const esquerda = centralizada ? x - largura / 2 : x;
   return (
     <G>
@@ -580,14 +606,17 @@ function BarraXpCartao({
   x,
   y,
   largura,
+  corTrilha,
 }: {
   ctx: ContextoCartao;
   x: number;
   y: number;
   largura: number;
+  corTrilha?: string;
 }) {
   const { dados } = ctx;
-  const fundoTrilha = dados.cores.fundoInput ?? dados.cores.bordaSuave;
+  const fundoTrilha =
+    corTrilha ?? dados.cores.fundoInput ?? dados.cores.bordaSuave;
   return (
     <G>
       <Rect x={x} y={y} width={largura} height={26} rx={13} fill={fundoTrilha} />
@@ -601,162 +630,6 @@ function BarraXpCartao({
           fill={DOURADO}
         />
       ) : null}
-    </G>
-  );
-}
-
-// Destaques com a insignia e o contorno de raridade, como no
-// perfil; sem imagem, estrela dourada sobre a cor do banner.
-function DestaquesCartao({
-  ctx,
-  centros,
-  topo,
-  tamanho,
-  corNome,
-}: {
-  ctx: ContextoCartao;
-  centros: number[];
-  topo: number;
-  tamanho: number;
-  corNome: string;
-}) {
-  const { id, paletaBanner } = ctx;
-  return (
-    <G>
-      {ctx.destaques.map((destaque, i) => {
-        const cx = centros[i];
-        const lado = tamanho * 0.644;
-        const cy = topo + tamanho * 0.438;
-        const palavras = truncar(destaque.nome, 30).split(" ");
-        const linhasNome =
-          destaque.nome.length <= 13 || palavras.length === 1
-            ? [truncar(destaque.nome, 18)]
-            : [
-                palavras.slice(0, Math.ceil(palavras.length / 2)).join(" "),
-                palavras.slice(Math.ceil(palavras.length / 2)).join(" "),
-              ];
-        return (
-          <G key={`${destaque.nome}-${i}`}>
-            <Circle cx={cx} cy={cy} r={lado / 2} fill={paletaBanner.fundo} />
-            <SvgText
-              x={cx}
-              y={cy + tamanho * 0.144}
-              fontSize={tamanho * 0.384}
-              fontWeight="900"
-              fill={DOURADO}
-              textAnchor="middle"
-            >
-              ★
-            </SvgText>
-            {destaque.imagem ? (
-              <SvgImage
-                href={destaque.imagem}
-                x={cx - lado / 2}
-                y={topo + tamanho * 0.116}
-                width={lado}
-                height={lado}
-                preserveAspectRatio="xMidYMid slice"
-                clipPath={`url(#${id}-destaque${i})`}
-              />
-            ) : null}
-            {destaque.contorno ? (
-              <SvgImage
-                href={destaque.contorno}
-                x={cx - tamanho / 2}
-                y={topo}
-                width={tamanho}
-                height={tamanho}
-                preserveAspectRatio="xMidYMid meet"
-              />
-            ) : (
-              <Circle
-                cx={cx}
-                cy={cy}
-                r={lado / 2 + 8}
-                fill="none"
-                stroke={DOURADO}
-                strokeWidth={8}
-              />
-            )}
-            {linhasNome.map((linha, j) => (
-              <SvgText
-                key={linha}
-                x={cx}
-                y={topo + tamanho + 42 + j * 42}
-                fontSize={35}
-                fill={corNome}
-                textAnchor="middle"
-              >
-                {linha}
-              </SvgText>
-            ))}
-          </G>
-        );
-      })}
-    </G>
-  );
-}
-
-function centrosDestaques(quantidade: number): number[] {
-  return quantidade === 1 ? [540] : quantidade === 2 ? [360, 720] : [240, 540, 840];
-}
-
-function textoTotalConquistas(total: number): string {
-  return total === 0
-    ? "As primeiras conquistas estão a caminho."
-    : total === 1
-      ? "1 conquista desbloqueada até aqui."
-      : `${total} conquistas desbloqueadas até aqui.`;
-}
-
-// Rodape com logo oficial colorida, nome e link em pilula.
-function RodapeCartao({
-  ctx,
-  y,
-  fundoPilula,
-}: {
-  ctx: ContextoCartao;
-  y: number;
-  fundoPilula: string;
-}) {
-  const { dados, linkCurto } = ctx;
-  return (
-    <G>
-      <LogoNoPonto cx={129} cy={y + 37} raio={37} />
-      <SvgText
-        x={182}
-        y={y + 52}
-        fontSize={48}
-        fontWeight="900"
-        fill={dados.cores.textoPrimario}
-      >
-        NoPonto
-      </SvgText>
-      <Rect x={445} y={y + 4} width={535} height={66} rx={33} fill={fundoPilula} opacity={0.85} />
-      <Circle
-        cx={482}
-        cy={y + 37}
-        r={12}
-        fill="none"
-        stroke={dados.cores.textoPrimario}
-        strokeWidth={3}
-      />
-      <Path
-        d={`M470 ${y + 37} H494 M482 ${y + 25} C474 ${y + 34} 474 ${y + 40} 482 ${y + 49} C490 ${y + 40} 490 ${y + 34} 482 ${y + 25}`}
-        fill="none"
-        stroke={dados.cores.textoPrimario}
-        strokeWidth={2.5}
-      />
-      <SvgText
-        x={755}
-        y={y + 45}
-        fontSize={21}
-        fontWeight="700"
-        fill={dados.cores.textoPrimario}
-        textAnchor="middle"
-      >
-        {linkCurto}
-      </SvgText>
     </G>
   );
 }
@@ -827,230 +700,341 @@ function MolduraCartao({
 }
 
 // ----------------------------------------------------------------
-// Estilo 1 -- Classico: o desenho ja aprovado, com logo colorida
-// e os icones de modal no lugar das bolinhas quando ainda nao ha
-// destaque.
-function DesenhoClassico({ ctx }: { ctx: ContextoCartao }) {
-  const { dados, paletaBanner, nomeExibido } = ctx;
-  const { cores } = dados;
-  const fonteNome =
-    nomeExibido.length <= 14 ? 50 : nomeExibido.length <= 20 ? 45 : nomeExibido.length <= 27 ? 38 : 33;
-  const centros = centrosDestaques(ctx.destaques.length);
-  return (
-    <G>
-      <DefsCartao
-        ctx={ctx}
-        avatar={{ cx: 205, cy: 245, raio: 104 }}
-        banner={{ cx: 905, cy: 300, raio: 228 }}
-        destaques={{ centros, topo: 790, tamanho: 250 }}
-      />
-      <MolduraCartao ctx={ctx}>
-        <Rect x={56} y={48} width={968} height={1254} fill={cores.fundoCard} />
-        <Rect x={56} y={48} width={968} height={632} fill={paletaBanner.fundo} />
-        <Circle cx={130} cy={30} r={300} fill={paletaBanner.mancha} />
-        <Path d="M56 612 Q420 700 1024 590 L1024 680 L56 680 Z" fill={paletaBanner.fundo} />
-        <ArteBannerCartao ctx={ctx} cx={905} cy={300} raio={228} />
-        <AvatarCartao ctx={ctx} cx={205} cy={245} raio={104} />
-        <SvgText x={345} y={232} fontSize={fonteNome} fontWeight="900" fill={cores.textoPrimario}>
-          {nomeExibido}
-        </SvgText>
-        <PilulaNivel ctx={ctx} x={345} y={258} />
-        <Circle cx={122} cy={478} r={31} fill={DOURADO} />
-        <Path d="M130 456 L108 486 L121 486 L114 504 L140 472 L126 472 Z" fill="#FFFFFF" />
-        <SvgText x={172} y={502} fontSize={72} fontWeight="900" fill={cores.textoPrimario}>
-          {`${dados.xp} XP`}
-        </SvgText>
-        <BarraXpCartao ctx={ctx} x={96} y={535} largura={888} />
-        {dados.textoProximoNivel ? (
-          <SvgText x={96} y={612} fontSize={31} fill={cores.textoSecundario}>
-            {truncar(dados.textoProximoNivel, 52)}
-          </SvgText>
-        ) : null}
-        {ctx.destaques.length > 0 ? (
-          <>
-            <SvgText x={96} y={752} fontSize={45} fontWeight="900" fill={cores.textoPrimario}>
-              Conquistas em destaque
-            </SvgText>
-            <DestaquesCartao
-              ctx={ctx}
-              centros={centros}
-              topo={790}
-              tamanho={250}
-              corNome={cores.textoPrimario}
-            />
-          </>
-        ) : (
-          <>
-            <SvgText x={540} y={820} fontSize={44} fontWeight="900" fill={cores.textoPrimario} textAnchor="middle">
-              Começando a jornada pelo Rio
-            </SvgText>
-            <SvgText x={540} y={876} fontSize={31} fill={cores.textoSecundario} textAnchor="middle">
-              Ônibus, BRT, VLT, trem, metrô e barcas — sem perder o ponto.
-            </SvgText>
-            <Line x1={165} y1={970} x2={915} y2={970} stroke={cores.bordaSuave} strokeWidth={6} strokeDasharray="2 18" strokeLinecap="round" />
-            <FileiraModais cy={970} raio={42} escuro={dados.escuro} />
-            <SvgText x={540} y={1085} fontSize={31} fontWeight="700" fill={cores.textoSecundario} textAnchor="middle">
-              {textoTotalConquistas(dados.totalConquistas)}
-            </SvgText>
-          </>
-        )}
-        <Path d="M56 1185 Q420 1125 1024 1195 L1024 1302 L56 1302 Z" fill={paletaBanner.fundo} />
-        <RodapeCartao ctx={ctx} y={1194} fundoPilula={cores.fundoCard} />
-      </MolduraCartao>
-    </G>
-  );
+// Cards de perfil refeitos a partir das referencias aprovadas:
+// paisagem 1620x1080 (3:2), mesma leitura nos seis desenhos --
+// foto com a moldura do nivel a esquerda, @/nivel/XP a direita,
+// tres destaques em chips de tamanho padrao e rodape com logo
+// oficial + QR com a logo no centro. So o cenario e a paleta
+// mudam entre os estilos, como nas referencias.
+
+type PaletaCartao = {
+  fundoDe: string;
+  fundoAte: string;
+  texto: string;
+  secundario: string;
+  chip: string;
+  chipBorda: string;
+  trilha: string;
+  escuro: boolean;
+};
+
+const PALETAS_CARTAO: Record<EstiloCartaoPerfil, PaletaCartao> = {
+  mapa: {
+    fundoDe: "#0C2D57", fundoAte: "#050F22", texto: "#FFFFFF",
+    secundario: "#B9CCE2", chip: "rgba(9,32,61,.78)",
+    chipBorda: "rgba(255,255,255,.16)", trilha: "rgba(255,255,255,.24)",
+    escuro: true,
+  },
+  rio: {
+    fundoDe: "#EAF7FF", fundoAte: "#B9E2F6", texto: "#12283A",
+    secundario: "#47657C", chip: "rgba(255,255,255,.92)",
+    chipBorda: "rgba(18,40,58,.10)", trilha: "rgba(18,40,58,.14)",
+    escuro: false,
+  },
+  classico: {
+    fundoDe: "#FFFFFF", fundoAte: "#FFF3D9", texto: "#17202A",
+    secundario: "#5A6572", chip: "#FFFFFF",
+    chipBorda: "rgba(180,130,0,.28)", trilha: "rgba(23,32,42,.12)",
+    escuro: false,
+  },
+  noite: {
+    fundoDe: "#16233C", fundoAte: "#060B16", texto: "#FFFFFF",
+    secundario: "#AFC0D8", chip: "rgba(255,255,255,.08)",
+    chipBorda: "rgba(255,255,255,.15)", trilha: "rgba(255,255,255,.22)",
+    escuro: true,
+  },
+  medalha: {
+    fundoDe: "#FFF9EA", fundoAte: "#FFE3A8", texto: "#2B2108",
+    secundario: "#7A6428", chip: "rgba(255,255,255,.82)",
+    chipBorda: "rgba(180,130,0,.35)", trilha: "rgba(43,33,8,.14)",
+    escuro: false,
+  },
+  rota: {
+    fundoDe: "#FFFFFF", fundoAte: "#EAF4EE", texto: "#17202A",
+    secundario: "#526173", chip: "#FFFFFF",
+    chipBorda: "rgba(20,99,76,.22)", trilha: "rgba(23,32,42,.12)",
+    escuro: false,
+  },
+};
+
+// Geometria fixa do card: todo estilo usa os mesmos encaixes,
+// entao foto, destaques e QR nunca mudam de tamanho entre eles.
+const AVATAR_CX = 268;
+const AVATAR_CY = 292;
+const AVATAR_RAIO = 148;
+const CHIP_LARGURA = 452;
+const CHIP_ALTURA = 196;
+const CHIP_TOPO = 620;
+const CHIP_GAP = 36;
+const INSIGNIA_TAMANHO = 176;
+
+function esquerdaChip(indice: number, quantidade: number): number {
+  const total = quantidade * CHIP_LARGURA + (quantidade - 1) * CHIP_GAP;
+  return (PERFIL_LARGURA - total) / 2 + indice * (CHIP_LARGURA + CHIP_GAP);
 }
 
-// ----------------------------------------------------------------
-// Estilo 3 -- Rota pelo Rio: o perfil como linha de transporte,
-// com a foto na estacao de partida, os modais como paradas da
-// rota tracejada e as conquistas como estacoes do caminho.
-function DesenhoRota({ ctx }: { ctx: ContextoCartao }) {
-  const { dados, paletaBanner, nomeExibido, linkCurto } = ctx;
-  const { cores } = dados;
-  const fonteNome =
-    nomeExibido.length <= 14 ? 52 : nomeExibido.length <= 20 ? 44 : 37;
-  const centros = centrosDestaques(ctx.destaques.length);
-  const paradas: { rotulo: string; valor: string }[] = [
-    { rotulo: "XP", valor: `${dados.xp}` },
-    { rotulo: "Nível", valor: `${dados.nivel}` },
-    { rotulo: "Conquistas", valor: `${dados.totalConquistas}` },
-  ];
+function DefsCartaoPerfil({
+  ctx,
+  paleta,
+}: {
+  ctx: ContextoCartao;
+  paleta: PaletaCartao;
+}) {
+  const { id } = ctx;
+  const quantidade = ctx.destaques.length;
   return (
-    <G>
-      <DefsCartao
-        ctx={ctx}
-        avatar={{ cx: 230, cy: 300, raio: 118 }}
-        banner={{ cx: 850, cy: 270, raio: 168 }}
-        destaques={{ centros, topo: 865, tamanho: 160 }}
-      />
-      <MolduraCartao ctx={ctx}>
-        <Rect x={56} y={48} width={968} height={1254} fill={cores.fundoCard} />
-        <Rect x={56} y={48} width={968} height={470} fill={paletaBanner.fundo} />
-        <Circle cx={1010} cy={40} r={260} fill={paletaBanner.mancha} />
-        {/* Rota tracejada atras das paradas (icones de modal). */}
-        <Line x1={165} y1={585} x2={915} y2={585} stroke={DOURADO} strokeWidth={7} strokeDasharray="2 20" strokeLinecap="round" opacity={0.65} />
-        <ArteBannerCartao ctx={ctx} cx={850} cy={270} raio={168} />
-        <AvatarCartao ctx={ctx} cx={230} cy={300} raio={118} />
-        {/* Pin de partida sobre a foto. */}
-        <Circle cx={230} cy={158} r={30} fill={DOURADO} />
-        <Path d="M230 206 L212 176 A30 30 0 1 1 248 176 Z" fill={DOURADO} />
-        <Circle cx={230} cy={158} r={12} fill={SOBRE_DOURADO} />
-        <SvgText x={390} y={278} fontSize={fonteNome} fontWeight="900" fill={cores.textoPrimario}>
-          {nomeExibido}
-        </SvgText>
-        <SvgText x={392} y={326} fontSize={31} fill={cores.textoSecundario}>
-          {dados.tituloNivel}
-        </SvgText>
-        <PilulaNivel ctx={ctx} x={390} y={350} />
-        {/* Modais como paradas da rota, logo abaixo do topo. */}
-        <FileiraModais cy={585} raio={46} escuro={dados.escuro} corRotulo={cores.textoSecundario} />
-        {/* Numeros do perfil como estacoes. */}
-        {paradas.map((parada, i) => {
-          const cx = 240 + i * 300;
-          return (
-            <G key={parada.rotulo}>
-              <Circle cx={cx} cy={745} r={58} fill={paletaBanner.fundo} />
-              <Circle cx={cx} cy={745} r={58} fill="none" stroke={paletaBanner.bordaArte} strokeWidth={5} />
-              <SvgText x={cx} y={762} fontSize={44} fontWeight="900" fill={cores.textoPrimario} textAnchor="middle">
-                {parada.valor}
-              </SvgText>
-              <SvgText x={cx} y={838} fontSize={28} fontWeight="700" fill={cores.textoSecundario} textAnchor="middle">
-                {parada.rotulo}
-              </SvgText>
-            </G>
-          );
-        })}
-        {ctx.destaques.length > 0 ? (
-          <DestaquesCartao
-            ctx={ctx}
-            centros={centros}
-            topo={865}
-            tamanho={160}
-            corNome={cores.textoPrimario}
+    <Defs>
+      <LinearGradient id={`${id}-fundo`} x1="0" y1="0" x2="1" y2="1">
+        <Stop offset="0" stopColor={paleta.fundoDe} />
+        <Stop offset="1" stopColor={paleta.fundoAte} />
+      </LinearGradient>
+      <RadialGradient id={`${id}-brilho`} cx="0.5" cy="0.5" r="0.5">
+        <Stop offset="0" stopColor="#FFE9A8" stopOpacity="0.95" />
+        <Stop offset="1" stopColor="#FFE9A8" stopOpacity="0" />
+      </RadialGradient>
+      <ClipPath id={`${id}-avatar`}>
+        <Circle cx={AVATAR_CX} cy={AVATAR_CY} r={AVATAR_RAIO} />
+      </ClipPath>
+      <ClipPath id={`${id}-banner`}>
+        <Circle cx={1392} cy={292} r={148} />
+      </ClipPath>
+      {ctx.destaques.map((_, i) => (
+        <ClipPath key={i} id={`${id}-destaque${i}`}>
+          <Circle
+            cx={esquerdaChip(i, quantidade) + 14 + INSIGNIA_TAMANHO / 2}
+            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO * 0.438}
+            r={(INSIGNIA_TAMANHO * 0.644) / 2}
           />
-        ) : (
-          <SvgText x={540} y={950} fontSize={32} fontWeight="700" fill={cores.textoSecundario} textAnchor="middle">
-            {textoTotalConquistas(dados.totalConquistas)}
-          </SvgText>
-        )}
-        {dados.textoProximoNivel ? (
-          <SvgText x={540} y={1148} fontSize={29} fill={cores.textoSecundario} textAnchor="middle">
-            {truncar(dados.textoProximoNivel, 56)}
-          </SvgText>
-        ) : null}
-        {/* Rodape da rota: logo, QR e link. */}
-        <Line x1={96} y1={1160} x2={984} y2={1160} stroke={cores.bordaSuave} strokeWidth={3} />
-        <LogoNoPonto cx={140} cy={1238} raio={40} />
-        <SvgText x={196} y={1254} fontSize={44} fontWeight="900" fill={cores.textoPrimario}>
-          NoPonto
-        </SvgText>
-        <SvgText x={196} y={1292} fontSize={24} fontWeight="700" fill={cores.textoSecundario}>
-          {linkCurto}
-        </SvgText>
-        <QrNoPonto x={822} y={1168} tamanho={124} />
-      </MolduraCartao>
+        </ClipPath>
+      ))}
+    </Defs>
+  );
+}
+
+// Cenarios desenhados em vetor (nada de imagem borrada): ruas e
+// rota no mapa, Cristo e ondas no Rio, onibus detalhado a noite,
+// confetes na medalha e a coluna de modais na rota.
+function CenarioCartao({
+  ctx,
+  estilo,
+}: {
+  ctx: ContextoCartao;
+  estilo: EstiloCartaoPerfil;
+}) {
+  const { id, paletaBanner } = ctx;
+  if (estilo === "mapa") {
+    return (
+      <G>
+        <Path d="M-40 760 C360 640 620 860 980 720 S1460 560 1660 640 L1660 1120 L-40 1120 Z" fill="#0A2A52" opacity={0.75} />
+        {[
+          "M-20 180 L560 60 L1120 220 L1640 90",
+          "M120 -20 L300 520 L180 1100",
+          "M620 -20 L760 430 L640 1100",
+          "M1120 -20 L1040 520 L1240 1100",
+          "M-20 560 L520 470 L1080 610 L1640 500",
+          "M-20 920 L620 840 L1640 960",
+        ].map((d) => (
+          <Path key={d} d={d} fill="none" stroke="#2A639B" strokeWidth={7} opacity={0.4} />
+        ))}
+        <Path d="M1010 356 C1160 330 1240 340 1320 292 S1400 250 1432 218" fill="none" stroke={DOURADO} strokeWidth={9} strokeDasharray="2 24" strokeLinecap="round" />
+        <Circle cx={1240} cy={336} r={17} fill="#0C2D57" stroke={DOURADO} strokeWidth={8} />
+        <Circle cx={1080} cy={348} r={14} fill="#0C2D57" stroke={DOURADO} strokeWidth={7} />
+        <Path d="M1432 268 L1388 196 A52 52 0 1 1 1476 196 Z" fill={DOURADO} />
+        <Circle cx={1432} cy={188} r={21} fill="#0C2D57" />
+        <Path d="M0 1080 L0 1006 L90 1006 L90 962 L170 962 L170 1018 L270 1018 L270 946 L350 946 L350 1024 L470 1024 L470 976 L560 976 L560 1080 Z" fill="#030B18" opacity={0.55} />
+        <Path d="M980 1080 C1180 990 1420 1010 1620 940 L1620 1080 Z" fill={DOURADO} opacity={0.92} />
+      </G>
+    );
+  }
+  if (estilo === "rio") {
+    return (
+      <G>
+        <Circle cx={1470} cy={128} r={64} fill="#FFFFFF" opacity={0.85} />
+        {[[1080, 120], [1240, 88], [760, 96]].map(([cx, cy]) => (
+          <G key={cx} fill="#FFFFFF" opacity={0.9}>
+            <Ellipse cx={cx} cy={cy} rx={92} ry={34} />
+            <Ellipse cx={cx + 58} cy={cy + 12} rx={70} ry={27} />
+          </G>
+        ))}
+        <Path d="M820 620 L1120 380 L1330 540 L1480 420 L1620 540 L1620 760 L820 760 Z" fill="#7DB8D9" opacity={0.65} />
+        <Path d="M1080 700 L1400 470 L1620 620 L1620 820 L1080 820 Z" fill="#2E7CA6" opacity={0.8} />
+        {/* Cristo sobre o morro, a direita, sem encostar no texto. */}
+        <G fill="#17557E">
+          <Circle cx={1406} cy={300} r={17} />
+          <Path d="M1392 322 L1420 322 L1430 452 L1382 452 Z" />
+          <Rect x={1326} y={338} width={160} height={21} rx={10} />
+          <Rect x={1378} y={452} width={56} height={34} rx={5} />
+        </G>
+        <Path d="M0 1080 L0 1018 Q360 962 760 1018 T1620 1002 L1620 1080 Z" fill="#2E86AB" opacity={0.9} />
+        <Path d="M0 1080 L0 1052 Q420 1006 900 1050 T1620 1040 L1620 1080 Z" fill={DOURADO} />
+      </G>
+    );
+  }
+  if (estilo === "classico") {
+    return (
+      <G>
+        <Path d="M1620 0 L1620 330 C1420 210 1300 110 1240 0 Z" fill={DOURADO} />
+        <Path d="M1620 0 L1620 210 C1480 130 1400 64 1360 0 Z" fill="#FFD54F" />
+        <Path d="M0 1080 L0 952 C130 1022 250 1062 380 1080 Z" fill={DOURADO} />
+        <Path d="M0 1080 L0 1010 C90 1046 180 1070 270 1080 Z" fill="#FFD54F" />
+        <Circle cx={AVATAR_CX} cy={AVATAR_CY} r={222} fill={paletaBanner.fundo} opacity={0.55} />
+        <ArteBannerCartao ctx={ctx} cx={1392} cy={292} raio={148} />
+      </G>
+    );
+  }
+  if (estilo === "noite") {
+    return (
+      <G>
+        {[[120, 90], [420, 60], [760, 110], [980, 64], [1240, 96], [1520, 70], [620, 170], [90, 300]].map(([cx, cy]) => (
+          <Circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={5} fill="#FFFFFF" opacity={0.75} />
+        ))}
+        <Circle cx={1518} cy={128} r={46} fill="#F4F7FF" opacity={0.92} />
+        <Circle cx={1498} cy={116} r={40} fill="#16233C" opacity={0.9} />
+        <Path d="M0 1080 L0 990 L140 990 L140 930 L260 930 L260 1002 L420 1002 L420 950 L560 950 L560 1080 Z" fill="#040910" opacity={0.6} />
+        {/* Onibus a noite, de frente tres quartos, com farois. */}
+        <Ellipse cx={1290} cy={520} rx={330} ry={52} fill={`url(#${id}-brilho)`} opacity={0.55} />
+        <Rect x={1064} y={196} width={472} height={292} rx={52} fill="#F5B301" />
+        <Rect x={1064} y={196} width={472} height={292} rx={52} fill="none" stroke="#B97E00" strokeWidth={5} />
+        <Rect x={1102} y={238} width={396} height={128} rx={30} fill="#16283F" />
+        <Path d="M1130 366 L1260 238 L1330 238 L1200 366 Z" fill="#FFFFFF" opacity={0.16} />
+        <Rect x={1268} y={206} width={118} height={34} rx={8} fill="#2B2108" />
+        <SvgText x={1327} y={231} fontSize={25} fontWeight="900" fill={DOURADO} textAnchor="middle">RIO</SvgText>
+        <Rect x={1102} y={392} width={396} height={18} rx={9} fill="#B97E00" opacity={0.65} />
+        <Circle cx={1148} cy={448} r={27} fill="#FFF3C4" stroke="#B97E00" strokeWidth={5} />
+        <Circle cx={1452} cy={448} r={27} fill="#FFF3C4" stroke="#B97E00" strokeWidth={5} />
+        <Circle cx={1148} cy={448} r={62} fill={`url(#${id}-brilho)`} />
+        <Circle cx={1452} cy={448} r={62} fill={`url(#${id}-brilho)`} />
+        <Circle cx={1160} cy={500} r={42} fill="#10151D" stroke="#3A4656" strokeWidth={9} />
+        <Circle cx={1440} cy={500} r={42} fill="#10151D" stroke="#3A4656" strokeWidth={9} />
+        <Line x1={1090} y1={552} x2={1620} y2={552} stroke={DOURADO} strokeWidth={7} strokeDasharray="46 30" opacity={0.7} />
+      </G>
+    );
+  }
+  if (estilo === "medalha") {
+    const confetes: [number, number, string, number][] = [
+      [620, 92, "#F5B301", 24], [820, 150, "#14634C", -18],
+      [1040, 84, "#E4572E", 32], [1260, 150, "#2E86AB", -26],
+      [1460, 96, "#F5B301", 14], [700, 500, "#2E86AB", 20],
+      [1500, 470, "#E4572E", -30], [1180, 520, "#14634C", 26],
+    ];
+    return (
+      <G>
+        <Circle cx={AVATAR_CX} cy={AVATAR_CY} r={238} fill={`url(#${id}-brilho)`} />
+        <Circle cx={AVATAR_CX} cy={AVATAR_CY} r={216} fill="#FFE29A" opacity={0.65} />
+        {confetes.map(([x, y, cor, angulo]) => (
+          <Rect key={`${x}-${y}`} x={x} y={y} width={34} height={13} rx={6} fill={cor} opacity={0.85}
+            transform={`rotate(${angulo} ${x + 17} ${y + 6})`} />
+        ))}
+        <Path d="M0 1080 L0 1008 Q420 944 860 1006 T1620 992 L1620 1080 Z" fill="#FFD66B" />
+        <Path d="M0 1080 L0 1048 Q480 1000 980 1044 T1620 1036 L1620 1080 Z" fill="#F5B301" opacity={0.85} />
+      </G>
+    );
+  }
+  // rota
+  return (
+    <G>
+      <Path d="M0 0 L430 0 C300 150 150 260 0 330 Z" fill={DOURADO} />
+      <Path d="M0 1080 L0 1024 Q420 968 880 1020 T1620 1010 L1620 1080 Z" fill="#D9EADF" />
+      <Path d="M1120 1080 L1360 940 L1500 1010 L1620 950 L1620 1080 Z" fill="#B9D6C4" opacity={0.9} />
+      <Line x1={1496} y1={86} x2={1496} y2={572} stroke={DOURADO} strokeWidth={7} strokeDasharray="2 20" strokeLinecap="round" opacity={0.8} />
+      {MODAIS_CARTAO.map((modal, i) => (
+        <IconeModalCartao key={modal.id} modal={modal} cx={1496} cy={110 + i * 88} raio={42} escuro={false} />
+      ))}
     </G>
   );
 }
 
-
-// Modelos aprovados adaptados ao perfil real: mesma estrutura de
-// leitura (foto com borda, @, nivel, XP, destaques e rodape),
-// mudando cenario e paleta como nas referencias.
-function DesenhoModelo({ ctx, variante }: { ctx: ContextoCartao; variante: "mapa" | "rio" | "noite" | "medalha" }) {
-  const { dados, nomeExibido } = ctx;
-  const escuroModelo = variante === "mapa" || variante === "noite";
-  const fundo = variante === "mapa" ? "#0B2340" : variante === "noite" ? "#101826" : variante === "medalha" ? "#FFF3D6" : "#DDF2FF";
-  const painel = escuroModelo ? "rgba(255,255,255,.08)" : "rgba(255,255,255,.82)";
-  const texto = escuroModelo ? "#FFFFFF" : "#17202A";
-  const secundario = escuroModelo ? "#C7D2E0" : "#526173";
-  const centros = centrosDestaques(ctx.destaques.length);
-  const fonteNome = nomeExibido.length <= 16 ? 54 : nomeExibido.length <= 22 ? 44 : 37;
+// Destaques encaixados: chip de tamanho padrao, insignia no
+// tamanho padrao do app (164, imagem 0,644 dentro do contorno)
+// e nome ao lado, nunca embaixo estourando o chip.
+function DestaquesChips({
+  ctx,
+  paleta,
+}: {
+  ctx: ContextoCartao;
+  paleta: PaletaCartao;
+}) {
+  const { id } = ctx;
+  if (ctx.destaques.length === 0) {
+    return (
+      <G>
+        <Rect x={104} y={CHIP_TOPO + 10} width={1412} height={CHIP_ALTURA} rx={36} fill="#000000" opacity={0.1} />
+        <Rect x={96} y={CHIP_TOPO} width={1428} height={CHIP_ALTURA} rx={36} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
+        <SvgText x={810} y={CHIP_TOPO + 58} fontSize={36} fontWeight="900" fill={paleta.texto} textAnchor="middle">
+          Começando a jornada pelo Rio
+        </SvgText>
+        <FileiraModais
+          cy={CHIP_TOPO + 112}
+          raio={36}
+          escuro={paleta.escuro}
+          corRotulo={paleta.secundario}
+          centros={MODAIS_CARTAO.map((_, i) => 330 + i * 192)}
+        />
+      </G>
+    );
+  }
+  const quantidade = ctx.destaques.length;
   return (
     <G>
-      <DefsCartao ctx={ctx} avatar={{ cx: 205, cy: 250, raio: 104 }}
-        banner={{ cx: 880, cy: 250, raio: 170 }}
-        destaques={{ centros, topo: 800, tamanho: 220 }} />
-      <MolduraCartao ctx={ctx}>
-        <Rect x={56} y={48} width={968} height={1254} fill={fundo} />
-        {variante === "mapa" && <>
-          <Path d="M56 520 C300 430 420 610 650 500 S940 360 1024 430" fill="none" stroke="#1D4E79" strokeWidth={34} opacity={0.55} />
-          <Path d="M120 650 C360 520 560 700 820 540 S980 430 1024 460" fill="none" stroke={DOURADO} strokeWidth={8} strokeDasharray="2 22" strokeLinecap="round" />
-          <Circle cx={880} cy={180} r={34} fill={DOURADO} /><Path d="M880 252 L852 202 A34 34 0 1 1 908 202 Z" fill={DOURADO} />
-        </>}
-        {variante === "rio" && <>
-          <Circle cx={880} cy={150} r={70} fill="#FFFFFF" opacity={0.8} />
-          <Path d="M56 620 L300 430 L520 610 L760 400 L1024 600 L1024 720 L56 720 Z" fill="#7DB8D9" opacity={0.75} />
-          <Path d="M56 700 Q300 610 540 700 T1024 690 L1024 780 L56 780 Z" fill="#2E86AB" opacity={0.8} />
-        </>}
-        {variante === "noite" && <>
-          <Circle cx={900} cy={180} r={120} fill="#24344D" />
-          <Rect x={610} y={430} width={330} height={150} rx={36} fill="#FFC107" />
-          <Rect x={650} y={465} width={210} height={62} rx={16} fill="#17202A" />
-          <Circle cx={680} cy={590} r={24} fill="#17202A" /><Circle cx={870} cy={590} r={24} fill="#17202A" />
-        </>}
-        {variante === "medalha" && <>
-          <Circle cx={205} cy={250} r={178} fill="#FFE29A" opacity={0.75} />
-          <Path d="M56 1120 Q420 1030 1024 1140 L1024 1302 L56 1302 Z" fill="#FFD66B" opacity={0.8} />
-        </>}
-        <AvatarCartao ctx={ctx} cx={205} cy={250} raio={104} anel={escuroModelo ? "#FFFFFF" : "#FFFFFF"} />
-        <SvgText x={360} y={225} fontSize={fonteNome} fontWeight="900" fill={texto}>{nomeExibido}</SvgText>
-        <SvgText x={362} y={272} fontSize={30} fill={secundario}>Seu perfil no NoPonto</SvgText>
-        <PilulaNivel ctx={ctx} x={360} y={300} />
-        <SvgText x={96} y={560} fontSize={82} fontWeight="900" fill={texto}>{`${dados.xp} XP`}</SvgText>
-        <BarraXpCartao ctx={ctx} x={96} y={592} largura={888} />
-        {dados.textoProximoNivel ? <SvgText x={96} y={668} fontSize={30} fill={secundario}>{truncar(dados.textoProximoNivel, 54)}</SvgText> : null}
-        <Rect x={80} y={720} width={920} height={390} rx={36} fill={painel} />
-        {ctx.destaques.length > 0 ? <DestaquesCartao ctx={ctx} centros={centros} topo={800} tamanho={220} corNome={texto} /> : <>
-          <FileiraModais cy={900} raio={46} escuro={escuroModelo} corRotulo={secundario} />
-          <SvgText x={540} y={1035} fontSize={31} fontWeight="700" fill={secundario} textAnchor="middle">{textoTotalConquistas(dados.totalConquistas)}</SvgText>
-        </>}
-        <LogoNoPonto cx={140} cy={1215} raio={42} />
-        <SvgText x={200} y={1232} fontSize={46} fontWeight="900" fill={texto}>NoPonto</SvgText>
-        <SvgText x={200} y={1272} fontSize={24} fontWeight="700" fill={secundario}>{ctx.linkCurto}</SvgText>
-        <QrNoPonto x={840} y={1150} tamanho={140} />
-      </MolduraCartao>
+      {ctx.destaques.map((destaque, i) => {
+        const x = esquerdaChip(i, quantidade);
+        const badgeX = x + 14;
+        const badgeY = CHIP_TOPO + 10;
+        const lado = INSIGNIA_TAMANHO * 0.644;
+        const palavras = truncar(destaque.nome, 34).split(" ");
+        const linhas =
+          destaque.nome.length <= 13 || palavras.length === 1
+            ? [truncar(destaque.nome, 17)]
+            : [
+                palavras.slice(0, Math.ceil(palavras.length / 2)).join(" "),
+                palavras.slice(Math.ceil(palavras.length / 2)).join(" "),
+              ];
+        const nomeX = x + 202;
+        const nomeY = CHIP_TOPO + (linhas.length === 1 ? 92 : 78);
+        return (
+          <G key={`${destaque.nome}-${i}`}>
+            <Rect x={x} y={CHIP_TOPO + 10} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill="#000000" opacity={0.12} />
+            <Rect x={x} y={CHIP_TOPO} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
+            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2} fill={ctx.paletaBanner.fundo} />
+            <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO * 0.56} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
+              ★
+            </SvgText>
+            {destaque.imagem ? (
+              <SvgImage
+                href={destaque.imagem}
+                x={badgeX + INSIGNIA_TAMANHO * 0.178}
+                y={badgeY + INSIGNIA_TAMANHO * 0.116}
+                width={lado}
+                height={lado}
+                preserveAspectRatio="xMidYMid slice"
+                clipPath={`url(#${id}-destaque${i})`}
+              />
+            ) : null}
+            {destaque.contorno ? (
+              <SvgImage
+                href={destaque.contorno}
+                x={badgeX}
+                y={badgeY}
+                width={INSIGNIA_TAMANHO}
+                height={INSIGNIA_TAMANHO}
+                preserveAspectRatio="xMidYMid meet"
+              />
+            ) : (
+              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
+            )}
+            {linhas.map((linha, j) => (
+              <SvgText key={linha} x={nomeX} y={nomeY + j * 44} fontSize={34} fontWeight="800" fill={paleta.texto}>
+                {linha}
+              </SvgText>
+            ))}
+            {destaque.xp ? (
+              <SvgText x={nomeX} y={nomeY + linhas.length * 44 + 8} fontSize={28} fontWeight="700" fill={paleta.secundario}>
+                {`+${destaque.xp} XP`}
+              </SvgText>
+            ) : null}
+          </G>
+        );
+      })}
     </G>
   );
 }
@@ -1065,9 +1049,56 @@ function DesenhoCartaoPerfil({
   id: string;
 }) {
   const ctx = contextoCartao(dados, id);
-  if (estilo === "rota") return <DesenhoRota ctx={ctx} />;
-  if (estilo === "classico") return <DesenhoClassico ctx={ctx} />;
-  return <DesenhoModelo ctx={ctx} variante={estilo} />;
+  const paleta = PALETAS_CARTAO[estilo];
+  const { nomeExibido } = ctx;
+  const fonteNome =
+    nomeExibido.length <= 14 ? 68 : nomeExibido.length <= 20 ? 58 : nomeExibido.length <= 27 ? 48 : 40;
+  return (
+    <G>
+      <DefsCartaoPerfil ctx={ctx} paleta={paleta} />
+      <Rect x={0} y={0} width={PERFIL_LARGURA} height={PERFIL_ALTURA} fill={`url(#${id}-fundo)`} />
+      <CenarioCartao ctx={ctx} estilo={estilo} />
+      <AvatarCartao ctx={ctx} cx={AVATAR_CX} cy={AVATAR_CY} raio={AVATAR_RAIO} />
+      <SvgText x={510} y={212} fontSize={fonteNome} fontWeight="900" fill={paleta.texto}>
+        {nomeExibido}
+      </SvgText>
+      <SvgText x={513} y={262} fontSize={32} fill={paleta.secundario}>
+        {dados.nomePerfil ? "Seu perfil no NoPonto" : dados.tituloNivel}
+      </SvgText>
+      <PilulaNivel ctx={ctx} x={510} y={288} />
+      <SvgText x={510} y={458} fontSize={96} fontWeight="900" fill={paleta.texto}>
+        {`${dados.xp} XP`}
+      </SvgText>
+      <Rect x={928} y={394} width={272} height={58} rx={29} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
+      <SvgText x={1064} y={432} fontSize={29} fontWeight="800" fill={paleta.texto} textAnchor="middle">
+        {dados.totalConquistas === 1
+          ? "★ 1 conquista"
+          : `★ ${dados.totalConquistas} conquistas`}
+      </SvgText>
+      <BarraXpCartao ctx={ctx} x={513} y={486} largura={820} corTrilha={paleta.trilha} />
+      {dados.textoProximoNivel ? (
+        <SvgText x={513} y={562} fontSize={30} fill={paleta.secundario}>
+          {truncar(dados.textoProximoNivel, 58)}
+        </SvgText>
+      ) : null}
+      <DestaquesChips ctx={ctx} paleta={paleta} />
+      {/* Rodape: logo oficial, link e QR com a logo no centro. */}
+      <LogoNoPonto cx={142} cy={934} raio={45} />
+      <SvgText x={206} y={952} fontSize={50} fontWeight="900" fill={paleta.texto}>
+        NoPonto
+      </SvgText>
+      <SvgText x={208} y={994} fontSize={25} fontWeight="700" fill={paleta.secundario}>
+        {ctx.linkCurto}
+      </SvgText>
+      <SvgText x={1378} y={922} fontSize={29} fontWeight="800" fill={paleta.texto} textAnchor="end">
+        Aponte a câmera
+      </SvgText>
+      <SvgText x={1378} y={960} fontSize={29} fill={paleta.secundario} textAnchor="end">
+        e conheça o NoPonto
+      </SvgText>
+      <QrNoPonto x={1408} y={858} tamanho={172} />
+    </G>
+  );
 }
 
 // O SVG de rasterizacao fica montado fora da tela (tamanho real,
@@ -1091,9 +1122,9 @@ export function CartaoPerfilCompartilhavel({
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      style={{ position: "absolute", left: -2200, top: 0, width: 360, height: 450 }}
+      style={{ position: "absolute", left: -2200, top: 0, width: 540, height: 360 }}
     >
-      <Svg ref={svgRef} width={360} height={450} viewBox={`0 0 ${LARGURA} ${ALTURA}`}>
+      <Svg ref={svgRef} width={540} height={360} viewBox={`0 0 ${PERFIL_LARGURA} ${PERFIL_ALTURA}`}>
         <DesenhoCartaoPerfil dados={dados} estilo={estilo} id="compartilhar" />
       </Svg>
     </View>
@@ -1118,12 +1149,19 @@ export function PreviaCartaoPerfil({
     <View
       accessible
       accessibilityLabel={`Prévia do card ${rotulo} de ${dados.nomePerfil ? `@${dados.nomePerfil}` : "seu perfil"}`}
-      style={{ width: largura, height: (largura * ALTURA) / LARGURA }}
+      style={{
+        width: largura,
+        height: (largura * PERFIL_ALTURA) / PERFIL_LARGURA,
+        borderRadius: Math.max(10, largura * 0.045),
+        overflow: "hidden",
+        borderWidth: 1,
+        borderColor: "rgba(127,127,127,.35)",
+      }}
     >
       <Svg
         width={largura}
-        height={(largura * ALTURA) / LARGURA}
-        viewBox={`0 0 ${LARGURA} ${ALTURA}`}
+        height={(largura * PERFIL_ALTURA) / PERFIL_LARGURA}
+        viewBox={`0 0 ${PERFIL_LARGURA} ${PERFIL_ALTURA}`}
       >
         <DesenhoCartaoPerfil dados={dados} estilo={estilo} id={`previa-${estilo}`} />
       </Svg>
@@ -1146,7 +1184,11 @@ function mensagemCompartilhar(dados: DadosPerfilCompartilhavel): string {
   );
 }
 
-async function gerarPngBase64(svgRef: { current: any }): Promise<string> {
+async function gerarPngBase64(
+  svgRef: { current: any },
+  largura = LARGURA,
+  altura = ALTURA,
+): Promise<string> {
   const svg = svgRef.current;
   if (!svg || typeof svg.toDataURL !== "function") {
     throw new Error("Card de perfil ainda não está pronto.");
@@ -1162,7 +1204,7 @@ async function gerarPngBase64(svgRef: { current: any }): Promise<string> {
           clearTimeout(temporizador);
           resolve(typeof dados === "string" ? dados : "");
         },
-        { width: LARGURA, height: ALTURA },
+        { width: largura, height: altura },
       );
     } catch (falha) {
       clearTimeout(temporizador);
@@ -1255,15 +1297,21 @@ async function entregarCompartilhamento({
   message,
   title,
   svgRef,
+  largura,
+  altura,
 }: {
   message: string;
   title: string;
   svgRef: { current: any };
+  largura?: number;
+  altura?: number;
 }): Promise<ResultadoCompartilharPerfil> {
   let uriImagem: string | null = null;
   let imagemFalhou = false;
   try {
-    uriImagem = await gravarPngNoCache(await gerarPngBase64(svgRef));
+    uriImagem = await gravarPngNoCache(
+      await gerarPngBase64(svgRef, largura, altura),
+    );
   } catch {
     imagemFalhou = true;
   }
@@ -1331,6 +1379,8 @@ export async function compartilharPerfil(
     message: mensagemCompartilhar(dados),
     title: "Meu perfil no NoPonto",
     svgRef,
+    largura: PERFIL_LARGURA,
+    altura: PERFIL_ALTURA,
   });
 }
 
