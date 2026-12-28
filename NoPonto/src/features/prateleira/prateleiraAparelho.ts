@@ -70,6 +70,14 @@ export function uriPrateleira(codigo: string): string | undefined {
 }
 
 /** Arte da prateleira para o codigo, com reserva local imediata. */
+/** Abertura do app: cache primeiro, sincroniza em fundo sem bloquear. */
+export function iniciarPrateleiraAutomatica() {
+  if (tentouSincronizar) return;
+  tentouSincronizar = true;
+  void lerPrateleiraGuardada().then((r) => publicarUris(r.itens)).catch(() => {});
+  void sincronizarPrateleira().catch(() => {});
+}
+
 export function useImagemPrateleira(
   codigo: string | undefined,
   reservaLocal: string | undefined,
