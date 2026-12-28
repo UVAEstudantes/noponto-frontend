@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useEffect, useState } from "react";
 import * as FileSystem from "expo-file-system/legacy";
 import {
   interpretarCatalogoPrateleira,
@@ -25,11 +26,11 @@ import { RESERVA_PRATELEIRA } from "./reservaPrateleira";
 // só então substitui: download quebrado não apaga a arte que já
 // funcionava. Item que sai do catálogo tem o arquivo apagado.
 
-const CHAVE_INDICE = "@noponto/prateleira-indice-v2";
+const CHAVE_INDICE = "@noponto/prateleira-indice-v3";
 const VERSAO_CATALOGO_MINIMA = 4;
 const PASTA = "prateleira/";
 const TAMANHO_MAXIMO = 2 * 1024 * 1024;
-const TEMPO_LIMITE_MS = 10000;
+const TEMPO_LIMITE_MS = 60000;
 const BAIXANDO_AO_MESMO_TEMPO = 4;
 
 export type ItemPrateleiraResolvido = {
@@ -45,9 +46,47 @@ export type ResultadoPrateleira = {
   itens: ItemPrateleiraResolvido[];
   origem: "rede" | "cache" | "reserva";
   atualizadoEm: number | null;
-  /** Itens do catálogo que não deu para baixar nem achar em cache. */
   falhas: number;
+  erro?: string;
 };
+
+// Mapa codigo -> uri local/remota da ultima sincronizacao ou cache.
+// As telas do app (avatar, banner, molduras e insignias) leem daqui;
+// sem entrada, cada tela usa a arte local embutida.
+let urisPrateleira: Record<string, string> = {};
+const ouvintesPrateleira = new Set<() => void>();
+let sincronizacaoEmAndamento: Promise<ResultadoPrateleira> | null = null;
+let tentouSincronizar = false;
+
+function publicarUris(itens: ItemPrateleiraResolvido[]) {
+  const proximas = { ...urisPrateleira };
+  for (const r of itens) if (r.uri) proximas[r.item.codigo] = r.uri;
+  urisPrateleira = proximas;
+  ouvintesPrateleira.forEach((o) => o());
+}
+
+export function uriPrateleira(codigo: string): string | undefined {
+  return urisPrateleira[codigo];
+}
+
+/** Arte da prateleira para o codigo, com reserva local imediata. */
+export function useImagemPrateleira(
+  codigo: string | undefined,
+  reservaLocal: string | undefined,
+): string | undefined {
+  const [, setVersao] = useState(0);
+  useEffect(() => {
+    const ouvir = () => setVersao((v) => v + 1);
+    ouvintesPrateleira.add(ouvir);
+    if (!tentouSincronizar) {
+      tentouSincronizar = true;
+      void lerPrateleiraGuardada().then((r) => publicarUris(r.itens));
+      void sincronizarPrateleira().catch(() => {});
+    }
+    return () => { ouvintesPrateleira.delete(ouvir); };
+  }, []);
+  return (codigo ? urisPrateleira[codigo] : undefined) ?? reservaLocal;
+}
 
 function pastaCache(): string | null {
   const base = FileSystem.documentDirectory;
@@ -105,24 +144,27 @@ async function lerIndice(): Promise<IndiceCachePrateleira | null> {
   }
 }
 
-async function buscarCatalogo(): Promise<CatalogoPrateleira | null> {
-  const controle = new AbortController();
-  const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
-  try {
-    // O parâmetro de tempo fura o cache do Pages (uns 10 minutos):
-    // arte trocada no site aparece na próxima sincronização, não
-    // quando o CDN quiser. O arquivo da imagem usa ?v=<versao>.
-    const resposta = await fetch(
-      `${URL_CATALOGO_PRATELEIRA}?t=${Date.now()}`,
-      { signal: controle.signal, headers: { "Cache-Control": "no-cache" } },
-    );
-    if (!resposta.ok) return null;
-    return interpretarCatalogoPrateleira(await resposta.json());
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(relogio);
+async function buscarCatalogo(): Promise<{ catalogo: CatalogoPrateleira | null; erro?: string }> {
+  let ultimoErro = "sem resposta do site";
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    const controle = new AbortController();
+    const relogio = setTimeout(() => controle.abort(), TEMPO_LIMITE_MS);
+    try {
+      const resposta = await fetch(`${URL_CATALOGO_PRATELEIRA}?t=${Date.now()}`, {
+        signal: controle.signal,
+        headers: { "Cache-Control": "no-cache" },
+      });
+      if (!resposta.ok) { ultimoErro = `site respondeu ${resposta.status}`; continue; }
+      const catalogo = interpretarCatalogoPrateleira(await resposta.json());
+      if (catalogo) return { catalogo };
+      ultimoErro = "catálogo do site veio inválido ou vazio";
+    } catch (e) {
+      ultimoErro = e instanceof Error && e.name === "AbortError"
+        ? "tempo esgotado baixando o catálogo (arquivo grande, rede lenta)"
+        : e instanceof Error ? e.message : "falha de rede";
+    } finally { clearTimeout(relogio); }
   }
+  return { catalogo: null, erro: ultimoErro };
 }
 
 async function baixarItem(
@@ -181,9 +223,9 @@ async function resolverDoCache(
 
 function reserva(): ResultadoPrateleira {
   return {
-    itens: RESERVA_PRATELEIRA.map(({ item, svg }) => ({
+    itens: RESERVA_PRATELEIRA.map(({ item, uri }) => ({
       item,
-      svg,
+      uri,
       origem: "reserva" as const,
     })),
     origem: "reserva",
@@ -204,9 +246,9 @@ export async function lerPrateleiraGuardada(): Promise<ResultadoPrateleira> {
     const resolvido = await resolverDoCache(item, arquivo, pasta, "cache");
     if (resolvido) itens.push(resolvido);
   }
-  return itens.length
-    ? { itens, origem: "cache", atualizadoEm: indice.atualizadoEm, falhas: 0 }
-    : reserva();
+  if (!itens.length) return reserva();
+  publicarUris(itens);
+  return { itens, origem: "cache", atualizadoEm: indice.atualizadoEm, falhas: 0 };
 }
 
 /**
@@ -214,10 +256,20 @@ export async function lerPrateleiraGuardada(): Promise<ResultadoPrateleira> {
  * mudou. Falha de rede ou de item degrada para cache/reserva, nunca
  * para tela vazia.
  */
-export async function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
+export function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
+  sincronizacaoEmAndamento ??= sincronizarPrateleiraInterno().finally(() => {
+    sincronizacaoEmAndamento = null;
+  });
+  return sincronizacaoEmAndamento;
+}
+
+async function sincronizarPrateleiraInterno(): Promise<ResultadoPrateleira> {
   const pasta = pastaCache();
-  const catalogo = await buscarCatalogo();
-  if (!catalogo) return lerPrateleiraGuardada();
+  const { catalogo, erro } = await buscarCatalogo();
+  if (!catalogo) {
+    const guardada = await lerPrateleiraGuardada();
+    return { ...guardada, erro };
+  }
 
   // Sem pasta interna (web), desenha direto do site sem guardar.
   if (!pasta) {
@@ -237,9 +289,9 @@ export async function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
         falhas += 1;
       }
     }
-    return itens.length
-      ? { itens, origem: "rede", atualizadoEm: Date.now(), falhas }
-      : reserva();
+    if (!itens.length) return reserva();
+    publicarUris(itens);
+    return { itens, origem: "rede", atualizadoEm: Date.now(), falhas };
   }
 
   // Nome próprio para o estreitamento de tipo valer dentro dos
@@ -302,7 +354,7 @@ export async function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
         if (daReserva) {
           resolvidos.set(item.codigo, {
             item,
-            svg: daReserva.svg,
+            uri: daReserva.uri,
             origem: "reserva",
           });
         } else {
@@ -330,9 +382,21 @@ export async function sincronizarPrateleira(): Promise<ResultadoPrateleira> {
   if (!itens.length) return lerPrateleiraGuardada();
 
   const atualizadoEm = Date.now();
-  const indice: IndiceCachePrateleira = { catalogo, arquivos, atualizadoEm };
+  // Indice sem as imagens: o catalogo atual embute data URI e passa
+  // de 3 MB; guardar isso no AsyncStorage falhava em silencio e a
+  // copia nunca existia. No indice vai so o metadado, com link
+  // relativo placeholder; a arte fica nos arquivos baixados.
+  const catalogoIndice: CatalogoPrateleira = {
+    versaoCatalogo: catalogo.versaoCatalogo,
+    itens: catalogo.itens.map((item) => ({
+      ...item,
+      link: `assets/${item.tipo}/${item.codigo}.${item.formato}`,
+    })),
+  };
+  const indice: IndiceCachePrateleira = { catalogo: catalogoIndice, arquivos, atualizadoEm };
   await AsyncStorage.setItem(CHAVE_INDICE, JSON.stringify(indice)).catch(
     () => {},
   );
+  publicarUris(itens);
   return { itens, origem: "rede", atualizadoEm, falhas };
 }

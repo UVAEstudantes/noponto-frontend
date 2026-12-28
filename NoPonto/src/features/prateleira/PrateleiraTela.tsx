@@ -54,10 +54,11 @@ function textoOrigem(resultado: ResultadoPrateleira): string {
   if (resultado.origem === "rede") {
     return `Baixado do site e guardado neste aparelho${quando}${falhas}.`;
   }
+  const erro = resultado.erro ? ` Motivo: ${resultado.erro}.` : "";
   if (resultado.origem === "cache") {
-    return `Sem sincronizar agora: mostrando a cópia guardada neste aparelho${quando}.`;
+    return `Sem sincronizar agora: mostrando a cópia guardada neste aparelho${quando}.${erro}`;
   }
-  return "Sem rede e sem cópia guardada: mostrando a reserva que já vem no app.";
+  return `Sem sincronizar agora: mostrando a reserva que já vem no app.${erro}`;
 }
 
 function Arte({ resolvido, largura }: { resolvido: ItemPrateleiraResolvido; largura: number }) {
