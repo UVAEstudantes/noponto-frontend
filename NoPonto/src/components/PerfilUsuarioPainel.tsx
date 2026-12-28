@@ -305,6 +305,13 @@ export default function PerfilUsuarioPainel({
                   avatarCor={avatar?.avatarCor ?? "#14634C"}
                   avatarOpcao={avatar?.avatarOpcao ?? "onibus"}
                   tamanho={68}
+                  // Perfil publico com a borda escolhida. No proprio
+                  // perfil a escolha e local e entra aqui; no de
+                  // outra pessoa o servidor ainda nao manda nivel nem
+                  // borda em GET /perfis, entao nao inventamos uma.
+                  nivelBorda={
+                    ehMeuPerfil ? nivelProprio.atual.nivel : undefined
+                  }
                 />
                 <View style={{ flex: 1, gap: 6, minWidth: 0 }}>
                   <Text

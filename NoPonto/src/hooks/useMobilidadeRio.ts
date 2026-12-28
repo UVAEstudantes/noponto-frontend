@@ -13,7 +13,14 @@ import {
   obterItinerarioPadraoVersaoV2,
   obterTerminaisOficiaisV2,
 } from "@/src/services/estruturaV2";
-import { rotuloPadraoV2, rotuloSentidoPublico } from "@/src/types/estruturaV2";
+import { rotuloPadraoV2 } from "@/src/types/estruturaV2";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  lerMapaItinerarioLinha,
+  montarItinerarioLinha,
+  salvarMapaItinerarioLinha,
+  type MapaItinerarioLinha,
+} from "@/src/services/itinerarioPersistido";
 import type { ItinerarioPadraoVersaoV2 } from "@/src/types/estruturaV2";
 import { filtrarVeiculosPorPadroesVisiveis, reconciliarSnapshotsRodoviarios } from "@/src/services/veiculosMapa";
 import { buscarVeiculosBarca, INTERVALO_VEICULOS_BARCA_MS } from "@/src/services/barcasVeiculos";
@@ -98,6 +105,12 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
   const [estadosItinerarios, setEstadosItinerarios] = useState<Record<string,
     { estado: "carregando" | "pronto" | "indisponivel" | "erro"; mensagem?: string }>>({});
   const pedidosRef = useRef(new Map<string, { codigo: string; modal: ModalApiTransporte; paradas: boolean }>());
+  // Espelho reativo dos pedidos: a inscrição no hub nasce do pedido
+  // (linha salva/selecionada), não do itinerário pronto — veículo
+  // chega primeiro, rota confirma depois.
+  const [pedidosVisiveis, setPedidosVisiveis] = useState<
+    Record<string, { codigo: string; modal: ModalApiTransporte }>
+  >({});
   const estadosRef = useRef(estadosItinerarios);
   const registrarEstado = useCallback((id: string, estado: typeof estadosItinerarios[string]) => {
     estadosRef.current = { ...estadosRef.current, [id]: estado };
@@ -118,6 +131,9 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
   const emAndamentoRef = useRef<
     Partial<Record<string, Promise<ItinerarioLinha | null>>>
   >({});
+  // Atualização em segundo plano depois de servir o cache local:
+  // uma por linha, sem segurar quem chamou garantirItinerario.
+  const atualizacoesRef = useRef<Partial<Record<string, Promise<void>>>>({});
 
   useEffect(() => {
     montadoRef.current = true;
@@ -190,10 +206,12 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
   }, [enabled, handleRealtime, handleLinhaEsvaziada]);
 
   const codigosPorFonte = useMemo(() => {
-    const linhas = linhasRealtime ?? Object.entries(itinerariosPorId).flatMap(([id, itinerario]) => {
-      const pedido = pedidosRef.current.get(id);
-      return itinerario && pedido ? [{ linhaId: id, linhaCodigo: pedido.codigo, modal: pedido.modal }] : [];
-    });
+    // Sem linhasRealtime explícitas (tela Linhas), assina pelo
+    // pedido registrado em garantirItinerario: o hub entrega os
+    // veículos antes de o itinerário (cache ou servidor) montar.
+    // No mapa, linhasRealtime já vem das linhas salvas locais.
+    const linhas = linhasRealtime ?? Object.entries(pedidosVisiveis).map(([id, pedido]) =>
+      ({ linhaId: id, linhaCodigo: pedido.codigo, modal: pedido.modal }));
     const codigos = (modais: readonly string[]) => [...new Set(linhas
       .filter((linha) => modais.includes(linha.modal))
       .map((linha) => normalizarCodigoLinha(linha.linhaCodigo))
@@ -205,7 +223,7 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       hub: codigos(["onibus", "brt", "vlt"]),
       barca: codigos(["barca"]),
     };
-  }, [linhasRealtime, itinerariosPorId]);
+  }, [linhasRealtime, pedidosVisiveis]);
   const codigosRealtime = codigosPorFonte.todos;
   codigosVisiveisRef.current = new Set(enabled && codigosRealtime ? codigosRealtime.split("\n") : []);
   const codigosAnterioresRef = useRef(new Set<string>());
@@ -275,8 +293,14 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
 
   /**
    * Carrega todos os padrões publicados da linha pela estrutura V2.
-   * Cada geometria e lista de ocorrências é cacheada pelo PadraoVersaoId.
-   * Inscrições SignalR são controladas separadamente pelas linhas rodoviárias visíveis.
+   * Cache local primeiro: o mapa da linha (descoberta guardada) e as
+   * geometrias por PadraoVersaoId montam o itinerário das linhas
+   * salvas sem rede, e a descoberta no servidor roda em segundo
+   * plano para atualizar mapa e rota se algo mudou
+   * (stale-while-revalidate). Sem cache, vale a descoberta de
+   * sempre e o resultado alimenta o cache. Inscrições SignalR são
+   * controladas separadamente pelas linhas rodoviárias visíveis e
+   * não esperam este carregamento.
    */
   const garantirItinerario = useCallback(
     async (
@@ -290,14 +314,33 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       opcoes?: { forcar?: boolean },
     ): Promise<ItinerarioLinha | null> => {
       pedidosRef.current.set(linhaId, { codigo: linhaCodigo, modal, paradas: incluirParadas });
+      setPedidosVisiveis((prev) => prev[linhaId]?.codigo === linhaCodigo && prev[linhaId]?.modal === modal
+        ? prev
+        : { ...prev, [linhaId]: { codigo: linhaCodigo, modal } });
       const carregado = itinerariosRef.current[linhaId];
       if (carregado?.incluiParadas && !opcoes?.forcar) return carregado;
       // Uma falha compartilhada termina a tentativa; não dispara um segundo pedido em cascata.
       if (emAndamentoRef.current[linhaId]) return emAndamentoRef.current[linhaId]!;
-      registrarEstado(linhaId, { estado: "carregando" });
+      if (!carregado) registrarEstado(linhaId, { estado: "carregando" });
 
-      const promessa = (async (): Promise<ItinerarioLinha | null> => {
-        const terminaisOficiais=await obterTerminaisOficiaisV2(linhaCodigo,linhaId).catch(()=>[]);
+      const publicar = (itinerario: ItinerarioLinha | null) => {
+        if (!montadoRef.current || !pedidosRef.current.has(linhaId)) return;
+        registrarEstado(linhaId, {
+          estado: itinerario || itinerariosRef.current[linhaId]
+            ? "pronto"
+            : "indisponivel",
+        });
+        if (itinerario) itinerariosRef.current[linhaId] = itinerario;
+        setItinerariosPorId((prev) => {
+          if (!itinerario && prev[linhaId]) return prev;
+          return { ...prev, [linhaId]: itinerario };
+        });
+      };
+
+      // Descoberta completa no servidor; sucesso regrava o mapa
+      // local para a próxima abertura sair do aparelho.
+      const carregarDoServidor = async (): Promise<ItinerarioLinha | null> => {
+        const terminaisOficiais = await obterTerminaisOficiaisV2(linhaCodigo, linhaId).catch(() => []);
         const sentidos = await listarSentidosV2(linhaCodigo);
         const padroesPorSentido = await Promise.all(
           sentidos.map(async (sentido) => ({
@@ -305,87 +348,83 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
             padroes: await listarPadroesV2(sentido.id),
           })),
         );
-        const escolhas = padroesPorSentido.flatMap(({ sentido, padroes }) =>
-          padroes
-            .filter((padrao) => Boolean(padrao.versaoAtualId))
-            .map((padrao) => ({ sentido, padrao, versaoId: padrao.versaoAtualId! })),
-        );
-        const itinerarios = await Promise.all(
-          escolhas.map((item) => obterItinerarioPadraoVersaoV2(item.versaoId)),
-        );
-        const segmentos: [number, number][][] = [];
-        const paradasPorItinerario: Record<string, import("@/src/types/transporte").Parada[]> = {};
-        const itinerarioSentidoMap: Record<string, string> = {};
-        const padroesV2 = escolhas.flatMap((item, index) => {
-          const estrutura = itinerarios[index];
-          if (!estrutura || estrutura.geometria.tipo !== "LineString" || !estrutura.geometria.coordenadas.length)
-            throw new Error("Itinerário V2 temporariamente indisponível ou incompleto.");
-          const segmento = estrutura.geometria.coordenadas.map(
-            ([longitude, latitude]) => [latitude, longitude] as [number, number],
-          );
-          const paradas = [...estrutura.ocorrencias]
-                .sort((a, b) => a.ordem - b.ordem)
-                .map((ocorrencia) => ({
-                  paradaId: ocorrencia.paradaId,
-                  codigo: ocorrencia.codigoParada,
-                  nome: ocorrencia.nome,
-                  ordem: ocorrencia.ordem,
-                  latitude: ocorrencia.latitude,
-                  longitude: ocorrencia.longitude,
-                  posicaoLinha: ocorrencia.posicaoLinha,
-                  distanciaMetros:ocorrencia.distanciaMetros,
-                }));
-          const segmentoIndice = segmentos.push(segmento) - 1;
-          paradasPorItinerario[item.versaoId] = paradas;
-          const sentidoPublico = rotuloSentidoPublico(
-            estrutura,
-            `Sentido ${index + 1}`,
-          );
-          itinerarioSentidoMap[item.versaoId] = sentidoPublico;
-          return [{
-            sentidoId: item.sentido.id,
-            sentidoNome: sentidoPublico,
-            padraoOperacionalId: item.padrao.id,
-            padraoVersaoId: item.versaoId,
-            rotulo: rotuloPadraoV2(item.padrao),
-            segmentoIndice,
-            paradas,
-          }];
-        });
-        if (padroesV2.length === 0) return null;
-        const todasParadas = padroesV2.flatMap((item) => item.paradas)
-          .filter((parada, index, all) =>
-            all.findIndex((candidate) => candidate.paradaId === parada.paradaId) === index,
-          );
-        return {
-          terminaisOficiais,
-          linha: linhaCodigo,
+        const mapa: MapaItinerarioLinha = {
+          linhaId,
+          codigo: linhaCodigo,
           modal,
-          segmentos,
-          paradas: todasParadas,
-          paradasPorItinerario,
-          itinerarioSentidoMap,
-          incluiParadas: true,
-          padroesV2,
+          terminaisOficiais,
+          salvoEm: Date.now(),
+          escolhas: padroesPorSentido.flatMap(({ sentido, padroes }) =>
+            padroes
+              .filter((padrao) => Boolean(padrao.versaoAtualId))
+              .map((padrao) => ({
+                sentidoId: sentido.id,
+                padraoOperacionalId: padrao.id,
+                padraoVersaoId: padrao.versaoAtualId!,
+                rotulo: rotuloPadraoV2(padrao),
+              })),
+          ),
         };
+        if (mapa.escolhas.length === 0) return null;
+        const estruturas = await Promise.all(
+          mapa.escolhas.map((escolha) => obterItinerarioPadraoVersaoV2(escolha.padraoVersaoId)),
+        );
+        const itinerario = montarItinerarioLinha(mapa, estruturas);
+        if (!itinerario)
+          throw new Error("Itinerário V2 temporariamente indisponível ou incompleto.");
+        void salvarMapaItinerarioLinha(AsyncStorage, mapa);
+        return itinerario;
+      };
+
+      // Só aparelho: mapa guardado + geometrias por versão. Se a
+      // geometria saiu do cache, obterItinerarioPadraoVersaoV2
+      // busca só ela na rede; sem rede, volta null e a descoberta
+      // completa assume (e falha como antes, sem rota parcial).
+      const carregarDoCacheLocal = async (): Promise<ItinerarioLinha | null> => {
+        const mapa = await lerMapaItinerarioLinha(AsyncStorage, linhaId, linhaCodigo, modal);
+        if (!mapa) return null;
+        const estruturas = await Promise.all(
+          mapa.escolhas.map((escolha) => obterItinerarioPadraoVersaoV2(escolha.padraoVersaoId)),
+        );
+        return montarItinerarioLinha(mapa, estruturas);
+      };
+
+      // Depois de servir o cache, confirma no servidor sem segurar
+      // a tela: rota nova substitui, falha mantém a do aparelho.
+      const atualizarDoServidor = () => {
+        if (atualizacoesRef.current[linhaId]) return;
+        atualizacoesRef.current[linhaId] = carregarDoServidor()
+          .then((itinerario) => {
+            if (!itinerario) return;
+            // Servidor confirmou o mesmo mapa: não republica para
+            // não redesenhar a rota que já está na tela.
+            const atual = itinerariosRef.current[linhaId];
+            const versoes = (item: ItinerarioLinha | null | undefined) =>
+              item?.padroesV2?.map((padrao) => padrao.padraoVersaoId).join("\n");
+            if (atual && versoes(atual) === versoes(itinerario)
+              && JSON.stringify(atual.terminaisOficiais ?? [])
+                === JSON.stringify(itinerario.terminaisOficiais ?? [])) return;
+            publicar(itinerario);
+          })
+          .catch((err) => {
+            console.warn(`Atualização do itinerário ${linhaId} falhou; mantido o cache local.`, err);
+          })
+          .finally(() => { delete atualizacoesRef.current[linhaId]; });
+      };
+
+      const promessa = (async (): Promise<ItinerarioLinha | null> => {
+        if (!opcoes?.forcar) {
+          const doCache = await carregarDoCacheLocal().catch(() => null);
+          if (doCache) {
+            publicar(doCache);
+            atualizarDoServidor();
+            return doCache;
+          }
+        }
+        const doServidor = await carregarDoServidor();
+        publicar(doServidor);
+        return doServidor;
       })()
-        .then((itinerario) => {
-          if (!montadoRef.current || !pedidosRef.current.has(linhaId)) return itinerario;
-          registrarEstado(linhaId, {
-            estado: itinerario || itinerariosRef.current[linhaId]
-              ? "pronto"
-              : "indisponivel",
-          });
-          if (itinerario) itinerariosRef.current[linhaId] = itinerario;
-
-          setItinerariosPorId((prev) => {
-            if (!itinerario && prev[linhaId]) return prev;
-            return { ...prev, [linhaId]: itinerario };
-          });
-
-
-          return itinerario;
-        })
         .catch((err) => {
           console.error(`Erro ao carregar itinerário ${linhaId}:`, err);
           // Releitura forcada que falhou nao derruba o itinerario
@@ -442,6 +481,12 @@ export function useMobilidadeRio({ enabled = true, linhasRealtime }: {
       });
       delete itinerariosRef.current[linhaId];
       pedidosRef.current.delete(linhaId);
+      setPedidosVisiveis((prev) => {
+        if (!prev[linhaId]) return prev;
+        const next = { ...prev };
+        delete next[linhaId];
+        return next;
+      });
       // As inscrições são reconciliadas pelo conjunto visível, independentemente do cache.
     },
     [],

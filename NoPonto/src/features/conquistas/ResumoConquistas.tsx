@@ -35,7 +35,10 @@ import {
 } from "./sincronizarConquistas";
 import { assinarMudancaSessaoConta } from "@/src/features/perfil/sessaoContaEventos";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
-import { MOLDURAS_CONQUISTA } from "@/src/features/perfil/bordasImagens";
+import {
+  GEOMETRIA_MOLDURA_CONQUISTA,
+  MOLDURAS_CONQUISTA,
+} from "@/src/features/perfil/bordasImagens";
 
 export function molduraConquista(trofeu: Trofeu): string {
   const id = trofeu.id;
@@ -236,8 +239,12 @@ export function TagNivel({
 }
 
 
-// Arte da insignia: imagem circular da conquista dentro do contorno
-// pin unico, cuja cor muda por raridade. Oculta anima degrade na
+// Arte da insignia: imagem circular da conquista dentro da moldura
+// da categoria. Todas as molduras tem a mesma geometria padrao
+// (GEOMETRIA_MOLDURA_CONQUISTA: mesmo centro e mesmo diametro de
+// abertura em qualquer tamanho), entao a imagem entra sempre do
+// mesmo tamanho, sob a borda interna, sem vazar nem deixar anel
+// vazio. Oculta anima degrade na
 // borda (quadros de cor em crossfade), salvo movimento reduzido.
 // Ciclo unico compartilhado por todas as bordas ocultas: uma so
 // animacao nativa para a grade inteira, em vez de uma por insignia.
@@ -267,7 +274,9 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
     if (oculta && !reduzido) garantirCicloOculto();
   }, [oculta, reduzido]);
   const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
-  const lado = tamanho * 0.644;
+  const lado = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.imagem;
+  const esquerda = (tamanho - lado) / 2;
+  const topo = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.centroY - lado / 2;
   const misteriosa = oculta && !conquistado;
   const contorno = (uri: string, opacidade?: Animated.AnimatedInterpolation<number>) => (
     <Animated.Image source={{ uri }} accessibilityIgnoresInvertColors
@@ -285,19 +294,19 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
       {imagem ? (
         <Image source={{ uri: imagem }} accessibilityIgnoresInvertColors
           style={{ position: "absolute", width: lado, height: lado,
-            left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+            left: esquerda, top: topo, borderRadius: lado / 2,
             opacity: misteriosa ? 0.16 : 1 }}
           resizeMode="cover" />
       ) : (
         <View style={{ position: "absolute", width: lado, height: lado,
-          left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+          left: esquerda, top: topo, borderRadius: lado / 2,
           backgroundColor: cores.fundoCard, alignItems: "center", justifyContent: "center" }}>
           <Trophy size={tamanho * 0.3} color="#B48200" />
         </View>
       )}
       {misteriosa ? (
         <View style={{ position: "absolute", width: lado, height: lado,
-          left: tamanho * 0.178, top: tamanho * 0.116, borderRadius: lado / 2,
+          left: esquerda, top: topo, borderRadius: lado / 2,
           backgroundColor: "rgba(24,8,48,.45)", alignItems: "center", justifyContent: "center" }}>
           <Text style={{ color: "#fff", fontSize: tamanho * 0.24, fontWeight: "900" }}>?</Text>
         </View>

@@ -6,7 +6,12 @@ import type {
   AvatarTipo,
 } from "@/src/services/perfilPublico";
 import { AVATAR_OPCAO_IMAGENS } from "./avatarOpcoesImagens";
-import { AvatarComBorda, useColecaoBordaPerfil, type ColecaoBordaPerfil } from "@/src/features/perfil/bordasPerfil";
+import {
+  AvatarComBorda,
+  nivelBordaResolvido,
+  useEscolhaBordaPerfil,
+  type ColecaoBordaPerfil,
+} from "@/src/features/perfil/bordasPerfil";
 
 // Avatar de quem aparece no NoPonto: iniciais sobre a cor escolhida
 // ou uma das cinco imagens NoPonto. A mesma imagem aparece no
@@ -29,7 +34,7 @@ export default function AvatarUsuario({
   nivelBorda?: number;
   colecaoBorda?: ColecaoBordaPerfil;
 }) {
-  const colecaoSalva = useColecaoBordaPerfil();
+  const escolhaSalva = useEscolhaBordaPerfil();
   const avatar = (
     <View
       accessible
@@ -65,5 +70,18 @@ export default function AvatarUsuario({
     </View>
   );
   if (!nivelBorda) return avatar;
-  return <AvatarComBorda tamanho={tamanho} nivel={nivelBorda} colecao={colecaoBorda ?? colecaoSalva}>{avatar}</AvatarComBorda>;
+  // nivelBorda e o nivel atual da pessoa; a borda mostrada e a
+  // escolhida (colecao + nivel abaixo ja desbloqueado, se houver).
+  const escolha = colecaoBorda
+    ? { colecao: colecaoBorda, nivel: null }
+    : escolhaSalva;
+  return (
+    <AvatarComBorda
+      tamanho={tamanho}
+      nivel={nivelBordaResolvido(escolha, nivelBorda)}
+      colecao={escolha.colecao}
+    >
+      {avatar}
+    </AvatarComBorda>
+  );
 }
