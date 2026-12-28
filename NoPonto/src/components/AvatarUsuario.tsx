@@ -6,6 +6,7 @@ import type {
   AvatarTipo,
 } from "@/src/services/perfilPublico";
 import { AVATAR_OPCAO_IMAGENS } from "./avatarOpcoesImagens";
+import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
 import {
   AvatarComBorda,
   nivelBordaResolvido,
@@ -35,6 +36,7 @@ export default function AvatarUsuario({
   colecaoBorda?: ColecaoBordaPerfil;
 }) {
   const escolhaSalva = useEscolhaBordaPerfil();
+  const avatarUri = useImagemPrateleira(`avatar-${avatarOpcao}`, AVATAR_OPCAO_IMAGENS[avatarOpcao]);
   const avatar = (
     <View
       accessible
@@ -51,7 +53,7 @@ export default function AvatarUsuario({
     >
       {avatarTipo === "opcao" ? (
         <Image
-          source={{ uri: AVATAR_OPCAO_IMAGENS[avatarOpcao] }}
+          source={{ uri: avatarUri }}
           resizeMode="cover"
           style={{ width: tamanho, height: tamanho }}
         />

@@ -39,6 +39,21 @@ import {
   GEOMETRIA_MOLDURA_CONQUISTA,
   MOLDURAS_CONQUISTA,
 } from "@/src/features/perfil/bordasImagens";
+import { useImagemPrateleira } from "@/src/features/prateleira/prateleiraAparelho";
+
+export function codigoMolduraConquista(trofeu: Trofeu): string {
+  const id = trofeu.id;
+  if (trofeu.oculto && /natal|ano-novo|carnaval|sao-joao|independencia|feriado/.test(id)) return "feriado";
+  if (trofeu.oculto) return "oculta";
+  if (/barca|baia|marinheiro|por-do-sol/.test(id)) return "barca";
+  if (/onibus|busao|busologo|linha|fiscal|arquivo|cronista/.test(id)) return "onibus";
+  if (/trem|ferroviario|trilho|metro|toupeira|vlt|brt|faixa/.test(id)) return "trem";
+  if (/radar|rotina|bonde|volta|letreiro|colecionador|todos-os-caminhos/.test(id)) return "rota";
+  if (/vigilante|guardiao|sentinela|compartilhar|passa/.test(id)) return "estrela";
+  if (trofeu.xp >= 250) return "cristo";
+  if (trofeu.xp >= 100) return "louro";
+  return "comum";
+}
 
 export function molduraConquista(trofeu: Trofeu): string {
   const id = trofeu.id;
@@ -273,7 +288,9 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
   useEffect(() => {
     if (oculta && !reduzido) garantirCicloOculto();
   }, [oculta, reduzido]);
-  const imagem = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const imagemLocal = trofeu.imagem ? imagensInsignias[trofeu.imagem] : undefined;
+  const imagem = useImagemPrateleira(trofeu.imagem ? `insignia-${trofeu.imagem}` : undefined, imagemLocal);
+  const molduraUri = useImagemPrateleira(`moldura-conquista-${codigoMolduraConquista(trofeu)}`, molduraConquista(trofeu));
   const lado = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.imagem;
   const esquerda = (tamanho - lado) / 2;
   const topo = tamanho * GEOMETRIA_MOLDURA_CONQUISTA.centroY - lado / 2;
@@ -311,7 +328,7 @@ export function InsigniaArte({ trofeu, tamanho = 92, conquistado = true }: {
           <Text style={{ color: "#fff", fontSize: tamanho * 0.24, fontWeight: "900" }}>?</Text>
         </View>
       ) : null}
-      {contorno(molduraConquista(trofeu), oculta && !reduzido ? cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.82, 1, 0.82] }) : undefined)}
+      {contorno(molduraUri ?? molduraConquista(trofeu), oculta && !reduzido ? cicloOculto.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.82, 1, 0.82] }) : undefined)}
     </View>
   );
 }
