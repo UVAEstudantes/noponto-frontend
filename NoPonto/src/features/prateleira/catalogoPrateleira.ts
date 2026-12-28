@@ -25,7 +25,12 @@ export type TipoPrateleira =
   | "banner"
   | "moldura-perfil"
   | "moldura-conquista"
-  | "insignia";
+  | "insignia"
+  // Fundo do card de compartilhar perfil, um por estilo
+  // (codigo fundo-card-<estilo>, ex.: fundo-card-classico).
+  // Enquanto o site nao publicar, o card usa o cenario desenhado
+  // no app; publicando em webp/png, entra sem APK novo.
+  | "fundo-card";
 
 export const TIPOS_PRATELEIRA: TipoPrateleira[] = [
   "avatar",
@@ -33,6 +38,7 @@ export const TIPOS_PRATELEIRA: TipoPrateleira[] = [
   "moldura-perfil",
   "moldura-conquista",
   "insignia",
+  "fundo-card",
 ];
 
 export type FormatoPrateleira = "svg" | "png" | "webp";

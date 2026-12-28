@@ -23,6 +23,17 @@ import {
   resolverCorBannerPerfil,
   type CorBannerPerfilId,
 } from "./ConteudoPerfil";
+import {
+  GEOMETRIA_MOLDURA,
+  encaixeAvatarSolto,
+  encaixeBanner,
+  encaixeCirculoMoldura,
+} from "./geometriaMoldura";
+import {
+  uriPrateleira,
+  useImagemPrateleira,
+  useImagemPrateleiraOrigem,
+} from "@/src/features/prateleira/prateleiraAparelho";
 
 // Compartilhar perfil e o proprio NoPonto com imagem: os cards sao
 // desenhados em SVG (react-native-svg, ja no app), rasterizados
@@ -69,6 +80,9 @@ export type DestaqueCompartilhavel = {
   nome: string;
   xp?: number;
   imagem?: string;
+  // Imagem vinda da prateleira do site (respiro no canvas): o
+  // encaixe compensa para o circulo do meio ficar fixo.
+  imagemSincronizada?: boolean;
   contorno?: string;
 };
 
@@ -84,6 +98,7 @@ export type DadosPerfilCompartilhavel = {
   // iniciais.
   avatarImagem?: string | null;
   bannerImagem?: string;
+  bannerSincronizada?: boolean;
   // Cor do banner escolhida em Editar perfil; sem ela, dourado.
   corBanner?: CorBannerPerfilId;
   nivel: number;
@@ -151,15 +166,22 @@ const APELIDOS_AVATAR: Record<string, string> = {
   dooutroladodabaia: "barcas",
 };
 
-function resolverImagemAvatar(dados: DadosPerfilCompartilhavel): string | null {
+function resolverImagemAvatar(
+  dados: DadosPerfilCompartilhavel,
+): { uri: string; sincronizada: boolean } | null {
   if (dados.avatarTipo !== "opcao") return null;
-  // A foto escolhida e a mesma do seletor/comentarios/perfil
-  // (AVATAR_OPCAO_IMAGENS pelo codigo salvo). Casar o codigo com
-  // insignia de mesmo nome trocava a foto por outra cena.
+  // A foto escolhida e a mesma do seletor/comentarios/perfil, na
+  // arte sincronizada do site quando houver (mesmo codigo da
+  // prateleira); a reserva local so entra sem site/cache. Casar o
+  // codigo com insignia de mesmo nome trocava a foto por outra cena.
+  const doSite = dados.avatarOpcao
+    ? uriPrateleira(`avatar-${dados.avatarOpcao}`)
+    : undefined;
+  if (doSite) return { uri: doSite, sincronizada: true };
   const escolhida =
     dados.avatarOpcao &&
     (AVATAR_OPCAO_IMAGENS as Record<string, string>)[dados.avatarOpcao];
-  if (escolhida) return escolhida;
+  if (escolhida) return { uri: escolhida, sincronizada: false };
   const candidatas = [dados.avatarImagem, dados.avatarOpcao].filter(
     (v): v is string => !!v,
   );
@@ -170,11 +192,13 @@ function resolverImagemAvatar(dados: DadosPerfilCompartilhavel): string | null {
     ]),
   );
   for (const candidata of candidatas) {
-    if (/^(data:|https?:|file:)/.test(candidata)) return candidata;
+    if (/^(data:|https?:|file:)/.test(candidata))
+      return { uri: candidata, sincronizada: false };
     const apelido = APELIDOS_AVATAR[normalizarChave(candidata)];
-    if (apelido && imagensInsignias[apelido]) return imagensInsignias[apelido];
+    if (apelido && imagensInsignias[apelido])
+      return { uri: imagensInsignias[apelido], sincronizada: false };
     const direta = porChaveNormalizada.get(normalizarChave(candidata));
-    if (direta) return direta;
+    if (direta) return { uri: direta, sincronizada: false };
   }
   return null;
 }
@@ -437,7 +461,7 @@ type ContextoCartao = {
   };
   nomeExibido: string;
   rotuloNivel: string;
-  imagemAvatar: string | null;
+  imagemAvatar: { uri: string; sincronizada: boolean } | null;
   destaques: DestaqueCompartilhavel[];
   fracao: number;
   linkCurto: string;
@@ -477,21 +501,31 @@ function AvatarCartao({
 }) {
   const { dados, id, imagemAvatar, paletaBanner } = ctx;
   const escolhaBorda = useEscolhaBordaPerfil();
-  // Mesmo encaixe do AvatarComBorda do perfil: a moldura mede
-  // 1,34x o diametro da foto e a foto ocupa a abertura interna,
-  // sem anel extra vazando por tras da arte.
+  const nivelBorda = nivelBordaResolvido(escolhaBorda, dados.nivel);
+  const { uri: bordaUri } = useImagemPrateleiraOrigem(
+    `moldura-perfil-${escolhaBorda.colecao}-${nivelBorda}`,
+    imagemBordaPerfil(nivelBorda, escolhaBorda.colecao),
+  );
+  // Regra unica (geometriaMoldura): o circulo do meio mede 60% da
+  // caixa da moldura e o avatar preenche esse circulo exato, no
+  // centro em 47,5% da caixa. Antes a moldura media 1,34x o raio
+  // (nao o diametro) e o avatar vazava quadrado atras da arte.
+  const caixaMoldura = (raio * 2) / GEOMETRIA_MOLDURA.abertura;
+  const encaixe = imagemAvatar
+    ? encaixeAvatarSolto(raio * 2, imagemAvatar.sincronizada)
+    : null;
   return (
     <G>
       <Ellipse cx={cx} cy={cy + raio * 1.3} rx={raio * 1.02} ry={20} fill="#000000" opacity={0.16} />
-      {imagemAvatar ? (
+      {imagemAvatar && encaixe ? (
         <>
           <Circle cx={cx} cy={cy} r={raio} fill={paletaBanner.fundo} />
           <SvgImage
-            href={imagemAvatar}
-            x={cx - raio}
-            y={cy - raio}
-            width={raio * 2}
-            height={raio * 2}
+            href={imagemAvatar.uri}
+            x={cx - raio + encaixe.deslocamento}
+            y={cy - raio + encaixe.deslocamento}
+            width={encaixe.ladoImagem}
+            height={encaixe.ladoImagem}
             preserveAspectRatio="xMidYMid slice"
             clipPath={`url(#${id}-avatar)`}
           />
@@ -511,8 +545,10 @@ function AvatarCartao({
           </SvgText>
         </>
       )}
-      <SvgImage href={imagemBordaPerfil(nivelBordaResolvido(escolhaBorda, dados.nivel), escolhaBorda.colecao)}
-        x={cx - raio * 1.34} y={cy - raio * 1.34} width={raio * 2.68} height={raio * 2.68}
+      <SvgImage href={bordaUri}
+        x={cx - caixaMoldura / 2}
+        y={cy - caixaMoldura * GEOMETRIA_MOLDURA.centroY}
+        width={caixaMoldura} height={caixaMoldura}
         preserveAspectRatio="xMidYMid meet" />
     </G>
   );
@@ -537,10 +573,10 @@ function ArteBannerCartao({
       {dados.bannerImagem ? (
         <SvgImage
           href={dados.bannerImagem}
-          x={cx - raio}
-          y={cy - raio}
-          width={raio * 2}
-          height={raio * 2}
+          x={cx - raio + encaixeBanner(raio * 2, !!dados.bannerSincronizada).deslocamento}
+          y={cy - raio + encaixeBanner(raio * 2, !!dados.bannerSincronizada).deslocamento}
+          width={encaixeBanner(raio * 2, !!dados.bannerSincronizada).ladoImagem}
+          height={encaixeBanner(raio * 2, !!dados.bannerSincronizada).ladoImagem}
           preserveAspectRatio="xMidYMid slice"
           clipPath={`url(#${id}-banner)`}
         />
@@ -662,8 +698,8 @@ function DefsCartao({
             <ClipPath key={i} id={`${id}-destaque${i}`}>
               <Circle
                 cx={destaques.centros[i]}
-                cy={destaques.topo + destaques.tamanho * 0.438}
-                r={(destaques.tamanho * 0.644) / 2}
+                cy={destaques.topo + destaques.tamanho * GEOMETRIA_MOLDURA.centroY}
+                r={(destaques.tamanho * GEOMETRIA_MOLDURA.abertura) / 2}
               />
             </ClipPath>
           ))
@@ -761,7 +797,10 @@ const PALETAS_CARTAO: Record<EstiloCartaoPerfil, PaletaCartao> = {
 // entao foto, destaques e QR nunca mudam de tamanho entre eles.
 const AVATAR_CX = 268;
 const AVATAR_CY = 292;
-const AVATAR_RAIO = 148;
+// Raio do circulo do meio: a caixa da moldura continua com o
+// tamanho de antes (397) e o avatar preenche 60% dela, pela regra
+// unica, sem vazar atras da arte.
+const AVATAR_RAIO = (397 * GEOMETRIA_MOLDURA.abertura) / 2;
 const CHIP_LARGURA = 452;
 const CHIP_ALTURA = 196;
 const CHIP_TOPO = 620;
@@ -802,8 +841,8 @@ function DefsCartaoPerfil({
         <ClipPath key={i} id={`${id}-destaque${i}`}>
           <Circle
             cx={esquerdaChip(i, quantidade) + 14 + INSIGNIA_TAMANHO / 2}
-            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO * 0.438}
-            r={(INSIGNIA_TAMANHO * 0.644) / 2}
+            cy={CHIP_TOPO + 10 + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY}
+            r={(INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.abertura) / 2}
           />
         </ClipPath>
       ))}
@@ -945,8 +984,9 @@ function CenarioCartao({
 }
 
 // Destaques encaixados: chip de tamanho padrao, insignia no
-// tamanho padrao do app (164, imagem 0,644 dentro do contorno)
-// e nome ao lado, nunca embaixo estourando o chip.
+// tamanho padrao do app com o circulo do meio da regra unica
+// (60% da caixa, igual a grade e a moldura de avatar) e nome ao
+// lado, nunca embaixo estourando o chip.
 function DestaquesChips({
   ctx,
   paleta,
@@ -980,7 +1020,11 @@ function DestaquesChips({
         const x = esquerdaChip(i, quantidade);
         const badgeX = x + 14;
         const badgeY = CHIP_TOPO + 10;
-        const lado = INSIGNIA_TAMANHO * 0.644;
+        const encaixe = encaixeCirculoMoldura(
+          INSIGNIA_TAMANHO,
+          !!destaque.imagemSincronizada,
+        );
+        const lado = encaixe.diametro;
         const palavras = truncar(destaque.nome, 34).split(" ");
         const linhas =
           destaque.nome.length <= 13 || palavras.length === 1
@@ -995,17 +1039,17 @@ function DestaquesChips({
           <G key={`${destaque.nome}-${i}`}>
             <Rect x={x} y={CHIP_TOPO + 10} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill="#000000" opacity={0.12} />
             <Rect x={x} y={CHIP_TOPO} width={CHIP_LARGURA} height={CHIP_ALTURA} rx={36} fill={paleta.chip} stroke={paleta.chipBorda} strokeWidth={2} />
-            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2} fill={ctx.paletaBanner.fundo} />
+            <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY} r={lado / 2} fill={ctx.paletaBanner.fundo} />
             <SvgText x={badgeX + INSIGNIA_TAMANHO / 2} y={badgeY + INSIGNIA_TAMANHO * 0.56} fontSize={64} fontWeight="900" fill={DOURADO} textAnchor="middle">
               ★
             </SvgText>
             {destaque.imagem ? (
               <SvgImage
                 href={destaque.imagem}
-                x={badgeX + INSIGNIA_TAMANHO * 0.178}
-                y={badgeY + INSIGNIA_TAMANHO * 0.116}
-                width={lado}
-                height={lado}
+                x={badgeX + encaixe.esquerda}
+                y={badgeY + encaixe.topo}
+                width={encaixe.ladoImagem}
+                height={encaixe.ladoImagem}
                 preserveAspectRatio="xMidYMid slice"
                 clipPath={`url(#${id}-destaque${i})`}
               />
@@ -1020,7 +1064,7 @@ function DestaquesChips({
                 preserveAspectRatio="xMidYMid meet"
               />
             ) : (
-              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * 0.438} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
+              <Circle cx={badgeX + INSIGNIA_TAMANHO / 2} cy={badgeY + INSIGNIA_TAMANHO * GEOMETRIA_MOLDURA.centroY} r={lado / 2 + 7} fill="none" stroke={DOURADO} strokeWidth={8} />
             )}
             {linhas.map((linha, j) => (
               <SvgText key={linha} x={nomeX} y={nomeY + j * 44} fontSize={34} fontWeight="800" fill={paleta.texto}>
@@ -1050,6 +1094,10 @@ function DesenhoCartaoPerfil({
 }) {
   const ctx = contextoCartao(dados, id);
   const paleta = PALETAS_CARTAO[estilo];
+  // Fundo do estilo vindo do catalogo do site (fundo-card-<estilo>),
+  // quando publicado e sincronizado; sem ele, vale o cenario
+  // desenhado no app, que e a reserva local de cada estilo.
+  const fundoSite = useImagemPrateleira(`fundo-card-${estilo}`, undefined);
   const { nomeExibido } = ctx;
   const fonteNome =
     nomeExibido.length <= 14 ? 68 : nomeExibido.length <= 20 ? 58 : nomeExibido.length <= 27 ? 48 : 40;
@@ -1057,7 +1105,25 @@ function DesenhoCartaoPerfil({
     <G>
       <DefsCartaoPerfil ctx={ctx} paleta={paleta} />
       <Rect x={0} y={0} width={PERFIL_LARGURA} height={PERFIL_ALTURA} fill={`url(#${id}-fundo)`} />
-      <CenarioCartao ctx={ctx} estilo={estilo} />
+      {fundoSite ? (
+        <>
+          <SvgImage
+            href={fundoSite}
+            x={0}
+            y={0}
+            width={PERFIL_LARGURA}
+            height={PERFIL_ALTURA}
+            preserveAspectRatio="xMidYMid slice"
+          />
+          {/* No classico a arte do banner faz parte do conteudo,
+              nao do fundo: continua aparecendo sobre o fundo do site. */}
+          {estilo === "classico" ? (
+            <ArteBannerCartao ctx={ctx} cx={1392} cy={292} raio={148} />
+          ) : null}
+        </>
+      ) : (
+        <CenarioCartao ctx={ctx} estilo={estilo} />
+      )}
       <AvatarCartao ctx={ctx} cx={AVATAR_CX} cy={AVATAR_CY} raio={AVATAR_RAIO} />
       <SvgText x={510} y={212} fontSize={fonteNome} fontWeight="900" fill={paleta.texto}>
         {nomeExibido}

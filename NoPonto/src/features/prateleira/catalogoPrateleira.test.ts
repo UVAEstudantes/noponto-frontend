@@ -114,3 +114,28 @@ test("svg seguro: desenho entra, script e referência externa não", () => {
   assert.equal(svgSeguro('<svg><image href="https://exemplo.com/x.png"/></svg>'), false);
   assert.equal(svgSeguro("não é svg"), false);
 });
+
+test("catálogo: fundo do card entra pelo tipo fundo-card", () => {
+  const catalogo = interpretarCatalogoPrateleira({
+    versaoCatalogo: 6,
+    itens: [
+      {
+        codigo: "fundo-card-classico",
+        nome: "Fundo clássico do card",
+        tipo: "fundo-card",
+        nivel: 1,
+        colecao: "card",
+        versao: 1,
+        link: "assets/fundo-card/classico.webp",
+        ativo: true,
+        formato: "webp",
+        largura: 1620,
+        altura: 1080,
+      },
+    ],
+  });
+  assert.deepEqual(
+    catalogo?.itens.map((item) => item.codigo),
+    ["fundo-card-classico"],
+  );
+});

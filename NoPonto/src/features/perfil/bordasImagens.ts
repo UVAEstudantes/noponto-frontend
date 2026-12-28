@@ -11,25 +11,24 @@
 // com a logo final dourada, e molduras de conquista dos recortes
 // limpos da folha (sem o quadrado escuro de residuo de fundo que
 // aparecia no tema escuro em barca/cristo/rota).
+//
+// A geometria do circulo do meio (mesmo tamanho para moldura de
+// avatar e de conquista) mora em geometriaMoldura.ts; as
+// constantes abaixo so reexportam os valores dela para quem ja
+// importava daqui, sem numero solto divergindo.
+import { GEOMETRIA_MOLDURA } from "./geometriaMoldura";
+
 export type ColecaoBordaPerfil = "a" | "b";
 
-// Geometria padrao das artes acima, em fracao do canvas. Quem
-// desenha foto ou imagem atras da moldura usa estas constantes,
-// nunca numeros soltos por tela.
 export const GEOMETRIA_BORDA_PERFIL = {
-  // Caixa externa da borda em relacao ao tamanho pedido do avatar.
-  externo: 1.34,
-  // Diametro da foto em relacao a caixa externa.
-  foto: 0.6,
-  // Centro da abertura em relacao a altura da caixa externa.
-  centroY: 0.46,
+  externo: GEOMETRIA_MOLDURA.externoAvatar,
+  foto: GEOMETRIA_MOLDURA.abertura,
+  centroY: GEOMETRIA_MOLDURA.centroY,
 } as const;
 
 export const GEOMETRIA_MOLDURA_CONQUISTA = {
-  // Diametro da imagem da conquista em relacao a caixa da moldura.
-  imagem: 0.555,
-  // Centro da abertura em relacao a altura da caixa.
-  centroY: 0.475,
+  imagem: GEOMETRIA_MOLDURA.abertura,
+  centroY: GEOMETRIA_MOLDURA.centroY,
 } as const;
 
 export const BORDAS_PERFIL: Record<ColecaoBordaPerfil, string[]> = {
