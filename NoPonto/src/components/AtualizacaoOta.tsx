@@ -12,6 +12,7 @@ import {
   verificarOta,
 } from '../services/atualizacaoOta';
 import { mostrarToast } from './ui/ToastAcao';
+import { BarraProgressoDownload } from './AtualizacaoApp';
 
 type Fase = 'ocioso' | 'verificando' | 'baixando' | 'reiniciando';
 type ResultadoVerificacao = 'disponivel' | 'sem-novidade' | 'erro';
@@ -83,17 +84,18 @@ function useFluxoOta() {
 }
 
 function BarraProgresso({ progresso, reiniciando }: { progresso: number; reiniciando: boolean }) {
-  const { cores } = useTema();
+  const { cores, temaAtual } = useTema();
   const percentual = reiniciando ? 100 : Math.min(100, Math.round(progresso * 100));
   return (
     <View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityValue={{ min: 0, max: 100, now: percentual }}
-        style={[styles.trilha, { backgroundColor: cores.fundoSecundario }]}
-      >
-        <View style={[styles.barra, { width: `${percentual}%` }]} />
-      </View>
+      <BarraProgressoDownload
+        percentual={percentual}
+        corPreenchimento="#FFC107"
+        corTrilha={cores.fundoSecundario}
+        temaEscuro={temaAtual === 'escuro'}
+        altura={8}
+        raio={999}
+      />
       <Text style={[styles.progressoTexto, { color: cores.textoSecundario }]}>
         {reiniciando ? 'Atualizado. Reiniciando o app...' : `Baixando atualização... ${percentual}%`}
       </Text>
@@ -246,8 +248,6 @@ const styles = StyleSheet.create({
   identidade: { fontSize: 12, lineHeight: 16 },
   erro: { fontSize: 14, lineHeight: 20 },
   config: { gap: 12 },
-  trilha: { height: 8, borderRadius: 999, overflow: 'hidden', alignSelf: 'stretch' },
-  barra: { height: '100%', borderRadius: 999, backgroundColor: '#FFC107' },
   progressoTexto: { fontSize: 13, marginTop: 8, textAlign: 'center' },
   botao: {
     alignSelf: 'stretch',

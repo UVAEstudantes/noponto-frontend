@@ -21,7 +21,12 @@ import {
   Star,
 } from "lucide-react-native";
 import AvatarUsuario from "@/src/components/AvatarUsuario";
-import { imagemBordaPerfil, salvarColecaoBordaPerfil, useColecaoBordaPerfil } from "./bordasPerfil";
+import {
+  imagemBordaPerfil,
+  nivelBordaResolvido,
+  salvarEscolhaBordaPerfil,
+  useEscolhaBordaPerfil,
+} from "./bordasPerfil";
 import {
   BotaoDemo,
   PainelDemo,
@@ -34,7 +39,15 @@ import Segmentado from "@/src/components/ui/Segmentado";
 import Skeleton from "@/src/components/ui/Skeleton";
 import { mostrarToast } from "@/src/components/ui/ToastAcao";
 import type { SessaoConta } from "@/src/services/contaSessao";
-import { contaSessaoAparelho } from "@/src/services/contaSessaoAparelho";
+import {
+  contaSessaoAparelho,
+  lerSessaoGuardada,
+} from "@/src/services/contaSessaoAparelho";
+import {
+  lerPerfilCacheDoAparelho,
+  limparPerfilCacheDoAparelho,
+  salvarPerfilCacheDoAparelho,
+} from "@/src/services/perfilCacheAparelho";
 import {
   CORES_AVATAR,
   ErroPerfilPublico,
@@ -59,6 +72,7 @@ import {
 } from "@/src/features/conquistas/ResumoConquistas";
 import { imagensInsignias } from "@/src/features/conquistas/imagensInsignias";
 import {
+  niveis,
   progressoNivel,
   trofeus,
   xpDosConquistados,
@@ -305,13 +319,17 @@ export default function PerfilPublicoConta() {
   const [sessao, setSessao] = useState<SessaoConta | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvo, setSalvo] = useState<PerfilPublico>(PERFIL_PUBLICO_PADRAO);
+  // false enquanto o card mostra o cache local sem o servidor
+  // confirmar: editar fica bloqueado para não salvar por cima de
+  // dado mais novo (o cache nem guarda o Instagram).
+  const [perfilConfirmado, setPerfilConfirmado] = useState(false);
   const [rascunho, setRascunho] = useState<PerfilPublico | null>(null);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [leitura, setLeitura] = useState(0);
   const lock = useRef(false);
   const conquistas = useEstadoConquistas();
-  const colecaoBorda = useColecaoBordaPerfil();
+  const escolhaBorda = useEscolhaBordaPerfil();
   const [banner, setBanner] = useState<BannerPerfilId>("baia");
   const [corBanner, setCorBanner] = useState<CorBannerPerfilId>("dourado");
   const [compartilhando, setCompartilhando] = useState(false);
@@ -353,9 +371,33 @@ export default function PerfilPublicoConta() {
 
   useEffect(() => {
     let ativo = true;
-    setCarregando(true);
     setErro("");
+    setPerfilConfirmado(false);
     void (async () => {
+      // Cache local primeiro: sessão guardada (SecureStore, sem
+      // rede) + perfil guardado da mesma conta abrem o card na
+      // hora. Restaurar a sessão e buscar o perfil no servidor
+      // continuam logo depois e substituem o cache.
+      const guardada = await lerSessaoGuardada().catch(() => null);
+      if (!ativo) return;
+      let mostrouCache = false;
+      if (guardada) {
+        const cache = await lerPerfilCacheDoAparelho(guardada.nick).catch(() => null);
+        if (!ativo) return;
+        if (cache) {
+          mostrouCache = true;
+          setSessao({
+            ...guardada,
+            nomeExibicao: cache.nomeExibicao ?? null,
+          });
+          setSalvo({
+            ...cache,
+            nomePerfil: cache.nomePerfil || cache.nomeExibicao || "",
+          });
+          setCarregando(false);
+        }
+      }
+      if (!mostrouCache) setCarregando(true);
       const resultado = await contaSessaoAparelho
         .restaurar()
         .catch(() => null);
@@ -363,16 +405,24 @@ export default function PerfilPublicoConta() {
       const atual = resultado?.sessao ?? null;
       setSessao(atual);
       if (!atual) {
+        // Sem sessão confirmada, cache de conta anterior não fica
+        // no aparelho nem na tela.
+        void limparPerfilCacheDoAparelho();
+        setSalvo(PERFIL_PUBLICO_PADRAO);
+        setRascunho(null);
         setCarregando(false);
         return;
       }
       try {
         const remoto = await perfilPublicoApi.obter(atual.token);
         if (!ativo) return;
-        setSalvo({
+        const confirmado = {
           ...remoto,
           nomePerfil: remoto.nomePerfil || atual.nomeExibicao || "",
-        });
+        };
+        setSalvo(confirmado);
+        setPerfilConfirmado(true);
+        void salvarPerfilCacheDoAparelho(atual.nick, confirmado);
       } catch (falha) {
         if (ativo) {
           setErro(
@@ -433,6 +483,8 @@ export default function PerfilPublicoConta() {
     try {
       const confirmado = await perfilPublicoApi.salvar(sessao.token, rascunho);
       setSalvo(confirmado);
+      setPerfilConfirmado(true);
+      void salvarPerfilCacheDoAparelho(sessao.nick, confirmado);
       // A barra inferior mostra o avatar da conta: avisa para ela
       // reler sem precisar fechar e abrir o app.
       avisarMudancaAvatarConta();
@@ -688,6 +740,8 @@ export default function PerfilPublicoConta() {
           <PressablePadrao
             accessibilityRole="button"
             accessibilityLabel="Editar perfil"
+            accessibilityHint={perfilConfirmado ? undefined : "Aguardando o servidor confirmar seu perfil"}
+            disabled={!perfilConfirmado}
             onPress={() => {
               setErro("");
               setRascunho({ ...salvo });
@@ -704,6 +758,7 @@ export default function PerfilPublicoConta() {
               backgroundColor: "#FFC107",
               paddingHorizontal: 12,
               paddingVertical: 11,
+              opacity: perfilConfirmado ? 1 : 0.55,
             }}
           >
             <Pencil size={17} color="#302600" />
@@ -801,68 +856,101 @@ export default function PerfilPublicoConta() {
             Escolha o desenho do card. A imagem vai com seu @, nível,
             XP e conquistas, e o link do NoPonto vai junto no texto.
           </Text>
-          {/* Previas lado a lado, rolaveis: e o mesmo SVG que vira
-              o PNG, entao o que aparece aqui e o que compartilha. */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 12, paddingVertical: 4 }}
-          >
-            {ESTILOS_CARTAO_PERFIL.map((estilo) => {
-              const escolhido = estiloCartao === estilo.id;
-              const larguraPrevia = Math.min(232, larguraTela * 0.6);
-              return (
-                <PressablePadrao
-                  key={estilo.id}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`Card ${estilo.rotulo}. ${estilo.descricao}`}
-                  accessibilityState={{
-                    selected: escolhido,
-                    disabled: compartilhando,
-                  }}
-                  disabled={compartilhando}
-                  onPress={() => setEstiloCartao(estilo.id)}
-                  android_ripple={{ color: "rgba(127,127,127,.18)" }}
-                  style={{
-                    width: larguraPrevia + 20,
-                    gap: 8,
-                    padding: 10,
-                    borderRadius: 18,
-                    borderWidth: escolhido ? 3 : 1,
-                    borderColor: escolhido ? "#FFC107" : cores.bordaSuave,
-                    backgroundColor: escolhido
-                      ? escuro
-                        ? "rgba(255,193,7,.10)"
-                        : "#FFF7D6"
-                      : cores.fundoCard,
-                  }}
-                >
+          {/* Previa grande do desenho escolhido e grade com os
+              seis: e o mesmo SVG que vira o PNG, entao o que
+              aparece aqui e o que compartilha. Nada cortado na
+              lateral como no carrossel antigo. */}
+          {(() => {
+            const larguraConteudo = Math.min(520, larguraTela - 20) - 36;
+            const larguraMini = Math.floor((larguraConteudo - 16) / 3);
+            const escolhidoAtual =
+              ESTILOS_CARTAO_PERFIL.find((e) => e.id === estiloCartao) ??
+              ESTILOS_CARTAO_PERFIL[0];
+            return (
+              <View style={{ gap: 12 }}>
+                <View style={{ alignItems: "center", gap: 6 }}>
                   <PreviaCartaoPerfil
                     dados={dadosCompartilhar}
-                    estilo={estilo.id}
-                    largura={larguraPrevia}
+                    estilo={estiloCartao}
+                    largura={larguraConteudo}
                   />
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <CheckSelecao selecionado={escolhido} tamanho={22} />
-                    <Text
-                      style={[texto, { fontWeight: "800", flex: 1 }]}
-                    >
-                      {estilo.rotulo}
-                    </Text>
-                  </View>
-                  <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
-                    {estilo.descricao}
+                  <Text style={[texto, { fontWeight: "800" }]}>
+                    {escolhidoAtual.rotulo}
                   </Text>
-                </PressablePadrao>
-              );
-            })}
-          </ScrollView>
+                  <Text
+                    style={[
+                      secundario,
+                      { fontSize: 13, lineHeight: 18, textAlign: "center" },
+                    ]}
+                  >
+                    {escolhidoAtual.descricao}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
+                >
+                  {ESTILOS_CARTAO_PERFIL.map((estilo) => {
+                    const escolhido = estiloCartao === estilo.id;
+                    return (
+                      <PressablePadrao
+                        key={estilo.id}
+                        accessibilityRole="radio"
+                        accessibilityLabel={`Card ${estilo.rotulo}. ${estilo.descricao}`}
+                        accessibilityState={{
+                          selected: escolhido,
+                          disabled: compartilhando,
+                        }}
+                        disabled={compartilhando}
+                        onPress={() => setEstiloCartao(estilo.id)}
+                        android_ripple={{ color: "rgba(127,127,127,.18)" }}
+                        style={{
+                          width: larguraMini,
+                          gap: 6,
+                          padding: 6,
+                          borderRadius: 14,
+                          borderWidth: escolhido ? 3 : 1,
+                          borderColor: escolhido ? "#FFC107" : cores.bordaSuave,
+                          backgroundColor: escolhido
+                            ? escuro
+                              ? "rgba(255,193,7,.10)"
+                              : "#FFF7D6"
+                            : cores.fundoCard,
+                        }}
+                      >
+                        <PreviaCartaoPerfil
+                          dados={dadosCompartilhar}
+                          estilo={estilo.id}
+                          largura={larguraMini - 12}
+                        />
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 5,
+                          }}
+                        >
+                          <CheckSelecao selecionado={escolhido} tamanho={17} />
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              texto,
+                              { fontSize: 12, fontWeight: "800", flex: 1 },
+                            ]}
+                          >
+                            {estilo.rotulo}
+                          </Text>
+                        </View>
+                      </PressablePadrao>
+                    );
+                  })}
+                </View>
+              </View>
+            );
+          })()}
         </PainelDemo>
       )}
 
@@ -1126,29 +1214,111 @@ export default function PerfilPublicoConta() {
 
           <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>Borda do perfil</Text>
           <Text style={[secundario, { fontSize: 13, lineHeight: 18 }]}>
-            A borda muda conforme seu nível. Escolha a coleção que combina com você.
+            Coleção A tem a placa com o nome do nível; a B, só a
+            moldura. A borda do seu nível acompanha você ao subir.
+            Se preferir uma de nível abaixo já desbloqueado, toque
+            nela e ela fica fixa até você trocar.
           </Text>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Coleção da borda do perfil"
-            style={{ flexDirection: "row", gap: 10 }}>
-            {(["a", "b"] as const).map((colecao) => {
-              const escolhida = colecaoBorda === colecao;
-              return (
-                <PressablePadrao key={colecao} accessibilityRole="radio"
-                  accessibilityLabel={`Coleção ${colecao.toUpperCase()} da borda`}
-                  accessibilityState={{ selected: escolhida }}
-                  onPress={() => salvarColecaoBordaPerfil(colecao)}
-                  style={{ flex: 1, alignItems: "center", gap: 6, paddingVertical: 12,
-                    borderRadius: 16, borderWidth: 3,
-                    borderColor: escolhida ? "#FFC107" : cores.bordaSuave,
-                    backgroundColor: cores.fundoCard }}>
-                  <Image source={{ uri: imagemBordaPerfil(nivelCompartilhar.atual.nivel, colecao) }}
-                    style={{ width: 92, height: 92 }} resizeMode="contain" />
-                  <Text style={[texto, { fontWeight: "800" }]}>Coleção {colecao.toUpperCase()}</Text>
-                  <CheckSelecao selecionado={escolhida} tamanho={20} />
-                </PressablePadrao>
-              );
-            })}
-          </View>
+          {(
+            [
+              ["a", "Coleção A · com placa"],
+              ["b", "Coleção B · sem placa"],
+            ] as const
+          ).map(([colecao, rotuloColecao]) => (
+            <View key={colecao} style={{ gap: 8 }}>
+              <Text style={[texto, { fontWeight: "700", lineHeight: 20 }]}>
+                {rotuloColecao}
+              </Text>
+              <View
+                accessibilityRole="radiogroup"
+                accessibilityLabel={`Bordas da coleção ${colecao.toUpperCase()}`}
+                style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+              >
+                {niveis.map((nivelOpcao) => {
+                  const desbloqueada =
+                    nivelOpcao.nivel <= nivelCompartilhar.atual.nivel;
+                  const escolhida =
+                    desbloqueada &&
+                    escolhaBorda.colecao === colecao &&
+                    nivelBordaResolvido(
+                      escolhaBorda,
+                      nivelCompartilhar.atual.nivel,
+                    ) === nivelOpcao.nivel;
+                  return (
+                    <PressablePadrao
+                      key={nivelOpcao.nivel}
+                      accessibilityRole="radio"
+                      accessibilityLabel={
+                        desbloqueada
+                          ? `Borda nível ${nivelOpcao.nivel}, ${nivelOpcao.titulo}, coleção ${colecao.toUpperCase()}`
+                          : `Borda nível ${nivelOpcao.nivel}, ${nivelOpcao.titulo}, coleção ${colecao.toUpperCase()}, bloqueada`
+                      }
+                      accessibilityState={{
+                        selected: escolhida,
+                        disabled: !desbloqueada,
+                      }}
+                      disabled={!desbloqueada}
+                      onPress={() =>
+                        salvarEscolhaBordaPerfil({
+                          colecao,
+                          // A do nivel atual volta a acompanhar o
+                          // nivel; as de baixo ficam fixas.
+                          nivel:
+                            nivelOpcao.nivel ===
+                            nivelCompartilhar.atual.nivel
+                              ? null
+                              : nivelOpcao.nivel,
+                        })
+                      }
+                      style={{
+                        width: "23%",
+                        alignItems: "center",
+                        gap: 2,
+                        paddingVertical: 8,
+                        paddingHorizontal: 2,
+                        borderRadius: 16,
+                        borderWidth: 3,
+                        borderColor: escolhida
+                          ? "#FFC107"
+                          : cores.bordaSuave,
+                        backgroundColor: cores.fundoCard,
+                        opacity: desbloqueada ? 1 : 0.45,
+                      }}
+                    >
+                      <Image
+                        source={{
+                          uri: imagemBordaPerfil(nivelOpcao.nivel, colecao),
+                        }}
+                        accessibilityIgnoresInvertColors
+                        style={{ width: 64, height: 64 }}
+                        resizeMode="contain"
+                      />
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          secundario,
+                          {
+                            fontSize: 11,
+                            lineHeight: 14,
+                            minHeight: 28,
+                            textAlign: "center",
+                            fontWeight: escolhida ? "800" : "600",
+                          },
+                        ]}
+                      >
+                        Nível {nivelOpcao.nivel} · {nivelOpcao.titulo}
+                      </Text>
+                      {desbloqueada ? (
+                        <CheckSelecao selecionado={escolhida} tamanho={18} />
+                      ) : (
+                        <Lock size={16} color={cores.textoSecundario} />
+                      )}
+                    </PressablePadrao>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
 
           <Text style={[texto, { fontWeight: "800", lineHeight: 20 }]}>
             Banner do perfil
