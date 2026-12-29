@@ -33,12 +33,25 @@ const ROTULO_ORDENACAO: Record<OrdenacaoRotas, string> = {
   tempo: "Menor tempo", caminhada: "Menor caminhada", valor: "Menor valor", trocas: "Menos trocas",
 };
 const separarLinhas = (texto: string) => texto.split(/[+,\s]+/).filter(Boolean);
+const ROTULO_MODAL: Record<string, string> = { onibus: "Ônibus", brt: "BRT", vlt: "VLT", metro: "Metrô", trem: "Trem", barca: "Barca" };
+const rotuloModal = (modal?: string | null) => ROTULO_MODAL[modal ?? ""] ?? "Veículo";
+// Paradas depois do embarque ate descer (inclui a do desembarque):
+// a lista da perna traz embarque..desembarque, entao e tamanho - 1.
+const paradasAteDescer = (perna?: { paradas?: unknown[]; embarque?: { ordem?: number | null } | null; desembarque?: { ordem?: number | null } | null } | null) => {
+  const daLista = (perna?.paradas?.length ?? 0) - 1;
+  if (daLista > 0) return daLista;
+  const daOrdem = (perna?.desembarque?.ordem ?? 0) - (perna?.embarque?.ordem ?? 0);
+  return daOrdem > 0 ? daOrdem : null;
+};
+const coordenadaValida = (lat?: number | null, lng?: number | null) =>
+  lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng)
+  && lat >= -35 && lat <= 6 && lng >= -75 && lng <= -30;
 
 export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | null, destino: PontoRota | null): LinhaParaMostrar[] {
   if (!rota) return [];
   const itens: LinhaParaMostrar[] = [];
   (rota.pernas ?? []).forEach((perna, i) => {
-    const geo = (perna.geometria ?? []).map((p) => [p.latitude, p.longitude] as [number, number]);
+    const geo = (perna.geometria ?? []).filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
     if (geo.length > 1) itens.push({ nome: perna.linhaCodigo ?? "Trecho", modal: perna.modal ?? undefined,
       cor: identidadeModalMapa(perna.modal).cor, segmentos: [geo], coordenadas: geo,
       structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}`, mostrarParadas: true,
@@ -48,11 +61,11 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
   });
   // Caminhadas como segmentos próprios (origem→embarque, troca, desembarque→destino).
   (rota.etapas ?? []).filter((e) => e.tipo === "caminhada" && (e.geometria?.length ?? 0) > 1)
-    .forEach((e, i) => { const geo = e.geometria!.map((p) => [p.latitude, p.longitude] as [number, number]);
+    .forEach((e, i) => { const geo = e.geometria!.filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
       itens.push({ nome: "Caminhada", cor: "#9CA3AF", segmentos: [geo], coordenadas: geo,
         structureKey: `rota-pe:${i}:${geo.length}`, mostrarParadas: false, paradas: [] }); });
   if (!itens.length && (rota.geometria?.length ?? 0) > 1) {
-    const geo = rota.geometria!.map((p) => [p.latitude, p.longitude] as [number, number]);
+    const geo = rota.geometria!.filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
     itens.push({ nome: rota.linhaCodigo ?? "Rota", cor: identidadeModalMapa(rota.pernas?.[0]?.modal).cor,
       segmentos: [geo], coordenadas: geo, structureKey: "rota:geral", mostrarParadas: false, paradas: [] });
   }
@@ -99,11 +112,17 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   // Folha inferior ajustavel igual a da tela de Linhas: arrastar pelo
   // cabecalho, resistencia nas bordas e mola sem quique ao soltar.
   const screenH = Dimensions.get("window").height;
-  const MIN_H = screenH * 0.28, DEF_H = screenH * 0.58, MAX_H = screenH * 0.86;
+  const MIN_H = screenH * 0.28, DEF_H = screenH * 0.45, MAX_H = screenH * 0.86;
   const folhaH = useSharedValue(DEF_H); const folhaInicioH = useSharedValue(DEF_H);
-  const pontosFolha = [MIN_H, screenH * 0.42, DEF_H, screenH * 0.75, MAX_H];
+  const pontosFolha = [MIN_H, DEF_H, screenH * 0.58, screenH * 0.75, MAX_H];
+  const telaRef = useRef<Tela>("busca");
   useAnimatedReaction(() => Math.round(folhaH.value / 40),
-    (degrau, anterior) => { if (degrau !== anterior) runOnJS(aoAjustarFolha)(degrau * 40); });
+    (degrau, anterior) => {
+      // Padding so existe com a folha inferior na tela; na busca/filtros
+      // ele deslocava a camera e o enquadramento caia no oceano azul.
+      if (degrau !== anterior && (telaRef.current === "resultados" || telaRef.current === "detalhes"))
+        runOnJS(aoAjustarFolha)(degrau * 40);
+    });
   const gestoFolha = Gesture.Pan().activeOffsetY([-6, 6]).failOffsetX([-24, 24])
     .onStart(() => { cancelAnimation(folhaH); folhaInicioH.value = folhaH.value; })
     .onUpdate((e) => { const bruto = folhaInicioH.value - e.translationY;
@@ -128,11 +147,18 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     const desenho = desenhoDaRota(rotaAtual, origem, destino);
     // Enquadra o tracado inteiro (geometria + paradas + pontas), nao so
     // origem/destino: com so as pontas a rota saia da faixa visivel.
-    const pontos = [
+    // Enquadramento so precisa dos cantos do retangulo da rota:
+    // mandar a geometria inteira injeta milhares de coordenadas no
+    // WebView e um ponto invalido joga a camera para longe.
+    const todos = [
       ...([origem, destino].filter(Boolean) as PontoRota[]),
       ...desenho.flatMap((l) => (l.coordenadas ?? []).map(([latitude, longitude]) => ({ latitude, longitude }))),
       ...desenho.flatMap((l) => (l.paradas ?? []).map((par) => ({ latitude: par.latitude, longitude: par.longitude }))),
-    ];
+    ].filter((p) => coordenadaValida(p.latitude, p.longitude));
+    const pontos = todos.length ? [
+      { latitude: Math.min(...todos.map((p) => p.latitude)), longitude: Math.min(...todos.map((p) => p.longitude)) },
+      { latitude: Math.max(...todos.map((p) => p.latitude)), longitude: Math.max(...todos.map((p) => p.longitude)) },
+    ] : [];
     const chave = rotaAtual ? [selecionada, origem?.latitude, origem?.longitude,
       destino?.latitude, destino?.longitude,
       ...(rotaAtual.pernas ?? []).map((p) => `${p.modal}:${p.linhaCodigo}:${p.sentidoNome}`)].join("|") : "";
@@ -144,6 +170,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       apenasProximos, enquadrar);
   }, [rotaAtual, origem, destino, apenasProximos]); // eslint-disable-line
   useEffect(() => {
+    telaRef.current = tela;
     if (tela === "resultados" || tela === "detalhes") aoAjustarFolha(Math.round(folhaH.value));
     else aoAjustarFolha(0);
   }, [tela]); // eslint-disable-line
@@ -739,6 +766,8 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               </Text>
               {rota.tempoEsperaMinutos != null && (
                 <Text style={{ fontSize: 12, color: cores.textoSecundario }}>espera {fmtTempo(rota.tempoEsperaMinutos)}</Text>)}
+              {(() => { const total = (rota.pernas ?? []).reduce((soma, perna) => soma + (paradasAteDescer(perna) ?? 0), 0);
+                return total > 0 ? <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{total} paradas</Text> : null; })()}
             </View>
           </PressablePadrao>
         );
@@ -751,13 +780,55 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const telaDetalhes = (() => {
     if (!rotaAtual) return null;
     const trocas = trocasDe(rotaAtual);
-    // Sem etapas do servidor, monta a linha do tempo a partir das pernas.
-    const etapas = rotaAtual.etapas?.length ? rotaAtual.etapas
-      : (rotaAtual.pernas ?? []).map((perna) => ({
-          tipo: "veiculo", modal: perna.modal, linhaCodigo: perna.linhaCodigo, descricao: null,
-          rotulo: [perna.linhaCodigo, perna.sentidoNome ? `sentido ${perna.sentidoNome}` : null].filter(Boolean).join(" · ") || "Trecho",
-          tempoMinutos: perna.tempoViagemMinutos, distanciaMetros: perna.distanciaViagemMetros,
-        }));
+    // Linha do tempo curta montada das pernas/etapas: o texto do
+    // servidor e verboso ("espera assumida... sem tempo real nesta
+    // medicao") e confunde; aqui fica so acao, parada e numero.
+    const pernas = rotaAtual.pernas ?? [];
+    type Passo = { tipo: string; modal?: string | null; titulo: string; detalhe: string; tempoMinutos?: number | null };
+    const passos: Passo[] = [];
+    const etapasServidor = rotaAtual.etapas ?? [];
+    let indicePerna = 0;
+    const detalheTempoDistancia = (tempo?: number | null, distancia?: number | null) =>
+      [tempo != null ? fmtTempo(tempo) : null, fmtDistancia(distancia) || null].filter(Boolean).join(" \u00b7 ");
+    if (etapasServidor.length) {
+      etapasServidor.forEach((etapa, indice) => {
+        const perna = pernas[Math.min(indicePerna, Math.max(0, pernas.length - 1))];
+        if (etapa.tipo === "caminhada") {
+          const ultima = indice === etapasServidor.length - 1;
+          passos.push({ tipo: etapa.tipo, tempoMinutos: etapa.tempoMinutos,
+            titulo: ultima ? `Ande at\u00e9 ${destino?.nome ?? "o destino"}`
+              : `Ande at\u00e9 ${perna?.embarque?.nome ?? "a parada"}`,
+            detalhe: detalheTempoDistancia(etapa.tempoMinutos, etapa.distanciaMetros) });
+        } else if (etapa.tipo === "espera") {
+          passos.push({ tipo: etapa.tipo, modal: perna?.modal, tempoMinutos: etapa.tempoMinutos,
+            titulo: `Espere ${rotuloModal(perna?.modal)} ${perna?.linhaCodigo ?? ""} em ${perna?.embarque?.nome ?? "parada"}`.trim(),
+            detalhe: etapa.tempoMinutos != null ? `espera estimada de ${fmtTempo(etapa.tempoMinutos)}` : "" });
+        } else if (etapa.tipo === "baldeacao") {
+          const anterior = pernas[indicePerna - 1]; const atual = perna;
+          const mesmaParada = !etapa.distanciaMetros;
+          passos.push({ tipo: etapa.tipo, modal: atual?.modal, tempoMinutos: etapa.tempoMinutos,
+            titulo: `Des\u00e7a em ${anterior?.desembarque?.nome ?? "parada"} e pegue ${rotuloModal(atual?.modal)} ${atual?.linhaCodigo ?? ""}`.trim(),
+            detalhe: mesmaParada ? "mesma parada"
+              : `ande ${fmtDistancia(etapa.distanciaMetros)} at\u00e9 ${atual?.embarque?.nome ?? "a outra parada"}` });
+        } else {
+          const paradas = paradasAteDescer(perna);
+          passos.push({ tipo: "viagem", modal: perna?.modal, tempoMinutos: etapa.tempoMinutos ?? perna?.tempoViagemMinutos,
+            titulo: `${rotuloModal(perna?.modal)} ${perna?.linhaCodigo ?? ""}${perna?.sentidoNome ? ` \u00b7 sentido ${perna.sentidoNome}` : ""}`.trim(),
+            detalhe: [paradas != null ? `${paradas} parada${paradas > 1 ? "s" : ""} at\u00e9 descer em ${perna?.desembarque?.nome ?? "destino"}` : null,
+              detalheTempoDistancia(etapa.tempoMinutos ?? perna?.tempoViagemMinutos, etapa.distanciaMetros ?? perna?.distanciaViagemMetros) || null]
+              .filter(Boolean).join(" \u00b7 ") });
+          indicePerna += 1;
+        }
+      });
+    } else {
+      pernas.forEach((perna) => {
+        const paradas = paradasAteDescer(perna);
+        passos.push({ tipo: "viagem", modal: perna.modal, tempoMinutos: perna.tempoViagemMinutos,
+          titulo: `${rotuloModal(perna.modal)} ${perna.linhaCodigo ?? ""}${perna.sentidoNome ? ` \u00b7 sentido ${perna.sentidoNome}` : ""}`.trim(),
+          detalhe: [paradas != null ? `${paradas} parada${paradas > 1 ? "s" : ""} at\u00e9 descer em ${perna.desembarque?.nome ?? "destino"}` : null,
+            detalheTempoDistancia(perna.tempoViagemMinutos, perna.distanciaViagemMetros) || null].filter(Boolean).join(" \u00b7 ") });
+      });
+    }
     let acumulado = 0;
     const agora = Date.now();
     return (
@@ -788,16 +859,13 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         </View>
 
         <View>
-          {etapas.map((etapa, j) => {
+          {passos.map((etapa, j) => {
             const horaEtapa = horaDe(new Date(agora + acumulado * 60000));
             acumulado += etapa.tempoMinutos ?? 0;
             const caminhada = etapa.tipo === "caminhada";
             const identidade = identidadeModalMapa(etapa.modal);
             const Icon = caminhada ? Footprints : identidade.Icon;
-            const detalhe = [
-              etapa.tempoMinutos != null ? fmtTempo(etapa.tempoMinutos) : null,
-              fmtDistancia(etapa.distanciaMetros) || null,
-            ].filter(Boolean).join(" · ");
+            const detalhe = etapa.detalhe;
             return (
               <View key={j} style={{ flexDirection: "row", gap: 11 }}>
                 <Text style={{ width: 44, paddingTop: 9, fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>{horaEtapa}</Text>
@@ -810,7 +878,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                 </View>
                 <View style={{ flex: 1, paddingTop: 6, paddingBottom: 18 }}>
                   <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-                    {etapa.rotulo ?? etapa.descricao ?? etapa.tipo}
+                    {etapa.titulo}
                   </Text>
                   {!!detalhe && <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{detalhe}</Text>}
                 </View>
@@ -826,7 +894,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             </View>
             <View style={{ flex: 1, paddingTop: 6 }}>
               <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>{destino?.nome ?? "Destino"}</Text>
-              <Text style={{ fontSize: 12, color: cores.textoSecundario }}>Chegada prevista (estimada)</Text>
+              <Text style={{ fontSize: 12, color: cores.textoSecundario }}>chegada estimada</Text>
             </View>
           </View>
         </View>
