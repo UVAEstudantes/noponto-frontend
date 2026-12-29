@@ -133,7 +133,7 @@ export interface GeometriaItem {
 
 export interface Parada {
   /** Destaque visual quando a parada faz parte da rota planejada. */
-  destaqueRota?: "rota" | "embarque" | "desembarque" | "troca" | "final";
+  destaqueRota?: "antes" | "rota" | "embarque" | "desembarque" | "troca" | "final";
   distanciaMetros?:number|null;
   paradaId: string;
   codigo?: string;

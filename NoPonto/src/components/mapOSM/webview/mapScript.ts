@@ -1095,7 +1095,8 @@ function applyStopStyle(el,zoom,modal,destaque){
   var escala=stopScaleForZoom(zoom,modal);
   // Parada da rota planejada nao some no zoom afastado: e o caminho
   // que a pessoa esta seguindo. Destaques ficam maiores ainda.
-  if(destaque==='rota'){opacidade=Math.max(opacidade,0.9);escala=Math.max(escala,1.05);}
+  if(destaque==='antes'){opacidade=Math.max(opacidade,0.85);escala=Math.min(Math.max(escala,0.8),0.9);}
+  else if(destaque==='rota'){opacidade=Math.max(opacidade,0.9);escala=Math.max(escala,1.05);}
   else if(destaque){opacidade=1;escala=Math.max(escala,1.15);}
   el.style.setProperty('--stop-opacity',String(opacidade));
   el.style.setProperty('--stop-scale',String(escala));
@@ -1366,7 +1367,7 @@ function buildPopup(linha,p,vid,heading){
 
 function buildStopPopup(parada,modal){
   var nome=(parada&&parada.nome)?parada.nome:'Parada';
-  var ordem='Ponto de embarque';
+  var ordem=parada&&parada.destaqueRota==='antes'?'Parada antes do embarque':'Ponto de embarque';
   var coresModal={onibus:'#A65D00',brt:'#036A99',trem:'#7E22CE',metro:'#0F766E',vlt:'#BE185D',barca:'#075985'};
   var m=String(modal||'onibus').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   if(m==='barcas'||m==='ferry')m='barca';
@@ -1390,14 +1391,14 @@ function ensureLayers(){
   }
   if(!map.getSource(linesSourceId)){
     map.addSource(linesSourceId,{type:'geojson',data:emptyGeo()});
-    // Trecho antes do embarque (dash 2): cinza claro, fino e quase
-    // invisivel, embaixo do tracado principal. So para saber de
-    // onde o veiculo esta vindo; opacidade fixa fora do tema.
-    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.3,'line-dasharray':[1.6,1.6]}});
+    // Trecho antes do embarque (dash 2): cinza tracejado fino,
+    // embaixo do tracado principal, mas perceptivel: e ele que
+    // mostra de onde o veiculo vem e quao longe ainda esta.
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.55,'line-dasharray':[2,1.6]}});
     map.addLayer({id:linesSolidLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],0],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.65}});
     map.addLayer({id:linesDashLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],1],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.9,'line-blur':0.2,'line-dasharray':[2.2,1.4]}});
   }else if(!map.getLayer(linesSuaveLayerId)){
-    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.3,'line-dasharray':[1.6,1.6]}},linesSolidLayerId);
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.55,'line-dasharray':[2,1.6]}},linesSolidLayerId);
   }
   if(!map.getSource(poiLineSourceId)){
     map.addSource(poiLineSourceId,{type:'geojson',data:emptyGeo()});
@@ -1483,16 +1484,18 @@ function rebuildStopCache(linhas,darkMode){
       if(lat===null||lng===null)continue;
       var key=stopKeyFromParada(p,lat,lng);
       if(!key)continue;
-      var prioridade={rota:1,desembarque:2,embarque:3,troca:4,final:5};
+      var prioridade={antes:1,rota:2,desembarque:3,embarque:4,troca:5,final:6};
+      // Parada antes do embarque e cinza, nao a cor da linha.
+      var corParada=p.destaqueRota==='antes'?'#6B7280':color;
       var existente=seen[key];
       if(existente){
         // Mesma parada em duas pernas (troca): fica o maior destaque.
         if((prioridade[p.destaqueRota]||0)>(prioridade[existente.destaque]||0)){
-          existente.destaque=p.destaqueRota;existente.parada=p;existente.color=color;existente.modal=l.modal||existente.modal;
+          existente.destaque=p.destaqueRota;existente.parada=p;existente.color=corParada;existente.modal=l.modal||existente.modal;
         }
         continue;
       }
-      var item={key:key,parada:p,lat:lat,lng:lng,color:color,modal:l.modal||'onibus',destaque:p.destaqueRota||null};
+      var item={key:key,parada:p,lat:lat,lng:lng,color:corParada,modal:l.modal||'onibus',destaque:p.destaqueRota||null};
       seen[key]=item;
       list.push(item);
     }
@@ -1591,7 +1594,7 @@ function updateStopMarkers(){
   // estavel entre movimentos, preservando tutorial e parada ativa.
   var TETO_PARADAS=140;
   if(candidatas.length>TETO_PARADAS){
-    var peso=function(s){return s.destaque&&s.destaque!=='rota'?0:s.destaque?1:2};
+    var peso=function(s){return s.destaque==='antes'?2:s.destaque&&s.destaque!=='rota'?0:s.destaque?1:2};
     candidatas.sort(function(a,b){return peso(a)-peso(b)||hashString(String(a.key))-hashString(String(b.key))});
     candidatas=candidatas.slice(0,TETO_PARADAS);
   }
@@ -1828,6 +1831,9 @@ function setTraffic(show){
 }
 
 function setLineOpacity(dark){
+  if(map&&map.getLayer(linesSuaveLayerId)){
+    map.setPaintProperty(linesSuaveLayerId,'line-opacity',dark?0.65:0.55);
+  }
   if(map&&map.getLayer(linesSolidLayerId)){
     map.setPaintProperty(linesSolidLayerId,'line-opacity',dark?0.85:0.65);
   }
@@ -2533,7 +2539,7 @@ window.updateMap=function(data){
         lineFeatures.push({
           type:'Feature',
           geometry:{type:'LineString',coordinates:seg.map(function(c){return[c[1],c[0]]})},
-          properties:{lineId:linha.linhaId,color:'#9CA3AF',dash:2,width:2.5}
+          properties:{lineId:linha.linhaId,color:'#6B7280',dash:2,width:3}
         });
       });
     }
