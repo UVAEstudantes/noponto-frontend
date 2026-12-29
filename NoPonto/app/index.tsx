@@ -1389,11 +1389,15 @@ const Home = () => {
       {!modoRotas && <View style={{ position: "absolute", top: insets.top + 64, right: 12, zIndex: 20 }}><BotaoReporteFlutuante tamanho={40} /></View>}
       {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas}
         aoAjustarFolha={(altura) => mapRef.current?.definirPaddingInferior(
-          altura > 0 ? altura + alturaTotalNavBar(insets.bottom) : 0)}
+          // Teto de 48% da area do mapa: padding maior que a faixa
+          // visivel faz o fitBounds bater no zoom minimo e deslocar
+          // o centro para o oceano (mapa azul vazio).
+          altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
+            (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
         aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
           setDesenhoRota({ linhas, pernas, apenasProximos });
           if (enquadrar && linhas.length && pontos.length)
-            setTimeout(() => mapRef.current?.fitToCoordinates(pontos), 60);
+            setTimeout(() => mapRef.current?.fitToCoordinates(pontos), 300);
         }} />}
       {pedidoEscolhaParada && !paradaSelecionada && !buscaAberta && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
