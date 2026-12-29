@@ -36,7 +36,8 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
-import RotasPainel from "@/src/components/mapaComponents/rotasPainel";
+import RotasPainel, { type PernaDesenho } from "@/src/components/mapaComponents/rotasPainel";
+import { proximidadeAoEmbarque } from "@/src/services/rotasAgrupamento";
 import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
 import type { LinhaParaMostrar } from "@/src/components/mapOSM/types";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -146,8 +147,9 @@ const Home = () => {
     [linhaFoco, linhasBaseEfetivas]);
   const [modoRotas, setModoRotas] = useState(false);
   const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[];
-    pernas: { codigo: string; modal: string; sentidoNome?: string | null }[];
+    pernas: PernaDesenho[];
     apenasProximos: boolean }>({ linhas: [], pernas: [], apenasProximos: true });
+  const assinaturaDesenhoRotaRef = useRef("");
   const rodoviariasVisiveis = useMemo(() => linhasSelecionadasFiltradas.filter((linha) => linha.ativa && !ehFerroviaria(linha)),
     [linhasSelecionadasFiltradas]);
   // Linhas da rota entram na assinatura realtime mesmo sem estarem
@@ -377,7 +379,8 @@ const Home = () => {
         if (location?.coords) mapRef.current?.fitToCoordinates([
           { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
           { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
-      } else { setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
+      } else { assinaturaDesenhoRotaRef.current = "";
+        setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
         mapRef.current?.definirPaddingInferior(0); }
       return !atual;
     });
@@ -1132,8 +1135,12 @@ const Home = () => {
     ],
   );
 
-  const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha, indice) => {
-    const perna = desenhoRota.pernas[indice];
+  const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha) => {
+    // Pinos de origem/destino e caminhadas nao tem perna: a ligacao
+    // e pelo indice da perna na chave do tracado, nao pela posicao.
+    const indicePerna = linha.structureKey?.match(/^rota:(\d+):/)?.[1];
+    const perna = indicePerna == null ? undefined
+      : desenhoRota.pernas.find((p) => !p.pernaVariavel && p.indicePerna === Number(indicePerna));
     if (!perna) return linha;
     // Veiculos vem do realtime assinado para a linha da rota, nao so
     // das linhas selecionadas; trem/metro nao tem posicao rodoviaria.
@@ -1212,6 +1219,22 @@ const Home = () => {
         - Math.hypot(Number(b.latitude) - embarque.latitude, Number(b.longitude) - embarque.longitude)).slice(0, 3);
     return { ...linha, posicoes };
   }), [desenhoRota, getVeiculosPorCodigo, estruturasRealtimePorVersao, itinerariosPorId]);
+
+  // Proximidade de cada alternativa agrupada: minutos do veiculo
+  // mais perto do embarque, no tempo real ja assinado acima. Sem
+  // veiculo no sentido, fica fora e o painel ordena pela espera.
+  const proximidadesRota = useMemo(() => {
+    const resultado: Record<string, number> = {};
+    for (const perna of desenhoRota.pernas) {
+      if (!perna.pernaVariavel || perna.indiceRota == null || !perna.embarque) continue;
+      if (!["onibus", "brt", "vlt", "barca"].includes(perna.modal)) continue;
+      const minutos = proximidadeAoEmbarque(
+        { embarque: { nome: "", ...perna.embarque }, geometria: perna.geometria },
+        getVeiculosPorCodigo(perna.codigo));
+      if (minutos != null) resultado[String(perna.indiceRota)] = minutos;
+    }
+    return resultado;
+  }, [desenhoRota.pernas, getVeiculosPorCodigo]);
 
   const railVehiclesVisiveis = useMemo(() => {
     const filtros = ferroviariasVisiveis
@@ -1444,8 +1467,17 @@ const Home = () => {
           // o centro para o oceano (mapa azul vazio).
           altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
             (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
+        proximidades={proximidadesRota}
         aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
-          setDesenhoRota({ linhas, pernas, apenasProximos });
+          // Mesmo desenho nao remonta o estado: proximidade nova
+          // nao pode virar ciclo painel -> mapa -> painel.
+          const assinatura = JSON.stringify([apenasProximos,
+            linhas.map((l) => [l.structureKey, l.paradas?.length ?? 0]),
+            pernas.map((p) => [p.modal, p.codigo, p.indiceRota ?? -1, p.indicePerna ?? -1])]);
+          if (assinatura !== assinaturaDesenhoRotaRef.current) {
+            assinaturaDesenhoRotaRef.current = assinatura;
+            setDesenhoRota({ linhas, pernas, apenasProximos });
+          }
           if (enquadrar && linhas.length && pontos.length)
             setTimeout(() => mapRef.current?.fitToCoordinates(pontos), 300);
         }} />}
