@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Dimensions, ScrollView, Text, TextInput, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowLeft, ArrowRight, ArrowUpDown, Briefcase, ChevronRight, CircleAlert, Compass,
@@ -8,6 +10,7 @@ import {
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import PressablePadrao from "../ui/PressablePadrao";
+import Interruptor from "../ui/Interruptor";
 import type { LinhaParaMostrar } from "../mapOSM/types";
 import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
@@ -60,12 +63,15 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
 interface Props {
   localizacao: { latitude: number; longitude: number } | null;
   aoFechar: () => void;
-  aoDesenhar: (linhas: LinhaParaMostrar[], pontos: { latitude: number; longitude: number }[], codigos: string[], apenasProximos: boolean) => void;
+  aoDesenhar: (linhas: LinhaParaMostrar[], pontos: { latitude: number; longitude: number }[],
+    pernas: { codigo: string; modal: string; sentidoNome?: string | null }[],
+    apenasProximos: boolean, enquadrar: boolean) => void;
+  aoAjustarFolha: (alturaPx: number) => void;
 }
 
 type Tela = "busca" | "filtros" | "resultados" | "detalhes";
 
-export default function RotasPainel({ localizacao, aoFechar, aoDesenhar }: Props) {
+export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha }: Props) {
   const { cores } = useTema(); const insets = useSafeAreaInsets();
   const [tela, setTela] = useState<Tela>("busca");
   const [voltaFiltros, setVoltaFiltros] = useState<"busca" | "resultados">("busca");
@@ -89,16 +95,58 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar }: Props
   const [salvando, setSalvando] = useState<"origem" | "destino" | null>(null);
   const [nomeSalvar, setNomeSalvar] = useState(""); const [iconeSalvar, setIconeSalvar] = useState<IconeEndereco>("pin");
   const timer = useRef<any>(null);
+  const enquadradoRef = useRef("");
+  // Folha inferior ajustavel igual a da tela de Linhas: arrastar pelo
+  // cabecalho, resistencia nas bordas e mola sem quique ao soltar.
+  const screenH = Dimensions.get("window").height;
+  const MIN_H = screenH * 0.28, DEF_H = screenH * 0.58, MAX_H = screenH * 0.86;
+  const folhaH = useSharedValue(DEF_H); const folhaInicioH = useSharedValue(DEF_H);
+  const pontosFolha = [MIN_H, screenH * 0.42, DEF_H, screenH * 0.75, MAX_H];
+  useAnimatedReaction(() => Math.round(folhaH.value / 40),
+    (degrau, anterior) => { if (degrau !== anterior) runOnJS(aoAjustarFolha)(degrau * 40); });
+  const gestoFolha = Gesture.Pan().activeOffsetY([-6, 6]).failOffsetX([-24, 24])
+    .onStart(() => { cancelAnimation(folhaH); folhaInicioH.value = folhaH.value; })
+    .onUpdate((e) => { const bruto = folhaInicioH.value - e.translationY;
+      if (bruto < MIN_H) folhaH.value = MIN_H - Math.min(24, (MIN_H - bruto) * 0.16);
+      else if (bruto > MAX_H) folhaH.value = MAX_H + Math.min(24, (bruto - MAX_H) * 0.16);
+      else folhaH.value = bruto; })
+    .onEnd((e) => { const projetado = folhaInicioH.value - e.translationY - e.velocityY * 0.09;
+      let destino = pontosFolha[0], menor = Math.abs(projetado - destino);
+      for (const ponto of pontosFolha) { const d = Math.abs(projetado - ponto);
+        if (d < menor) { destino = ponto; menor = d; } }
+      const alvo = menor < 80 ? destino
+        : Math.max(MIN_H, Math.min(MAX_H, folhaInicioH.value - e.translationY));
+      folhaH.value = withSpring(alvo, { damping: 34, stiffness: 240, mass: 0.9,
+        velocity: -e.velocityY * 0.6, overshootClamping: true }); });
+  const estiloFolha = useAnimatedStyle(() => ({ height: folhaH.value }));
 
   useEffect(() => { void carregarEnderecos().then(setSalvos); }, []);
   useEffect(() => { if (localizacao && !origem) { setOrigem({ ...localizacao, nome: "Minha localização" }); setTexto((t) => ({ ...t, origem: "Minha localização" })); } }, [localizacao]); // eslint-disable-line
 
   const rotaAtual = rotas[selecionada] ?? null;
   useEffect(() => {
-    const pontos = [origem, destino].filter(Boolean) as PontoRota[];
-    aoDesenhar(desenhoDaRota(rotaAtual, origem, destino), pontos,
-      (rotaAtual?.pernas ?? []).map((p) => p.linhaCodigo ?? "").filter(Boolean), apenasProximos);
+    const desenho = desenhoDaRota(rotaAtual, origem, destino);
+    // Enquadra o tracado inteiro (geometria + paradas + pontas), nao so
+    // origem/destino: com so as pontas a rota saia da faixa visivel.
+    const pontos = [
+      ...([origem, destino].filter(Boolean) as PontoRota[]),
+      ...desenho.flatMap((l) => (l.coordenadas ?? []).map(([latitude, longitude]) => ({ latitude, longitude }))),
+      ...desenho.flatMap((l) => (l.paradas ?? []).map((par) => ({ latitude: par.latitude, longitude: par.longitude }))),
+    ];
+    const chave = rotaAtual ? [selecionada, origem?.latitude, origem?.longitude,
+      destino?.latitude, destino?.longitude,
+      ...(rotaAtual.pernas ?? []).map((p) => `${p.modal}:${p.linhaCodigo}:${p.sentidoNome}`)].join("|") : "";
+    const enquadrar = Boolean(chave) && chave !== enquadradoRef.current;
+    if (enquadrar) enquadradoRef.current = chave;
+    aoDesenhar(desenho, pontos,
+      (rotaAtual?.pernas ?? []).filter((p) => p.linhaCodigo)
+        .map((p) => ({ codigo: p.linhaCodigo!, modal: p.modal ?? "onibus", sentidoNome: p.sentidoNome })),
+      apenasProximos, enquadrar);
   }, [rotaAtual, origem, destino, apenasProximos]); // eslint-disable-line
+  useEffect(() => {
+    if (tela === "resultados" || tela === "detalhes") aoAjustarFolha(Math.round(folhaH.value));
+    else aoAjustarFolha(0);
+  }, [tela]); // eslint-disable-line
 
   const digitar = (qual: "origem" | "destino", valor: string) => {
     setTexto((t) => ({ ...t, [qual]: valor })); setCampo(qual);
@@ -219,18 +267,23 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar }: Props
     </View>
   );
 
-  const folhaInferior = (maxHeight: "64%" | "62%", conteudo: React.ReactNode) => (
-    <View style={{ position: "absolute", left: 0, right: 0, zIndex: 30, maxHeight,
+  const folhaInferior = (conteudo: React.ReactNode) => (
+    <Animated.View style={[estiloFolha, { position: "absolute", left: 0, right: 0, zIndex: 30,
       bottom: alturaTotalNavBar(insets.bottom),
       borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: cores.fundoPainel,
       borderWidth: 1, borderColor: cores.bordaSuave, shadowColor: cores.sombra,
-      shadowOpacity: 0.18, shadowRadius: 14, elevation: 10 }}>
-      <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 999,
-        backgroundColor: cores.fundoSecundario, marginTop: 10, marginBottom: 4 }} />
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, paddingTop: 8, gap: 12 }}>
+      shadowOpacity: 0.18, shadowRadius: 14, elevation: 10, overflow: "hidden" }]}>
+      <GestureDetector gesture={gestoFolha}>
+        <View accessibilityLabel="Arraste para ajustar o tamanho do mapa"
+          style={{ alignItems: "center", justifyContent: "center", minHeight: 30, paddingTop: 10, paddingBottom: 4 }}>
+          <View style={{ width: 52, height: 5, borderRadius: 999, backgroundColor: cores.textoSecundario, opacity: 0.55 }} />
+        </View>
+      </GestureDetector>
+      <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ padding: 16, paddingTop: 8, paddingBottom: 24, gap: 12 }}>
         {conteudo}
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 
   // Topo compacto de resultados/detalhes: editar, trajeto resumido, inverter e filtros.
@@ -717,9 +770,8 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar }: Props
           </PressablePadrao>
           <View style={{ flex: 1 }} />
           <Text style={{ fontSize: 12, color: cores.textoPrimario, fontWeight: "700" }}>Só veículos perto do embarque</Text>
-          <Switch value={apenasProximos} onValueChange={setApenasProximos}
-            accessibilityLabel="Mostrar só veículos próximos do embarque"
-            trackColor={{ true: cores.fundoPrimario, false: cores.fundoSecundario }} />
+          <Interruptor compacto valor={apenasProximos} onAlternar={setApenasProximos}
+            rotulo="Mostrar só veículos próximos do embarque" />
         </View>
 
         <View style={{ gap: 7 }}>
@@ -786,8 +838,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar }: Props
     return (
       <>
         {topoCompacto()}
-        {folhaInferior(tela === "resultados" ? "64%" : "62%",
-          tela === "resultados" ? telaResultados : telaDetalhes)}
+        {folhaInferior(tela === "resultados" ? telaResultados : telaDetalhes)}
       </>
     );
   }

@@ -144,8 +144,27 @@ const Home = () => {
   const linhasSelecionadasFiltradas = useMemo(
     () => linhaFoco ? [linhaFoco] : linhasBaseEfetivas,
     [linhaFoco, linhasBaseEfetivas]);
+  const [modoRotas, setModoRotas] = useState(false);
+  const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[];
+    pernas: { codigo: string; modal: string; sentidoNome?: string | null }[];
+    apenasProximos: boolean }>({ linhas: [], pernas: [], apenasProximos: true });
   const rodoviariasVisiveis = useMemo(() => linhasSelecionadasFiltradas.filter((linha) => linha.ativa && !ehFerroviaria(linha)),
     [linhasSelecionadasFiltradas]);
+  // Linhas da rota entram na assinatura realtime mesmo sem estarem
+  // selecionadas no mapa: sem isso o veiculo da rota nunca chegava.
+  const linhasRealtimeMapa = useMemo(() => {
+    const base = rodoviariasVisiveis.map((l) => ({ linhaId: l.linhaId, linhaCodigo: l.linhaCodigo, modal: l.modal }));
+    if (!modoRotas) return base;
+    const vistas = new Set(base.map((l) => `${l.modal}:${l.linhaCodigo}`));
+    for (const perna of desenhoRota.pernas) {
+      if (!["onibus", "brt", "vlt", "barca"].includes(perna.modal)) continue;
+      const chave = `${perna.modal}:${perna.codigo}`;
+      if (vistas.has(chave)) continue;
+      vistas.add(chave);
+      base.push({ linhaId: `rota:${chave}`, linhaCodigo: perna.codigo, modal: perna.modal as any });
+    }
+    return base;
+  }, [rodoviariasVisiveis, modoRotas, desenhoRota.pernas]);
   const {
     itinerariosPorId,
     estruturasRealtimePorVersao,
@@ -155,7 +174,7 @@ const Home = () => {
     removerItinerario,
     getVeiculosPorCodigo,
     veiculos,
-  } = useMobilidadeRio({ enabled: telaAtiva, linhasRealtime: rodoviariasVisiveis });
+  } = useMobilidadeRio({ enabled: telaAtiva, linhasRealtime: linhasRealtimeMapa });
   const physicalVehicles = usePhysicalPresence(telaAtiva);
   const [terminalPresence,setTerminalPresence]=useState<TerminalPresence[]>([]);
   const physicalVehiclesVisible = useMemo(() => {
@@ -327,8 +346,6 @@ const Home = () => {
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [menuModalBuscaAberto, setMenuModalBuscaAberto] = useState(false);
   const [containerAberto, setContainerAberto] = useState(false);
-  const [modoRotas, setModoRotas] = useState(false);
-  const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[]; codigos: string[]; apenasProximos: boolean }>({ linhas: [], codigos: [], apenasProximos: true });
   const adicionarLinhaPendenteRef = useRef(false);
   const [pedidoFocoBusca, setPedidoFocoBusca] = useState(0);
   const selecionandoBuscaRef = useRef(false);
@@ -360,7 +377,8 @@ const Home = () => {
         if (location?.coords) mapRef.current?.fitToCoordinates([
           { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
           { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
-      } else setDesenhoRota({ linhas: [], codigos: [], apenasProximos: true });
+      } else { setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
+        mapRef.current?.definirPaddingInferior(0); }
       return !atual;
     });
   }, [fecharBusca, location]);
@@ -1115,16 +1133,39 @@ const Home = () => {
   );
 
   const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha, indice) => {
-    const codigo = desenhoRota.codigos[indice];
-    if (!codigo) return linha;
-    const fonte = dadosParaMapa.find((d) => d.nome?.includes(codigo));
-    let posicoes = fonte?.posicoes ?? [];
+    const perna = desenhoRota.pernas[indice];
+    if (!perna) return linha;
+    // Veiculos vem do realtime assinado para a linha da rota, nao so
+    // das linhas selecionadas; trem/metro nao tem posicao rodoviaria.
+    let veiculos = ["onibus", "brt", "vlt", "barca"].includes(perna.modal)
+      ? getVeiculosPorCodigo(perna.codigo) : [];
+    if (perna.sentidoNome) {
+      const doSentido = veiculos.filter((v) => !v.sentidoNome || v.sentidoNome === perna.sentidoNome);
+      if (doSentido.length) veiculos = doSentido;
+    }
+    let posicoes = veiculos.map((v) => ({
+      id: v.id, idVisual: v.idVisual, presencaEstado: v.presencaEstado,
+      presencaRotulo: v.presencaRotulo, presencaIdadeSegundos: v.presencaIdadeSegundos,
+      gpsAtrasado: v.gpsAtrasado, runtime: v.runtime, ordem: v.id,
+      latitude: v.latitude, longitude: v.longitude, direcao: v.direcao,
+      velocidade: v.velocidade, velocidadeMedia: v.velocidadeMedia ?? null,
+      sentidoNome: v.sentidoNome, timestamp: v.timestamp,
+      proximaParadaNome: v.proximaParadaNome ?? null,
+      distanciaProximaParadaMetros: v.distanciaProximaParadaMetros ?? null,
+      status: v.status ?? 0, posicaoNaRota: v.posicaoNaRota ?? null,
+      comprimentoRotaMetros: v.comprimentoRotaMetros ?? null,
+      linhaId: v.linhaId, sentidoId: v.sentidoId,
+      padraoOperacionalId: v.padraoOperacionalId, padraoVersaoId: v.padraoVersaoId,
+      proximaOcorrenciaParadaPadraoId: v.proximaOcorrenciaParadaPadraoId,
+      tipoRota: perna.modal, atualizadoEm: v.atualizadoEm,
+      fontePosicao: v.fontePosicao, qualidadePosicao: v.qualidadePosicao,
+    }));
     const embarque = linha.paradas?.[0];
     if (desenhoRota.apenasProximos && embarque) posicoes = [...posicoes]
       .sort((a, b) => Math.hypot(Number(a.latitude) - embarque.latitude, Number(a.longitude) - embarque.longitude)
         - Math.hypot(Number(b.latitude) - embarque.latitude, Number(b.longitude) - embarque.longitude)).slice(0, 3);
     return { ...linha, posicoes };
-  }), [desenhoRota, dadosParaMapa]);
+  }), [desenhoRota, getVeiculosPorCodigo]);
 
   const railVehiclesVisiveis = useMemo(() => {
     const filtros = ferroviariasVisiveis
@@ -1350,7 +1391,14 @@ const Home = () => {
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />}
       {!modoRotas && <View style={{ position: "absolute", top: insets.top + 64, right: 12, zIndex: 20 }}><BotaoReporteFlutuante tamanho={40} /></View>}
-      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas} aoDesenhar={(linhas, pontos, codigos, apenasProximos) => { setDesenhoRota({ linhas, codigos, apenasProximos }); if (linhas.length && pontos.length) mapRef.current?.fitToCoordinates(pontos); }} />}
+      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas}
+        aoAjustarFolha={(altura) => mapRef.current?.definirPaddingInferior(
+          altura > 0 ? altura + alturaTotalNavBar(insets.bottom) : 0)}
+        aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
+          setDesenhoRota({ linhas, pernas, apenasProximos });
+          if (enquadrar && linhas.length && pontos.length)
+            setTimeout(() => mapRef.current?.fitToCoordinates(pontos), 60);
+        }} />}
       {pedidoEscolhaParada && !paradaSelecionada && !buscaAberta && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
           zIndex: 21, padding: 12, borderRadius: 16, backgroundColor: cores.fundoPainel,
