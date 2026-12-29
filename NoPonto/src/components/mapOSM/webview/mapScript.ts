@@ -36,7 +36,7 @@ export function buildMapWebViewScript(params: {
     "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
   return `
 var map,userMarker;
-var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
+var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash',linesSuaveLayerId='lines-suave';
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
 var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers={},poiCache=[];
@@ -1390,8 +1390,14 @@ function ensureLayers(){
   }
   if(!map.getSource(linesSourceId)){
     map.addSource(linesSourceId,{type:'geojson',data:emptyGeo()});
+    // Trecho antes do embarque (dash 2): cinza claro, fino e quase
+    // invisivel, embaixo do tracado principal. So para saber de
+    // onde o veiculo esta vindo; opacidade fixa fora do tema.
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.3,'line-dasharray':[1.6,1.6]}});
     map.addLayer({id:linesSolidLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],0],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.65}});
     map.addLayer({id:linesDashLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],1],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.9,'line-blur':0.2,'line-dasharray':[2.2,1.4]}});
+  }else if(!map.getLayer(linesSuaveLayerId)){
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.3,'line-dasharray':[1.6,1.6]}},linesSolidLayerId);
   }
   if(!map.getSource(poiLineSourceId)){
     map.addSource(poiLineSourceId,{type:'geojson',data:emptyGeo()});
@@ -2517,6 +2523,19 @@ window.updateMap=function(data){
       }
     }else if(Array.isArray(linha.coordenadas)&&linha.coordenadas.length>0){
       segmentos=[linha.coordenadas];
+    }
+
+    // Segmentos suaves nao sao ida/volta: fora de linha.segmentos,
+    // entao nao afetam modoSentido nem o dead reckoning.
+    if(structuralUpdate&&Array.isArray(linha.segmentosSuaves)){
+      linha.segmentosSuaves.forEach(function(seg){
+        if(!Array.isArray(seg)||seg.length<2)return;
+        lineFeatures.push({
+          type:'Feature',
+          geometry:{type:'LineString',coordinates:seg.map(function(c){return[c[1],c[0]]})},
+          properties:{lineId:linha.linhaId,color:'#9CA3AF',dash:2,width:2.5}
+        });
+      });
     }
 
     segmentos.forEach(function(seg,idx){

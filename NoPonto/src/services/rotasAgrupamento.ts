@@ -238,14 +238,19 @@ export interface VeiculoProximidade {
 
 // Minutos estimados ate o veiculo mais perto chegar ao embarque,
 // seguindo o tracado da perna: projeta veiculo e embarque na
-// geometria e mede o que falta percorrer. Veiculo que ja passou do
-// embarque, longe do tracado ou no sentido contrario nao conta.
+// geometria e mede o que falta percorrer. O trecho antes do
+// embarque entra na frente: sem ele, quem vem de tras projetava
+// no inicio do trecho principal e a falta saia subestimada (ou o
+// veiculo caia fora por estar longe do trecho principal).
+// Veiculo que ja passou do embarque, longe do tracado ou no
+// sentido contrario nao conta.
 export function proximidadeAoEmbarque(perna: PernaRota,
   veiculos: VeiculoProximidade[]): number | null {
   const embarque = perna.embarque;
   if (!embarque || embarque.latitude == null || embarque.longitude == null) return null;
-  const geo = (perna.geometria ?? []).filter((p) =>
-    Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+  const validos = (pontos?: { latitude: number; longitude: number }[]) =>
+    (pontos ?? []).filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude));
+  const geo = [...validos(perna.geometriaAntesEmbarque), ...validos(perna.geometria)];
   const kx = 111320 * Math.cos(embarque.latitude * Math.PI / 180), ky = 110540;
   const paraMetros = (lat: number, lng: number) =>
     ({ x: (lng - embarque.longitude!) * kx, y: (lat - embarque.latitude!) * ky });
