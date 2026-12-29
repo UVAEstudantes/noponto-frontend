@@ -926,7 +926,7 @@ const Home = () => {
       const itinerario = itinerariosPorId[linhaId];
       if (!itinerario?.itinerarioSentidoMap) return;
       const nomes = [...new Map(
-        (itinerario.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
+        (itinerario?.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
       ).values()];
       const ida = nomes[0];
       const volta = nomes[1];
@@ -1137,8 +1137,58 @@ const Home = () => {
     if (!perna) return linha;
     // Veiculos vem do realtime assinado para a linha da rota, nao so
     // das linhas selecionadas; trem/metro nao tem posicao rodoviaria.
-    let veiculos = ["onibus", "brt", "vlt", "barca"].includes(perna.modal)
-      ? getVeiculosPorCodigo(perna.codigo) : [];
+    // So entra quem esta no sentido da perna: sentido oposto no mapa
+    // da rota so confunde. A prova vem do padrao do veiculo quando
+    // conhecido; sem ele, do rumo do GPS contra o tracado da perna.
+    const normalizar = (texto?: string | null) => (texto ?? "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/\bterminal\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const sentidoPerna = normalizar(perna.sentidoNome);
+    const sentidoDoPadrao = new Map<string, string>();
+    Object.values(estruturasRealtimePorVersao).forEach((estrutura) => {
+      sentidoDoPadrao.set(estrutura.padraoVersaoId, normalizar(rotuloSentidoPublico(estrutura)));
+    });
+    Object.values(itinerariosPorId).forEach((itinerario) => {
+      (itinerario?.padroesV2 ?? []).forEach((padrao) =>
+        sentidoDoPadrao.set(padrao.padraoVersaoId, normalizar(padrao.sentidoNome)));
+    });
+    const geo = (linha.coordenadas?.length ? linha.coordenadas : linha.segmentos?.[0]) ?? [];
+    const noSentidoDaPerna = (v: ReturnType<typeof getVeiculosPorCodigo>[number]) => {
+      const sentidoVeiculo = v.padraoVersaoId ? sentidoDoPadrao.get(v.padraoVersaoId) : undefined;
+      if (sentidoPerna && sentidoVeiculo) {
+        return sentidoVeiculo === sentidoPerna
+          || sentidoVeiculo.includes(sentidoPerna) || sentidoPerna.includes(sentidoVeiculo);
+      }
+      const lat = Number(v.latitude), lng = Number(v.longitude), rumo = Number(v.direcao);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || geo.length < 2) return false;
+      // Segmento do tracado mais perto do veiculo, em metros locais.
+      const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+      let melhor: { dist: number; rumoTrecho: number; alemDoFim: number } | null = null;
+      for (let i = 0; i < geo.length - 1; i++) {
+        const ax = (geo[i][1] - lng) * kx, ay = (geo[i][0] - lat) * ky;
+        const bx = (geo[i + 1][1] - lng) * kx, by = (geo[i + 1][0] - lat) * ky;
+        const dx = bx - ax, dy = by - ay, comp2 = dx * dx + dy * dy;
+        if (!comp2) continue;
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / comp2));
+        const dist = Math.hypot(ax + dx * t, ay + dy * t);
+        const rumoTrecho = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+        const alemDoFim = i === geo.length - 2 && t === 1
+          ? Math.hypot(bx, by) : 0;
+        if (!melhor || dist < melhor.dist) melhor = { dist, rumoTrecho, alemDoFim };
+      }
+      if (!melhor || melhor.dist > 450 || melhor.alemDoFim > 350) return false;
+      if (!Number.isFinite(rumo)) {
+        // Sem rumo nem padrao, so a proxima parada dentro da perna
+        // (depois do embarque) confirma o sentido.
+        const proxima = normalizar(v.proximaParadaNome);
+        return Boolean(proxima) && (linha.paradas ?? []).slice(1)
+          .some((parada) => normalizar(parada.nome) === proxima);
+      }
+      const diferenca = Math.abs(((rumo - melhor.rumoTrecho + 540) % 360) - 180);
+      return diferenca <= 75;
+    };
+    let veiculos = (["onibus", "brt", "vlt", "barca"].includes(perna.modal)
+      ? getVeiculosPorCodigo(perna.codigo) : []).filter(noSentidoDaPerna);
     let posicoes = veiculos.map((v) => ({
       id: v.id, idVisual: v.idVisual, presencaEstado: v.presencaEstado,
       presencaRotulo: v.presencaRotulo, presencaIdadeSegundos: v.presencaIdadeSegundos,
@@ -1161,7 +1211,7 @@ const Home = () => {
       .sort((a, b) => Math.hypot(Number(a.latitude) - embarque.latitude, Number(a.longitude) - embarque.longitude)
         - Math.hypot(Number(b.latitude) - embarque.latitude, Number(b.longitude) - embarque.longitude)).slice(0, 3);
     return { ...linha, posicoes };
-  }), [desenhoRota, getVeiculosPorCodigo]);
+  }), [desenhoRota, getVeiculosPorCodigo, estruturasRealtimePorVersao, itinerariosPorId]);
 
   const railVehiclesVisiveis = useMemo(() => {
     const filtros = ferroviariasVisiveis

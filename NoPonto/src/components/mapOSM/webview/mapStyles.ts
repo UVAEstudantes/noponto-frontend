@@ -125,6 +125,18 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-rail-primary{font-size:13px;font-weight:700;color:#1f2937}
     .stop-pin{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid rgba(255,255,255,.85);box-shadow:0 1px 4px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;position:relative;transform:scale(var(--stop-scale,1));transform-origin:50% 50%;transition:transform .12s ease,opacity .12s ease}
     .stop-core{width:4px;height:4px;border-radius:50%;background:var(--stop-color,#2196F3)}
+    .stop-rota{z-index:18}
+    .stop-rota .stop-pin{width:13px;height:13px;background:var(--stop-color,#2196F3);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}
+    .stop-rota .stop-core{width:4px;height:4px;background:#fff}
+    .stop-embarque,.stop-desembarque,.stop-troca,.stop-final{z-index:24}
+    .stop-embarque .stop-pin,.stop-desembarque .stop-pin,.stop-troca .stop-pin,.stop-final .stop-pin{width:19px;height:19px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+    .stop-embarque .stop-pin{background:#16a34a}
+    .stop-troca .stop-pin{background:#f59e0b}
+    .stop-desembarque .stop-pin,.stop-final .stop-pin{background:#dc2626}
+    .stop-final .stop-pin{width:22px;height:22px}
+    .stop-embarque .stop-core,.stop-desembarque .stop-core,.stop-troca .stop-core,.stop-final .stop-core{width:6px;height:6px;background:#fff}
+    .stop-embarque .stop-pin:after,.stop-desembarque .stop-pin:after,.stop-troca .stop-pin:after,.stop-final .stop-pin:after{width:27px;height:27px;border-width:2px;opacity:.55}
+    .stop-final .stop-pin:after{width:31px;height:31px}
     .stop-pin:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;border:1px solid var(--stop-color,#2196F3);transform:translate(-50%,-50%);opacity:.25}
     @keyframes iconPulse{0%{transform:translate(-50%,-50%) scale(.8);opacity:.5}70%{transform:translate(-50%,-50%) scale(1.9);opacity:0}100%{opacity:0}}
 

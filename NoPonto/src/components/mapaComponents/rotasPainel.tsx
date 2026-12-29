@@ -50,6 +50,7 @@ const coordenadaValida = (lat?: number | null, lng?: number | null) =>
 export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | null, destino: PontoRota | null): LinhaParaMostrar[] {
   if (!rota) return [];
   const itens: LinhaParaMostrar[] = [];
+  const totalPernas = rota.pernas?.length ?? 0;
   (rota.pernas ?? []).forEach((perna, i) => {
     let geo = (perna.geometria ?? []).filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
     // Sem geometria recortada, o tracado liga as paradas da perna:
@@ -61,8 +62,13 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
       cor: identidadeModalMapa(perna.modal).cor, segmentos: [geo], coordenadas: geo,
       structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}:${geo[0][0].toFixed(5)},${geo[0][1].toFixed(5)}:${geo[geo.length - 1][0].toFixed(5)},${geo[geo.length - 1][1].toFixed(5)}`, mostrarParadas: true,
       paradas: (perna.paradas ?? []).filter((p) => p.latitude != null && p.longitude != null)
-        .map((p, j) => ({ paradaId: p.id ?? `rota-${i}-${j}`, nome: p.nome, ordem: p.ordem ?? j,
-          latitude: p.latitude!, longitude: p.longitude!, posicaoLinha: j })) });
+        .map((p, j, lista) => ({ paradaId: p.id ?? p.paradaId ?? `rota-${i}-${j}`, nome: p.nome, ordem: p.ordem ?? j,
+          latitude: p.latitude!, longitude: p.longitude!, posicaoLinha: j,
+          // Embarque/desembarque/troca/final ganham pino maior no mapa;
+          // as intermediarias ficam visiveis mesmo com zoom afastado.
+          destaqueRota: j === 0 ? (i === 0 ? "embarque" as const : "troca" as const)
+            : j === lista.length - 1 ? (i === totalPernas - 1 ? "final" as const : "troca" as const)
+            : "rota" as const })) });
   });
   // Caminhadas como segmentos próprios (origem→embarque, troca, desembarque→destino).
   (rota.etapas ?? []).filter((e) => e.tipo === "caminhada" && (e.geometria?.length ?? 0) > 1)
@@ -752,17 +758,23 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         const destaque = destaqueDe(rota, i);
         const trocas = trocasDe(rota);
         return (
-          <PressablePadrao key={i} semEscala accessibilityRole="button"
-            accessibilityLabel={`Opção ${i + 1}, ${fmtTempo(rota.tempoTotalMinutos)}, ${fmtReal(rota.tarifa)}`}
-            accessibilityState={{ selected: selecionada === i }}
-            onPress={() => { setSelecionada(i); setTela("detalhes"); }}
-            style={{ padding: 14, borderRadius: 16, gap: 9, backgroundColor: cores.fundoCard,
+          <View key={i} style={{ padding: 14, borderRadius: 16, gap: 9, backgroundColor: cores.fundoCard,
               borderWidth: selecionada === i ? 2 : 1,
               borderColor: selecionada === i ? cores.fundoPrimario : cores.bordaSuave }}>
+            <PressablePadrao semEscala accessibilityRole="button"
+              accessibilityLabel={`Mostrar opção ${i + 1} no mapa, ${fmtTempo(rota.tempoTotalMinutos)}, ${fmtReal(rota.tarifa)}`}
+              accessibilityState={{ selected: selecionada === i }}
+              onPress={() => setSelecionada(i)}
+              style={{ gap: 9 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {destaque && (
                 <View style={{ paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: cores.fundoPrimarioSuave }}>
                   <Text style={{ fontSize: 11, fontWeight: "800", color: cores.textoDestaque }}>{destaque}</Text>
+                </View>)}
+              {selecionada === i && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <MapPin size={13} color={cores.iconePrimario} />
+                  <Text style={{ fontSize: 11, fontWeight: "800", color: cores.textoDestaque }}>No mapa</Text>
                 </View>)}
               <View style={{ flex: 1 }} />
               <Text style={{ fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}>{fmtReal(rota.tarifa)}</Text>
@@ -787,7 +799,16 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               {(() => { const total = (rota.pernas ?? []).reduce((soma, perna) => soma + (paradasAteDescer(perna) ?? 0), 0);
                 return total > 0 ? <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{total} paradas</Text> : null; })()}
             </View>
-          </PressablePadrao>
+            </PressablePadrao>
+            <PressablePadrao accessibilityRole="button"
+              accessibilityLabel={`Ver detalhes da opção ${i + 1}`}
+              onPress={() => { setSelecionada(i); setTela("detalhes"); }}
+              style={{ minHeight: 44, borderRadius: 12, flexDirection: "row", alignItems: "center",
+                justifyContent: "center", gap: 6, backgroundColor: cores.fundoSecundario }}>
+              <Text style={{ fontSize: 13.5, fontWeight: "800", color: cores.textoPrimario }}>Detalhes</Text>
+              <ChevronRight size={17} color={cores.textoSecundario} />
+            </PressablePadrao>
+          </View>
         );
       })}
     </>
@@ -898,7 +919,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               const linhaInfo = (Icon: any, texto: string) => (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
                   <Icon size={15} color={cores.textoSecundario} />
-                  <Text style={{ flex: 1, fontSize: 13, color: cores.textoSecundario }}>{texto}</Text>
+                  <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: cores.textoSecundario }}>{texto}</Text>
                 </View>);
               return (
                 <View key={j} style={{ flexDirection: "row", gap: 11 }}>
@@ -913,7 +934,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                   <View style={{ flex: 1, marginBottom: 14, padding: 13, borderRadius: 16, gap: 8,
                     backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.bordaSuave,
                     borderLeftWidth: 4, borderLeftColor: identidade.cor }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
                         paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
                         <IconModal size={15} color={identidade.sobreCor} />
@@ -921,15 +942,20 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                           {rotuloModal(passo.modal)} {passo.codigo}
                         </Text>
                       </View>
-                      {!!passo.sentidoNome && (
-                        <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
-                          sentido {passo.sentidoNome}
-                        </Text>)}
+                      <View style={{ flex: 1 }} />
                       {passo.tempoMinutos != null && (
                         <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
                           {fmtTempo(passo.tempoMinutos)}
                         </Text>)}
                     </View>
+                    {!!passo.sentidoNome && (
+                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+                        <Navigation size={14} color={cores.textoSecundario} style={{ marginTop: 2 }} />
+                        <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 18, fontWeight: "700", color: cores.textoPrimario }}>
+                          sentido {passo.sentidoNome}
+                        </Text>
+                      </View>)}
+                    <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
                     {passo.esperaMinutos != null && linhaInfo(Clock3,
                       `espera estimada de ${fmtTempo(passo.esperaMinutos)} em ${passo.embarqueNome}`)}
                     {linhaInfo(LogIn, `embarque em ${passo.embarqueNome}`)}
