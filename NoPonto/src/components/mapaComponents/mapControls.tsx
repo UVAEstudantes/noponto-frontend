@@ -6,7 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import PressablePadrao from "../ui/PressablePadrao";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LocalButton from "./localButton";
-import { BotaoReporteFlutuante } from "../BotaoReporteFlutuante";
+import RotaButton from "./rotaButton";
 
 interface MapControlsProps {
   lateralidade: PreferenciaLateralidade;
@@ -17,10 +17,12 @@ interface MapControlsProps {
   onOpenLines: () => void;
   disabled?: boolean;
   radarBottom?: number | null;
+  modoRotas?: boolean;
+  onToggleRotas?: () => void;
 }
 
 function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
-  onOpenLines, onRequestLocation, disabled = false, radarBottom }: MapControlsProps) {
+  onOpenLines, onRequestLocation, disabled = false, radarBottom, modoRotas = false, onToggleRotas }: MapControlsProps) {
   const { cores, temaAtual } = useTema();
   const insets = useSafeAreaInsets();
   const lado = lateralidade === "canhoto" ? "left" : "right";
@@ -39,16 +41,16 @@ function MapControls({ lateralidade, modalAtivo, temLocalizacao, mapRef,
         gap: 10,
         alignItems: lado === "right" ? "flex-end" : "flex-start",
         zIndex: 20, opacity: disabled ? 0 : 1 }, positionStyle]}>
-      <BotaoReporteFlutuante />
+      {onToggleRotas && <RotaButton ativo={modoRotas} onPress={onToggleRotas} />}
       <LocalButton temLocalizacao={temLocalizacao} mapRef={mapRef} onRequestLocation={onRequestLocation} lado={lado} />
-      <PressablePadrao key={temaAtual} onPress={onOpenLines} accessibilityRole="button"
+      {!modoRotas && <PressablePadrao key={temaAtual} onPress={onOpenLines} accessibilityRole="button"
         accessibilityLabel="Ver linhas no mapa" hitSlop={8}
         style={{ width: 48, height: 48, borderRadius: 999,
           alignItems: "center", justifyContent: "center",
           backgroundColor: cores.fundoPainel, borderWidth: 1, borderColor: cores.borda,
           shadowColor: cores.sombra, shadowOpacity: 0.15, shadowRadius: 6, elevation: 4 }}>
         <IconeLinhas color={cores.iconePrimario} size={22} />
-      </PressablePadrao>
+      </PressablePadrao>}
     </Animated.View>
   );
 }

@@ -36,6 +36,9 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
+import RotasPainel from "@/src/components/mapaComponents/rotasPainel";
+import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
+import type { LinhaParaMostrar } from "@/src/components/mapOSM/types";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
 import {terminalVehicleFocus,type TerminalPresence} from '@/src/services/terminalTracking';
 import {geometryForMap,stopsForMap} from '@/src/services/hybridGps';
@@ -324,6 +327,8 @@ const Home = () => {
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [menuModalBuscaAberto, setMenuModalBuscaAberto] = useState(false);
   const [containerAberto, setContainerAberto] = useState(false);
+  const [modoRotas, setModoRotas] = useState(false);
+  const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[]; codigos: string[]; apenasProximos: boolean }>({ linhas: [], codigos: [], apenasProximos: true });
   const adicionarLinhaPendenteRef = useRef(false);
   const [pedidoFocoBusca, setPedidoFocoBusca] = useState(0);
   const selecionandoBuscaRef = useRef(false);
@@ -348,6 +353,17 @@ const Home = () => {
     setBuscaAberta(false);
     Keyboard.dismiss();
   }, []);
+  const alternarModoRotas = useCallback(() => {
+    setModoRotas((atual) => {
+      if (!atual) { fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
+        mapRef.current?.limparPois(); mapRef.current?.limparPoi(); mapRef.current?.fecharCardParada();
+        if (location?.coords) mapRef.current?.fitToCoordinates([
+          { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
+          { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
+      } else setDesenhoRota({ linhas: [], codigos: [], apenasProximos: true });
+      return !atual;
+    });
+  }, [fecharBusca, location]);
   // Callbacks estaveis para o memo da BuscaMapa nao ser anulado a cada
   // tick de GPS/snapshot/relogio que re-renderiza esta tela.
   const interagirTutorial = tutorial.interact;
@@ -1098,6 +1114,18 @@ const Home = () => {
     ],
   );
 
+  const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha, indice) => {
+    const codigo = desenhoRota.codigos[indice];
+    if (!codigo) return linha;
+    const fonte = dadosParaMapa.find((d) => d.nome?.includes(codigo));
+    let posicoes = fonte?.posicoes ?? [];
+    const embarque = linha.paradas?.[0];
+    if (desenhoRota.apenasProximos && embarque) posicoes = [...posicoes]
+      .sort((a, b) => Math.hypot(Number(a.latitude) - embarque.latitude, Number(a.longitude) - embarque.longitude)
+        - Math.hypot(Number(b.latitude) - embarque.latitude, Number(b.longitude) - embarque.longitude)).slice(0, 3);
+    return { ...linha, posicoes };
+  }), [desenhoRota, dadosParaMapa]);
+
   const railVehiclesVisiveis = useMemo(() => {
     const filtros = ferroviariasVisiveis
       .map((linha) => {
@@ -1305,9 +1333,9 @@ const Home = () => {
         tutorialRequest={tutorial.mapRequest}
         onTutorialEvent={onEventoTutorialMapa}
         location={location}
-        linhasParaMostrar={dadosParaMapa}
-        railVehicles={railVehiclesVisiveis}
-        physicalVehicles={physicalVehiclesMapa}
+        linhasParaMostrar={modoRotas ? linhasRotaComVeiculos : dadosParaMapa}
+        railVehicles={modoRotas ? [] : railVehiclesVisiveis}
+        physicalVehicles={modoRotas ? [] : physicalVehiclesMapa}
         darkMode={temaAtual === "escuro"}
         onStopPress={onParadaMapaPress}
         onStopCardPress={onParadaCardPress}
@@ -1315,12 +1343,14 @@ const Home = () => {
         posicaoCreditoMapa={preferenciaLateralidade === "canhoto" ? "acima-navbar-direita" : "acima-navbar"}
       />
 
-      <BuscaMapa value={busca} onChangeText={aoDigitarBusca} onClose={fecharBusca}
+      {!modoRotas && <BuscaMapa value={busca} onChangeText={aoDigitarBusca} onClose={fecharBusca}
         onConfirm={confirmarBusca}
         active={buscaAberta} focusRequest={pedidoFocoBusca} onFocus={aoFocarBusca}
         modais={modaisBusca} modalSelecionadoId={searchCategory}
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
-        placeholderSuggestions={sugestoesBusca} />
+        placeholderSuggestions={sugestoesBusca} />}
+      {!modoRotas && <View style={{ position: "absolute", top: insets.top + 64, right: 12, zIndex: 20 }}><BotaoReporteFlutuante tamanho={40} /></View>}
+      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas} aoDesenhar={(linhas, pontos, codigos, apenasProximos) => { setDesenhoRota({ linhas, codigos, apenasProximos }); if (linhas.length && pontos.length) mapRef.current?.fitToCoordinates(pontos); }} />}
       {pedidoEscolhaParada && !paradaSelecionada && !buscaAberta && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
           zIndex: 21, padding: 12, borderRadius: 16, backgroundColor: cores.fundoPainel,
@@ -1431,7 +1461,9 @@ const Home = () => {
         onRequestLocation={solicitarLocalizacao}
         mapRef={mapRef}
         onOpenLines={abrirLinhasMapa}
-        disabled={Boolean(paradaSelecionada) || containerAberto || buscaAberta}
+        modoRotas={modoRotas}
+        onToggleRotas={alternarModoRotas}
+        disabled={!modoRotas && (Boolean(paradaSelecionada) || containerAberto || buscaAberta)}
       />}
       <LinhasContainer
         visualizacaoFavoritos={viewMode === "favoritos"}
@@ -1535,7 +1567,7 @@ const Home = () => {
         onTerminalVehicle={focarVeiculoOrigem}
         physicalVehicles={physicalVehiclesMapa}
         lateralidade={preferenciaLateralidade}
-        visivel={telaAtiva && !linhaFoco && !buscaAberta && !menuModalBuscaAberto && !containerAberto && (!paradaSelecionada || tutorial.chapter === 5)}
+        visivel={telaAtiva && !modoRotas && !linhaFoco && !buscaAberta && !menuModalBuscaAberto && !containerAberto && (!paradaSelecionada || tutorial.chapter === 5)}
         localizavel={(evento) => localizarVeiculoDoEvento(evento, veiculos, railVehiclesVisiveis) != null}
         onEvento={focarEventoRadar}
         onVerTodos={() => {
@@ -1551,7 +1583,7 @@ const Home = () => {
         onTerminalVehicle={focarVeiculoOrigem}
         physicalVehicles={physicalVehiclesMapa}
         physicalModal={modalRadar}
-        visivel={!!paradaSelecionada && tutorial.chapter !== 5}
+        visivel={!modoRotas && !!paradaSelecionada && tutorial.chapter !== 5}
         parada={paradaSelecionada}
         linhas={linhasNaParada}
         chegadas={chegadasParada}
