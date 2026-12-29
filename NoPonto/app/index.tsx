@@ -926,7 +926,7 @@ const Home = () => {
       const itinerario = itinerariosPorId[linhaId];
       if (!itinerario?.itinerarioSentidoMap) return;
       const nomes = [...new Map(
-        (itinerario.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
+        (itinerario?.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
       ).values()];
       const ida = nomes[0];
       const volta = nomes[1];
@@ -1149,7 +1149,7 @@ const Home = () => {
       sentidoDoPadrao.set(estrutura.padraoVersaoId, normalizar(rotuloSentidoPublico(estrutura)));
     });
     Object.values(itinerariosPorId).forEach((itinerario) => {
-      (itinerario.padroesV2 ?? []).forEach((padrao) =>
+      (itinerario?.padroesV2 ?? []).forEach((padrao) =>
         sentidoDoPadrao.set(padrao.padraoVersaoId, normalizar(padrao.sentidoNome)));
     });
     const geo = (linha.coordenadas?.length ? linha.coordenadas : linha.segmentos?.[0]) ?? [];
