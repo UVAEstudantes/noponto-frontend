@@ -32,20 +32,30 @@ export function nomeLinhaLegivel(codigo?: string | null): string {
   return [prefixo, ...resto].join(" ");
 }
 
-export interface AlternativaRota {
-  rota: RotaPlanejada;
-  indice: number;
-  // Minutos estimados ate o veiculo chegar ao embarque da perna que
-  // muda; null quando nao ha tempo real para aquela linha.
+export interface AlternativaPerna {
+  codigo: string;
+  modal: string;
+  linhaNomeExibicao?: string | null;
+  perna: PernaRota;
+  // Minutos estimados ate o veiculo chegar ao embarque; null
+  // quando nao ha tempo real para aquela linha.
   proximidadeMinutos: number | null;
+}
+export interface PernaVariavel {
+  perna: number;
+  alternativas: AlternativaPerna[];
 }
 export interface GrupoRotas {
   chave: string;
-  // Indice da perna cuja linha muda entre as alternativas (-1 se
-  // o grupo tem uma opcao so).
-  pernaVariavel: number;
-  alternativas: AlternativaRota[];
+  indice: number;
+  rotaBase: RotaPlanejada;
+  pernasVariaveis: PernaVariavel[];
 }
+
+// Chave da proximidade de uma alternativa, usada pelo mapa para
+// devolver os minutos do veiculo mais perto do embarque.
+export const chaveAlternativa = (indiceRota: number, perna: number, codigo: string) =>
+  `${indiceRota}:${perna}:${codigo}`;
 
 const normalizar = (texto?: string | null) => (texto ?? "")
   .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
@@ -59,19 +69,20 @@ const pontoChave = (ponto?: { id?: string | null; paradaId?: string | null;
     ? `@${ponto.latitude.toFixed(4)},${ponto.longitude.toFixed(4)}` : "";
   return `${normalizar(ponto.nome)}${coord}`;
 };
-const perto = (a?: number | null, b?: number | null, tolerancia: number) =>
-  a == null || b == null || Math.abs(a - b) <= tolerancia;
+const perto = (a: number | null | undefined, b: number | null | undefined,
+  tolerancia: number) => a == null || b == null || Math.abs(a - b) <= tolerancia;
 
 // Indices das pernas em que as duas rotas usam linhas diferentes,
-// ou null quando nao sao a mesma rota com linha trocada.
+// ou null quando nao sao a mesma rota com linha trocada. Usado so
+// no fallback, quando o backend ainda nao manda alternativas.
 function pernasDiferentes(a: RotaPlanejada, b: RotaPlanejada): number[] | null {
   const pernasA = a.pernas ?? [], pernasB = b.pernas ?? [];
   if (!pernasA.length || pernasA.length !== pernasB.length) return null;
   if ((a.baldeacoes ?? pernasA.length - 1) !== (b.baldeacoes ?? pernasB.length - 1)) return null;
   // Valor diferente e outra rota para quem paga: nao agrupa.
-  if (!perto(a.tarifa, b.tarifa, 0.01) || a.tarifa == null || b.tarifa == null) {
+  if (a.tarifa == null || b.tarifa == null) {
     if (a.tarifa != null || b.tarifa != null) return null;
-  }
+  } else if (!perto(a.tarifa, b.tarifa, 0.01)) return null;
   // Tempo de viagem/caminhada muito diferente separa. A espera nao:
   // ela e justamente o que diferencia as linhas equivalentes e
   // decide qual e a principal, entao compara o total sem espera.
@@ -94,52 +105,128 @@ function pernasDiferentes(a: RotaPlanejada, b: RotaPlanejada): number[] | null {
   return diferentes;
 }
 
-const esperaDaPerna = (rota: RotaPlanejada, perna: number) =>
-  rota.pernas?.[perna]?.tempoEsperaMinutos ?? rota.tempoEsperaMinutos
-  ?? rota.tempoTotalMinutos ?? Number.POSITIVE_INFINITY;
+const ordenarAlternativas = (alternativas: AlternativaPerna[]) =>
+  alternativas.sort((a, b) => {
+    const pa = a.proximidadeMinutos, pb = b.proximidadeMinutos;
+    if (pa != null && pb != null && pa !== pb) return pa - pb;
+    if (pa != null && pb == null) return -1;
+    if (pa == null && pb != null) return 1;
+    const espera = (a.perna.tempoEsperaMinutos ?? Number.POSITIVE_INFINITY)
+      - (b.perna.tempoEsperaMinutos ?? Number.POSITIVE_INFINITY);
+    if (espera) return espera;
+    return (a.perna.tempoViagemMinutos ?? Number.POSITIVE_INFINITY)
+      - (b.perna.tempoViagemMinutos ?? Number.POSITIVE_INFINITY);
+  });
 
-// proximidades: chave `${indiceDaRota}` -> minutos do veiculo mais
-// perto do embarque (tempo real). Sem tempo real, ordena pela
-// espera estimada e depois pelo tempo total.
+const alternativaDe = (perna: PernaRota, indiceRota: number, indicePerna: number,
+  proximidades?: Record<string, number>): AlternativaPerna => ({
+  codigo: perna.linhaCodigo ?? "",
+  modal: perna.modal ?? "onibus",
+  linhaNomeExibicao: perna.linhaNomeExibicao ?? null,
+  perna,
+  proximidadeMinutos: proximidades?.[chaveAlternativa(indiceRota, indicePerna,
+    perna.linhaCodigo ?? "")] ?? null,
+});
+
+// Agrupa as opcoes em cards. Com alternativas do backend, cada
+// rota vira um card e as linhas equivalentes de cada perna sao as
+// alternativas. Sem elas (deploy antigo), agrupa no cliente as
+// opcoes que diferem so pela linha de uma perna.
 export function agruparRotas(rotas: RotaPlanejada[],
   proximidades?: Record<string, number>): GrupoRotas[] {
   const grupos: GrupoRotas[] = [];
+  const semAlternativas: { rota: RotaPlanejada; indice: number }[] = [];
   rotas.forEach((rota, indice) => {
-    let destino: GrupoRotas | null = null;
-    for (const grupo of grupos) {
-      const representante = grupo.alternativas[0].rota;
-      const diferentes = pernasDiferentes(representante, rota);
+    const pernasVariaveis: PernaVariavel[] = [];
+    (rota.pernas ?? []).forEach((perna, indicePerna) => {
+      if (!perna.alternativas?.length) return;
+      const vistas = new Set<string>();
+      const alternativas: AlternativaPerna[] = [];
+      for (const candidata of [perna, ...perna.alternativas]) {
+        const codigo = candidata.linhaCodigo ?? "";
+        if (!codigo || vistas.has(codigo)) continue;
+        vistas.add(codigo);
+        alternativas.push(alternativaDe(candidata, indice, indicePerna, proximidades));
+      }
+      if (alternativas.length > 1)
+        pernasVariaveis.push({ perna: indicePerna,
+          alternativas: ordenarAlternativas(alternativas) });
+    });
+    if (pernasVariaveis.length) {
+      grupos.push({ chave: `grupo-${indice}`, indice, rotaBase: rota, pernasVariaveis });
+    } else semAlternativas.push({ rota, indice });
+  });
+
+  // Fallback: opcoes antigas equivalentes viram um card so.
+  const gruposFallback: (GrupoRotas & { rotasDoGrupo: { rota: RotaPlanejada; indice: number }[] })[] = [];
+  for (const item of semAlternativas) {
+    let destino: (typeof gruposFallback)[number] | null = null;
+    let pernaVariavel = -1;
+    for (const grupo of gruposFallback) {
+      const diferentes = pernasDiferentes(grupo.rotaBase, item.rota);
       if (!diferentes || diferentes.length !== 1) continue;
-      if (grupo.pernaVariavel !== -1 && grupo.pernaVariavel !== diferentes[0]) continue;
-      // Mesma linha repetida no grupo nao e alternativa nova.
-      const codigo = rota.pernas?.[diferentes[0]]?.linhaCodigo ?? "";
-      if (grupo.alternativas.some((alt) =>
-        (alt.rota.pernas?.[diferentes[0]]?.linhaCodigo ?? "") === codigo)) continue;
-      grupo.pernaVariavel = diferentes[0];
+      const atual = grupo.pernasVariaveis[0]?.perna ?? -1;
+      if (atual !== -1 && atual !== diferentes[0]) continue;
+      const codigo = item.rota.pernas?.[diferentes[0]]?.linhaCodigo ?? "";
+      if (grupo.rotasDoGrupo.some(({ rota }) =>
+        (rota.pernas?.[diferentes[0]]?.linhaCodigo ?? "") === codigo)) continue;
       destino = grupo;
+      pernaVariavel = diferentes[0];
       break;
     }
-    const alternativa: AlternativaRota = { rota, indice,
-      proximidadeMinutos: proximidades?.[String(indice)] ?? null };
-    if (destino) destino.alternativas.push(alternativa);
-    else grupos.push({ chave: `grupo-${indice}`, pernaVariavel: -1,
-      alternativas: [alternativa] });
-  });
-  for (const grupo of grupos) {
-    if (grupo.alternativas.length < 2) continue;
-    grupo.alternativas.sort((a, b) => {
-      const pa = a.proximidadeMinutos, pb = b.proximidadeMinutos;
-      if (pa != null && pb != null && pa !== pb) return pa - pb;
-      if (pa != null && pb == null) return -1;
-      if (pa == null && pb != null) return 1;
-      const espera = esperaDaPerna(a.rota, grupo.pernaVariavel)
-        - esperaDaPerna(b.rota, grupo.pernaVariavel);
-      if (espera) return espera;
-      return (a.rota.tempoTotalMinutos ?? Number.POSITIVE_INFINITY)
-        - (b.rota.tempoTotalMinutos ?? Number.POSITIVE_INFINITY);
-    });
+    if (destino) {
+      destino.rotasDoGrupo.push(item);
+      if (!destino.pernasVariaveis.length)
+        destino.pernasVariaveis.push({ perna: pernaVariavel, alternativas: [] });
+    } else {
+      gruposFallback.push({ chave: `grupo-${item.indice}`, indice: item.indice,
+        rotaBase: item.rota, pernasVariaveis: [], rotasDoGrupo: [item] });
+    }
   }
-  return grupos;
+  for (const grupo of gruposFallback) {
+    const variavel = grupo.pernasVariaveis[0];
+    if (variavel && grupo.rotasDoGrupo.length > 1) {
+      variavel.alternativas = ordenarAlternativas(grupo.rotasDoGrupo.map(({ rota, indice }) =>
+        alternativaDe(rota.pernas![variavel.perna], indice, variavel.perna, proximidades)));
+    } else grupo.pernasVariaveis = [];
+    const { rotasDoGrupo: _ignorar, ...limpo } = grupo;
+    grupos.push(limpo);
+  }
+  return grupos.sort((a, b) => a.indice - b.indice);
+}
+
+// Rota do card com as alternativas escolhidas aplicadas. Sem
+// escolha numa perna, vale a principal (veiculo mais perto do
+// embarque, ou menor espera). O tempo total ajusta pela diferenca
+// de viagem + espera de cada perna trocada.
+export function aplicarAlternativas(grupo: GrupoRotas,
+  escolhas: Record<number, string>): RotaPlanejada {
+  const base = grupo.rotaBase;
+  if (!grupo.pernasVariaveis.length) return base;
+  const pernas = [...(base.pernas ?? [])];
+  let ajusteTotal = 0, ajusteEspera = 0, ajusteViagem = 0, ajustavel = true;
+  for (const variavel of grupo.pernasVariaveis) {
+    const escolhida = variavel.alternativas.find((a) => a.codigo === escolhas[variavel.perna])
+      ?? variavel.alternativas[0];
+    const original = pernas[variavel.perna];
+    if (!escolhida || !original) continue;
+    pernas[variavel.perna] = { ...escolhida.perna, alternativas: original.alternativas };
+    const diff = (novo?: number | null, velho?: number | null) =>
+      novo == null || velho == null ? null : novo - velho;
+    const dViagem = diff(escolhida.perna.tempoViagemMinutos, original.tempoViagemMinutos);
+    const dEspera = diff(escolhida.perna.tempoEsperaMinutos, original.tempoEsperaMinutos);
+    if (dViagem == null || dEspera == null) ajustavel = false;
+    else { ajusteViagem += dViagem; ajusteEspera += dEspera; ajusteTotal += dViagem + dEspera; }
+  }
+  const somar = (valor: number | null | undefined, ajuste: number) =>
+    valor == null || !ajustavel ? valor : Math.max(0, valor + ajuste);
+  return { ...base, pernas,
+    linhaCodigo: pernas[0]?.linhaCodigo ?? base.linhaCodigo,
+    linhaNomeExibicao: pernas.length === 1
+      ? pernas[0]?.linhaNomeExibicao ?? base.linhaNomeExibicao : base.linhaNomeExibicao,
+    tempoTotalMinutos: somar(base.tempoTotalMinutos, ajusteTotal),
+    tempoEsperaMinutos: somar(base.tempoEsperaMinutos, ajusteEspera),
+    tempoViagemMinutos: somar(base.tempoViagemMinutos, ajusteViagem) };
 }
 
 export interface VeiculoProximidade {

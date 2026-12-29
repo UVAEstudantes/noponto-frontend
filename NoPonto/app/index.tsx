@@ -1226,12 +1226,12 @@ const Home = () => {
   const proximidadesRota = useMemo(() => {
     const resultado: Record<string, number> = {};
     for (const perna of desenhoRota.pernas) {
-      if (!perna.pernaVariavel || perna.indiceRota == null || !perna.embarque) continue;
+      if (!perna.pernaVariavel || !perna.chaveProximidade || !perna.embarque) continue;
       if (!["onibus", "brt", "vlt", "barca"].includes(perna.modal)) continue;
       const minutos = proximidadeAoEmbarque(
         { embarque: { nome: "", ...perna.embarque }, geometria: perna.geometria },
         getVeiculosPorCodigo(perna.codigo));
-      if (minutos != null) resultado[String(perna.indiceRota)] = minutos;
+      if (minutos != null) resultado[perna.chaveProximidade] = minutos;
     }
     return resultado;
   }, [desenhoRota.pernas, getVeiculosPorCodigo]);
@@ -1473,7 +1473,7 @@ const Home = () => {
           // nao pode virar ciclo painel -> mapa -> painel.
           const assinatura = JSON.stringify([apenasProximos,
             linhas.map((l) => [l.structureKey, l.paradas?.length ?? 0]),
-            pernas.map((p) => [p.modal, p.codigo, p.indiceRota ?? -1, p.indicePerna ?? -1])]);
+            pernas.map((p) => [p.modal, p.codigo, p.chaveProximidade ?? "", p.indicePerna ?? -1])]);
           if (assinatura !== assinaturaDesenhoRotaRef.current) {
             assinaturaDesenhoRotaRef.current = assinatura;
             setDesenhoRota({ linhas, pernas, apenasProximos });

@@ -1,48 +1,75 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agruparRotas, nomeLinhaLegivel, proximidadeAoEmbarque } from "./rotasAgrupamento";
-import type { RotaPlanejada } from "./rotasApi";
+import {
+  agruparRotas, aplicarAlternativas, chaveAlternativa,
+  nomeLinhaLegivel, proximidadeAoEmbarque,
+} from "./rotasAgrupamento";
+import type { PernaRota, RotaPlanejada } from "./rotasApi";
 
+const perna = (codigo: string, ajustes: Partial<PernaRota> = {}): PernaRota => ({
+  linhaCodigo: codigo, modal: "onibus", sentidoNome: "Centro",
+  embarque: { id: "p1", nome: "Rua A", latitude: -22.9, longitude: -43.2 },
+  desembarque: { id: "p2", nome: "Rua B", latitude: -22.91, longitude: -43.21 },
+  tempoViagemMinutos: 29, tempoEsperaMinutos: 5, tarifa: 4.7, ...ajustes,
+});
 const rota = (codigo: string, ajustes: Partial<RotaPlanejada> = {}): RotaPlanejada => ({
   baldeacoes: 0, tarifa: 4.7, tempoTotalMinutos: 40, tempoCaminhadaMinutos: 6,
-  tempoEsperaMinutos: 5,
-  pernas: [{ linhaCodigo: codigo, modal: "onibus", sentidoNome: "Centro",
-    embarque: { id: "p1", nome: "Rua A", latitude: -22.9, longitude: -43.2 },
-    desembarque: { id: "p2", nome: "Rua B", latitude: -22.91, longitude: -43.21 },
-    tempoViagemMinutos: 29, tempoEsperaMinutos: 5, tarifa: 4.7 }],
-  ...ajustes,
+  tempoEsperaMinutos: 5, tempoViagemMinutos: 29,
+  pernas: [perna(codigo)], ...ajustes,
 });
+const codigos = (grupo: ReturnType<typeof agruparRotas>[number]) =>
+  grupo.pernasVariaveis[0]?.alternativas.map((a) => a.codigo);
 
-test("linhas equivalentes no mesmo embarque viram um card so", () => {
-  const grupos = agruparRotas([rota("838"), rota("866"), rota("SV866"), rota("884")]);
+test("alternativas do backend viram chips do mesmo card", () => {
+  const comAlternativas = rota("838", { pernas: [perna("838", {
+    linhaNomeExibicao: "Ônibus 838",
+    alternativas: [perna("866"), perna("SV866"), perna("884")] })] });
+  const grupos = agruparRotas([comAlternativas]);
   assert.equal(grupos.length, 1);
-  assert.equal(grupos[0].pernaVariavel, 0);
-  assert.deepEqual(grupos[0].alternativas.map((a) => a.rota.pernas?.[0].linhaCodigo),
-    ["838", "866", "SV866", "884"]);
+  assert.deepEqual(codigos(grupos[0]), ["838", "866", "SV866", "884"]);
 });
 
 test("principal e a de veiculo mais perto do embarque", () => {
-  const grupos = agruparRotas([rota("838"), rota("884")], { "0": 9, "1": 2 });
-  assert.deepEqual(grupos[0].alternativas.map((a) => a.indice), [1, 0]);
+  const comAlternativas = rota("838", { pernas: [perna("838", {
+    alternativas: [perna("884")] })] });
+  const grupos = agruparRotas([comAlternativas], {
+    [chaveAlternativa(0, 0, "838")]: 9, [chaveAlternativa(0, 0, "884")]: 2 });
+  assert.deepEqual(codigos(grupos[0]), ["884", "838"]);
+  assert.equal(aplicarAlternativas(grupos[0], {}).pernas?.[0].linhaCodigo, "884");
 });
 
-test("sem tempo real, principal e a de menor espera", () => {
+test("trocar alternativa ajusta tempo total por viagem + espera", () => {
+  const comAlternativas = rota("838", { pernas: [perna("838", {
+    alternativas: [perna("884", { tempoViagemMinutos: 33, tempoEsperaMinutos: 2 })] })] });
+  const grupo = agruparRotas([comAlternativas])[0];
+  const trocada = aplicarAlternativas(grupo, { 0: "884" });
+  assert.equal(trocada.tempoTotalMinutos, 41);
+  assert.equal(trocada.tempoEsperaMinutos, 2);
+  assert.equal(trocada.tempoViagemMinutos, 33);
+});
+
+test("fallback agrupa opcoes antigas equivalentes num card so", () => {
+  const grupos = agruparRotas([rota("838"), rota("866"), rota("SV866"), rota("884")]);
+  assert.equal(grupos.length, 1);
+  assert.deepEqual(codigos(grupos[0]), ["838", "866", "SV866", "884"]);
+});
+
+test("fallback sem tempo real ordena pela menor espera", () => {
   const grupos = agruparRotas([
     rota("838", { tempoTotalMinutos: 47, tempoEsperaMinutos: 12,
-      pernas: [{ ...rota("838").pernas![0], tempoEsperaMinutos: 12 }] }),
+      pernas: [perna("838", { tempoEsperaMinutos: 12 })] }),
     rota("884"),
   ]);
-  assert.equal(grupos[0].alternativas[0].rota.pernas?.[0].linhaCodigo, "884");
+  assert.equal(codigos(grupos[0])?.[0], "884");
 });
 
-test("nao agrupa mudando ponto, valor, modal ou tempo relevante", () => {
-  const outraParada = rota("866");
-  outraParada.pernas![0].embarque = { id: "p9", nome: "Rua Z", latitude: -22.95, longitude: -43.25 };
+test("fallback nao agrupa mudando ponto, valor, modal ou tempo relevante", () => {
+  const outraParada = rota("866", { pernas: [perna("866", {
+    embarque: { id: "p9", nome: "Rua Z", latitude: -22.95, longitude: -43.25 } })] });
   assert.equal(agruparRotas([rota("838"), outraParada]).length, 2);
   assert.equal(agruparRotas([rota("838"), rota("866", { tarifa: 9.4 })]).length, 2);
   assert.equal(agruparRotas([rota("838"), rota("866", { tempoTotalMinutos: 75 })]).length, 2);
-  const outroModal = rota("22");
-  outroModal.pernas![0].modal = "brt";
+  const outroModal = rota("22", { pernas: [perna("22", { modal: "brt" })] });
   assert.equal(agruparRotas([rota("838"), outroModal]).length, 2);
 });
 
@@ -55,14 +82,14 @@ test("nomes de linha em linguagem comum, sem mudar codigo comum", () => {
 });
 
 test("proximidade ignora veiculo que ja passou do embarque", () => {
-  const perna = { ...rota("838").pernas![0],
+  const pernaGeo = perna("838", {
     geometria: [{ latitude: -22.9, longitude: -43.22 },
-      { latitude: -22.9, longitude: -43.2 }, { latitude: -22.9, longitude: -43.18 }] };
-  const chegando = proximidadeAoEmbarque(perna,
+      { latitude: -22.9, longitude: -43.2 }, { latitude: -22.9, longitude: -43.18 }] });
+  const chegando = proximidadeAoEmbarque(pernaGeo,
     [{ latitude: -22.9, longitude: -43.21, direcao: 90, velocidade: 30 }]);
   assert.ok(chegando != null && chegando > 1 && chegando < 3);
-  assert.equal(proximidadeAoEmbarque(perna,
+  assert.equal(proximidadeAoEmbarque(pernaGeo,
     [{ latitude: -22.9, longitude: -43.19, direcao: 90, velocidade: 30 }]), null);
-  assert.equal(proximidadeAoEmbarque(perna,
+  assert.equal(proximidadeAoEmbarque(pernaGeo,
     [{ latitude: -22.9, longitude: -43.21, direcao: 270, velocidade: 30 }]), null);
 });

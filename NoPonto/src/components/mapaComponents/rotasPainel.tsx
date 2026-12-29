@@ -17,7 +17,7 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import { MODAIS_ROTA, buscarLugares, buscarRotas, type LugarBusca, type ModalRota, type OrdenacaoRotas, type PontoRota, type RotaPlanejada } from "@/src/services/rotasApi";
 import { carregarEnderecos, removerEndereco, salvarEndereco, type EnderecoSalvo, type IconeEndereco } from "@/src/services/enderecosSalvos";
-import { agruparRotas, nomeLinhaLegivel, type GrupoRotas } from "@/src/services/rotasAgrupamento";
+import { agruparRotas, aplicarAlternativas, chaveAlternativa, nomeLinhaLegivel, type GrupoRotas } from "@/src/services/rotasAgrupamento";
 import { buscarOpcoesPorNome } from "@/src/services/mobilidadeRio";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
 
@@ -127,7 +127,7 @@ export interface PernaDesenho {
   codigo: string; modal: string; sentidoNome?: string | null;
   // Nas alternativas agrupadas: indice da rota e perna que muda,
   // para o mapa assinar o tempo real e medir a proximidade.
-  indiceRota?: number; pernaVariavel?: boolean; indicePerna?: number;
+  chaveProximidade?: string; pernaVariavel?: boolean; indicePerna?: number;
   embarque?: { latitude: number; longitude: number } | null;
   geometria?: { latitude: number; longitude: number }[];
 }
@@ -137,7 +137,8 @@ interface Props {
   aoDesenhar: (linhas: LinhaParaMostrar[], pontos: { latitude: number; longitude: number }[],
     pernas: PernaDesenho[], apenasProximos: boolean, enquadrar: boolean) => void;
   aoAjustarFolha: (alturaPx: number) => void;
-  // Minutos do veiculo mais perto do embarque, por indice da rota.
+  // Minutos do veiculo mais perto do embarque, por alternativa
+  // (chaveAlternativa: rota:perna:codigo).
   proximidades?: Record<string, number>;
 }
 
@@ -165,11 +166,10 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     { forcadas: LinhaEscolhida[]; costume: LinhaEscolhida[] }>({ forcadas: [], costume: [] });
   const timerLinha = useRef<any>(null);
   const rolagemTopoRef = useRef<ScrollView>(null);
-  // Selecao manual trava a troca automatica da principal quando o
-  // tempo real mostra outra linha mais perto do embarque.
-  const selecaoManualRef = useRef(false);
   const [rotas, setRotas] = useState<RotaPlanejada[]>([]);
-  const [selecionada, setSelecionada] = useState(0);
+  const [grupoSelecionado, setGrupoSelecionado] = useState(0);
+  const [escolhasAlternativas, setEscolhasAlternativas] = useState<
+    Record<string, Record<number, string>>>({});
   const [buscando, setBuscando] = useState(false); const [mapeando, setMapeando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   // Distingue falha de rede de busca sem rota: cada estado tem ações próprias.
@@ -223,25 +223,24 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   }, []);
   useEffect(() => { if (localizacao && !origem) { setOrigem({ ...localizacao, nome: "Minha localização" }); setTexto((t) => ({ ...t, origem: "Minha localização" })); } }, [localizacao]); // eslint-disable-line
 
-  const rotaAtual = rotas[selecionada] ?? null;
-  // Opcoes equivalentes viram um card so; a principal do grupo e a
-  // linha com veiculo mais perto do embarque (tempo real) ou, sem
-  // ele, a de menor espera.
-  // Assinatura dos valores: objeto novo com os mesmos minutos nao
-  // pode remontar os grupos (viraria ciclo com o desenho do mapa).
+  // Opcoes equivalentes viram um card so; a principal de cada
+  // perna e a linha com veiculo mais perto do embarque (tempo
+  // real) ou, sem ele, a de menor espera.
   const chaveProximidades = proximidades
     ? Object.entries(proximidades).map(([k, v]) => `${k}:${Math.round(v * 2)}`).sort().join("|") : "";
   const grupos = useMemo(() => agruparRotas(rotas, proximidades),
     [rotas, chaveProximidades]); // eslint-disable-line
-  const grupoDaSelecionada = grupos.find((g) =>
-    g.alternativas.some((a) => a.indice === selecionada)) ?? null;
-  useEffect(() => {
-    if (selecaoManualRef.current || !grupos.length) return;
-    const principal = grupos[0].alternativas[0]?.indice;
-    if (principal != null && principal !== selecionada) setSelecionada(principal);
-  }, [grupos]); // eslint-disable-line
-  const selecionarOpcao = (indice: number) => {
-    selecaoManualRef.current = true; setSelecionada(indice);
+  const grupoAtual = grupos[Math.min(grupoSelecionado, Math.max(0, grupos.length - 1))] ?? null;
+  const rotaAtual = grupoAtual
+    ? aplicarAlternativas(grupoAtual, escolhasAlternativas[grupoAtual.chave] ?? {})
+    : null;
+  const selecionarGrupo = (indice: number) => {
+    setGrupoSelecionado(indice);
+  };
+  const selecionarAlternativa = (grupo: GrupoRotas, perna: number, codigo: string) => {
+    setGrupoSelecionado(grupos.indexOf(grupo));
+    setEscolhasAlternativas((atual) => ({ ...atual,
+      [grupo.chave]: { ...(atual[grupo.chave] ?? {}), [perna]: codigo } }));
   };
   useEffect(() => {
     const desenho = desenhoDaRota(rotaAtual, origem, destino);
@@ -272,7 +271,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       return [{ latitude: Math.min(...lats), longitude: Math.min(...lngs) },
         { latitude: Math.max(...lats) + margem, longitude: Math.max(...lngs) }];
     })() : pontos;
-    const chave = rotaAtual ? [selecionada, origem?.latitude, origem?.longitude,
+    const chave = rotaAtual ? [grupoAtual?.chave, origem?.latitude, origem?.longitude,
       destino?.latitude, destino?.longitude,
       ...(rotaAtual.pernas ?? []).map((p) => `${p.modal}:${p.linhaCodigo}:${p.sentidoNome}`)].join("|")
       : previa ? `previa:${origem?.latitude},${origem?.longitude}:${destino?.latitude},${destino?.longitude}` : "";
@@ -287,15 +286,17 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       .map(({ perna, indicePerna }) => ({ codigo: perna.linhaCodigo!,
         modal: perna.modal ?? "onibus", sentidoNome: perna.sentidoNome, indicePerna }));
     for (const grupo of grupos) {
-      if (grupo.alternativas.length < 2 || grupo.pernaVariavel < 0) continue;
-      for (const alt of grupo.alternativas) {
-        const perna = alt.rota.pernas?.[grupo.pernaVariavel];
-        if (!perna?.linhaCodigo) continue;
-        pernasDesenho.push({ codigo: perna.linhaCodigo, modal: perna.modal ?? "onibus",
-          sentidoNome: perna.sentidoNome, indiceRota: alt.indice, pernaVariavel: true,
-          embarque: perna.embarque?.latitude != null && perna.embarque?.longitude != null
-            ? { latitude: perna.embarque.latitude, longitude: perna.embarque.longitude } : null,
-          geometria: perna.geometria });
+      for (const variavel of grupo.pernasVariaveis) {
+        for (const alt of variavel.alternativas) {
+          const perna = alt.perna;
+          pernasDesenho.push({ codigo: alt.codigo, modal: alt.modal,
+            sentidoNome: perna.sentidoNome, pernaVariavel: true,
+            indicePerna: variavel.perna,
+            chaveProximidade: chaveAlternativa(grupo.indice, variavel.perna, alt.codigo),
+            embarque: perna.embarque?.latitude != null && perna.embarque?.longitude != null
+              ? { latitude: perna.embarque.latitude, longitude: perna.embarque.longitude } : null,
+            geometria: perna.geometria });
+        }
       }
     }
     aoDesenhar(desenho, pontosPrevia, pernasDesenho, apenasProximos, enquadrar);
@@ -376,8 +377,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     if (ajuste?.baldeacoes != null) setBaldeacoes(ajuste.baldeacoes);
     setTela("resultados");
     setBuscando(true); setMapeando(true); setErro(null); setEstadoBusca(null);
-    selecaoManualRef.current = false;
-    setRotas([]); setSelecionada(0);
+    setRotas([]); setGrupoSelecionado(0); setEscolhasAlternativas({});
     try {
       const r = await buscarRotas({ origem, destino, modaisPermitidos: modaisBusca, ordenacao,
         maximoBaldeacoes: baldeacoesBusca, limite: 10,
@@ -442,7 +442,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                 paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
                 <Icon size={14} color={identidade.sobreCor} />
                 <Text style={{ fontSize: 12, fontWeight: "800", color: identidade.sobreCor }}>
-                  {perna.linhaCodigo ? nomeLinhaLegivel(perna.linhaCodigo) : rotuloModal(perna.modal)}
+                  {perna.linhaNomeExibicao ?? (perna.linhaCodigo ? nomeLinhaLegivel(perna.linhaCodigo) : rotuloModal(perna.modal))}
                 </Text>
               </View>
             </React.Fragment>
@@ -452,46 +452,54 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     );
   };
 
-  // Linhas equivalentes do grupo, da mais perto do embarque para a
-  // mais longe. Tocar troca a rota do card (tracado e veiculos).
+  // Linhas equivalentes de cada perna do grupo, da mais perto do
+  // embarque para a mais longe. Tocar troca a linha daquela perna
+  // (tracado, veiculos e tempo total ajustado).
   const chipsAlternativas = (grupo: GrupoRotas) => {
-    if (grupo.alternativas.length < 2 || grupo.pernaVariavel < 0) return null;
-    const pernaDe = (indice: number) => rotas[indice]?.pernas?.[grupo.pernaVariavel];
+    if (!grupo.pernasVariaveis.length) return null;
     return (
-      <View style={{ gap: 7 }}>
-        <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
-          Mesma rota, escolha a linha (mais perto do embarque primeiro):
-        </Text>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-          {grupo.alternativas.map((alt) => {
-            const perna = pernaDe(alt.indice);
-            const codigo = perna?.linhaCodigo ?? "";
-            const identidade = identidadeModalMapa(perna?.modal);
-            const ativa = alt.indice === selecionada;
-            const espera = alt.proximidadeMinutos ?? perna?.tempoEsperaMinutos;
-            return (
-              <PressablePadrao key={alt.indice} accessibilityRole="button"
-                accessibilityLabel={`Usar a linha ${nomeLinhaLegivel(codigo)} nesta rota${espera != null ? `, veiculo em cerca de ${Math.max(1, Math.round(espera))} minutos` : ""}`}
-                accessibilityState={{ selected: ativa }}
-                onPress={() => selecionarOpcao(alt.indice)}
-                style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6,
-                  paddingHorizontal: 12, borderRadius: 999,
-                  borderWidth: ativa ? 2 : 1,
-                  borderColor: ativa ? identidade.cor : cores.bordaSuave,
-                  backgroundColor: ativa ? identidade.cor : cores.fundoSecundario }}>
-                <Text style={{ fontSize: 13, fontWeight: "800",
-                  color: ativa ? identidade.sobreCor : cores.textoPrimario }}>
-                  {nomeLinhaLegivel(codigo)}
-                </Text>
-                {espera != null && (
-                  <Text style={{ fontSize: 11, fontWeight: "700",
-                    color: ativa ? identidade.sobreCor : cores.textoSecundario }}>
-                    ~{Math.max(1, Math.round(espera))} min
-                  </Text>)}
-              </PressablePadrao>
-            );
-          })}
-        </View>
+      <View style={{ gap: 10 }}>
+        {grupo.pernasVariaveis.map((variavel) => {
+          const escolhida = escolhasAlternativas[grupo.chave]?.[variavel.perna]
+            ?? variavel.alternativas[0]?.codigo;
+          return (
+            <View key={variavel.perna} style={{ gap: 7 }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
+                {grupo.rotaBase.pernas && grupo.rotaBase.pernas.length > 1
+                  ? `Mesma rota no trecho ${variavel.perna + 1}, escolha a linha (mais perto do embarque primeiro):`
+                  : "Mesma rota, escolha a linha (mais perto do embarque primeiro):"}
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+                {variavel.alternativas.map((alt) => {
+                  const identidade = identidadeModalMapa(alt.modal);
+                  const ativa = alt.codigo === escolhida;
+                  const espera = alt.proximidadeMinutos ?? alt.perna.tempoEsperaMinutos;
+                  return (
+                    <PressablePadrao key={alt.codigo} accessibilityRole="button"
+                      accessibilityLabel={`Usar a linha ${alt.linhaNomeExibicao ?? nomeLinhaLegivel(alt.codigo)} nesta rota${espera != null ? `, veiculo em cerca de ${Math.max(1, Math.round(espera))} minutos` : ""}`}
+                      accessibilityState={{ selected: ativa }}
+                      onPress={() => selecionarAlternativa(grupo, variavel.perna, alt.codigo)}
+                      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6,
+                        paddingHorizontal: 12, borderRadius: 999,
+                        borderWidth: ativa ? 2 : 1,
+                        borderColor: ativa ? identidade.cor : cores.bordaSuave,
+                        backgroundColor: ativa ? identidade.cor : cores.fundoSecundario }}>
+                      <Text style={{ fontSize: 13, fontWeight: "800",
+                        color: ativa ? identidade.sobreCor : cores.textoPrimario }}>
+                        {nomeLinhaLegivel(alt.codigo)}
+                      </Text>
+                      {espera != null && (
+                        <Text style={{ fontSize: 11, fontWeight: "700",
+                          color: ativa ? identidade.sobreCor : cores.textoSecundario }}>
+                          ~{Math.max(1, Math.round(espera))} min
+                        </Text>)}
+                    </PressablePadrao>
+                  );
+                })}
+              </View>
+            </View>
+          );
+        })}
       </View>
     );
   };
@@ -803,12 +811,14 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     // Linhas das opcoes atuais como atalho, sem precisar buscar.
     const dasOpcoes: LinhaEscolhida[] = [];
     for (const rota of rotas) for (const perna of rota.pernas ?? []) {
-      if (!perna.linhaCodigo) continue;
-      const modal = (perna.modal ?? "onibus") as ModalRota;
-      if (!dasOpcoes.some((l) => l.codigo === perna.linhaCodigo && l.modal === modal)
-        && !escolhidas.some((l) => l.codigo === perna.linhaCodigo))
-        dasOpcoes.push({ codigo: perna.linhaCodigo, modal,
-          rotulo: nomeLinhaLegivel(perna.linhaCodigo) });
+      for (const candidata of [perna, ...(perna.alternativas ?? [])]) {
+        if (!candidata.linhaCodigo) continue;
+        const modal = (candidata.modal ?? "onibus") as ModalRota;
+        if (!dasOpcoes.some((l) => l.codigo === candidata.linhaCodigo && l.modal === modal)
+          && !escolhidas.some((l) => l.codigo === candidata.linhaCodigo))
+          dasOpcoes.push({ codigo: candidata.linhaCodigo, modal,
+            rotulo: candidata.linhaNomeExibicao ?? nomeLinhaLegivel(candidata.linhaCodigo) });
+      }
     }
     return (
       <View style={{ gap: 10 }}>
@@ -1032,7 +1042,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
   // Destaque de cada card: melhor em tempo, valor ou trocas; a primeira é a melhor opção.
   const destaqueDe = (rota: RotaPlanejada, indice: number): string | null => {
-    const principais = grupos.map((g) => g.alternativas[0].rota);
+    const principais = grupos.map((g) => aplicarAlternativas(g, {}));
     const menor = (valor: (r: RotaPlanejada) => number | null | undefined) =>
       Math.min(...principais.map((r) => valor(r) ?? Number.POSITIVE_INFINITY));
     if (rota.tempoTotalMinutos != null && rota.tempoTotalMinutos === menor((r) => r.tempoTotalMinutos)) return "Mais rápida";
@@ -1073,7 +1083,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       {rotas.length > 0 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Text style={{ flex: 1, fontSize: 15, fontWeight: "800", color: cores.textoPrimario }}>
-            {grupos.length} opç{grupos.length > 1 ? "ões" : "ão"} de rota{rotas.length > grupos.length ? ` · ${rotas.length} linhas` : ""}
+            {grupos.length} opç{grupos.length > 1 ? "ões" : "ão"} de rota{(() => { const linhas = grupos.reduce((soma, g) => soma + Math.max(1, ...g.pernasVariaveis.map((v) => v.alternativas.length)), 0); return linhas > grupos.length ? ` · ${linhas} linhas` : ""; })()}
           </Text>
           <Text style={{ fontSize: 12, color: cores.textoSecundario }}>Ordenado: {ROTULO_ORDENACAO[ordenacao]}</Text>
         </View>)}
@@ -1105,13 +1115,11 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         </>)}
 
       {grupos.map((grupo, i) => {
-        // Card mostra a alternativa escolhida do grupo, ou a
-        // principal (veiculo mais perto do embarque).
-        const altAtual = grupo.alternativas.find((a) => a.indice === selecionada)
-          ?? grupo.alternativas[0];
-        const rota = altAtual.rota;
-        const noMapa = grupo.alternativas.some((a) => a.indice === selecionada);
-        const destaque = destaqueDe(grupo.alternativas[0].rota, i);
+        // Card mostra as alternativas escolhidas do grupo, ou as
+        // principais (veiculo mais perto do embarque).
+        const rota = aplicarAlternativas(grupo, escolhasAlternativas[grupo.chave] ?? {});
+        const noMapa = grupo === grupoAtual;
+        const destaque = destaqueDe(aplicarAlternativas(grupo, {}), i);
         const trocas = trocasDe(rota);
         return (
           <View key={grupo.chave} style={{ padding: 14, borderRadius: 16, gap: 9, backgroundColor: cores.fundoCard,
@@ -1120,7 +1128,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             <PressablePadrao semEscala accessibilityRole="button"
               accessibilityLabel={`Mostrar opção ${i + 1} no mapa, ${fmtTempo(rota.tempoTotalMinutos)}, ${fmtReal(rota.tarifa)}`}
               accessibilityState={{ selected: noMapa }}
-              onPress={() => selecionarOpcao(altAtual.indice)}
+              onPress={() => selecionarGrupo(i)}
               style={{ gap: 9 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
               {destaque && (
@@ -1159,7 +1167,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             {chipsAlternativas(grupo)}
             <PressablePadrao accessibilityRole="button"
               accessibilityLabel={`Ver detalhes da opção ${i + 1}`}
-              onPress={() => { selecionarOpcao(altAtual.indice); setTela("detalhes"); }}
+              onPress={() => { selecionarGrupo(i); setTela("detalhes"); }}
               style={{ minHeight: 44, borderRadius: 12, flexDirection: "row", alignItems: "center",
                 justifyContent: "center", gap: 6, backgroundColor: cores.fundoSecundario }}>
               <Text style={{ fontSize: 13.5, fontWeight: "800", color: cores.textoPrimario }}>Detalhes</Text>
@@ -1187,7 +1195,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     type Passo =
       | { tipo: "caminhada"; titulo: string; detalhe: string; tempoMinutos?: number | null }
       | { tipo: "troca"; titulo: string; detalhe: string; tempoMinutos?: number | null }
-      | { tipo: "perna"; modal?: string | null; codigo: string; sentidoNome?: string | null;
+      | { tipo: "perna"; modal?: string | null; codigo: string; nomeExibicao?: string | null; sentidoNome?: string | null;
           embarqueNome: string; desembarqueNome: string; paradas: number | null;
           esperaMinutos?: number | null; tempoMinutos?: number | null; distanciaMetros?: number | null };
     const passos: Passo[] = [];
@@ -1197,6 +1205,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     const passoPerna = (perna: (typeof pernas)[number] | undefined, espera: number | null | undefined,
       tempoViagem: number | null | undefined, distancia: number | null | undefined): Passo => ({
       tipo: "perna", modal: perna?.modal, codigo: perna?.linhaCodigo ?? "",
+      nomeExibicao: perna?.linhaNomeExibicao ?? null,
       sentidoNome: perna?.sentidoNome, embarqueNome: perna?.embarque?.nome ?? "parada",
       desembarqueNome: perna?.desembarque?.nome ?? "destino", paradas: paradasAteDescer(perna),
       esperaMinutos: espera, tempoMinutos: tempoViagem, distanciaMetros: distancia });
@@ -1223,7 +1232,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               ? `des\u00e7a do ${nomeLinhaLegivel(anterior?.linhaCodigo)} e pegue o ${nomeLinhaLegivel(atual?.linhaCodigo)} na mesma parada`.trim()
               : `des\u00e7a do ${nomeLinhaLegivel(anterior?.linhaCodigo)} e ande ${fmtDistancia(etapa.distanciaMetros)} at\u00e9 ${atual?.embarque?.nome ?? "a outra parada"}`.trim() });
         } else {
-          passos.push(passoPerna(perna, esperaPendente,
+          passos.push(passoPerna(perna, perna?.tempoEsperaMinutos ?? esperaPendente,
             etapa.tempoMinutos ?? perna?.tempoViagemMinutos,
             etapa.distanciaMetros ?? perna?.distanciaViagemMetros));
           esperaPendente = null;
@@ -1261,7 +1270,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             {` · ${trocas === 0 ? "direta" : `${trocas} troca${trocas > 1 ? "s" : ""}`}`}
           </Text>
           {sequenciaLinhas(rotaAtual)}
-          {grupoDaSelecionada && chipsAlternativas(grupoDaSelecionada)}
+          {grupoAtual && chipsAlternativas(grupoAtual)}
         </View>
 
         <View>
@@ -1297,9 +1306,9 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                         paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
                         <IconModal size={15} color={identidade.sobreCor} />
                         <Text style={{ fontSize: 14, fontWeight: "800", color: identidade.sobreCor }}>
-                          {nomeLinhaLegivel(passo.codigo) !== passo.codigo
+                          {passo.nomeExibicao ?? (nomeLinhaLegivel(passo.codigo) !== passo.codigo
                             ? nomeLinhaLegivel(passo.codigo)
-                            : `${rotuloModal(passo.modal)} ${passo.codigo}`}
+                            : `${rotuloModal(passo.modal)} ${passo.codigo}`)}
                         </Text>
                       </View>
                       <View style={{ flex: 1 }} />
