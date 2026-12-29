@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, DeviceEventEmitter, Dimensions, Keyboard, ScrollView, Text, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { FadeIn, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronRight, CircleAlert, Clock3, Compass, Flag,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronDown, ChevronRight, CircleAlert, Clock3, Compass, Flag,
   Footprints, GraduationCap, Home, LogIn, LogOut, MapPin, Navigation, Plus, Repeat, Route as RouteIcon, School,
   Search, SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
 } from "lucide-react-native";
@@ -226,6 +226,9 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const rolagemTopoRef = useRef<ScrollView>(null);
   const [rotas, setRotas] = useState<RotaPlanejada[]>([]);
   const [grupoSelecionado, setGrupoSelecionado] = useState(0);
+  // Pernas abertas nos detalhes, por opcao/perna/linha. Sem toque
+  // ainda, a primeira perna abre e as outras ficam no resumo.
+  const [pernasAbertas, setPernasAbertas] = useState<Record<string, boolean>>({});
   const [escolhasAlternativas, setEscolhasAlternativas] = useState<
     Record<string, Record<number, string>>>({});
   const [buscando, setBuscando] = useState(false); const [mapeando, setMapeando] = useState(false);
@@ -1333,20 +1336,23 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     type Passo =
       | { tipo: "caminhada"; titulo: string; detalhe: string; tempoMinutos?: number | null }
       | { tipo: "troca"; titulo: string; detalhe: string; tempoMinutos?: number | null }
-      | { tipo: "perna"; modal?: string | null; codigo: string; nomeExibicao?: string | null; sentidoNome?: string | null;
+      | { tipo: "perna"; indicePerna: number; modal?: string | null; codigo: string; nomeExibicao?: string | null; sentidoNome?: string | null;
           embarqueNome: string; desembarqueNome: string; paradas: number | null;
-          esperaMinutos?: number | null; tempoMinutos?: number | null; distanciaMetros?: number | null };
+          esperaMinutos?: number | null; tempoMinutos?: number | null; distanciaMetros?: number | null;
+          tarifa?: number | null };
     const passos: Passo[] = [];
     const etapasServidor = rotaAtual.etapas ?? [];
     const detalheTempoDistancia = (tempo?: number | null, distancia?: number | null) =>
       [tempo != null ? fmtTempo(tempo) : null, fmtDistancia(distancia) || null].filter(Boolean).join(" \u00b7 ");
-    const passoPerna = (perna: (typeof pernas)[number] | undefined, espera: number | null | undefined,
+    const passoPerna = (perna: (typeof pernas)[number] | undefined, indicePerna: number,
+      espera: number | null | undefined,
       tempoViagem: number | null | undefined, distancia: number | null | undefined): Passo => ({
-      tipo: "perna", modal: perna?.modal, codigo: perna?.linhaCodigo ?? "",
+      tipo: "perna", indicePerna, modal: perna?.modal, codigo: perna?.linhaCodigo ?? "",
       nomeExibicao: perna?.linhaNomeExibicao ?? null,
       sentidoNome: perna?.sentidoNome, embarqueNome: perna?.embarque?.nome ?? "parada",
       desembarqueNome: perna?.desembarque?.nome ?? "destino", paradas: paradasAteDescer(perna),
-      esperaMinutos: espera, tempoMinutos: tempoViagem, distanciaMetros: distancia });
+      esperaMinutos: espera, tempoMinutos: tempoViagem, distanciaMetros: distancia,
+      tarifa: perna?.tarifa ?? null });
     if (etapasServidor.length) {
       let indicePerna = 0;
       let esperaPendente: number | null = null;
@@ -1370,7 +1376,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               ? `des\u00e7a do ${nomeLinhaLegivel(anterior?.linhaCodigo)} e pegue o ${nomeLinhaLegivel(atual?.linhaCodigo)} na mesma parada`.trim()
               : `des\u00e7a do ${nomeLinhaLegivel(anterior?.linhaCodigo)} e ande ${fmtDistancia(etapa.distanciaMetros)} at\u00e9 ${atual?.embarque?.nome ?? "a outra parada"}`.trim() });
         } else {
-          passos.push(passoPerna(perna, perna?.tempoEsperaMinutos ?? esperaPendente,
+          passos.push(passoPerna(perna, indicePerna, perna?.tempoEsperaMinutos ?? esperaPendente,
             etapa.tempoMinutos ?? perna?.tempoViagemMinutos,
             etapa.distanciaMetros ?? perna?.distanciaViagemMetros));
           esperaPendente = null;
@@ -1378,7 +1384,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         }
       });
     } else {
-      pernas.forEach((perna) => passos.push(passoPerna(perna, perna.tempoEsperaMinutos,
+      pernas.forEach((perna, indice) => passos.push(passoPerna(perna, indice, perna.tempoEsperaMinutos,
         perna.tempoViagemMinutos, perna.distanciaViagemMetros)));
     }
     let acumulado = 0;
@@ -1413,6 +1419,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
         <View>
           {passos.map((passo, j) => {
+            const acumuladoAntes = acumulado;
             const horaPasso = horaDe(new Date(agora + acumulado * 60000));
             acumulado += (passo.tipo === "perna" ? (passo.esperaMinutos ?? 0) : 0) + (passo.tempoMinutos ?? 0);
             const ultimo = j === passos.length - 1;
@@ -1421,11 +1428,61 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             if (passo.tipo === "perna") {
               const identidade = identidadeModalMapa(passo.modal);
               const IconModal = identidade.Icon;
-              const linhaInfo = (Icon: any, texto: string) => (
+              const nomeLinha = passo.nomeExibicao ?? (nomeLinhaLegivel(passo.codigo) !== passo.codigo
+                ? nomeLinhaLegivel(passo.codigo)
+                : `${rotuloModal(passo.modal)} ${passo.codigo}`);
+              // Resumo sempre visivel: linha, sentido, embarque,
+              // desembarque, paradas ate descer e tempo da perna.
+              // Expandir mostra o resto (espera, distancia, tarifa,
+              // chegada). Primeira perna abre sozinha; as outras
+              // comecam fechadas para a rota longa caber na folha.
+              const chaveAberta = `${grupoSelecionado}:${passo.indicePerna}:${passo.codigo}`;
+              const aberta = pernasAbertas[chaveAberta] ?? passo.indicePerna === 0;
+              const chegadaPerna = passo.tempoMinutos != null
+                ? horaDe(new Date(agora + (acumuladoAntes
+                    + (passo.esperaMinutos ?? 0) + passo.tempoMinutos) * 60000)) : null;
+              const temDetalhe = passo.esperaMinutos != null
+                || !!fmtDistancia(passo.distanciaMetros)
+                || passo.tarifa != null || chegadaPerna != null;
+              const linhaInfo = (Icon: any, texto: React.ReactNode) => (
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
                   <Icon size={15} color={cores.textoSecundario} />
                   <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: cores.textoSecundario }}>{texto}</Text>
                 </View>);
+              const resumo = (
+                <>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
+                      paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
+                      <IconModal size={15} color={identidade.sobreCor} />
+                      <Text style={{ fontSize: 14, fontWeight: "800", color: identidade.sobreCor }}>
+                        {nomeLinha}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }} />
+                    {passo.tempoMinutos != null && (
+                      <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+                        {fmtTempo(passo.tempoMinutos)}
+                      </Text>)}
+                    {temDetalhe && (
+                      <View style={{ transform: [{ rotate: aberta ? "180deg" : "0deg" }] }}>
+                        <ChevronDown size={19} color={cores.textoSecundario} />
+                      </View>)}
+                  </View>
+                  {!!passo.sentidoNome && (
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
+                      <Navigation size={14} color={cores.textoSecundario} style={{ marginTop: 2 }} />
+                      <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 18, fontWeight: "700", color: cores.textoPrimario }}>
+                        sentido {nomeLinhaLegivel(passo.sentidoNome)}
+                      </Text>
+                    </View>)}
+                  {linhaInfo(LogIn, `embarque em ${passo.embarqueNome}`)}
+                  {linhaInfo(LogOut, passo.paradas != null
+                    ? <><Text style={{ fontWeight: "800", color: cores.textoPrimario }}>
+                        {passo.paradas} parada{passo.paradas > 1 ? "s" : ""}</Text>
+                        {` até descer em ${passo.desembarqueNome}`}</>
+                    : `desça em ${passo.desembarqueNome}`)}
+                </>);
               return (
                 <View key={j} style={{ flexDirection: "row", gap: 11 }}>
                   <Text style={{ width: 44, paddingTop: 14, fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>{horaPasso}</Text>
@@ -1436,43 +1493,33 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                     </View>
                     {trilho(identidade.cor)}
                   </View>
-                  <View style={{ flex: 1, marginBottom: 14, padding: 13, borderRadius: 16, gap: 8,
+                  <View style={{ flex: 1, marginBottom: 14, borderRadius: 16, overflow: "hidden",
                     backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.bordaSuave,
                     borderLeftWidth: 4, borderLeftColor: identidade.cor }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
-                        paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
-                        <IconModal size={15} color={identidade.sobreCor} />
-                        <Text style={{ fontSize: 14, fontWeight: "800", color: identidade.sobreCor }}>
-                          {passo.nomeExibicao ?? (nomeLinhaLegivel(passo.codigo) !== passo.codigo
-                            ? nomeLinhaLegivel(passo.codigo)
-                            : `${rotuloModal(passo.modal)} ${passo.codigo}`)}
-                        </Text>
-                      </View>
-                      <View style={{ flex: 1 }} />
-                      {passo.tempoMinutos != null && (
-                        <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
-                          {fmtTempo(passo.tempoMinutos)}
-                        </Text>)}
-                    </View>
-                    {!!passo.sentidoNome && (
-                      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6 }}>
-                        <Navigation size={14} color={cores.textoSecundario} style={{ marginTop: 2 }} />
-                        <Text style={{ flex: 1, fontSize: 13.5, lineHeight: 18, fontWeight: "700", color: cores.textoPrimario }}>
-                          sentido {nomeLinhaLegivel(passo.sentidoNome)}
-                        </Text>
-                      </View>)}
-                    <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
-                    {passo.esperaMinutos != null && linhaInfo(Clock3,
-                      `espera estimada de ${fmtTempo(passo.esperaMinutos)} em ${passo.embarqueNome}`)}
-                    {linhaInfo(LogIn, `embarque em ${passo.embarqueNome}`)}
-                    {linhaInfo(LogOut, passo.paradas != null
-                      ? `${passo.paradas} parada${passo.paradas > 1 ? "s" : ""} at\u00e9 descer em ${passo.desembarqueNome}`
-                      : `des\u00e7a em ${passo.desembarqueNome}`)}
-                    {!!fmtDistancia(passo.distanciaMetros) && (
-                      <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-                        {fmtDistancia(passo.distanciaMetros)} de viagem
-                      </Text>)}
+                    {temDetalhe ? (
+                      <PressablePadrao accessibilityRole="button"
+                        accessibilityLabel={`${aberta ? "Recolher" : "Expandir"} detalhes da linha ${nomeLinha}`}
+                        accessibilityState={{ expanded: aberta }}
+                        onPress={() => setPernasAbertas((atual) =>
+                          ({ ...atual, [chaveAberta]: !aberta }))}
+                        style={{ minHeight: 56, padding: 13, gap: 8 }}>
+                        {resumo}
+                      </PressablePadrao>
+                    ) : (
+                      <View style={{ padding: 13, gap: 8 }}>{resumo}</View>)}
+                    {temDetalhe && aberta && (
+                      <Animated.View entering={FadeIn.duration(160)}
+                        style={{ paddingHorizontal: 13, paddingBottom: 13, gap: 8 }}>
+                        <View style={{ height: 1, backgroundColor: cores.bordaSuave }} />
+                        {passo.esperaMinutos != null && linhaInfo(Clock3,
+                          `espera estimada de ${fmtTempo(passo.esperaMinutos)} em ${passo.embarqueNome}`)}
+                        {!!fmtDistancia(passo.distanciaMetros) && linhaInfo(RouteIcon,
+                          `${fmtDistancia(passo.distanciaMetros)} de viagem`)}
+                        {passo.tarifa != null && linhaInfo(Wallet,
+                          `tarifa desta perna: ${fmtReal(passo.tarifa)}`)}
+                        {chegadaPerna != null && linhaInfo(Flag,
+                          `chegada estimada às ${chegadaPerna} em ${passo.desembarqueNome}`)}
+                      </Animated.View>)}
                   </View>
                 </View>
               );
