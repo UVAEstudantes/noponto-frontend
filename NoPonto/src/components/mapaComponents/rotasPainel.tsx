@@ -1,15 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Dimensions, Keyboard, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, DeviceEventEmitter, Dimensions, Keyboard, ScrollView, Text, TextInput, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronRight, CircleAlert, Clock3, Compass, Flag,
   Footprints, GraduationCap, Home, LogIn, LogOut, MapPin, Navigation, Plus, Repeat, Route as RouteIcon, School,
-  SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
+  Search, SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import PressablePadrao from "../ui/PressablePadrao";
+import TecladoPesquisa from "../linhasComponents/TecladoPesquisa";
 import Interruptor from "../ui/Interruptor";
 import SecaoRecolhivel from "../ui/SecaoRecolhivel";
 import type { LinhaParaMostrar } from "../mapOSM/types";
@@ -36,8 +37,8 @@ const trocasDe = (rota: RotaPlanejada) => rota.baldeacoes ?? Math.max(0, (rota.p
 const ROTULO_ORDENACAO: Record<OrdenacaoRotas, string> = {
   tempo: "Menor tempo", caminhada: "Menor caminhada", valor: "Menor valor", trocas: "Menos trocas",
 };
-// Linha escolhida nos filtros: so entra pela busca validada ou
-// pelas linhas das opcoes atuais, nunca texto livre solto.
+// Linha escolhida nos filtros: so entra pela busca validada no
+// teclado do app, nunca texto livre solto.
 interface LinhaEscolhida { codigo: string; modal: ModalRota; rotulo: string }
 const distanciaMetrosEntre = (a: { latitude: number; longitude: number },
   b: { latitude: number; longitude: number }) => {
@@ -84,9 +85,16 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
     if (geo.length < 2) geo = (perna.paradas ?? [])
       .filter((par) => coordenadaValida(par.latitude, par.longitude))
       .map((par) => [par.latitude!, par.longitude!] as [number, number]);
+    // Trecho antes do embarque em cinza quase invisivel, so para
+    // ver o veiculo vindo. Fora de coordenadas: nao entra no
+    // enquadramento, que continua sendo o da rota principal.
+    const antes = (perna.geometriaAntesEmbarque ?? [])
+      .filter((p) => coordenadaValida(p.latitude, p.longitude))
+      .map((p) => [p.latitude, p.longitude] as [number, number]);
     if (geo.length > 1) itens.push({ nome: nomeLinhaLegivel(perna.linhaCodigo), modal: perna.modal ?? undefined,
       cor: identidadeModalMapa(perna.modal).cor, segmentos: [geo], coordenadas: geo,
-      structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}:${geo[0][0].toFixed(5)},${geo[0][1].toFixed(5)}:${geo[geo.length - 1][0].toFixed(5)},${geo[geo.length - 1][1].toFixed(5)}`, mostrarParadas: true,
+      segmentosSuaves: antes.length > 1 ? [antes] : undefined,
+      structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}:${geo[0][0].toFixed(5)},${geo[0][1].toFixed(5)}:${geo[geo.length - 1][0].toFixed(5)},${geo[geo.length - 1][1].toFixed(5)}:antes${antes.length}`, mostrarParadas: true,
       paradas: (perna.paradas ?? []).filter((p) => p.latitude != null && p.longitude != null)
         .map((p, j, lista) => ({ paradaId: p.id ?? p.paradaId ?? `rota-${i}-${j}`, nome: p.nome, ordem: p.ordem ?? j,
           latitude: p.latitude!, longitude: p.longitude!, posicaoLinha: j,
@@ -130,6 +138,7 @@ export interface PernaDesenho {
   chaveProximidade?: string; pernaVariavel?: boolean; indicePerna?: number;
   embarque?: { latitude: number; longitude: number } | null;
   geometria?: { latitude: number; longitude: number }[];
+  geometriaAntesEmbarque?: { latitude: number; longitude: number }[];
 }
 interface Props {
   localizacao: { latitude: number; longitude: number } | null;
@@ -164,7 +173,17 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const [buscaLinha, setBuscaLinha] = useState({ forcadas: "", costume: "" });
   const [sugestoesLinhas, setSugestoesLinhas] = useState<
     { forcadas: LinhaEscolhida[]; costume: LinhaEscolhida[] }>({ forcadas: [], costume: [] });
+  // Busca de linhas usa o teclado do NoPonto, um campo por vez,
+  // com o modal escolhido valendo para o layout e para a busca.
+  const [campoLinhaAtivo, setCampoLinhaAtivo] = useState<"forcadas" | "costume" | null>(null);
+  const [modalBuscaLinha, setModalBuscaLinha] = useState<
+    { forcadas: ModalRota; costume: ModalRota }>({ forcadas: "onibus", costume: "onibus" });
+  const [buscandoLinha, setBuscandoLinha] = useState(false);
+  const [ajudaLinhas, setAjudaLinhas] = useState<"forcadas" | "costume" | null>(null);
+  const [alturaTecladoNoPonto, setAlturaTecladoNoPonto] = useState(0);
+  const [alturaDockLinhas, setAlturaDockLinhas] = useState(0);
   const timerLinha = useRef<any>(null);
+  const sequenciaBuscaLinha = useRef(0);
   const rolagemTopoRef = useRef<ScrollView>(null);
   const [rotas, setRotas] = useState<RotaPlanejada[]>([]);
   const [grupoSelecionado, setGrupoSelecionado] = useState(0);
@@ -221,6 +240,15 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     const esconder = Keyboard.addListener("keyboardDidHide", () => setAlturaTeclado(0));
     return () => { mostrar.remove(); esconder.remove(); };
   }, []);
+  // Altura real do teclado do NoPonto: a folha encolhe e a caixa
+  // de sugestoes ancora logo acima dele, sem chute de tamanho.
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener("noponto:teclado-pesquisa-altura",
+      (e: any) => setAlturaTecladoNoPonto(Number(e?.altura) || 0));
+    return () => sub.remove();
+  }, []);
+  // Teclado de linhas so existe nos filtros: sair da tela fecha.
+  useEffect(() => { if (tela !== "filtros") setCampoLinhaAtivo(null); }, [tela]);
   useEffect(() => { if (localizacao && !origem) { setOrigem({ ...localizacao, nome: "Minha localização" }); setTexto((t) => ({ ...t, origem: "Minha localização" })); } }, [localizacao]); // eslint-disable-line
 
   // Opcoes equivalentes viram um card so; a principal de cada
@@ -295,7 +323,8 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             chaveProximidade: chaveAlternativa(grupo.indice, variavel.perna, alt.codigo),
             embarque: perna.embarque?.latitude != null && perna.embarque?.longitude != null
               ? { latitude: perna.embarque.latitude, longitude: perna.embarque.longitude } : null,
-            geometria: perna.geometria });
+            geometria: perna.geometria,
+            geometriaAntesEmbarque: perna.geometriaAntesEmbarque });
         }
       }
     }
@@ -332,34 +361,103 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const abrirFiltros = (volta: "busca" | "resultados") => { setVoltaFiltros(volta); setTela("filtros"); };
 
   // Busca de linhas dos filtros reaproveita a busca de linhas do
-  // app; so entra linha que existe, com o modal validado.
-  const buscarLinhaParaFiltro = (qual: "forcadas" | "costume", valor: string) => {
+  // app, filtrada pelo modal escolhido no teclado: digitou 11 com
+  // BRT escolhido, aparece BRT 11, sem onibus 11xx misturado. So
+  // entra linha que existe, com o modal validado.
+  const buscarLinhaParaFiltro = (qual: "forcadas" | "costume", valor: string,
+    modal: ModalRota = modalBuscaLinha[qual]) => {
     setBuscaLinha((atual) => ({ ...atual, [qual]: valor }));
     clearTimeout(timerLinha.current);
-    if (valor.trim().length < 2) {
+    const sequencia = ++sequenciaBuscaLinha.current;
+    if (!valor.trim()) {
+      setBuscandoLinha(false);
       setSugestoesLinhas((atual) => ({ ...atual, [qual]: [] }));
       return;
     }
+    setBuscandoLinha(true);
     timerLinha.current = setTimeout(() => {
-      void buscarOpcoesPorNome(valor.trim(), 1, 8).then((opcoes) => {
+      void buscarOpcoesPorNome(valor.trim(), 1, 12, modal).then((opcoes) => {
+        if (sequencia !== sequenciaBuscaLinha.current) return;
         const vistas = new Set<string>();
         const linhas: LinhaEscolhida[] = [];
         for (const opcao of opcoes) {
-          const modal = categoriaLinhaV2({ tipoRota: opcao.linha.tipoRota ?? "", modal: opcao.linha.modal ?? "" }) as ModalRota;
-          const chave = `${modal}:${opcao.linha.codigo}`;
-          if (vistas.has(chave) || !opcao.linha.codigo) continue;
+          const modalLinha = categoriaLinhaV2({ tipoRota: opcao.linha.tipoRota ?? "", modal: opcao.linha.modal ?? "" }) as ModalRota;
+          if (modalLinha !== modal || !opcao.linha.codigo) continue;
+          const chave = `${modalLinha}:${opcao.linha.codigo}`;
+          if (vistas.has(chave)) continue;
           vistas.add(chave);
-          linhas.push({ codigo: opcao.linha.codigo, modal,
+          linhas.push({ codigo: opcao.linha.codigo, modal: modalLinha,
             rotulo: nomeLinhaLegivel(opcao.linha.codigo) });
         }
+        setBuscandoLinha(false);
         setSugestoesLinhas((atual) => ({ ...atual, [qual]: linhas.slice(0, 6) }));
-      }).catch(() => setSugestoesLinhas((atual) => ({ ...atual, [qual]: [] })));
+      }).catch(() => {
+        if (sequencia !== sequenciaBuscaLinha.current) return;
+        setBuscandoLinha(false);
+        setSugestoesLinhas((atual) => ({ ...atual, [qual]: [] }));
+      });
     }, 300);
+  };
+
+  const fecharTecladoLinhas = () => setCampoLinhaAtivo(null);
+  const abrirTecladoLinhas = (qual: "forcadas" | "costume") => {
+    Keyboard.dismiss();
+    setCampoLinhaAtivo(qual);
+    // Texto que ficou de antes refaz a busca no modal do campo.
+    if (buscaLinha[qual].trim()) buscarLinhaParaFiltro(qual, buscaLinha[qual]);
+  };
+  const trocarModalBuscaLinha = (qual: "forcadas" | "costume", modal: ModalRota) => {
+    setModalBuscaLinha((atual) => ({ ...atual, [qual]: modal }));
+    // Sugestao do modal anterior nao fica na tela: refaz a busca
+    // com o texto atual ja filtrada pelo modal novo.
+    setSugestoesLinhas((atual) => ({ ...atual, [qual]: [] }));
+    if (buscaLinha[qual].trim()) buscarLinhaParaFiltro(qual, buscaLinha[qual], modal);
+  };
+
+  // Adicionar limpa o texto e mantem o teclado aberto para a
+  // proxima linha; no limite, fecha e avisa.
+  const adicionarLinhaFiltro = (qual: "forcadas" | "costume", linha: LinhaEscolhida) => {
+    const escolhidas = qual === "forcadas" ? forcadas : costume;
+    const definir = qual === "forcadas" ? setForcadas : setCostume;
+    const limite = qual === "forcadas" ? 3 : 6;
+    if (escolhidas.length >= limite) {
+      setErro(`No máximo ${limite} linhas aqui. Remova uma para adicionar outra.`);
+      fecharTecladoLinhas();
+      return;
+    }
+    if (escolhidas.some((l) => l.codigo === linha.codigo && l.modal === linha.modal)) {
+      setErro(`A linha ${linha.rotulo} já está na lista.`);
+      buscarLinhaParaFiltro(qual, "");
+      return;
+    }
+    setErro(null);
+    definir([...escolhidas, linha]);
+    // Linha de modal desligado liga o modal junto, senao a busca
+    // ignoraria a linha escolhida sem explicar.
+    if (!modais.includes(linha.modal)) setModais((atual) => [...atual, linha.modal]);
+    buscarLinhaParaFiltro(qual, "");
+    if (escolhidas.length + 1 >= limite) {
+      setErro(`Pronto: ${limite} linhas adicionadas, que é o limite aqui.`);
+      fecharTecladoLinhas();
+    }
+  };
+
+  // Confirmar no layout alfabetico do teclado: adiciona a linha
+  // exata (ou a unica sugestao); sem isso, pede a escolha na lista.
+  const confirmarBuscaLinha = () => {
+    if (!campoLinhaAtivo) return;
+    const textoBusca = buscaLinha[campoLinhaAtivo].trim().toLowerCase();
+    const sugestoes = sugestoesLinhas[campoLinhaAtivo];
+    const exata = sugestoes.find((l) => l.codigo.toLowerCase() === textoBusca
+      || l.rotulo.toLowerCase() === textoBusca)
+      ?? (sugestoes.length === 1 ? sugestoes[0] : undefined);
+    if (exata) adicionarLinhaFiltro(campoLinhaAtivo, exata);
+    else setErro("Escolha uma linha das sugestões para adicionar.");
   };
 
   // ajuste permite às ações do estado sem rota buscar já com o filtro liberado.
   const buscar = async (ajuste?: { modais?: ModalRota[]; baldeacoes?: 0 | 1 | 2 }) => {
-    Keyboard.dismiss();
+    Keyboard.dismiss(); fecharTecladoLinhas();
     if (!origem || !destino) {
       setErro("Escolha origem e destino nas sugestões."); setTela("busca"); return;
     }
@@ -506,11 +604,16 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
   const folhaTopo = (conteudo: React.ReactNode) => (
     <View style={{ position: "absolute", top: insets.top + 10, left: 12, right: 12, zIndex: 30,
-      // Com o teclado aberto a folha encolhe ate a faixa visivel e o
-      // conteudo rola dentro dela, em vez de o campo sumir atras.
-      maxHeight: alturaTeclado > 0
-        ? Math.max(220, screenH - alturaTeclado - insets.top - 24)
-        : screenH * 0.88,
+      // Com teclado aberto (sistema ou NoPonto + sugestoes) a folha
+      // encolhe ate a faixa visivel e o conteudo rola dentro dela,
+      // em vez de o campo sumir atras do teclado.
+      maxHeight: (() => {
+        const ocupado = Math.max(alturaTeclado,
+          campoLinhaAtivo ? (alturaTecladoNoPonto || 320) + alturaDockLinhas + 12 : 0);
+        return ocupado > 0
+          ? Math.max(200, screenH - ocupado - insets.top - 24)
+          : screenH * 0.88;
+      })(),
       borderRadius: 24, backgroundColor: cores.fundoPainel, borderWidth: 1,
       borderColor: cores.bordaSuave, shadowColor: cores.sombra, shadowOpacity: 0.18, shadowRadius: 14, elevation: 10 }}>
       <ScrollView ref={rolagemTopoRef} keyboardShouldPersistTaps="handled"
@@ -766,8 +869,11 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   // ---------- Tela de filtros ----------
 
   const limparFiltros = () => {
+    fecharTecladoLinhas();
     setModais(MODAIS_ROTA.map((m) => m.id)); setOrdenacao("tempo");
     setBaldeacoes(2); setForcadas([]); setCostume([]);
+    setBuscaLinha({ forcadas: "", costume: "" });
+    setSugestoesLinhas({ forcadas: [], costume: [] });
   };
 
   const opcoesPriorizar: { id: OrdenacaoRotas; rotulo: string; Icon: any }[] = [
@@ -777,30 +883,18 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     { id: "trocas", rotulo: "Menos trocas", Icon: ArrowRight },
   ];
 
-  // Seletor de linhas especificas: busca validada nas linhas do
-  // app (ou nas linhas das opcoes atuais), chips na ordem escolhida
-  // com subir/descer/remover. Nada de texto livre solto.
+  // Seletor de linhas especificas: campo abre o teclado do
+  // NoPonto (modal escolhido muda layout e busca), chips na ordem
+  // escolhida com subir/descer/remover. Nada de texto livre solto.
   const seletorLinhas = (qual: "forcadas" | "costume") => {
     const escolhidas = qual === "forcadas" ? forcadas : costume;
     const definir = qual === "forcadas" ? setForcadas : setCostume;
     const limite = qual === "forcadas" ? 3 : 6;
     const textoBusca = buscaLinha[qual];
-    const sugestoesLinha = sugestoesLinhas[qual];
-    const adicionar = (linha: LinhaEscolhida) => {
-      if (escolhidas.length >= limite) {
-        setErro(`No máximo ${limite} linhas aqui. Remova uma para adicionar outra.`);
-        return;
-      }
-      if (escolhidas.some((l) => l.codigo === linha.codigo && l.modal === linha.modal)) return;
-      setErro(null);
-      definir([...escolhidas, linha]);
-      // Linha de modal desligado liga o modal junto, senao a busca
-      // ignoraria a linha escolhida sem explicar.
-      if (!modais.includes(linha.modal)) setModais((atual) => [...atual, linha.modal]);
-      setBuscaLinha((atual) => ({ ...atual, [qual]: "" }));
-      setSugestoesLinhas((atual) => ({ ...atual, [qual]: [] }));
-      Keyboard.dismiss();
-    };
+    const modalCampo = modalBuscaLinha[qual];
+    const identidadeCampo = identidadeModalMapa(modalCampo);
+    const IconeCampo = identidadeCampo.Icon;
+    const ativo = campoLinhaAtivo === qual;
     const mover = (indice: number, delta: number) => {
       const alvo = indice + delta;
       if (alvo < 0 || alvo >= escolhidas.length) return;
@@ -808,25 +902,8 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       [copia[indice], copia[alvo]] = [copia[alvo], copia[indice]];
       definir(copia);
     };
-    // Linhas das opcoes atuais como atalho, sem precisar buscar.
-    const dasOpcoes: LinhaEscolhida[] = [];
-    for (const rota of rotas) for (const perna of rota.pernas ?? []) {
-      for (const candidata of [perna, ...(perna.alternativas ?? [])]) {
-        if (!candidata.linhaCodigo) continue;
-        const modal = (candidata.modal ?? "onibus") as ModalRota;
-        if (!dasOpcoes.some((l) => l.codigo === candidata.linhaCodigo && l.modal === modal)
-          && !escolhidas.some((l) => l.codigo === candidata.linhaCodigo))
-          dasOpcoes.push({ codigo: candidata.linhaCodigo, modal,
-            rotulo: candidata.linhaNomeExibicao ?? nomeLinhaLegivel(candidata.linhaCodigo) });
-      }
-    }
     return (
       <View style={{ gap: 10 }}>
-        <Text style={{ fontSize: 13, color: cores.textoSecundario }}>
-          {qual === "forcadas"
-            ? "A rota passa por estas linhas, nesta ordem (até 3)."
-            : "Prefere rotas com estas linhas, sem obrigar (até 6)."}
-        </Text>
         {escolhidas.map((linha, i) => {
           const identidade = identidadeModalMapa(linha.modal);
           const Icon = identidade.Icon;
@@ -871,66 +948,37 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
             </View>
           );
         })}
-        {escolhidas.length < limite && (
-          <>
-            <TextInput value={textoBusca}
-              onChangeText={(valor) => buscarLinhaParaFiltro(qual, valor)}
-              onFocus={() => setTimeout(() => rolagemTopoRef.current?.scrollToEnd({ animated: true }), 250)}
-              onSubmitEditing={() => {
-                const exata = sugestoesLinha.find((l) =>
-                  l.codigo.toLowerCase() === textoBusca.trim().toLowerCase()
-                  || l.rotulo.toLowerCase() === textoBusca.trim().toLowerCase());
-                if (exata) adicionar(exata);
-                else setErro("Escolha uma linha das sugestões para adicionar.");
-              }}
-              placeholder={qual === "forcadas" ? "Buscar linha: 838, BRT 22, metrô…" : "Buscar linha do costume…"}
-              placeholderTextColor={cores.textoSecundario}
-              accessibilityLabel={qual === "forcadas" ? "Buscar linha que a rota deve usar" : "Buscar linha de costume"}
-              returnKeyType="search"
-              style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 12, backgroundColor: cores.fundoSecundario, color: cores.textoPrimario }} />
-            {sugestoesLinha.length > 0 && (
-              <View style={{ borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave, overflow: "hidden", backgroundColor: cores.fundoCard }}>
-                {sugestoesLinha.map((linha, i) => {
-                  const identidade = identidadeModalMapa(linha.modal);
-                  const Icon = identidade.Icon;
-                  return (
-                    <PressablePadrao key={`${linha.modal}-${linha.codigo}`} semEscala
-                      accessibilityRole="button"
-                      accessibilityLabel={`Adicionar linha ${linha.rotulo}, ${rotuloModal(linha.modal)}`}
-                      onPress={() => adicionar(linha)}
-                      style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10,
-                        paddingHorizontal: 12, borderTopWidth: i ? 1 : 0, borderTopColor: cores.bordaSuave }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
-                        paddingVertical: 6, borderRadius: 999, backgroundColor: identidade.cor }}>
-                        <Icon size={15} color={identidade.sobreCor} />
-                        <Text style={{ fontSize: 13, fontWeight: "800", color: identidade.sobreCor }}>{linha.rotulo}</Text>
-                      </View>
-                      <Text style={{ flex: 1, fontSize: 12, color: cores.textoSecundario }}>{rotuloModal(linha.modal)}</Text>
-                      <Plus size={18} color={cores.iconePrimario} />
-                    </PressablePadrao>
-                  );
-                })}
-              </View>)}
-            {!textoBusca && dasOpcoes.length > 0 && (
-              <View style={{ gap: 7 }}>
-                <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
-                  Das opções atuais:
-                </Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-                  {dasOpcoes.slice(0, 8).map((linha) => (
-                    <PressablePadrao key={`${linha.modal}-${linha.codigo}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Adicionar linha ${linha.rotulo} das opções atuais`}
-                      onPress={() => adicionar(linha)}
-                      style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5,
-                        paddingHorizontal: 11, borderRadius: 999, backgroundColor: cores.fundoSecundario }}>
-                      <Plus size={15} color={cores.iconePrimario} />
-                      <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>{linha.rotulo}</Text>
-                    </PressablePadrao>
-                  ))}
-                </View>
-              </View>)}
-          </>)}
+        {escolhidas.length < limite ? (
+          <PressablePadrao accessibilityRole="button"
+            accessibilityLabel={qual === "forcadas"
+              ? `Buscar linha que a rota deve usar, modal ${rotuloModal(modalCampo)}`
+              : `Buscar linha de costume, modal ${rotuloModal(modalCampo)}`}
+            accessibilityState={{ selected: ativo }}
+            onPress={() => ativo ? fecharTecladoLinhas() : abrirTecladoLinhas(qual)}
+            style={{ minHeight: 52, borderRadius: 12, paddingHorizontal: 12,
+              flexDirection: "row", alignItems: "center", gap: 9,
+              backgroundColor: cores.fundoSecundario,
+              borderWidth: ativo ? 2 : 0, borderColor: identidadeCampo.cor }}>
+            <View style={{ width: 34, height: 34, borderRadius: 999, alignItems: "center",
+              justifyContent: "center", backgroundColor: identidadeCampo.cor }}>
+              <IconeCampo size={18} color={identidadeCampo.sobreCor} />
+            </View>
+            <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+              {rotuloModal(modalCampo)}
+            </Text>
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 14,
+              fontWeight: textoBusca ? "800" : "600",
+              color: textoBusca ? cores.textoPrimario : cores.textoSecundario }}>
+              {textoBusca || (qual === "forcadas"
+                ? "Toque e digite a linha…"
+                : "Toque e digite a linha do costume…")}
+            </Text>
+            <Search size={18} color={cores.textoSecundario} />
+          </PressablePadrao>
+        ) : (
+          <Text style={{ fontSize: 12.5, color: cores.textoSecundario }}>
+            Limite de {limite} linhas atingido. Remova uma para trocar.
+          </Text>)}
       </View>
     );
   };
@@ -942,9 +990,36 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     <View style={{ marginHorizontal: -20, marginBottom: -14 }}>
       <SecaoRecolhivel titulo={titulo} resumo={resumo} Icone={Icone}
         aberto={secaoFiltro === id}
-        onAlternar={() => setSecaoFiltro(secaoFiltro === id ? null : id)}>
+        onAlternar={() => {
+          // Sair da secao de linhas recolhe o teclado junto.
+          if (id !== "linhas" || secaoFiltro === id) fecharTecladoLinhas();
+          setSecaoFiltro(secaoFiltro === id ? null : id);
+        }}>
         <View style={{ padding: 14 }}>{conteudo}</View>
       </SecaoRecolhivel>
+    </View>
+  );
+
+  // Rotulo com "?" pequeno: a explicacao so aparece ao tocar,
+  // sem texto permanente ocupando a secao.
+  const rotuloComAjuda = (qual: "forcadas" | "costume", titulo: string, ajuda: string) => (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+        {rotuloSecao(titulo)}
+        <PressablePadrao accessibilityRole="button" hitSlop={8}
+          accessibilityLabel={`Ajuda: ${titulo.toLowerCase()}`}
+          accessibilityState={{ selected: ajudaLinhas === qual }}
+          onPress={() => setAjudaLinhas(ajudaLinhas === qual ? null : qual)}
+          style={{ width: 22, height: 22, borderRadius: 999, alignItems: "center", justifyContent: "center",
+            backgroundColor: ajudaLinhas === qual ? cores.fundoPrimario : cores.fundoSecundario }}>
+          <Text style={{ fontSize: 12, fontWeight: "800",
+            color: ajudaLinhas === qual ? cores.textoSobrePrimario : cores.textoSecundario }}>?</Text>
+        </PressablePadrao>
+      </View>
+      {ajudaLinhas === qual && (
+        <View style={{ padding: 11, borderRadius: 12, backgroundColor: cores.fundoSecundario }}>
+          <Text style={{ fontSize: 13, lineHeight: 18, color: cores.textoPrimario }}>{ajuda}</Text>
+        </View>)}
     </View>
   );
 
@@ -961,7 +1036,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 8 }}>
           <Text style={{ color: cores.textoDestaque, fontWeight: "800", fontSize: 14 }}>Limpar</Text>
         </PressablePadrao>
-        {botaoCircular("Voltar", X, () => { Keyboard.dismiss(); setTela(voltaFiltros); })}
+        {botaoCircular("Voltar", X, () => { Keyboard.dismiss(); fecharTecladoLinhas(); setTela(voltaFiltros); })}
       </View>
 
       {secaoFiltroRecolhivel("modais", "Modais aceitos",
@@ -1013,11 +1088,13 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         RouteIcon,
         <View style={{ gap: 18 }}>
           <View style={{ gap: 10 }}>
-            {rotuloSecao("Usar estas linhas, nesta ordem")}
+            {rotuloComAjuda("forcadas", "Usar estas linhas, nesta ordem",
+              "A rota precisa passar por estas linhas, nesta ordem (até 3). Ex.: BRT 12 → BRT 22 → Metrô Linha 1 monta a rota do seu costume. Toque no campo, escolha o modal, digite e toque numa sugestão para adicionar; o teclado continua aberto para a próxima.")}
             {seletorLinhas("forcadas")}
           </View>
           <View style={{ gap: 10 }}>
-            {rotuloSecao("Linhas que você costuma pegar")}
+            {rotuloComAjuda("costume", "Linhas que você costuma pegar",
+              "Prefere rotas que usem estas linhas, sem obrigar (até 6). Se outra linha for bem melhor, ela ainda pode aparecer. Toque no campo, escolha o modal, digite e toque numa sugestão para adicionar.")}
             {seletorLinhas("costume")}
           </View>
         </View>)}
@@ -1027,7 +1104,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       <PressablePadrao accessibilityRole="button" accessibilityLabel="Aplicar filtros e buscar rotas"
         disabled={buscando} accessibilityState={{ disabled: buscando }}
         onPress={() => {
-          Keyboard.dismiss();
+          Keyboard.dismiss(); fecharTecladoLinhas();
           if (!origem || !destino) { setErro("Escolha origem e destino nas sugestões."); setTela("busca"); return; }
           void buscar();
         }}
@@ -1377,6 +1454,108 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     );
   })();
 
+  // Caixa da busca de linhas ancorada logo acima do teclado do
+  // NoPonto: modal escolhido, texto digitado e sugestoes sempre
+  // visiveis, sem depender da rolagem da folha de filtros.
+  const caixaBuscaLinhas = () => {
+    if (!campoLinhaAtivo) return null;
+    const qual = campoLinhaAtivo;
+    const escolhidas = qual === "forcadas" ? forcadas : costume;
+    const limite = qual === "forcadas" ? 3 : 6;
+    const textoBusca = buscaLinha[qual];
+    const sugestoesLinha = sugestoesLinhas[qual];
+    const modalCampo = modalBuscaLinha[qual];
+    return (
+      <View onLayout={(e) => setAlturaDockLinhas(e.nativeEvent.layout.height)}
+        style={{ position: "absolute", left: 12, right: 12, zIndex: 55, elevation: 55,
+          bottom: (alturaTecladoNoPonto || 320) + 10,
+          borderRadius: 20, padding: 12, gap: 10, backgroundColor: cores.fundoPainel,
+          borderWidth: 1, borderColor: cores.bordaSuave, shadowColor: cores.sombra,
+          shadowOpacity: 0.18, shadowRadius: 14 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+            {qual === "forcadas" ? "Usar estas linhas" : "Linhas do costume"}
+            {` · ${escolhidas.length} de ${limite}`}
+          </Text>
+          {!!textoBusca && (
+            <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: "800", color: cores.textoDestaque }}>
+              {textoBusca}
+            </Text>)}
+          {!!textoBusca && (
+            <PressablePadrao accessibilityRole="button" hitSlop={6}
+              accessibilityLabel="Limpar texto da busca de linha"
+              onPress={() => buscarLinhaParaFiltro(qual, "")}
+              style={{ width: 36, height: 36, borderRadius: 999, alignItems: "center",
+                justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+              <X size={16} color={cores.textoSecundario} />
+            </PressablePadrao>)}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 7, paddingRight: 4 }}>
+          {MODAIS_ROTA.map((m) => {
+            const identidade = identidadeModalMapa(m.id);
+            const Icon = identidade.Icon;
+            const selecionado = modalCampo === m.id;
+            return (
+              <PressablePadrao key={m.id} accessibilityRole="button"
+                accessibilityLabel={`Buscar linha de ${m.rotulo}`}
+                accessibilityState={{ selected: selecionado }}
+                onPress={() => trocarModalBuscaLinha(qual, m.id)}
+                style={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 6,
+                  paddingHorizontal: 13, borderRadius: 999,
+                  backgroundColor: selecionado ? identidade.cor : cores.fundoSecundario }}>
+                <Icon size={17} color={selecionado ? identidade.sobreCor : cores.textoSecundario} />
+                <Text style={{ fontSize: 13, fontWeight: "800",
+                  color: selecionado ? identidade.sobreCor : cores.textoSecundario }}>{m.rotulo}</Text>
+              </PressablePadrao>
+            );
+          })}
+        </ScrollView>
+        {sugestoesLinha.length > 0 ? (
+          <ScrollView style={{ maxHeight: 208 }} keyboardShouldPersistTaps="handled">
+            <View style={{ borderRadius: 14, borderWidth: 1, borderColor: cores.bordaSuave,
+              overflow: "hidden", backgroundColor: cores.fundoCard }}>
+              {sugestoesLinha.map((linha, i) => {
+                const identidade = identidadeModalMapa(linha.modal);
+                const Icon = identidade.Icon;
+                const jaEscolhida = escolhidas.some((l) =>
+                  l.codigo === linha.codigo && l.modal === linha.modal);
+                return (
+                  <PressablePadrao key={`${linha.modal}-${linha.codigo}`} semEscala
+                    accessibilityRole="button"
+                    accessibilityLabel={jaEscolhida
+                      ? `Linha ${linha.rotulo} ja adicionada`
+                      : `Adicionar linha ${linha.rotulo}, ${rotuloModal(linha.modal)}`}
+                    onPress={() => adicionarLinhaFiltro(qual, linha)}
+                    style={{ minHeight: 52, flexDirection: "row", alignItems: "center", gap: 10,
+                      paddingHorizontal: 12, opacity: jaEscolhida ? 0.55 : 1,
+                      borderTopWidth: i ? 1 : 0, borderTopColor: cores.bordaSuave }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
+                      paddingVertical: 6, borderRadius: 999, backgroundColor: identidade.cor }}>
+                      <Icon size={15} color={identidade.sobreCor} />
+                      <Text style={{ fontSize: 13, fontWeight: "800", color: identidade.sobreCor }}>{linha.rotulo}</Text>
+                    </View>
+                    <Text style={{ flex: 1, fontSize: 12, color: cores.textoSecundario }}>
+                      {jaEscolhida ? "já adicionada" : rotuloModal(linha.modal)}
+                    </Text>
+                    {!jaEscolhida && <Plus size={18} color={cores.iconePrimario} />}
+                  </PressablePadrao>
+                );
+              })}
+            </View>
+          </ScrollView>
+        ) : (
+          <Text style={{ fontSize: 13, color: cores.textoSecundario }}>
+            {buscandoLinha
+              ? `Buscando linhas de ${rotuloModal(modalCampo)}…`
+              : textoBusca.trim()
+                ? `Nenhuma linha de ${rotuloModal(modalCampo)} encontrada para "${textoBusca.trim()}".`
+                : `Escolha o modal e digite a linha. Ex.: ${modalCampo === "brt" ? "11 acha o BRT 11" : modalCampo === "onibus" ? "838 acha o ônibus 838" : "toque numa linha do teclado"}.`}
+          </Text>)}
+      </View>
+    );
+  };
+
   if (tela === "resultados" || tela === "detalhes") {
     return (
       <>
@@ -1385,5 +1564,17 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       </>
     );
   }
-  return folhaTopo(tela === "filtros" ? telaFiltros : telaBusca);
+  return (
+    <>
+      {folhaTopo(tela === "filtros" ? telaFiltros : telaBusca)}
+      {tela === "filtros" && caixaBuscaLinhas()}
+      <TecladoPesquisa
+        visivel={tela === "filtros" && campoLinhaAtivo != null}
+        modalId={modalBuscaLinha[campoLinhaAtivo ?? "forcadas"]}
+        value={buscaLinha[campoLinhaAtivo ?? "forcadas"]}
+        onChange={(valor) => { if (campoLinhaAtivo) buscarLinhaParaFiltro(campoLinhaAtivo, valor); }}
+        onFechar={fecharTecladoLinhas}
+        onConfirmar={confirmarBuscaLinha} />
+    </>
+  );
 }

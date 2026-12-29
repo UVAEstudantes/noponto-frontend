@@ -16,6 +16,10 @@ export interface PernaRota {
   linhaNomeExibicao?: string | null; sentidoNome?: string | null;
   modal?: string | null; embarque?: ParadaRota | null; desembarque?: ParadaRota | null;
   paradas?: ParadaRota[]; geometria?: { latitude: number; longitude: number }[];
+  // Trecho da linha antes do embarque, terminando no embarque
+  // (teto ~12 km; vazio quando o embarque e o inicio da linha).
+  // Serve para ver o veiculo vindo, desenhado quase invisivel.
+  geometriaAntesEmbarque?: { latitude: number; longitude: number }[];
   tempoViagemMinutos?: number | null; tempoEsperaMinutos?: number | null;
   distanciaViagemMetros?: number | null; tarifa?: number | null;
   // Linhas equivalentes da mesma perna (mesmo modal, embarque,
@@ -70,7 +74,9 @@ const normGeo = (g: any) => Array.isArray(g) ? g.map(normPonto)
 const normRotas = (rotas: any[]) => (rotas ?? []).map((r) => ({ ...r,
   baldeacoes: r.baldeacoes ?? r.numeroBaldeacoes ?? null, geometria: normGeo(r.geometria),
   pernas: (r.pernas ?? []).map((p: any) => ({ ...p, geometria: normGeo(p.geometria),
-    alternativas: (p.alternativas ?? []).map((a: any) => ({ ...a, geometria: normGeo(a.geometria) })) })),
+    geometriaAntesEmbarque: normGeo(p.geometriaAntesEmbarque),
+    alternativas: (p.alternativas ?? []).map((a: any) => ({ ...a, geometria: normGeo(a.geometria),
+      geometriaAntesEmbarque: normGeo(a.geometriaAntesEmbarque) })) })),
   etapas: (r.etapas ?? []).map((e: any) => ({ ...e, rotulo: e.rotulo ?? e.descricao ?? null, geometria: normGeo(e.geometria) })) }));
 
 export async function buscarRotas(pedido: PedidoRotas,

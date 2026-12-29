@@ -81,6 +81,35 @@ test("nomes de linha em linguagem comum, sem mudar codigo comum", () => {
   assert.equal(nomeLinhaLegivel("SV866"), "SV866");
 });
 
+test("proximidade mede quem vem pelo trecho antes do embarque", () => {
+  // Embarque em -43.2; trecho principal vai para leste e o trecho
+  // antes vem de oeste. Veiculo a ~3 km a oeste, vindo: sem o
+  // trecho antes ele ficava longe do principal e nao contava.
+  const pernaGeo = perna("855", {
+    geometriaAntesEmbarque: [{ latitude: -22.9, longitude: -43.24 },
+      { latitude: -22.9, longitude: -43.22 }, { latitude: -22.9, longitude: -43.2 }],
+    geometria: [{ latitude: -22.9, longitude: -43.2 },
+      { latitude: -22.9, longitude: -43.18 }] });
+  const vindo = proximidadeAoEmbarque(pernaGeo,
+    [{ latitude: -22.9, longitude: -43.23, direcao: 90, velocidade: 30 }]);
+  assert.ok(vindo != null && vindo > 5 && vindo < 7.5);
+  // Quem ja passou do embarque continua fora, mesmo com o antes.
+  assert.equal(proximidadeAoEmbarque(pernaGeo,
+    [{ latitude: -22.9, longitude: -43.19, direcao: 90, velocidade: 30 }]), null);
+  // Sem o trecho antes (backend antigo), o mesmo veiculo nao conta.
+  assert.equal(proximidadeAoEmbarque(perna("855", { geometria: pernaGeo.geometria }),
+    [{ latitude: -22.9, longitude: -43.23, direcao: 90, velocidade: 30 }]), null);
+});
+
+test("alternativa trocada mantem o trecho antes do embarque dela", () => {
+  const antes = [{ latitude: -22.9, longitude: -43.22 },
+    { latitude: -22.9, longitude: -43.2 }];
+  const comAlternativas = rota("838", { pernas: [perna("838", {
+    alternativas: [perna("884", { geometriaAntesEmbarque: antes })] })] });
+  const trocada = aplicarAlternativas(agruparRotas([comAlternativas])[0], { 0: "884" });
+  assert.deepEqual(trocada.pernas?.[0].geometriaAntesEmbarque, antes);
+});
+
 test("proximidade ignora veiculo que ja passou do embarque", () => {
   const pernaGeo = perna("838", {
     geometria: [{ latitude: -22.9, longitude: -43.22 },
