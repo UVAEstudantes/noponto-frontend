@@ -4,8 +4,8 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowLeft, ArrowRight, ArrowUpDown, Briefcase, ChevronRight, CircleAlert, Compass,
-  Footprints, GraduationCap, Home, MapPin, Navigation, Plus, Route as RouteIcon, School,
+  ArrowLeft, ArrowRight, ArrowUpDown, Briefcase, ChevronRight, CircleAlert, Clock3, Compass, Flag,
+  Footprints, GraduationCap, Home, LogIn, LogOut, MapPin, Navigation, Plus, Repeat, Route as RouteIcon, School,
   SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
@@ -51,10 +51,15 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
   if (!rota) return [];
   const itens: LinhaParaMostrar[] = [];
   (rota.pernas ?? []).forEach((perna, i) => {
-    const geo = (perna.geometria ?? []).filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
+    let geo = (perna.geometria ?? []).filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
+    // Sem geometria recortada, o tracado liga as paradas da perna:
+    // melhor a linha pelas paradas do que nenhum tracado no mapa.
+    if (geo.length < 2) geo = (perna.paradas ?? [])
+      .filter((par) => coordenadaValida(par.latitude, par.longitude))
+      .map((par) => [par.latitude!, par.longitude!] as [number, number]);
     if (geo.length > 1) itens.push({ nome: perna.linhaCodigo ?? "Trecho", modal: perna.modal ?? undefined,
       cor: identidadeModalMapa(perna.modal).cor, segmentos: [geo], coordenadas: geo,
-      structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}`, mostrarParadas: true,
+      structureKey: `rota:${i}:${perna.linhaCodigo}:${geo.length}:${geo[0][0].toFixed(5)},${geo[0][1].toFixed(5)}:${geo[geo.length - 1][0].toFixed(5)},${geo[geo.length - 1][1].toFixed(5)}`, mostrarParadas: true,
       paradas: (perna.paradas ?? []).filter((p) => p.latitude != null && p.longitude != null)
         .map((p, j) => ({ paradaId: p.id ?? `rota-${i}-${j}`, nome: p.nome, ordem: p.ordem ?? j,
           latitude: p.latitude!, longitude: p.longitude!, posicaoLinha: j })) });
@@ -69,7 +74,20 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
     itens.push({ nome: rota.linhaCodigo ?? "Rota", cor: identidadeModalMapa(rota.pernas?.[0]?.modal).cor,
       segmentos: [geo], coordenadas: geo, structureKey: "rota:geral", mostrarParadas: false, paradas: [] });
   }
-  void origem; void destino;
+  // Caminhada sem geometria: reta origem->embarque e
+  // desembarque->destino, para as pontas nao sumirem do mapa.
+  const pernasRota = rota.pernas ?? [];
+  const reta = (a: { latitude?: number | null; longitude?: number | null } | null | undefined,
+    b: { latitude?: number | null; longitude?: number | null } | null | undefined, chave: string) => {
+    if (!coordenadaValida(a?.latitude, a?.longitude) || !coordenadaValida(b?.latitude, b?.longitude)) return;
+    const geo: [number, number][] = [[a!.latitude!, a!.longitude!], [b!.latitude!, b!.longitude!]];
+    itens.push({ nome: "Caminhada", cor: "#9CA3AF", segmentos: [geo], coordenadas: geo,
+      structureKey: chave, mostrarParadas: false, paradas: [] });
+  };
+  if (!itens.some((item) => item.nome === "Caminhada")) {
+    reta(origem, pernasRota[0]?.embarque, "rota-pe:origem");
+    reta(pernasRota[pernasRota.length - 1]?.desembarque, destino, "rota-pe:destino");
+  }
   return itens;
 }
 
@@ -784,50 +802,59 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     // servidor e verboso ("espera assumida... sem tempo real nesta
     // medicao") e confunde; aqui fica so acao, parada e numero.
     const pernas = rotaAtual.pernas ?? [];
-    type Passo = { tipo: string; modal?: string | null; titulo: string; detalhe: string; tempoMinutos?: number | null };
+    // Hierarquia: a perna (espera + embarque + viagem + desembarque)
+    // e o bloco principal, em card com a cor do modal. Caminhada e
+    // troca sao passos de ligacao, compactos e com icone proprio,
+    // para nao competirem com a linha que a pessoa vai pegar.
+    type Passo =
+      | { tipo: "caminhada"; titulo: string; detalhe: string; tempoMinutos?: number | null }
+      | { tipo: "troca"; titulo: string; detalhe: string; tempoMinutos?: number | null }
+      | { tipo: "perna"; modal?: string | null; codigo: string; sentidoNome?: string | null;
+          embarqueNome: string; desembarqueNome: string; paradas: number | null;
+          esperaMinutos?: number | null; tempoMinutos?: number | null; distanciaMetros?: number | null };
     const passos: Passo[] = [];
     const etapasServidor = rotaAtual.etapas ?? [];
-    let indicePerna = 0;
     const detalheTempoDistancia = (tempo?: number | null, distancia?: number | null) =>
       [tempo != null ? fmtTempo(tempo) : null, fmtDistancia(distancia) || null].filter(Boolean).join(" \u00b7 ");
+    const passoPerna = (perna: (typeof pernas)[number] | undefined, espera: number | null | undefined,
+      tempoViagem: number | null | undefined, distancia: number | null | undefined): Passo => ({
+      tipo: "perna", modal: perna?.modal, codigo: perna?.linhaCodigo ?? "",
+      sentidoNome: perna?.sentidoNome, embarqueNome: perna?.embarque?.nome ?? "parada",
+      desembarqueNome: perna?.desembarque?.nome ?? "destino", paradas: paradasAteDescer(perna),
+      esperaMinutos: espera, tempoMinutos: tempoViagem, distanciaMetros: distancia });
     if (etapasServidor.length) {
+      let indicePerna = 0;
+      let esperaPendente: number | null = null;
       etapasServidor.forEach((etapa, indice) => {
         const perna = pernas[Math.min(indicePerna, Math.max(0, pernas.length - 1))];
         if (etapa.tipo === "caminhada") {
           const ultima = indice === etapasServidor.length - 1;
-          passos.push({ tipo: etapa.tipo, tempoMinutos: etapa.tempoMinutos,
+          passos.push({ tipo: "caminhada", tempoMinutos: etapa.tempoMinutos,
             titulo: ultima ? `Ande at\u00e9 ${destino?.nome ?? "o destino"}`
               : `Ande at\u00e9 ${perna?.embarque?.nome ?? "a parada"}`,
             detalhe: detalheTempoDistancia(etapa.tempoMinutos, etapa.distanciaMetros) });
         } else if (etapa.tipo === "espera") {
-          passos.push({ tipo: etapa.tipo, modal: perna?.modal, tempoMinutos: etapa.tempoMinutos,
-            titulo: `Espere ${rotuloModal(perna?.modal)} ${perna?.linhaCodigo ?? ""} em ${perna?.embarque?.nome ?? "parada"}`.trim(),
-            detalhe: etapa.tempoMinutos != null ? `espera estimada de ${fmtTempo(etapa.tempoMinutos)}` : "" });
+          // Espera nao e passo solto: entra no card da linha seguinte.
+          esperaPendente = etapa.tempoMinutos ?? null;
         } else if (etapa.tipo === "baldeacao") {
           const anterior = pernas[indicePerna - 1]; const atual = perna;
           const mesmaParada = !etapa.distanciaMetros;
-          passos.push({ tipo: etapa.tipo, modal: atual?.modal, tempoMinutos: etapa.tempoMinutos,
-            titulo: `Des\u00e7a em ${anterior?.desembarque?.nome ?? "parada"} e pegue ${rotuloModal(atual?.modal)} ${atual?.linhaCodigo ?? ""}`.trim(),
-            detalhe: mesmaParada ? "mesma parada"
-              : `ande ${fmtDistancia(etapa.distanciaMetros)} at\u00e9 ${atual?.embarque?.nome ?? "a outra parada"}` });
+          passos.push({ tipo: "troca", tempoMinutos: etapa.tempoMinutos,
+            titulo: `Troca em ${anterior?.desembarque?.nome ?? "parada"}`,
+            detalhe: mesmaParada
+              ? `des\u00e7a do ${rotuloModal(anterior?.modal)} ${anterior?.linhaCodigo ?? ""} e pegue o ${rotuloModal(atual?.modal)} ${atual?.linhaCodigo ?? ""} na mesma parada`.trim()
+              : `des\u00e7a do ${rotuloModal(anterior?.modal)} ${anterior?.linhaCodigo ?? ""} e ande ${fmtDistancia(etapa.distanciaMetros)} at\u00e9 ${atual?.embarque?.nome ?? "a outra parada"}`.trim() });
         } else {
-          const paradas = paradasAteDescer(perna);
-          passos.push({ tipo: "viagem", modal: perna?.modal, tempoMinutos: etapa.tempoMinutos ?? perna?.tempoViagemMinutos,
-            titulo: `${rotuloModal(perna?.modal)} ${perna?.linhaCodigo ?? ""}${perna?.sentidoNome ? ` \u00b7 sentido ${perna.sentidoNome}` : ""}`.trim(),
-            detalhe: [paradas != null ? `${paradas} parada${paradas > 1 ? "s" : ""} at\u00e9 descer em ${perna?.desembarque?.nome ?? "destino"}` : null,
-              detalheTempoDistancia(etapa.tempoMinutos ?? perna?.tempoViagemMinutos, etapa.distanciaMetros ?? perna?.distanciaViagemMetros) || null]
-              .filter(Boolean).join(" \u00b7 ") });
+          passos.push(passoPerna(perna, esperaPendente,
+            etapa.tempoMinutos ?? perna?.tempoViagemMinutos,
+            etapa.distanciaMetros ?? perna?.distanciaViagemMetros));
+          esperaPendente = null;
           indicePerna += 1;
         }
       });
     } else {
-      pernas.forEach((perna) => {
-        const paradas = paradasAteDescer(perna);
-        passos.push({ tipo: "viagem", modal: perna.modal, tempoMinutos: perna.tempoViagemMinutos,
-          titulo: `${rotuloModal(perna.modal)} ${perna.linhaCodigo ?? ""}${perna.sentidoNome ? ` \u00b7 sentido ${perna.sentidoNome}` : ""}`.trim(),
-          detalhe: [paradas != null ? `${paradas} parada${paradas > 1 ? "s" : ""} at\u00e9 descer em ${perna.desembarque?.nome ?? "destino"}` : null,
-            detalheTempoDistancia(perna.tempoViagemMinutos, perna.distanciaViagemMetros) || null].filter(Boolean).join(" \u00b7 ") });
-      });
+      pernas.forEach((perna) => passos.push(passoPerna(perna, perna.tempoEsperaMinutos,
+        perna.tempoViagemMinutos, perna.distanciaViagemMetros)));
     }
     let acumulado = 0;
     const agora = Date.now();
@@ -859,28 +886,81 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         </View>
 
         <View>
-          {passos.map((etapa, j) => {
-            const horaEtapa = horaDe(new Date(agora + acumulado * 60000));
-            acumulado += etapa.tempoMinutos ?? 0;
-            const caminhada = etapa.tipo === "caminhada";
-            const identidade = identidadeModalMapa(etapa.modal);
-            const Icon = caminhada ? Footprints : identidade.Icon;
-            const detalhe = etapa.detalhe;
+          {passos.map((passo, j) => {
+            const horaPasso = horaDe(new Date(agora + acumulado * 60000));
+            acumulado += (passo.tipo === "perna" ? (passo.esperaMinutos ?? 0) : 0) + (passo.tempoMinutos ?? 0);
+            const ultimo = j === passos.length - 1;
+            const trilho = (cor: string) => (
+              <View style={{ flex: 1, width: 2, minHeight: 18, backgroundColor: ultimo ? "transparent" : cor }} />);
+            if (passo.tipo === "perna") {
+              const identidade = identidadeModalMapa(passo.modal);
+              const IconModal = identidade.Icon;
+              const linhaInfo = (Icon: any, texto: string) => (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                  <Icon size={15} color={cores.textoSecundario} />
+                  <Text style={{ flex: 1, fontSize: 13, color: cores.textoSecundario }}>{texto}</Text>
+                </View>);
+              return (
+                <View key={j} style={{ flexDirection: "row", gap: 11 }}>
+                  <Text style={{ width: 44, paddingTop: 14, fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>{horaPasso}</Text>
+                  <View style={{ alignItems: "center" }}>
+                    <View style={{ width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center",
+                      backgroundColor: identidade.cor }}>
+                      <IconModal size={20} color={identidade.sobreCor} />
+                    </View>
+                    {trilho(identidade.cor)}
+                  </View>
+                  <View style={{ flex: 1, marginBottom: 14, padding: 13, borderRadius: 16, gap: 8,
+                    backgroundColor: cores.fundoCard, borderWidth: 1, borderColor: cores.bordaSuave,
+                    borderLeftWidth: 4, borderLeftColor: identidade.cor }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10,
+                        paddingVertical: 5, borderRadius: 999, backgroundColor: identidade.cor }}>
+                        <IconModal size={15} color={identidade.sobreCor} />
+                        <Text style={{ fontSize: 14, fontWeight: "800", color: identidade.sobreCor }}>
+                          {rotuloModal(passo.modal)} {passo.codigo}
+                        </Text>
+                      </View>
+                      {!!passo.sentidoNome && (
+                        <Text style={{ flex: 1, fontSize: 13, fontWeight: "700", color: cores.textoPrimario }}>
+                          sentido {passo.sentidoNome}
+                        </Text>)}
+                      {passo.tempoMinutos != null && (
+                        <Text style={{ fontSize: 13, fontWeight: "800", color: cores.textoPrimario }}>
+                          {fmtTempo(passo.tempoMinutos)}
+                        </Text>)}
+                    </View>
+                    {passo.esperaMinutos != null && linhaInfo(Clock3,
+                      `espera estimada de ${fmtTempo(passo.esperaMinutos)} em ${passo.embarqueNome}`)}
+                    {linhaInfo(LogIn, `embarque em ${passo.embarqueNome}`)}
+                    {linhaInfo(LogOut, passo.paradas != null
+                      ? `${passo.paradas} parada${passo.paradas > 1 ? "s" : ""} at\u00e9 descer em ${passo.desembarqueNome}`
+                      : `des\u00e7a em ${passo.desembarqueNome}`)}
+                    {!!fmtDistancia(passo.distanciaMetros) && (
+                      <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
+                        {fmtDistancia(passo.distanciaMetros)} de viagem
+                      </Text>)}
+                  </View>
+                </View>
+              );
+            }
+            const troca = passo.tipo === "troca";
+            const IconPasso = troca ? Repeat : Footprints;
             return (
               <View key={j} style={{ flexDirection: "row", gap: 11 }}>
-                <Text style={{ width: 44, paddingTop: 9, fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>{horaEtapa}</Text>
+                <Text style={{ width: 44, paddingTop: 8, fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>{horaPasso}</Text>
                 <View style={{ alignItems: "center" }}>
-                  <View style={{ width: 36, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center",
-                    backgroundColor: caminhada ? cores.fundoSecundario : identidade.cor }}>
-                    <Icon size={18} color={caminhada ? cores.textoSecundario : identidade.sobreCor} />
+                  <View style={{ width: 32, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center",
+                    backgroundColor: troca ? cores.fundoPrimarioSuave : cores.fundoSecundario }}>
+                    <IconPasso size={16} color={troca ? cores.iconePrimario : cores.textoSecundario} />
                   </View>
-                  <View style={{ flex: 1, width: 2, minHeight: 22, backgroundColor: cores.borda }} />
+                  {trilho(cores.borda)}
                 </View>
-                <View style={{ flex: 1, paddingTop: 6, paddingBottom: 18 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: cores.textoPrimario }}>
-                    {etapa.titulo}
+                <View style={{ flex: 1, paddingTop: 5, paddingBottom: 16 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: troca ? "800" : "700", color: cores.textoPrimario }}>
+                    {passo.titulo}
                   </Text>
-                  {!!detalhe && <Text style={{ fontSize: 12, color: cores.textoSecundario }}>{detalhe}</Text>}
+                  {!!passo.detalhe && <Text style={{ fontSize: 12.5, color: cores.textoSecundario }}>{passo.detalhe}</Text>}
                 </View>
               </View>
             );
@@ -890,7 +970,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               {rotaAtual.tempoTotalMinutos != null ? chegada(rotaAtual.tempoTotalMinutos) : horaDe(new Date(agora + acumulado * 60000))}
             </Text>
             <View style={{ width: 36, height: 36, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: cores.perigo }}>
-              <MapPin size={18} color="#FFFFFF" />
+              <Flag size={18} color="#FFFFFF" />
             </View>
             <View style={{ flex: 1, paddingTop: 6 }}>
               <Text style={{ fontSize: 14, fontWeight: "800", color: cores.textoPrimario }}>{destino?.nome ?? "Destino"}</Text>
