@@ -1393,7 +1393,7 @@ const Home = () => {
           // visivel faz o fitBounds bater no zoom minimo e deslocar
           // o centro para o oceano (mapa azul vazio).
           altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
-            alturaAreaMapa > 0 ? alturaAreaMapa * 0.48 : altura) : 0)}
+            (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
         aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
           setDesenhoRota({ linhas, pernas, apenasProximos });
           if (enquadrar && linhas.length && pontos.length)
