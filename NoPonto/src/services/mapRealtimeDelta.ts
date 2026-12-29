@@ -258,6 +258,11 @@ export class MapRealtimeDeltaBuilder {
 /** Linha estrutural sem duplicar paradas por padrao nem aliases de geometria. */
 export function compactarLinhaEstrutural(linha: LinhaParaMostrar): LinhaParaMostrar {
   const segmentos = linha.segmentos?.filter((segmento) => segmento.length >= 2);
+  // Trecho antes do embarque (cinza tracejado da rota) tambem e
+  // estrutural: sem ele aqui, o desenho nunca chegava a WebView e
+  // so os veiculos apareciam, sem o tracado de onde vem.
+  const segmentosSuaves = linha.segmentosSuaves
+    ?.filter((segmento) => segmento.length >= 2);
   return {
     structureKey: linha.structureKey,
     nome: linha.nome,
@@ -265,6 +270,7 @@ export function compactarLinhaEstrutural(linha: LinhaParaMostrar): LinhaParaMost
     cor: linha.cor,
     modal: linha.modal,
     segmentos,
+    segmentosSuaves: segmentosSuaves?.length ? segmentosSuaves : undefined,
     coordenadas: segmentos?.length ? undefined : linha.coordenadas,
     paradas: linha.paradas,
     mostrarParadas: linha.mostrarParadas,
