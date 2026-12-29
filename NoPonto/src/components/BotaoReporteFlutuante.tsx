@@ -10,7 +10,7 @@ import { chapter7AutoOpenHost } from './tutorial/tutorialSteps';
 
 // Botao de reporte no mesmo padrao circular da pilha de controles do mapa:
 // estilo direto e cores do tema, igual ao botao de linhas do mapControls.
-function BotaoReporteFlutuanteBase() {
+function BotaoReporteFlutuanteBase({ tamanho = 48 }: { tamanho?: number }) {
   const { cores, temaAtual } = useTema();
   const tutorial = useTutorial();
   const [aberto, setAberto] = useState(false);
@@ -31,8 +31,8 @@ function BotaoReporteFlutuanteBase() {
         hitSlop={8}
         onPress={() => setAberto(true)}
         style={{
-          width: 48,
-          height: 48,
+          width: tamanho,
+          height: tamanho,
           borderRadius: 999,
           alignItems: 'center',
           justifyContent: 'center',
@@ -46,7 +46,7 @@ function BotaoReporteFlutuanteBase() {
           elevation: 4,
         }}
       >
-        <Flag size={22} color={cores.iconePrimario} strokeWidth={2} />
+        <Flag size={tamanho < 48 ? 18 : 22} color={cores.iconePrimario} strokeWidth={2} />
       </PressablePadrao>
       </TutorialTarget>
       <FormularioReporte visivel={aberto} aoFechar={() => setAberto(false)} contexto="mapa" contextoEstruturado={{ origem: "mapa" }} cartaoTutorial={<TutorialOverlay host="report" docked />} />
