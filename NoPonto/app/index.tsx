@@ -1139,17 +1139,13 @@ const Home = () => {
     // das linhas selecionadas; trem/metro nao tem posicao rodoviaria.
     let veiculos = ["onibus", "brt", "vlt", "barca"].includes(perna.modal)
       ? getVeiculosPorCodigo(perna.codigo) : [];
-    if (perna.sentidoNome) {
-      const doSentido = veiculos.filter((v) => !v.sentidoNome || v.sentidoNome === perna.sentidoNome);
-      if (doSentido.length) veiculos = doSentido;
-    }
     let posicoes = veiculos.map((v) => ({
       id: v.id, idVisual: v.idVisual, presencaEstado: v.presencaEstado,
       presencaRotulo: v.presencaRotulo, presencaIdadeSegundos: v.presencaIdadeSegundos,
       gpsAtrasado: v.gpsAtrasado, runtime: v.runtime, ordem: v.id,
       latitude: v.latitude, longitude: v.longitude, direcao: v.direcao,
       velocidade: v.velocidade, velocidadeMedia: v.velocidadeMedia ?? null,
-      sentidoNome: v.sentidoNome, timestamp: v.timestamp,
+      sentidoNome: perna.sentidoNome ?? undefined, timestamp: v.timestamp,
       proximaParadaNome: v.proximaParadaNome ?? null,
       distanciaProximaParadaMetros: v.distanciaProximaParadaMetros ?? null,
       status: v.status ?? 0, posicaoNaRota: v.posicaoNaRota ?? null,
