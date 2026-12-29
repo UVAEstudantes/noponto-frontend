@@ -12,11 +12,15 @@ export interface PontoRota { latitude: number; longitude: number; nome: string }
 export interface LugarBusca extends PontoRota { detalhe?: string | null; tipo?: string | null }
 export interface ParadaRota { id?: string | null; paradaId?: string | null; nome: string; latitude?: number | null; longitude?: number | null; ordem?: number | null }
 export interface PernaRota {
-  linhaCodigo?: string | null; linhaNome?: string | null; sentidoNome?: string | null;
+  linhaCodigo?: string | null; linhaNome?: string | null;
+  linhaNomeExibicao?: string | null; sentidoNome?: string | null;
   modal?: string | null; embarque?: ParadaRota | null; desembarque?: ParadaRota | null;
   paradas?: ParadaRota[]; geometria?: { latitude: number; longitude: number }[];
   tempoViagemMinutos?: number | null; tempoEsperaMinutos?: number | null;
   distanciaViagemMetros?: number | null; tarifa?: number | null;
+  // Linhas equivalentes da mesma perna (mesmo modal, embarque,
+  // desembarque e tarifa), ate 6, vindas do backend.
+  alternativas?: PernaRota[];
 }
 export interface EtapaRota {
   tipo: string; rotulo?: string | null; descricao?: string | null;
@@ -26,7 +30,8 @@ export interface EtapaRota {
 }
 export interface RotaPlanejada {
   tipo?: string | null; baldeacoes?: number | null;
-  linhaCodigo?: string | null; tempoTotalMinutos?: number | null;
+  linhaCodigo?: string | null; linhaNomeExibicao?: string | null;
+  tempoTotalMinutos?: number | null;
   tempoCaminhadaMinutos?: number | null; tempoEsperaMinutos?: number | null;
   tempoViagemMinutos?: number | null; distanciaCaminhadaMetros?: number | null;
   tarifa?: number | null; pernas?: PernaRota[]; etapas?: EtapaRota[];
@@ -64,7 +69,8 @@ const normGeo = (g: any) => Array.isArray(g) ? g.map(normPonto)
   .filter((p: any) => Number.isFinite(p?.latitude) && Number.isFinite(p?.longitude)) : g;
 const normRotas = (rotas: any[]) => (rotas ?? []).map((r) => ({ ...r,
   baldeacoes: r.baldeacoes ?? r.numeroBaldeacoes ?? null, geometria: normGeo(r.geometria),
-  pernas: (r.pernas ?? []).map((p: any) => ({ ...p, geometria: normGeo(p.geometria) })),
+  pernas: (r.pernas ?? []).map((p: any) => ({ ...p, geometria: normGeo(p.geometria),
+    alternativas: (p.alternativas ?? []).map((a: any) => ({ ...a, geometria: normGeo(a.geometria) })) })),
   etapas: (r.etapas ?? []).map((e: any) => ({ ...e, rotulo: e.rotulo ?? e.descricao ?? null, geometria: normGeo(e.geometria) })) }));
 
 export async function buscarRotas(pedido: PedidoRotas,
