@@ -1,7 +1,10 @@
 name: APK
 
-# Push na main publica APK de producao como release no repo
-# UVAEstudantes/.github, onde as releases ja moram, sem aprovacao.
+# Push na main classifica a release antes de gerar APK: se a camada
+# nativa nao mudou em relacao a baseline do ultimo APK, a promocao e
+# OTA somente e este workflow pula o APK. Se mudou, ou se a
+# classificacao ficar inconclusiva, gera o APK de producao como
+# release no repo UVAEstudantes/.github, sem aprovacao.
 # Push na develop espera aprovacao no environment apk-dev antes de
 # gerar o APK dev: acumula mudancas e aprova so quando quiser testar.
 # Run manual nao pede aprovacao de novo. PR nao gera APK, so o CI.
@@ -32,8 +35,52 @@ concurrency:
   cancel-in-progress: ${{ github.ref_name == 'develop' }}
 
 jobs:
+  classificar:
+    if: >-
+      vars.NOPONTO_APK_CI_ENABLED == 'true' &&
+      github.event_name == 'push' && github.ref_name == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./NoPonto
+    outputs:
+      decisao: ${{ steps.classificar.outputs.decisao || 'inconclusivo' }}
+      nativo_mudou: ${{ steps.classificar.outputs.nativo_mudou || 'true' }}
+      ota_seguro: ${{ steps.classificar.outputs.ota_seguro || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: NoPonto/pnpm-lock.yaml
+
+      - name: Instala dependencias
+        run: pnpm install --frozen-lockfile
+
+      # Falha de classificacao nao pode virar OTA somente: o script
+      # grava decisao inconclusiva e o job do APK roda pelo caminho
+      # seguro.
+      - name: Classifica OTA ou APK
+        id: classificar
+        continue-on-error: true
+        run: node scripts/ci/classificar-release.cjs --modo decidir-main
+
   apk:
-    if: vars.NOPONTO_APK_CI_ENABLED == 'true'
+    needs: classificar
+    # Push na main so gera APK se a decisao nao for OTA somente.
+    # Develop (apk-dev) e run manual continuam gerando sempre: o run
+    # manual e o jeito de forcar um APK de producao.
+    if: >-
+      always() && vars.NOPONTO_APK_CI_ENABLED == 'true' &&
+      (github.event_name != 'push' || github.ref_name != 'main' ||
+       needs.classificar.outputs.decisao != 'ota')
     # Portao de aprovacao so no push da develop. Producao e run manual
     # usam environment sem reviewers e passam direto. Sem o environment
     # apk-dev criado com required reviewers, o GitHub cria vazio e o
