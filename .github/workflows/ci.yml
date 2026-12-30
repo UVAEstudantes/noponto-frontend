@@ -2,6 +2,10 @@ name: CI
 
 # Validacao sem gerar APK: roda em PR para develop/main e em push
 # nessas branches. APK dev e producao ficam no workflow APK.
+# Em PR, o job classificar-release compara a camada nativa atual com
+# a baseline do ultimo APK: PR para a main (promocao) falha se a
+# camada nativa mudou sem runtimeVersion nova e baseline atualizada;
+# PR para a develop so relata a decisao e protege a baseline.
 on:
   pull_request:
     branches: [develop, main]
@@ -49,3 +53,74 @@ jobs:
 
       - name: Lint
         run: pnpm run lint
+
+  classificar-release:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./NoPonto
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: NoPonto/pnpm-lock.yaml
+
+      - name: Instala dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Testa o classificador
+        run: pnpm run test:classificar-release
+
+      # A baseline so muda no PR de promocao para a main, junto da
+      # runtime nova. Na develop, a unica mudanca aceita e marcar uma
+      # baseline pendente como publicada depois que o APK saiu.
+      - name: Protege a baseline na develop
+        if: github.base_ref == 'develop'
+        working-directory: .
+        run: |
+          git fetch origin develop
+          baseline='NoPonto/scripts/ci/baseline-nativa.json'
+          if git cat-file -e "FETCH_HEAD:$baseline" 2>/dev/null && \
+             ! git diff --quiet "FETCH_HEAD...HEAD" -- "$baseline"; then
+            git show "FETCH_HEAD:$baseline" > /tmp/baseline-anterior.json
+            node -e "
+              const fs = require('node:fs');
+              const anterior = JSON.parse(
+                fs.readFileSync('/tmp/baseline-anterior.json', 'utf8'));
+              const atual = JSON.parse(
+                fs.readFileSync('$baseline', 'utf8'));
+              const soPublicou =
+                anterior.estado === 'pendente' &&
+                atual.estado === 'publicado' &&
+                anterior.fingerprint === atual.fingerprint &&
+                anterior.runtimeVersion === atual.runtimeVersion &&
+                anterior.versaoApk === atual.versaoApk;
+              if (!soPublicou) {
+                console.error(
+                  'A baseline nativa so muda no PR de promocao para a ' +
+                  'main, junto da runtimeVersion nova. Na develop, so ' +
+                  'e aceito marcar a baseline pendente como publicada.');
+                process.exit(1);
+              }
+            "
+          fi
+
+      - name: Classifica a release
+        run: |
+          if [ "${{ github.base_ref }}" = "main" ]; then
+            node scripts/ci/classificar-release.cjs \
+              --modo validar-promocao
+          else
+            node scripts/ci/classificar-release.cjs --modo relatorio
+          fi
