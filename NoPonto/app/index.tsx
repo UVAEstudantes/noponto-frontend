@@ -36,7 +36,8 @@ import { identidadeModalMapa } from "@/src/constants/modaisMapa";
 import { alturaTotalNavBar } from "@/src/constants/navegacao";
 import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
-import RotasPainel from "@/src/components/mapaComponents/rotasPainel";
+import RotasPainel, { type PernaDesenho } from "@/src/components/mapaComponents/rotasPainel";
+import { proximidadeAoEmbarque } from "@/src/services/rotasAgrupamento";
 import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
 import type { LinhaParaMostrar } from "@/src/components/mapOSM/types";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -144,8 +145,28 @@ const Home = () => {
   const linhasSelecionadasFiltradas = useMemo(
     () => linhaFoco ? [linhaFoco] : linhasBaseEfetivas,
     [linhaFoco, linhasBaseEfetivas]);
+  const [modoRotas, setModoRotas] = useState(false);
+  const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[];
+    pernas: PernaDesenho[];
+    apenasProximos: boolean }>({ linhas: [], pernas: [], apenasProximos: true });
+  const assinaturaDesenhoRotaRef = useRef("");
   const rodoviariasVisiveis = useMemo(() => linhasSelecionadasFiltradas.filter((linha) => linha.ativa && !ehFerroviaria(linha)),
     [linhasSelecionadasFiltradas]);
+  // Linhas da rota entram na assinatura realtime mesmo sem estarem
+  // selecionadas no mapa: sem isso o veiculo da rota nunca chegava.
+  const linhasRealtimeMapa = useMemo(() => {
+    const base = rodoviariasVisiveis.map((l) => ({ linhaId: l.linhaId, linhaCodigo: l.linhaCodigo, modal: l.modal }));
+    if (!modoRotas) return base;
+    const vistas = new Set(base.map((l) => `${l.modal}:${l.linhaCodigo}`));
+    for (const perna of desenhoRota.pernas) {
+      if (!["onibus", "brt", "vlt", "barca"].includes(perna.modal)) continue;
+      const chave = `${perna.modal}:${perna.codigo}`;
+      if (vistas.has(chave)) continue;
+      vistas.add(chave);
+      base.push({ linhaId: `rota:${chave}`, linhaCodigo: perna.codigo, modal: perna.modal as any });
+    }
+    return base;
+  }, [rodoviariasVisiveis, modoRotas, desenhoRota.pernas]);
   const {
     itinerariosPorId,
     estruturasRealtimePorVersao,
@@ -155,7 +176,7 @@ const Home = () => {
     removerItinerario,
     getVeiculosPorCodigo,
     veiculos,
-  } = useMobilidadeRio({ enabled: telaAtiva, linhasRealtime: rodoviariasVisiveis });
+  } = useMobilidadeRio({ enabled: telaAtiva, linhasRealtime: linhasRealtimeMapa });
   const physicalVehicles = usePhysicalPresence(telaAtiva);
   const [terminalPresence,setTerminalPresence]=useState<TerminalPresence[]>([]);
   const physicalVehiclesVisible = useMemo(() => {
@@ -327,8 +348,6 @@ const Home = () => {
   const [buscaAberta, setBuscaAberta] = useState(false);
   const [menuModalBuscaAberto, setMenuModalBuscaAberto] = useState(false);
   const [containerAberto, setContainerAberto] = useState(false);
-  const [modoRotas, setModoRotas] = useState(false);
-  const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[]; codigos: string[]; apenasProximos: boolean }>({ linhas: [], codigos: [], apenasProximos: true });
   const adicionarLinhaPendenteRef = useRef(false);
   const [pedidoFocoBusca, setPedidoFocoBusca] = useState(0);
   const selecionandoBuscaRef = useRef(false);
@@ -360,7 +379,9 @@ const Home = () => {
         if (location?.coords) mapRef.current?.fitToCoordinates([
           { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
           { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
-      } else setDesenhoRota({ linhas: [], codigos: [], apenasProximos: true });
+      } else { assinaturaDesenhoRotaRef.current = "";
+        setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
+        mapRef.current?.definirPaddingInferior(0); }
       return !atual;
     });
   }, [fecharBusca, location]);
@@ -908,7 +929,7 @@ const Home = () => {
       const itinerario = itinerariosPorId[linhaId];
       if (!itinerario?.itinerarioSentidoMap) return;
       const nomes = [...new Map(
-        (itinerario.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
+        (itinerario?.padroesV2 ?? []).map((p) => [p.sentidoId, p.sentidoNome]),
       ).values()];
       const ida = nomes[0];
       const volta = nomes[1];
@@ -1114,17 +1135,139 @@ const Home = () => {
     ],
   );
 
-  const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha, indice) => {
-    const codigo = desenhoRota.codigos[indice];
-    if (!codigo) return linha;
-    const fonte = dadosParaMapa.find((d) => d.nome?.includes(codigo));
-    let posicoes = fonte?.posicoes ?? [];
+  const linhasRotaComVeiculos = useMemo(() => desenhoRota.linhas.map((linha) => {
+    // Pinos de origem/destino e caminhadas nao tem perna: a ligacao
+    // e pelo indice da perna na chave do tracado, nao pela posicao.
+    const indicePerna = linha.structureKey?.match(/^rota:(\d+):/)?.[1];
+    const perna = indicePerna == null ? undefined
+      : desenhoRota.pernas.find((p) => !p.pernaVariavel && p.indicePerna === Number(indicePerna));
+    if (!perna) return linha;
+    // Veiculos vem do realtime assinado para a linha da rota, nao so
+    // das linhas selecionadas; trem/metro nao tem posicao rodoviaria.
+    // So entra quem esta no sentido da perna: sentido oposto no mapa
+    // da rota so confunde. A prova vem do padrao do veiculo quando
+    // conhecido; sem ele, do rumo do GPS contra o tracado da perna.
+    const normalizar = (texto?: string | null) => (texto ?? "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+      .replace(/\bterminal\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const sentidoPerna = normalizar(perna.sentidoNome);
+    const sentidoDoPadrao = new Map<string, string>();
+    Object.values(estruturasRealtimePorVersao).forEach((estrutura) => {
+      sentidoDoPadrao.set(estrutura.padraoVersaoId, normalizar(rotuloSentidoPublico(estrutura)));
+    });
+    Object.values(itinerariosPorId).forEach((itinerario) => {
+      (itinerario?.padroesV2 ?? []).forEach((padrao) =>
+        sentidoDoPadrao.set(padrao.padraoVersaoId, normalizar(padrao.sentidoNome)));
+    });
+    // Tracado de referencia do sentido: trecho antes do embarque
+    // + trecho principal. Sem o antes, quem ainda vem de tras
+    // caia fora do filtro de sentido por estar longe do principal.
+    const geoPrincipal = (linha.coordenadas?.length ? linha.coordenadas : linha.segmentos?.[0]) ?? [];
+    const geoAntes = linha.segmentosSuaves?.[0] ?? [];
+    const geo = [...geoAntes, ...geoPrincipal];
+    // Projecao no tracado em metros locais: distancia ao tracado,
+    // rumo do trecho, posicao ao longo dele e quanto passou do
+    // desembarque (fim do trecho principal).
+    const projetarNoTracado = (lat: number, lng: number) => {
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || geo.length < 2) return null;
+      const kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540;
+      let acumulado = 0;
+      let melhor: { dist: number; rumoTrecho: number; alemDoFim: number; posicao: number } | null = null;
+      for (let i = 0; i < geo.length - 1; i++) {
+        const ax = (geo[i][1] - lng) * kx, ay = (geo[i][0] - lat) * ky;
+        const bx = (geo[i + 1][1] - lng) * kx, by = (geo[i + 1][0] - lat) * ky;
+        const dx = bx - ax, dy = by - ay, comp2 = dx * dx + dy * dy;
+        if (!comp2) continue;
+        const comp = Math.sqrt(comp2);
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / comp2));
+        const dist = Math.hypot(ax + dx * t, ay + dy * t);
+        const rumoTrecho = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
+        const alemDoFim = i === geo.length - 2 && t === 1
+          ? Math.hypot(bx, by) : 0;
+        if (!melhor || dist < melhor.dist)
+          melhor = { dist, rumoTrecho, alemDoFim, posicao: acumulado + comp * t };
+        acumulado += comp;
+      }
+      return melhor;
+    };
+    const noSentidoDaPerna = (v: ReturnType<typeof getVeiculosPorCodigo>[number]) => {
+      const lat = Number(v.latitude), lng = Number(v.longitude), rumo = Number(v.direcao);
+      const proj = projetarNoTracado(lat, lng);
+      // Ja passou do desembarque: fora, mesmo com padrao conhecido.
+      if (proj && proj.alemDoFim > 350) return false;
+      const sentidoVeiculo = v.padraoVersaoId ? sentidoDoPadrao.get(v.padraoVersaoId) : undefined;
+      if (sentidoPerna && sentidoVeiculo) {
+        return sentidoVeiculo === sentidoPerna
+          || sentidoVeiculo.includes(sentidoPerna) || sentidoPerna.includes(sentidoVeiculo);
+      }
+      if (!proj || proj.dist > 450) return false;
+      if (!Number.isFinite(rumo)) {
+        // Sem rumo nem padrao, so a proxima parada dentro da perna
+        // (depois do embarque) confirma o sentido.
+        const proxima = normalizar(v.proximaParadaNome);
+        return Boolean(proxima) && (linha.paradas ?? []).slice(1)
+          .some((parada) => normalizar(parada.nome) === proxima);
+      }
+      const diferenca = Math.abs(((rumo - proj.rumoTrecho + 540) % 360) - 180);
+      return diferenca <= 75;
+    };
+    let veiculos = (["onibus", "brt", "vlt", "barca"].includes(perna.modal)
+      ? getVeiculosPorCodigo(perna.codigo) : []).filter(noSentidoDaPerna);
     const embarque = linha.paradas?.[0];
-    if (desenhoRota.apenasProximos && embarque) posicoes = [...posicoes]
-      .sort((a, b) => Math.hypot(Number(a.latitude) - embarque.latitude, Number(a.longitude) - embarque.longitude)
-        - Math.hypot(Number(b.latitude) - embarque.latitude, Number(b.longitude) - embarque.longitude)).slice(0, 3);
+    if (desenhoRota.apenasProximos && embarque) {
+      // Foco em quem vem: ordena pelo que falta ao longo do
+      // tracado (antes + principal) ate o embarque. Quem ainda
+      // nao passou vem primeiro; quem ja passou, depois, do mais
+      // perto do embarque para o mais longe. Corta em 3.
+      const posEmbarque = projetarNoTracado(embarque.latitude, embarque.longitude)?.posicao ?? 0;
+      veiculos = veiculos.map((v) => {
+        const proj = projetarNoTracado(Number(v.latitude), Number(v.longitude));
+        return { v, falta: proj ? posEmbarque - proj.posicao : Number.POSITIVE_INFINITY,
+          reta: Math.hypot(Number(v.latitude) - embarque.latitude,
+            Number(v.longitude) - embarque.longitude) };
+      }).sort((a, b) => {
+        const grupoA = a.falta >= -150 ? 0 : 1, grupoB = b.falta >= -150 ? 0 : 1;
+        if (grupoA !== grupoB) return grupoA - grupoB;
+        const ordem = grupoA === 0 ? a.falta - b.falta : b.falta - a.falta;
+        return ordem || a.reta - b.reta;
+      }).slice(0, 3).map((item) => item.v);
+    }
+    const posicoes = veiculos.map((v) => ({
+      id: v.id, idVisual: v.idVisual, presencaEstado: v.presencaEstado,
+      presencaRotulo: v.presencaRotulo, presencaIdadeSegundos: v.presencaIdadeSegundos,
+      gpsAtrasado: v.gpsAtrasado, runtime: v.runtime, ordem: v.id,
+      latitude: v.latitude, longitude: v.longitude, direcao: v.direcao,
+      velocidade: v.velocidade, velocidadeMedia: v.velocidadeMedia ?? null,
+      sentidoNome: perna.sentidoNome ?? undefined, timestamp: v.timestamp,
+      proximaParadaNome: v.proximaParadaNome ?? null,
+      distanciaProximaParadaMetros: v.distanciaProximaParadaMetros ?? null,
+      status: v.status ?? 0, posicaoNaRota: v.posicaoNaRota ?? null,
+      comprimentoRotaMetros: v.comprimentoRotaMetros ?? null,
+      linhaId: v.linhaId, sentidoId: v.sentidoId,
+      padraoOperacionalId: v.padraoOperacionalId, padraoVersaoId: v.padraoVersaoId,
+      proximaOcorrenciaParadaPadraoId: v.proximaOcorrenciaParadaPadraoId,
+      tipoRota: perna.modal, atualizadoEm: v.atualizadoEm,
+      fontePosicao: v.fontePosicao, qualidadePosicao: v.qualidadePosicao,
+    }));
     return { ...linha, posicoes };
-  }), [desenhoRota, dadosParaMapa]);
+  }), [desenhoRota, getVeiculosPorCodigo, estruturasRealtimePorVersao, itinerariosPorId]);
+
+  // Proximidade de cada alternativa agrupada: minutos do veiculo
+  // mais perto do embarque, no tempo real ja assinado acima. Sem
+  // veiculo no sentido, fica fora e o painel ordena pela espera.
+  const proximidadesRota = useMemo(() => {
+    const resultado: Record<string, number> = {};
+    for (const perna of desenhoRota.pernas) {
+      if (!perna.pernaVariavel || !perna.chaveProximidade || !perna.embarque) continue;
+      if (!["onibus", "brt", "vlt", "barca"].includes(perna.modal)) continue;
+      const minutos = proximidadeAoEmbarque(
+        { embarque: { nome: "", ...perna.embarque }, geometria: perna.geometria,
+          geometriaAntesEmbarque: perna.geometriaAntesEmbarque },
+        getVeiculosPorCodigo(perna.codigo));
+      if (minutos != null) resultado[perna.chaveProximidade] = minutos;
+    }
+    return resultado;
+  }, [desenhoRota.pernas, getVeiculosPorCodigo]);
 
   const railVehiclesVisiveis = useMemo(() => {
     const filtros = ferroviariasVisiveis
@@ -1350,7 +1493,27 @@ const Home = () => {
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />}
       {!modoRotas && <View style={{ position: "absolute", top: insets.top + 64, right: 12, zIndex: 20 }}><BotaoReporteFlutuante tamanho={40} /></View>}
-      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas} aoDesenhar={(linhas, pontos, codigos, apenasProximos) => { setDesenhoRota({ linhas, codigos, apenasProximos }); if (linhas.length && pontos.length) mapRef.current?.fitToCoordinates(pontos); }} />}
+      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas}
+        aoAjustarFolha={(altura) => mapRef.current?.definirPaddingInferior(
+          // Teto de 48% da area do mapa: padding maior que a faixa
+          // visivel faz o fitBounds bater no zoom minimo e deslocar
+          // o centro para o oceano (mapa azul vazio).
+          altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
+            (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
+        proximidades={proximidadesRota}
+        aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
+          // Mesmo desenho nao remonta o estado: proximidade nova
+          // nao pode virar ciclo painel -> mapa -> painel.
+          const assinatura = JSON.stringify([apenasProximos,
+            linhas.map((l) => [l.structureKey, l.paradas?.length ?? 0]),
+            pernas.map((p) => [p.modal, p.codigo, p.chaveProximidade ?? "", p.indicePerna ?? -1, p.geometriaAntesEmbarque?.length ?? 0])]);
+          if (assinatura !== assinaturaDesenhoRotaRef.current) {
+            assinaturaDesenhoRotaRef.current = assinatura;
+            setDesenhoRota({ linhas, pernas, apenasProximos });
+          }
+          if (enquadrar && linhas.length && pontos.length)
+            setTimeout(() => mapRef.current?.fitToCoordinates(pontos), 300);
+        }} />}
       {pedidoEscolhaParada && !paradaSelecionada && !buscaAberta && (
         <View style={{ position: "absolute", top: insets.top + 64, left: 12, right: 12,
           zIndex: 21, padding: 12, borderRadius: 16, backgroundColor: cores.fundoPainel,

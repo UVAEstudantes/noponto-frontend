@@ -12,11 +12,22 @@ export interface PontoRota { latitude: number; longitude: number; nome: string }
 export interface LugarBusca extends PontoRota { detalhe?: string | null; tipo?: string | null }
 export interface ParadaRota { id?: string | null; paradaId?: string | null; nome: string; latitude?: number | null; longitude?: number | null; ordem?: number | null }
 export interface PernaRota {
-  linhaCodigo?: string | null; linhaNome?: string | null; sentidoNome?: string | null;
+  linhaCodigo?: string | null; linhaNome?: string | null;
+  linhaNomeExibicao?: string | null; sentidoNome?: string | null;
   modal?: string | null; embarque?: ParadaRota | null; desembarque?: ParadaRota | null;
   paradas?: ParadaRota[]; geometria?: { latitude: number; longitude: number }[];
+  // Trecho da linha antes do embarque, terminando no embarque
+  // (teto ~12 km; vazio quando o embarque e o inicio da linha).
+  // Serve para ver o veiculo vindo, em cinza tracejado.
+  geometriaAntesEmbarque?: { latitude: number; longitude: number }[];
+  // Paradas desse trecho, na ordem ate o embarque (bolinhas cinza
+  // no mapa). Opcional: backend antigo nao manda e o app segue sem.
+  paradasAntesEmbarque?: ParadaRota[];
   tempoViagemMinutos?: number | null; tempoEsperaMinutos?: number | null;
   distanciaViagemMetros?: number | null; tarifa?: number | null;
+  // Linhas equivalentes da mesma perna (mesmo modal, embarque,
+  // desembarque e tarifa), ate 6, vindas do backend.
+  alternativas?: PernaRota[];
 }
 export interface EtapaRota {
   tipo: string; rotulo?: string | null; descricao?: string | null;
@@ -26,7 +37,8 @@ export interface EtapaRota {
 }
 export interface RotaPlanejada {
   tipo?: string | null; baldeacoes?: number | null;
-  linhaCodigo?: string | null; tempoTotalMinutos?: number | null;
+  linhaCodigo?: string | null; linhaNomeExibicao?: string | null;
+  tempoTotalMinutos?: number | null;
   tempoCaminhadaMinutos?: number | null; tempoEsperaMinutos?: number | null;
   tempoViagemMinutos?: number | null; distanciaCaminhadaMetros?: number | null;
   tarifa?: number | null; pernas?: PernaRota[]; etapas?: EtapaRota[];
@@ -34,7 +46,10 @@ export interface RotaPlanejada {
 }
 export interface PedidoRotas {
   origem: PontoRota; destino: PontoRota; modaisPermitidos: ModalRota[];
-  ordenacao: OrdenacaoRotas; maximoBaldeacoes: 0 | 1 | 2;
+  ordenacao: OrdenacaoRotas;
+  // Filtro comum vai ate 2; cadeia de linhas forcadas longa sobe
+  // ate 5 (6 linhas), valendo so quando as forcadas cobrem a rota.
+  maximoBaldeacoes: number;
   linhasForcadas?: string[]; linhasPreferidas?: string[]; limite?: number;
 }
 
@@ -47,11 +62,42 @@ export async function buscarLugares(q: string): Promise<LugarBusca[]> {
       longitude: l.longitude, detalhe: l.detalhe ?? l.endereco ?? null, tipo: l.tipo ?? null }));
 }
 
-const normGeo = (g: any) => Array.isArray(g) ? g.map((p: any) =>
-  Array.isArray(p) ? { latitude: p[1], longitude: p[0] } : p).filter((p: any) => Number.isFinite(p?.latitude)) : g;
+// Backend manda geometria como [latitude, longitude]. A ordem e
+// detectada pelos intervalos do Brasil para nao inverter o par:
+// inverter jogava a latitude para -43, fora do intervalo valido,
+// e o desenho descartava o tracado inteiro (so veiculos apareciam).
+const normPonto = (p: any) => {
+  if (!Array.isArray(p)) return p;
+  const [a, b] = p;
+  const ehLat = (v: any) => Number.isFinite(v) && v >= -35 && v <= 6;
+  const ehLng = (v: any) => Number.isFinite(v) && v >= -75 && v <= -30;
+  if (ehLat(a) && ehLng(b)) return { latitude: a, longitude: b };
+  if (ehLng(a) && ehLat(b)) return { latitude: b, longitude: a };
+  return { latitude: a, longitude: b };
+};
+const normGeo = (g: any) => Array.isArray(g) ? g.map(normPonto)
+  .filter((p: any) => Number.isFinite(p?.latitude) && Number.isFinite(p?.longitude)) : g;
+// Parada antes do embarque pode vir com latitude/longitude ou com
+// coordenadas [latitude, longitude]; normaliza para o primeiro
+// formato e descarta quem nao tem posicao valida.
+const normParadasAntes = (lista: any) => Array.isArray(lista) ? lista
+  .map((p: any) => {
+    if (!p || typeof p !== "object") return null;
+    const coord = Array.isArray(p.coordenadas) ? normPonto(p.coordenadas) : null;
+    const latitude = p.latitude ?? p.lat ?? coord?.latitude ?? null;
+    const longitude = p.longitude ?? p.lng ?? p.lon ?? coord?.longitude ?? null;
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+    return { ...p, id: p.id ?? p.paradaId ?? null,
+      nome: String(p.nome ?? "Parada"), latitude, longitude };
+  }).filter(Boolean) : undefined;
 const normRotas = (rotas: any[]) => (rotas ?? []).map((r) => ({ ...r,
   baldeacoes: r.baldeacoes ?? r.numeroBaldeacoes ?? null, geometria: normGeo(r.geometria),
-  pernas: (r.pernas ?? []).map((p: any) => ({ ...p, geometria: normGeo(p.geometria) })),
+  pernas: (r.pernas ?? []).map((p: any) => ({ ...p, geometria: normGeo(p.geometria),
+    geometriaAntesEmbarque: normGeo(p.geometriaAntesEmbarque),
+    paradasAntesEmbarque: normParadasAntes(p.paradasAntesEmbarque),
+    alternativas: (p.alternativas ?? []).map((a: any) => ({ ...a, geometria: normGeo(a.geometria),
+      geometriaAntesEmbarque: normGeo(a.geometriaAntesEmbarque),
+      paradasAntesEmbarque: normParadasAntes(a.paradasAntesEmbarque) })) })),
   etapas: (r.etapas ?? []).map((e: any) => ({ ...e, rotulo: e.rotulo ?? e.descricao ?? null, geometria: normGeo(e.geometria) })) }));
 
 export async function buscarRotas(pedido: PedidoRotas,

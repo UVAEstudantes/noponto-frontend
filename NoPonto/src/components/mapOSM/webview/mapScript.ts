@@ -36,7 +36,7 @@ export function buildMapWebViewScript(params: {
     "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json";
   return `
 var map,userMarker;
-var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash';
+var linesSourceId='lines-source',linesSolidLayerId='lines-solid',linesDashLayerId='lines-dash',linesSuaveLayerId='lines-suave';
 var trafficSourceId='traffic-source',trafficLayerId='traffic-layer';
 var poiLineSourceId='poi-line-source',poiLineLayerId='poi-line-layer';
 var stopMarkersByKey={},stopCache=[],stopCacheKey='',poiMarker=null,poiDistanceMarker=null,poiMarkers={},poiCache=[];
@@ -973,10 +973,11 @@ function busIcon(color,heading,modal){
   return el;
 }
 
-function stopIcon(color,modal){
+function stopIcon(color,modal,destaque){
   var el=document.createElement('div');
   var isTrain=(modal||'').toLowerCase()==='trem';
-  el.className='stop-marker'+(isTrain?' stop-train':'');
+  el.className='stop-marker'+(isTrain?' stop-train':'')+(destaque?' stop-'+destaque:'');
+  el.dataset.destaque=destaque||'';
   el.innerHTML='<div class="stop-pin" style="--stop-color:'+color+'"><div class="stop-core"></div></div>';
   return el;
 }
@@ -1088,11 +1089,18 @@ function stopHitSizeForZoom(zoom){
   return 18;
 }
 
-function applyStopStyle(el,zoom,modal){
+function applyStopStyle(el,zoom,modal,destaque){
   if(!el)return;
-  el.style.setProperty('--stop-opacity',String(stopOpacityForZoom(zoom,modal)));
-  el.style.setProperty('--stop-scale',String(stopScaleForZoom(zoom,modal)));
-  el.style.setProperty('--stop-hit',stopHitSizeForZoom(zoom)+'px');
+  var opacidade=stopOpacityForZoom(zoom,modal);
+  var escala=stopScaleForZoom(zoom,modal);
+  // Parada da rota planejada nao some no zoom afastado: e o caminho
+  // que a pessoa esta seguindo. Destaques ficam maiores ainda.
+  if(destaque==='antes'){opacidade=Math.max(opacidade,0.85);escala=Math.min(Math.max(escala,0.8),0.9);}
+  else if(destaque==='rota'){opacidade=Math.max(opacidade,0.9);escala=Math.max(escala,1.05);}
+  else if(destaque){opacidade=1;escala=Math.max(escala,1.15);}
+  el.style.setProperty('--stop-opacity',String(opacidade));
+  el.style.setProperty('--stop-scale',String(escala));
+  el.style.setProperty('--stop-hit',Math.max(stopHitSizeForZoom(zoom),destaque?36:0)+'px');
 }
 
 function poiIcon(iconName,color,fundo,selecionado){
@@ -1359,7 +1367,7 @@ function buildPopup(linha,p,vid,heading){
 
 function buildStopPopup(parada,modal){
   var nome=(parada&&parada.nome)?parada.nome:'Parada';
-  var ordem='Ponto de embarque';
+  var ordem=parada&&parada.destaqueRota==='antes'?'Parada antes do embarque':'Ponto de embarque';
   var coresModal={onibus:'#A65D00',brt:'#036A99',trem:'#7E22CE',metro:'#0F766E',vlt:'#BE185D',barca:'#075985'};
   var m=String(modal||'onibus').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
   if(m==='barcas'||m==='ferry')m='barca';
@@ -1383,8 +1391,14 @@ function ensureLayers(){
   }
   if(!map.getSource(linesSourceId)){
     map.addSource(linesSourceId,{type:'geojson',data:emptyGeo()});
+    // Trecho antes do embarque (dash 2): cinza tracejado fino,
+    // embaixo do tracado principal, mas perceptivel: e ele que
+    // mostra de onde o veiculo vem e quao longe ainda esta.
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.55,'line-dasharray':[2,1.6]}});
     map.addLayer({id:linesSolidLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],0],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.65}});
     map.addLayer({id:linesDashLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],1],paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.9,'line-blur':0.2,'line-dasharray':[2.2,1.4]}});
+  }else if(!map.getLayer(linesSuaveLayerId)){
+    map.addLayer({id:linesSuaveLayerId,type:'line',source:linesSourceId,filter:['==',['get','dash'],2],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':['get','color'],'line-width':['get','width'],'line-opacity':0.55,'line-dasharray':[2,1.6]}},linesSolidLayerId);
   }
   if(!map.getSource(poiLineSourceId)){
     map.addSource(poiLineSourceId,{type:'geojson',data:emptyGeo()});
@@ -1448,7 +1462,7 @@ function stopSignature(linhas,darkMode){
   for(var i=0;i<linhas.length;i++){
     var l=linhas[i];
     if(!l||!l.mostrarParadas||!Array.isArray(l.paradas))continue;
-    parts.push((l.nome||'')+':'+l.paradas.length+':'+(l.cor||''));
+    parts.push((l.nome||'')+':'+l.paradas.length+':'+(l.cor||'')+':'+l.paradas.map(function(p){return (p.paradaId||'')+(p.destaqueRota?'/'+p.destaqueRota:'')}).join(','));
   }
   return parts.join('|');
 }
@@ -1469,9 +1483,21 @@ function rebuildStopCache(linhas,darkMode){
       var lat=parseNum(p.latitude),lng=parseNum(p.longitude);
       if(lat===null||lng===null)continue;
       var key=stopKeyFromParada(p,lat,lng);
-      if(!key||seen[key])continue;
-      seen[key]=true;
-      list.push({key:key,parada:p,lat:lat,lng:lng,color:color,modal:l.modal||'onibus'});
+      if(!key)continue;
+      var prioridade={antes:1,rota:2,desembarque:3,embarque:4,troca:5,final:6};
+      // Parada antes do embarque e cinza, nao a cor da linha.
+      var corParada=p.destaqueRota==='antes'?'#6B7280':color;
+      var existente=seen[key];
+      if(existente){
+        // Mesma parada em duas pernas (troca): fica o maior destaque.
+        if((prioridade[p.destaqueRota]||0)>(prioridade[existente.destaque]||0)){
+          existente.destaque=p.destaqueRota;existente.parada=p;existente.color=corParada;existente.modal=l.modal||existente.modal;
+        }
+        continue;
+      }
+      var item={key:key,parada:p,lat:lat,lng:lng,color:corParada,modal:l.modal||'onibus',destaque:p.destaqueRota||null};
+      seen[key]=item;
+      list.push(item);
     }
   }
   stopCache=list;
@@ -1498,12 +1524,17 @@ function updateStopMarkers(){
     var existing=stopMarkersByKey[key];
     if(existing&&existing.marker){
       existing.marker.setLngLat([stop.lng,stop.lat]);
-      if(existing.el)applyStopStyle(existing.el,zoom,stop.modal);
+      if(existing.el&&(existing.el.dataset.destaque||'')!==(stop.destaque||'')){
+        var novo=stopIcon(stop.color,stop.modal,stop.destaque);
+        existing.el.className=novo.className;existing.el.dataset.destaque=stop.destaque||'';
+        existing.el.innerHTML=novo.innerHTML;
+      }
+      if(existing.el)applyStopStyle(existing.el,zoom,stop.modal,stop.destaque);
       visible[key]=true;
       return;
     }
-    var el=stopIcon(stop.color,stop.modal);
-    applyStopStyle(el,zoom,stop.modal);
+    var el=stopIcon(stop.color,stop.modal,stop.destaque);
+    applyStopStyle(el,zoom,stop.modal,stop.destaque);
     var marker=new maplibregl.Marker({element:el,anchor:'center'}).setLngLat([stop.lng,stop.lat]);
     var popup=new maplibregl.Popup({offset:16,closeButton:false,closeOnClick:true}).setHTML(buildStopPopup(stop.parada,stop.modal));
     popup._paradaId=stop.parada&&stop.parada.paradaId;
@@ -1549,10 +1580,10 @@ function updateStopMarkers(){
     var ehAtiva=activeStopParadaId!=null&&s2.parada&&String(s2.parada.paradaId)===String(activeStopParadaId);
     // Zoom out onde a parada ficaria invisivel (opacidade zero): nem cria
     // o marcador. Antes eram dezenas de DOM transparentes disputando frame.
-    if(stopOpacityForZoom(zoom,s2.modal)===0&&!ehTutorial&&!ehAtiva)continue;
+    if(stopOpacityForZoom(zoom,s2.modal)===0&&!ehTutorial&&!ehAtiva&&!s2.destaque)continue;
     var tf=thinFactors[s2.modal];
     if(tf==null){tf=stopThinningFactor(zoom,s2.modal);thinFactors[s2.modal]=tf;}
-    if(tf>1){
+    if(tf>1&&!s2.destaque){
       var h=hashString(String(s2.key));
       if(h%tf!==0&&!ehTutorial&&!ehAtiva)continue;
     }
@@ -1563,7 +1594,8 @@ function updateStopMarkers(){
   // estavel entre movimentos, preservando tutorial e parada ativa.
   var TETO_PARADAS=140;
   if(candidatas.length>TETO_PARADAS){
-    candidatas.sort(function(a,b){return hashString(String(a.key))-hashString(String(b.key))});
+    var peso=function(s){return s.destaque==='antes'?2:s.destaque&&s.destaque!=='rota'?0:s.destaque?1:2};
+    candidatas.sort(function(a,b){return peso(a)-peso(b)||hashString(String(a.key))-hashString(String(b.key))});
     candidatas=candidatas.slice(0,TETO_PARADAS);
   }
   candidatas.forEach(ensureStopMarker);
@@ -1799,6 +1831,9 @@ function setTraffic(show){
 }
 
 function setLineOpacity(dark){
+  if(map&&map.getLayer(linesSuaveLayerId)){
+    map.setPaintProperty(linesSuaveLayerId,'line-opacity',dark?0.65:0.55);
+  }
   if(map&&map.getLayer(linesSolidLayerId)){
     map.setPaintProperty(linesSolidLayerId,'line-opacity',dark?0.85:0.65);
   }
@@ -2494,6 +2529,19 @@ window.updateMap=function(data){
       }
     }else if(Array.isArray(linha.coordenadas)&&linha.coordenadas.length>0){
       segmentos=[linha.coordenadas];
+    }
+
+    // Segmentos suaves nao sao ida/volta: fora de linha.segmentos,
+    // entao nao afetam modoSentido nem o dead reckoning.
+    if(structuralUpdate&&Array.isArray(linha.segmentosSuaves)){
+      linha.segmentosSuaves.forEach(function(seg){
+        if(!Array.isArray(seg)||seg.length<2)return;
+        lineFeatures.push({
+          type:'Feature',
+          geometry:{type:'LineString',coordinates:seg.map(function(c){return[c[1],c[0]]})},
+          properties:{lineId:linha.linhaId,color:'#6B7280',dash:2,width:3}
+        });
+      });
     }
 
     segmentos.forEach(function(seg,idx){

@@ -28,6 +28,14 @@ exigindo APK novo pelo fluxo atual.
 - A versão exibida no app é a do JavaScript e muda com OTA. Quem
   decide se um pacote chega é canal + runtime do APK instalado,
   mostrados no card de atualização em Configurações.
+- A decisão OTA x APK é automática na promoção: o classificador
+  compara o fingerprint Android atual com a baseline do último APK
+  (`NoPonto/scripts/ci/baseline-nativa.json`). Sem mudança nativa,
+  a `main` publica OTA e pula o APK. Com mudança nativa, o PR de
+  promoção precisa de `runtimeVersion` nova e baseline atualizada,
+  a `main` gera o APK e o OTA vai só para a runtime nova, nunca
+  para a runtime do APK antigo. Classificação inconclusiva não
+  publica OTA de produção. Detalhes e comandos em `docs/ci-apk.md`.
 - Canal que nunca recebeu publicação não existe no Expo: o app
   recebe 404 ao verificar e mostra que a atualização rápida ainda
   não foi publicada para o canal. Publicar o primeiro pacote cria o
@@ -49,7 +57,10 @@ Runtime alvo serve para publicar só numa runtime específica, por
 exemplo republicar a release atual para o APK legado sem esperar o
 próximo push na main: canal `production`, mensagem da release e
 runtime alvo `1.8.1-beta`. Sem runtime alvo, production publica na
-runtime principal e na legada compatível.
+runtime principal e, somente quando a classificação for OTA somente
+e a runtime principal continuar `1.8.2-beta`, também na legada
+compatível `1.8.1-beta`. Com mudança nativa, publica só na runtime
+nova.
 
 Na mão, na pasta `NoPonto`, o equivalente é:
 

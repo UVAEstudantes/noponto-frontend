@@ -16,7 +16,11 @@
   (Run workflow, canal development) gera direto, sem aprovacao de
   novo, porque o clique de rodar ja e a decisao.
 - Quando acumular o que vale publicar, PR de promocao `develop` -> `main`
-  com o bump de versao. Push na `main` publica APK de producao no repo
+  com o bump de versao. Antes do merge, o job `classificar-release`
+  do workflow `CI` compara a camada nativa com a baseline do ultimo
+  APK e diz se a promocao e OTA somente ou se precisa de APK. Push
+  na `main` repete a classificacao: OTA somente publica o OTA e pula
+  o APK; mudanca nativa publica APK de producao no repo
   `UVAEstudantes/.github`, onde as releases ja moram: tag `v<versao>`,
   titulo `No Ponto V<versao sem -beta> - Beta`, APK
   `NoPonto-v<versao>.apk` e notas geradas dos commits desde a release
@@ -40,6 +44,63 @@ promocao e a decisao de publicar.
 - `versionCode` e derivado no CI: variavel `NOPONTO_VERSION_CODE_BASE`
   mais o numero da run, sempre crescente. A base precisa ser maior que
   o versionCode do APK ja instalado nos aparelhos.
+
+## Trava OTA x APK
+
+A decisao usa o fingerprint Android do Expo
+(`NoPonto/scripts/ci/classificar-release.cjs`) comparado com
+`NoPonto/scripts/ci/baseline-nativa.json`, que guarda fingerprint,
+runtime e versao do ultimo APK de producao. Bump de versao e
+runtimeVersion textual ficam fora do hash; dependencia nativa,
+plugin, modulo local, permissao, icone, splash e configuracao
+resolvida entram.
+
+- Fingerprint igual e runtime igual: OTA somente. A `main` publica
+  o OTA e o job do APK fica pulado. Nao nasce release nova no repo
+  `UVAEstudantes/.github` e nao ha anuncio de APK para fazer.
+- Fingerprint diferente: APK necessario. O PR de promocao precisa
+  subir a `runtimeVersion` e atualizar a baseline no mesmo PR,
+  rodando na pasta `NoPonto`:
+
+  ```powershell
+  node scripts/ci/classificar-release.cjs --modo atualizar-baseline
+  ```
+
+  Isso grava a baseline como `pendente` para a versao da promocao.
+  Depois que o APK dessa versao for publicado e conferido, marque
+  a baseline como publicada em um PR para a `develop`:
+
+  ```powershell
+  node scripts/ci/classificar-release.cjs --modo marcar-publicada
+  ```
+
+  Enquanto a baseline estiver pendente de uma versao anterior, a
+  proxima promocao fica bloqueada de proposito.
+- Runtime nova sem mudanca nativa, mudanca nativa sem runtime nova
+  ou baseline desatualizada: o PR de promocao falha no job
+  `classificar-release`.
+- Classificacao inconclusiva na `main` nunca vira OTA somente: o
+  workflow `APK` gera o APK pelo caminho seguro e o workflow OTA
+  nao publica production.
+- Forcar APK: Actions -> `APK` -> Run workflow, canal `production`.
+  O run manual gera o APK mesmo se a classificacao disser OTA
+  somente. Nao existe botao para forcar OTA com mudanca nativa.
+- A baseline so muda no PR de promocao para a `main`. PR para a
+  `develop` que mexa na baseline falha, exceto a marcacao de
+  pendente para publicada descrita acima.
+- Limitacao conhecida: o fingerprint usa um `google-services.json`
+  ficticio e fixo para nao depender de secret no PR. Trocar o
+  Firebase real nos secrets nao muda o hash: nesse caso force o APK
+  pelo run manual e atualize a baseline na promocao seguinte.
+  Mudanca em secret de assinatura tambem nao e detectada.
+
+Para conferir a decisao localmente, na pasta `NoPonto` e com as
+dependencias instaladas:
+
+```powershell
+node scripts/ci/classificar-release.cjs --modo relatorio
+pnpm run test:classificar-release
+```
 
 ## Trava de ativacao
 
@@ -193,3 +254,26 @@ esperando. Producao e run manual usam environment sem reviewers
    direto, sem anuncio.
 6. Conferir assinatura e instalacao por cima no aparelho antes de
    anunciar para os usuarios pelo workflow `Anunciar atualizacao`.
+
+## Ativacao da trava OTA x APK
+
+Os arquivos de workflow nao entram por PR automatizado. Depois de
+mergear o PR do classificador na `develop`, substituir os tres
+arquivos existentes abaixo, nesta ordem, primeiro na `develop` e
+depois na `main`. Nenhum deles e arquivo novo.
+
+| Ordem | Branch | Arquivo existente para substituir |
+| --- | --- | --- |
+| 1 | `develop` | `.github/workflows/ci.yml` |
+| 2 | `develop` | `.github/workflows/apk.yml` |
+| 3 | `develop` | `.github/workflows/ota.yml` |
+| 4 | `main` | `.github/workflows/ci.yml` |
+| 5 | `main` | `.github/workflows/apk.yml` |
+| 6 | `main` | `.github/workflows/ota.yml` |
+
+Colar na `develop` antes do merge do classificador quebra o CI,
+porque os workflows novos chamam o script que ainda nao existe na
+branch. Ao colar na `main`, conferir em Actions: o workflow `APK`
+classifica a versao atual como OTA somente e pula o job do APK, e
+o workflow OTA republica a versao atual nas runtimes compativeis.
+A trava so esta ativa na `main` depois dos itens 4 a 6.

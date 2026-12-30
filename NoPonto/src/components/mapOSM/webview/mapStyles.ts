@@ -125,6 +125,22 @@ export const MAP_WEBVIEW_STYLES = `
     .popup-rail-primary{font-size:13px;font-weight:700;color:#1f2937}
     .stop-pin{width:11px;height:11px;border-radius:50%;background:rgba(255,255,255,.9);border:1.5px solid rgba(255,255,255,.85);box-shadow:0 1px 4px rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;position:relative;transform:scale(var(--stop-scale,1));transform-origin:50% 50%;transition:transform .12s ease,opacity .12s ease}
     .stop-core{width:4px;height:4px;border-radius:50%;background:var(--stop-color,#2196F3)}
+    .stop-antes{z-index:12}
+    .stop-antes .stop-pin{width:9px;height:9px;background:#9ca3af;border:1.5px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+    .stop-antes .stop-core{width:3px;height:3px;background:#fff}
+    .stop-antes .stop-pin:after{display:none}
+    .stop-rota{z-index:18}
+    .stop-rota .stop-pin{width:13px;height:13px;background:var(--stop-color,#2196F3);border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.35)}
+    .stop-rota .stop-core{width:4px;height:4px;background:#fff}
+    .stop-embarque,.stop-desembarque,.stop-troca,.stop-final{z-index:24}
+    .stop-embarque .stop-pin,.stop-desembarque .stop-pin,.stop-troca .stop-pin,.stop-final .stop-pin{width:19px;height:19px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+    .stop-embarque .stop-pin{background:#16a34a}
+    .stop-troca .stop-pin{background:#f59e0b}
+    .stop-desembarque .stop-pin,.stop-final .stop-pin{background:#dc2626}
+    .stop-final .stop-pin{width:22px;height:22px}
+    .stop-embarque .stop-core,.stop-desembarque .stop-core,.stop-troca .stop-core,.stop-final .stop-core{width:6px;height:6px;background:#fff}
+    .stop-embarque .stop-pin:after,.stop-desembarque .stop-pin:after,.stop-troca .stop-pin:after,.stop-final .stop-pin:after{width:27px;height:27px;border-width:2px;opacity:.55}
+    .stop-final .stop-pin:after{width:31px;height:31px}
     .stop-pin:after{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;border-radius:50%;border:1px solid var(--stop-color,#2196F3);transform:translate(-50%,-50%);opacity:.25}
     @keyframes iconPulse{0%{transform:translate(-50%,-50%) scale(.8);opacity:.5}70%{transform:translate(-50%,-50%) scale(1.9);opacity:0}100%{opacity:0}}
 
@@ -206,6 +222,8 @@ export const MAP_WEBVIEW_STYLES = `
     #map.dark-mode .stop-pin{background:rgba(15,23,42,.9);border-color:rgba(148,163,184,.45);box-shadow:0 1px 6px rgba(0,0,0,.65)}
     #map.dark-mode .stop-core{background:var(--stop-color,#38bdf8)}
     #map.dark-mode .stop-pin:after{opacity:.18}
+    #map.dark-mode .stop-antes .stop-pin{background:#6b7280;border-color:rgba(255,255,255,.7)}
+    #map.dark-mode .stop-antes .stop-core{background:#fff}
     #map.dark-mode .user-dot{background:#7dd3fc;border-color:rgba(226,232,240,.85);box-shadow:0 0 0 7px rgba(125,211,252,.18),0 2px 10px rgba(0,0,0,.65)}
     #map.dark-mode .user-arrow{border-bottom-color:#7dd3fc;filter:drop-shadow(0 1px 3px rgba(0,0,0,.7))}
   `;

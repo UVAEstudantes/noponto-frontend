@@ -18,6 +18,11 @@ export interface LinhaParaMostrar {
   cor?: string;
   modal?: string;
   segmentos?: [number, number][][];
+  // Trecho antes do embarque da rota: cinza tracejado fino, abaixo
+  // do tracado principal, para ver de onde o veiculo vem e quao
+  // longe esta. Nao entra no enquadramento nem no dead reckoning
+  // (nao e segmento de volta).
+  segmentosSuaves?: [number, number][][];
   coordenadas?: [number, number][];
   paradas?: Parada[];
   paradasPorPadrao?: Record<string, Parada[]>;
