@@ -9,7 +9,8 @@
     "android": "expo start --android --tunnel",
     "ios": "expo start --ios --tunnel",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:classificar-release": "node --test scripts/ci/classificar-release.test.cjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "~55.0.11",
