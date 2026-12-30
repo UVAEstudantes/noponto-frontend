@@ -13,6 +13,10 @@ name: Atualizacao rapida (OTA)
 # 1.8.2 para o APK 1.8.1-beta, runtime alvo 1.8.1-beta).
 # Canal development e preview publicam a partir da develop.
 # Mudanca nativa continua exigindo APK novo pelo workflow APK.
+# No canal production, a classificacao da release roda antes de
+# publicar: OTA somente publica na runtime atual e tambem na legada
+# compativel; mudanca nativa publica so na runtime nova; classificacao
+# inconclusiva ou insegura nao publica nada.
 # Requer o secret EXPO_TOKEN no repositorio.
 # Este arquivo precisa estar na main para aparecer em Actions.
 on:
@@ -46,7 +50,65 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  classificar:
+    if: ${{ (inputs.canal || 'production') == 'production' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ./NoPonto
+    outputs:
+      decisao: ${{ steps.classificar.outputs.decisao || 'inconclusivo' }}
+      nativo_mudou: ${{ steps.classificar.outputs.nativo_mudou || 'true' }}
+      ota_seguro: ${{ steps.classificar.outputs.ota_seguro || 'false' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: NoPonto/pnpm-lock.yaml
+
+      - name: Instala dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Classifica OTA ou APK
+        id: classificar
+        continue-on-error: true
+        run: node scripts/ci/classificar-release.cjs --modo decidir-main
+
+  bloquear-ota-inseguro:
+    needs: classificar
+    if: >-
+      always() && (inputs.canal || 'production') == 'production' &&
+      (needs.classificar.outputs.ota_seguro != 'true' ||
+       needs.classificar.outputs.decisao == 'inconclusivo' ||
+       needs.classificar.outputs.decisao == 'invalido')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Nao publica OTA inseguro
+        run: |
+          echo "Classificacao da release nao autorizou OTA production." >&2
+          echo "Decisao: ${{ needs.classificar.outputs.decisao }}" >&2
+          echo "Confira o job classificar e a baseline nativa." >&2
+          exit 1
+
   ota:
+    needs: classificar
+    if: >-
+      always() &&
+      ((inputs.canal || 'production') != 'production' ||
+       (needs.classificar.outputs.ota_seguro == 'true' &&
+        needs.classificar.outputs.decisao != 'inconclusivo' &&
+        needs.classificar.outputs.decisao != 'invalido'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -56,6 +118,7 @@ jobs:
       CANAL: ${{ inputs.canal || 'production' }}
       MENSAGEM: ${{ inputs.mensagem || github.event.head_commit.message }}
       RUNTIME_ALVO: ${{ inputs.runtime_alvo }}
+      DECISAO_RELEASE: ${{ needs.classificar.outputs.decisao }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,22 +142,16 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           test -n "$EXPO_TOKEN" || { echo "Secret EXPO_TOKEN ausente no repositorio." >&2; exit 1; }
-          if [ -n "$RUNTIME_ALVO" ]; then
-            node -e "
-              const fs = require('node:fs');
-              const alvo = process.env.RUNTIME_ALVO;
-              if (!/^[A-Za-z0-9._-]+$/.test(alvo)) { console.error('Runtime alvo invalida: ' + alvo); process.exit(1); }
-              const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-              app.expo.runtimeVersion = alvo;
-              fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
-            "
+          if [ -n "$RUNTIME_ALVO" ] && \
+             ! printf '%s' "$RUNTIME_ALVO" | grep -Eq '^[A-Za-z0-9._-]+$'; then
+            echo "Runtime alvo invalida: $RUNTIME_ALVO" >&2
+            exit 1
           fi
           versao="$(node -p "require('./app.json').expo.version")"
-          runtime="$(node -p "require('./app.json').expo.runtimeVersion")"
+          runtime_principal="$(node -p "require('./app.json').expo.runtimeVersion")"
           branch="develop"; [ "$CANAL" = "production" ] && branch="main"
-          echo "Publicando canal $CANAL a partir da $branch, versao $versao, runtime $runtime."
-          echo "So recebe quem tem APK com OTA embutido, canal $CANAL e runtime $runtime." >> "$GITHUB_STEP_SUMMARY"
-          echo "Canal: $CANAL | Branch: $branch | Versao: $versao | Runtime: $runtime" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publicando canal $CANAL a partir da $branch, versao $versao, runtime principal $runtime_principal."
+          echo "Canal: $CANAL | Branch: $branch | Versao: $versao | Runtime principal: $runtime_principal | Decisao: ${DECISAO_RELEASE:-manual}" >> "$GITHUB_STEP_SUMMARY"
 
       # O app.config.js de producao exige o google-services.json do
       # Firebase (productionRadar) e o eas update roda expo config
@@ -133,4 +190,29 @@ jobs:
           EXPO_PUBLIC_RADAR_REMOTE_ENABLED: 'true'
           EXPO_PUBLIC_POIS_LINHA_ENABLED: 'true'
           EXPO_PUBLIC_FREQUENCIA_LINHA_ENABLED: 'true'
-        run: npx --yes eas-cli@^18.11.0 update --channel "$CANAL" --message "$MENSAGEM" --platform android --non-interactive
+        run: |
+          runtime_principal="$(node -p "require('./app.json').expo.runtimeVersion")"
+          if [ -n "$RUNTIME_ALVO" ]; then
+            runtimes="$RUNTIME_ALVO"
+          elif [ "$CANAL" = "production" ] && \
+               [ "$DECISAO_RELEASE" = "ota" ] && \
+               [ "$runtime_principal" = "1.8.2-beta" ]; then
+            # APK 1.8.1 com OTA 1.8.2 continua na runtime 1.8.1-beta e
+            # a camada nativa e a mesma: recebe junto enquanto a
+            # runtime principal for 1.8.2-beta.
+            runtimes="$runtime_principal 1.8.1-beta"
+          else
+            runtimes="$runtime_principal"
+          fi
+          for runtime_publicacao in $runtimes; do
+            echo "Publicando OTA canal $CANAL na runtime $runtime_publicacao."
+            RUNTIME_PUBLICACAO="$runtime_publicacao" node -e "
+              const fs = require('node:fs');
+              const app = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+              app.expo.runtimeVersion = process.env.RUNTIME_PUBLICACAO;
+              fs.writeFileSync('app.json', JSON.stringify(app, null, 2) + '\n');
+            "
+            npx --yes eas-cli@^18.11.0 update --channel "$CANAL" \
+              --message "$MENSAGEM" --platform android --non-interactive
+            echo "OTA publicado: canal $CANAL, runtime $runtime_publicacao." >> "$GITHUB_STEP_SUMMARY"
+          done
