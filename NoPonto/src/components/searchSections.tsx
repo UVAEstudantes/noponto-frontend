@@ -10,6 +10,7 @@ import {
   type ParadaProxima,
 } from "@/src/services/searchContext";
 import BotaoFavorito from "@/src/components/botaoFavorito";
+import type { LugarBusca } from "@/src/services/rotasApi";
 import SeloTuristica from "@/src/components/seloTuristica";
 import {
   apresentarIdentidadeLinha,
@@ -32,6 +33,8 @@ interface Props {
   paradasBuscadas?: ParadaProxima[];
   modoEscolhaParada?: boolean;
   onSelectParada?: (parada: ParadaProxima) => void;
+  locais?: LugarBusca[];
+  onSelectLocal?: (local: LugarBusca) => void;
   carregando?: boolean;
   // Termo atual e erro de rede: alimentam o estado vazio sem limpar a lista.
   termo?: string;
@@ -48,7 +51,7 @@ interface Props {
 
 export default function SearchSections({ recentes, resultados, favoritosItens = [],
   paradasProximas = [], paradasBuscadas = [], modoEscolhaParada = false,
-  onSelectParada, carregando = false, termo = "", erro = false,
+  onSelectParada, locais = [], onSelectLocal, carregando = false, termo = "", erro = false,
   onLimpar, onTentarNovamente, onSelect, onSelectionStart, style, maxHeight = 400, embedded = false, favoritos }: Props) {
   const { cores, temaAtual } = useTema();
   const movimentoReduzido = useMovimentoReduzido();
@@ -57,7 +60,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   // sao os resultados, e recentes/favoritos ja vem filtrados pelo termo.
   const paradasVisiveis = termoLimpo ? [] : paradasProximas;
   const total = recentes.length + favoritosItens.length + paradasVisiveis.length
-    + paradasBuscadas.length + resultados.length;
+    + paradasBuscadas.length + resultados.length + locais.length;
   if (!total && !carregando && !termoLimpo) return null;
 
   const cabecalho = (title: string, Icon: typeof Search) => (
@@ -207,6 +210,31 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
   const secaoParadas = secaoDeParadas("Paradas perto de você", paradasVisiveis);
   const secaoParadasBuscadas = secaoDeParadas("Paradas", paradasBuscadas);
 
+  const secaoLocais = locais.length ? (
+    <View>
+      {cabecalho("Locais", MapPin)}
+      {locais.map((local, i) => (
+        <PressablePadrao semEscala key={`${local.nome}-${local.latitude}-${local.longitude}-${i}`}
+          onPressIn={onSelectionStart} onPress={() => onSelectLocal?.(local)}
+          accessibilityRole="button" accessibilityLabel={`Local ${local.nome}`}
+          style={{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 56, flexDirection: "row",
+            alignItems: "center", gap: 11, borderBottomWidth: 1, borderBottomColor: cores.bordaSuave }}>
+          <View style={{ width: 36, height: 36, flexShrink: 0, borderRadius: 11, alignItems: "center",
+            justifyContent: "center", backgroundColor: "#EF44441F" }}>
+            <MapPin size={18} color="#EF4444" />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontSize: 15, fontWeight: "700" }}>{local.nome}</Text>
+            <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>
+              {[local.detalhe, local.tipo].filter(Boolean).join(" · ") || "Ver no mapa"}
+            </Text>
+          </View>
+          <ChevronRight size={17} color={cores.iconeSecundario} />
+        </PressablePadrao>
+      ))}
+    </View>
+  ) : null;
+
   const vazio = !total && !carregando && termoLimpo ? (erro ? (
     <EstadoErro titulo="Não foi possível buscar agora"
       descricao="Verifique sua conexão e tente de novo."
@@ -245,6 +273,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
           abaixo, separados e sem esconder o resultado da busca. */}
       {termoLimpo ? <>
         {secaoParadasBuscadas}
+        {secaoLocais}
         {section("Resultados", resultados, Search)}
         {section("Buscas recentes", recentes, Clock3, true)}
         {section("Favoritos", favoritosItens, Star)}
