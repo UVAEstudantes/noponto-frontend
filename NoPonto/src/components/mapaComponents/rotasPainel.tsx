@@ -144,7 +144,7 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
           posicaoLinha: j - paradasAntes.length, destaqueRota: "antes" as const }))] });
   });
   // Caminhadas como segmentos próprios (origem→embarque, troca, desembarque→destino).
-  (rota.etapas ?? []).filter((e) => e.tipo === "caminhada" && (e.geometria?.length ?? 0) > 1)
+  (rota.etapas ?? []).filter((e) => (e.tipo === "caminhada" || e.tipo === "baldeacao") && (e.geometria?.length ?? 0) > 1)
     .forEach((e, i) => { const geo = e.geometria!.filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
       itens.push({ nome: "Caminhada", cor: "#9CA3AF", segmentos: [geo], coordenadas: geo,
         structureKey: `rota-pe:${i}:${geo.length}`, mostrarParadas: false, paradas: [] }); });
