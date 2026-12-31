@@ -38,6 +38,7 @@ import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
 import RotasPainel, { type PernaDesenho } from "@/src/components/mapaComponents/rotasPainel";
 import { proximidadeAoEmbarque } from "@/src/services/rotasAgrupamento";
+import { buscarLugares, type LugarBusca } from "@/src/services/rotasApi";
 import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
 import type { LinhaParaMostrar } from "@/src/components/mapOSM/types";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -146,6 +147,11 @@ const Home = () => {
     () => linhaFoco ? [linhaFoco] : linhasBaseEfetivas,
     [linhaFoco, linhasBaseEfetivas]);
   const [modoRotas, setModoRotas] = useState(false);
+  // Local escolhido na busca do mapa, antes de ativar Rotas: pino e
+  // card no mapa; tracar rota leva esse destino para o painel.
+  const [localMapa, setLocalMapa] = useState<LugarBusca | null>(null);
+  const [destinoInicialRotas, setDestinoInicialRotas] = useState<LugarBusca | null>(null);
+  const [locaisBuscados, setLocaisBuscados] = useState<LugarBusca[]>([]);
   const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[];
     pernas: PernaDesenho[];
     apenasProximos: boolean }>({ linhas: [], pernas: [], apenasProximos: true });
@@ -379,12 +385,35 @@ const Home = () => {
         if (location?.coords) mapRef.current?.fitToCoordinates([
           { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
           { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
-      } else { assinaturaDesenhoRotaRef.current = "";
+      } else { setDestinoInicialRotas(null); assinaturaDesenhoRotaRef.current = "";
         setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
         mapRef.current?.definirPaddingInferior(0); }
       return !atual;
     });
   }, [fecharBusca, location]);
+  const escolherLocalMapa = useCallback((local: LugarBusca) => {
+    selecionandoBuscaRef.current = true;
+    fecharBusca();
+    setLocalMapa(local);
+    setParadaSelecionada(null); setParadaCard(null);
+    mapRef.current?.fecharCardParada();
+    setTimeout(() => mapRef.current?.focarVeiculo({
+      latitude: local.latitude, longitude: local.longitude, zoom: 16,
+    }), 250);
+    selecionandoBuscaRef.current = false;
+  }, [fecharBusca]);
+  const tracarRotaParaLocal = useCallback(() => {
+    if (!localMapa) return;
+    setDestinoInicialRotas(localMapa);
+    setLocalMapa(null);
+    fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
+    mapRef.current?.limparPois(); mapRef.current?.limparPoi(); mapRef.current?.fecharCardParada();
+    setModoRotas(true);
+  }, [localMapa, fecharBusca]);
+  const buscarOutroLocal = useCallback(() => {
+    setLocalMapa(null);
+    setPedidoFocoBusca((pedido) => pedido + 1);
+  }, []);
   // Callbacks estaveis para o memo da BuscaMapa nao ser anulado a cada
   // tick de GPS/snapshot/relogio que re-renderiza esta tela.
   const interagirTutorial = tutorial.interact;
@@ -427,7 +456,7 @@ const Home = () => {
   const mostrarParadasProximas = buscaAberta && !busca.trim() ? paradasProximas : [];
   const totalContextoBusca = contextoBusca.recentes.length
     + contextoBusca.favoritos.length + contextoBusca.resultados.length
-    + mostrarParadasProximas.length + paradasBuscadas.length;
+    + mostrarParadasProximas.length + paradasBuscadas.length + locaisBuscados.length;
 
   // Paradas perto do usuario so no contexto inicial (busca vazia e aberta).
   const paradasProximasChaveRef = useRef("");
@@ -480,6 +509,18 @@ const Home = () => {
     }, 300);
     return () => { controller.abort(); clearTimeout(id); };
   }, [pedidoEscolhaParada, busca, pedidoBuscaImediata]);
+
+  // Locais na busca do mapa: mesma busca de lugares das Rotas, para
+  // achar o destino antes de ativar o modo Rotas.
+  useEffect(() => {
+    if (pedidoEscolhaParada || busca.trim().length < 2) { setLocaisBuscados([]); return; }
+    let ativo = true;
+    const id = setTimeout(() => {
+      buscarLugares(busca.trim()).then((locais) => { if (ativo) setLocaisBuscados(locais.slice(0, 6)); })
+        .catch(() => { if (ativo) setLocaisBuscados([]); });
+    }, 350);
+    return () => { ativo = false; clearTimeout(id); };
+  }, [busca, pedidoEscolhaParada]);
 
   // Linhas que o usuario observa: selecionadas ativas e favoritas
   // ativas. Parada com alguma delas vem primeiro nos resultados e na
@@ -1476,7 +1517,15 @@ const Home = () => {
         tutorialRequest={tutorial.mapRequest}
         onTutorialEvent={onEventoTutorialMapa}
         location={location}
-        linhasParaMostrar={modoRotas ? linhasRotaComVeiculos : dadosParaMapa}
+        linhasParaMostrar={modoRotas ? linhasRotaComVeiculos : localMapa ? [...dadosParaMapa, {
+          nome: localMapa.nome, cor: "#EF4444", segmentos: [],
+          coordenadas: [[localMapa.latitude, localMapa.longitude]],
+          structureKey: `local-mapa:${localMapa.latitude.toFixed(5)},${localMapa.longitude.toFixed(5)}`,
+          mostrarParadas: true,
+          paradas: [{ paradaId: "local-mapa", nome: localMapa.nome, ordem: 0,
+            latitude: localMapa.latitude, longitude: localMapa.longitude, posicaoLinha: 0,
+            destaqueRota: "final" as const }],
+        }] : dadosParaMapa}
         railVehicles={modoRotas ? [] : railVehiclesVisiveis}
         physicalVehicles={modoRotas ? [] : physicalVehiclesMapa}
         darkMode={temaAtual === "escuro"}
@@ -1500,7 +1549,7 @@ const Home = () => {
           // o centro para o oceano (mapa azul vazio).
           altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
             (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
-        proximidades={proximidadesRota}
+        proximidades={proximidadesRota} destinoInicial={destinoInicialRotas}
         aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
           // Mesmo desenho nao remonta o estado: proximidade nova
           // nao pode virar ciclo painel -> mapa -> painel.
@@ -1578,6 +1627,8 @@ const Home = () => {
                 });
                 selecionandoBuscaRef.current = false;
               }}
+              locais={pedidoEscolhaParada ? [] : locaisBuscados}
+              onSelectLocal={escolherLocalMapa}
               resultados={contextoBusca.resultados}
               carregando={carregandoBusca || carregandoParadasBuscadas}
               termo={busca} erro={erroBusca || erroParadasBuscadas} onTentarNovamente={confirmarBusca}
@@ -1616,6 +1667,40 @@ const Home = () => {
             Escolha até 10 favoritas para o mapa · {favoritasNoMapa.length}/10 visíveis
           </Text>
         </Pressable>}
+      {!modoRotas && localMapa && !buscaAberta && (
+        <View style={{ position: "absolute", left: 12, right: 12, zIndex: 22,
+          bottom: alturaTotalNavBar(insets.bottom) + 12, padding: 14, borderRadius: 18,
+          backgroundColor: cores.fundoCard, shadowColor: "#000", shadowOpacity: 0.16,
+          shadowRadius: 14, elevation: 10, gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={2} style={{ color: cores.textoPrimario, fontSize: 17, fontWeight: "800" }}>{localMapa.nome}</Text>
+              <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13 }}>
+                {[localMapa.detalhe, localMapa.tipo].filter(Boolean).join(" · ") || "Local no mapa"}
+              </Text>
+            </View>
+            <Pressable onPress={() => setLocalMapa(null)} accessibilityRole="button"
+              accessibilityLabel="Fechar local" style={{ minWidth: 44, minHeight: 44,
+              alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ color: cores.textoSecundario, fontSize: 20 }}>×</Text>
+            </Pressable>
+          </View>
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Pressable onPress={tracarRotaParaLocal} accessibilityRole="button"
+              accessibilityLabel={`Traçar rota para ${localMapa.nome}`}
+              style={{ flex: 1, minHeight: 50, borderRadius: 14, alignItems: "center",
+                justifyContent: "center", backgroundColor: cores.textoPrimario }}>
+              <Text style={{ color: cores.fundoCard, fontSize: 15, fontWeight: "800" }}>Traçar rota</Text>
+            </Pressable>
+            <Pressable onPress={buscarOutroLocal} accessibilityRole="button"
+              accessibilityLabel="Buscar outro local"
+              style={{ flex: 1, minHeight: 50, borderRadius: 14, alignItems: "center",
+                justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+              <Text style={{ color: cores.textoPrimario, fontSize: 15, fontWeight: "800" }}>Outro local</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
       {!linhaFoco && <MapControls
         radarBottom={radarControlsBottom}
         lateralidade={preferenciaLateralidade}

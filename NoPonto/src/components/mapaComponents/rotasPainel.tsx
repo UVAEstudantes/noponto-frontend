@@ -188,17 +188,18 @@ interface Props {
   // Minutos do veiculo mais perto do embarque, por alternativa
   // (chaveAlternativa: rota:perna:codigo).
   proximidades?: Record<string, number>;
+  destinoInicial?: LugarBusca | null;
 }
 
 type Tela = "busca" | "filtros" | "resultados" | "detalhes";
 
-export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha, proximidades }: Props) {
+export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha, proximidades, destinoInicial }: Props) {
   const { cores } = useTema(); const insets = useSafeAreaInsets();
   const [tela, setTela] = useState<Tela>("busca");
   const [voltaFiltros, setVoltaFiltros] = useState<"busca" | "resultados">("busca");
   const [origem, setOrigem] = useState<LugarBusca | null>(null);
-  const [destino, setDestino] = useState<LugarBusca | null>(null);
-  const [texto, setTexto] = useState({ origem: "", destino: "" });
+  const [destino, setDestino] = useState<LugarBusca | null>(destinoInicial ?? null);
+  const [texto, setTexto] = useState({ origem: "", destino: destinoInicial?.nome ?? "" });
   const [campo, setCampo] = useState<"origem" | "destino" | null>(null);
   const [sugestoes, setSugestoes] = useState<LugarBusca[]>([]);
   const [salvos, setSalvos] = useState<EnderecoSalvo[]>([]);
