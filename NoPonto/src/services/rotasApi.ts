@@ -100,9 +100,31 @@ const normRotas = (rotas: any[]) => (rotas ?? []).map((r) => ({ ...r,
       paradasAntesEmbarque: normParadasAntes(a.paradasAntesEmbarque) })) })),
   etapas: (r.etapas ?? []).map((e: any) => ({ ...e, rotulo: e.rotulo ?? e.descricao ?? null, geometria: normGeo(e.geometria) })) }));
 
-export async function buscarRotas(pedido: PedidoRotas,
+// Lugar salvo como "UVA" cai no meio do campus e a caminhada
+// final vira reta ate la, sem entrada nem passarela. Perto do
+// campus, UVA/Veiga vira a porta da Rua Ibituruna, 108 antes
+// do pedido, igual a busca de lugares ja devolve.
+const ENTRADA_VEIGA = { latitude: -22.911929, longitude: -43.221592 };
+export function pontoParaPedido(ponto: PontoRota): PontoRota {
+  const nome = ponto.nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  const ehVeiga = nome.includes("veiga de almeida")
+    || nome.split(/[^a-z0-9]+/).includes("uva");
+  if (!ehVeiga) return ponto;
+  const kx = 111320 * Math.cos(ponto.latitude * Math.PI / 180);
+  const distancia = Math.hypot(
+    (ponto.longitude - ENTRADA_VEIGA.longitude) * kx,
+    (ponto.latitude - ENTRADA_VEIGA.latitude) * 110540);
+  if (distancia > 1500) return ponto;
+  return { nome: "Universidade Veiga de Almeida", ...ENTRADA_VEIGA };
+}
+
+export async function buscarRotas(pedidoOriginal: PedidoRotas,
   aoParcial?: (rotas: RotaPlanejada[], mapeando: boolean) => void,
 ): Promise<{ rotas: RotaPlanejada[]; motivoSemRota?: string | null }> {
+  const pedido = { ...pedidoOriginal,
+    origem: pontoParaPedido(pedidoOriginal.origem),
+    destino: pontoParaPedido(pedidoOriginal.destino) };
   // Progressivo quando o runtime suporta leitura em fluxo; senão, JSON único.
   try {
     const { gateway } = await import("./gateway");
