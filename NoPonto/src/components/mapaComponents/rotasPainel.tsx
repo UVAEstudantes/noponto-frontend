@@ -146,8 +146,13 @@ export function desenhoDaRota(rota: RotaPlanejada | null, origem: PontoRota | nu
   // Caminhadas como segmentos próprios (origem→embarque, troca, desembarque→destino).
   (rota.etapas ?? []).filter((e) => (e.tipo === "caminhada" || e.tipo === "baldeacao") && (e.geometria?.length ?? 0) > 1)
     .forEach((e, i) => { const geo = e.geometria!.filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
+      // Chave com as pontas: so indice+tamanho reaproveitava
+      // o desenho anterior quando a geometria nova tinha o
+      // mesmo numero de pontos (reta velha no lugar do
+      // caminho real da etapa).
       itens.push({ nome: "Caminhada", cor: "#9CA3AF", segmentos: [geo], coordenadas: geo,
-        structureKey: `rota-pe:${i}:${geo.length}`, mostrarParadas: false, paradas: [] }); });
+        structureKey: `rota-pe:${i}:${geo.length}:${geo[0]?.[0].toFixed(5)},${geo[0]?.[1].toFixed(5)}:${geo[geo.length - 1]?.[0].toFixed(5)},${geo[geo.length - 1]?.[1].toFixed(5)}`,
+        mostrarParadas: false, paradas: [] }); });
   if (!itens.length && (rota.geometria?.length ?? 0) > 1) {
     const geo = rota.geometria!.filter((p) => coordenadaValida(p.latitude, p.longitude)).map((p) => [p.latitude, p.longitude] as [number, number]);
     itens.push({ nome: nomeLinhaLegivel(rota.linhaCodigo), cor: identidadeModalMapa(rota.pernas?.[0]?.modal).cor,
