@@ -32,6 +32,11 @@ import {
   escolherParadaObservadaLinha,
   type ParadaRadar,
 } from "@/src/services/radarParada";
+import {
+  agruparOpcoesSentido,
+  opcaoSentidoDoPercurso,
+  type OpcaoEmbarqueLinha,
+} from "@/src/services/opcoesSentidoLinha";
 import { useConsultaEventosParada } from "@/src/hooks/useConsultaEventosParada";
 import type { LinhaSelecionadaInfo } from "@/src/hooks/useMobilidadeRio";
 import SearchSections from "@/src/components/searchSections";
@@ -1055,41 +1060,16 @@ const Linhas = () => {
     null,
   );
 
-  // O rótulo é apresentação; cada opção preserva a identidade da versão V2.
-  const opcoesPercurso = useMemo(() => {
-    const nomeCurto = (nome: string) => nome.split("/")
-      .map((parte) => parte.split("::")[0].trim()).filter(Boolean).join(" / ");
-    const padroes = itinerario?.padroesV2 ?? [];
-    // A mesma versao pode vir repetida na lista; a identidade da opcao e
-    // versao + sentido. Repeticao exata sai, sentido diferente fica.
-    const vistos = new Set<string>();
-    const padroesUnicos = padroes.filter((padrao) => {
-      const identidade = `${padrao.padraoVersaoId}::${padrao.sentidoId}`;
-      if (vistos.has(identidade)) return false;
-      vistos.add(identidade);
-      return true;
-    });
-    const opcoes = padroesUnicos.map((padrao) => ({
-      value: `${padrao.padraoVersaoId}::${padrao.sentidoId}`,
-      padraoVersaoId: padrao.padraoVersaoId,
-      sentidoId: padrao.sentidoId,
-      label: nomeCurto(padrao.rotulo) || nomeCurto(padrao.sentidoNome),
-      destino: nomeCurto(padrao.sentidoNome),
-      plataforma: padrao.sentidoNome.match(/::\s*(Plat(?:aforma)?\.?\s*[^/:]+)/i)?.[1]?.trim(),
-    }));
-    const diferenciadas = opcoes.map((opcao) => {
-      if (opcoes.filter((item) => item.label === opcao.label).length === 1) return opcao;
-      const detalhes = [opcao.destino !== opcao.label ? opcao.destino : null, opcao.plataforma]
-        .filter(Boolean).join(" · ");
-      return { ...opcao, label: detalhes ? `${opcao.label} · ${detalhes}` : opcao.label };
-    });
-    return diferenciadas.map((opcao, index) => {
-      const iguais = diferenciadas.filter((item) => item.label === opcao.label);
-      // Não descarta padrões com nomes iguais, nem seleciona um deles automaticamente.
-      const ordem = diferenciadas.slice(0, index + 1).filter((item) => item.label === opcao.label).length;
-      return { ...opcao, label: iguais.length > 1 ? `${opcao.label} (variação ${ordem})` : opcao.label };
-    });
-  }, [itinerario]);
+  // Sentido e ida ou volta: padrao que so muda a plataforma de
+  // embarque (BRT 22, A16 ou A18) vira detalhe dentro do sentido,
+  // nao outra opcao igual na lista. A variante escolhida continua
+  // sendo a versao V2 que alimenta paradas, veiculos e grade.
+  const opcoesSentido = useMemo(
+    () => agruparOpcoesSentido(itinerario?.padroesV2 ?? []),
+    [itinerario],
+  );
+  const percursoEscolhido = opcaoSentidoDoPercurso(
+    opcoesSentido, padraoVersaoSelecionado, sentidoSelecionado);
   const padraoSelecionado = itinerario?.padroesV2?.find((padrao) =>
     padrao.padraoVersaoId === padraoVersaoSelecionado && padrao.sentidoId === sentidoSelecionado);
 
@@ -1765,6 +1745,17 @@ const Linhas = () => {
     containerH.value = withSpring(MIN_H);
   }, [poiSelecionado, paradaPoi, containerH, MIN_H]);
 
+  // Trocar de sentido ou so de plataforma de embarque cai aqui: a
+  // variante escolhida e a versao V2 que a tela inteira segue.
+  const selecionarEmbarque = (embarque: OpcaoEmbarqueLinha) => {
+    setSentidoSelecionado(embarque.sentidoId);
+    setPadraoVersaoSelecionado(embarque.padraoVersaoId);
+    setPoisResposta(POIS_VAZIO);
+    setPoiSelecionado(null);
+    setParadaPoi(null);
+    mapRef.current?.limparPoi();
+  };
+
   const scrollRef = useRef<FlatList>(null);
   const aoMapaPronto = useCallback(() => setMapaPronto(true), []);
   const aoTocarParadaMapa = useCallback((parada: Parada) => {
@@ -1937,38 +1928,71 @@ const Linhas = () => {
                 </View>
 
                 <EstadoFavoritos {...favoritos} />
-                {/* Uma escolha associa sentido e versão do padrão operacional V2. */}
+                {/* Sentido e ida ou volta; plataforma de embarque
+                    e detalhe dentro do sentido, nos chips abaixo. */}
                 {linhaSelecionada && (
                   <View style={{ marginTop: 16 }}>
                     <Select
-                      key={`percurso-${linhaSelecionada.linha.id}`}
+                      key={`sentido-${linhaSelecionada.linha.id}`}
                       placeholder={
-                        estadoPercurso?.estado === "erro" ? "Percursos temporariamente indisponíveis"
-                          : !estadoPercurso || estadoPercurso.estado === "carregando" ? "Carregando percursos…"
-                          : opcoesPercurso.length === 0 ? "Nenhum percurso publicado"
-                          : "Selecione o percurso"
+                        estadoPercurso?.estado === "erro" ? "Sentidos temporariamente indisponíveis"
+                          : !estadoPercurso || estadoPercurso.estado === "carregando" ? "Carregando sentidos…"
+                          : opcoesSentido.length === 0 ? "Nenhum sentido publicado"
+                          : "Selecione o sentido"
                       }
                       className="!w-[90%] self-center"
-                      options={opcoesPercurso}
-                      value={padraoVersaoSelecionado && sentidoSelecionado
-                        ? `${padraoVersaoSelecionado}::${sentidoSelecionado}` : null}
+                      options={opcoesSentido}
+                      value={percursoEscolhido?.sentido.value ?? null}
                       onChange={(identidade) => {
-                        const percurso = opcoesPercurso.find((item) => item.value === identidade);
-                        if (!percurso) return;
-                        setSentidoSelecionado(percurso.sentidoId);
-                        setPadraoVersaoSelecionado(percurso.padraoVersaoId);
-                        setPoisResposta(POIS_VAZIO);
-                        setPoiSelecionado(null);
-                        setParadaPoi(null);
-                        mapRef.current?.limparPoi();
+                        const sentido = opcoesSentido.find((item) => item.value === identidade);
+                        if (!sentido) return;
+                        // Reescolher o mesmo sentido mantem o embarque
+                        // ja escolhido; sentido novo comeca no
+                        // primeiro embarque e o detalhe fica nos chips.
+                        const embarque = percursoEscolhido?.sentido.value === sentido.value
+                          ? percursoEscolhido.embarque
+                          : sentido.embarques[0];
+                        if (embarque) selecionarEmbarque(embarque);
                       }}
                     />
+                    {percursoEscolhido && percursoEscolhido.sentido.embarques.length > 1 && (
+                      <View style={{ width: "90%", alignSelf: "center", marginTop: 10,
+                        flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
+                          {percursoEscolhido.sentido.embarqueTitulo}
+                        </Text>
+                        {percursoEscolhido.sentido.embarques.map((embarque) => {
+                          const ativa = embarque.value === percursoEscolhido.embarque.value;
+                          return (
+                            <PressablePadrao
+                              key={embarque.value}
+                              onPress={() => selecionarEmbarque(embarque)}
+                              accessibilityRole="radio"
+                              accessibilityLabel={`${percursoEscolhido.sentido.embarqueTitulo}: ${embarque.label}`}
+                              accessibilityState={{ selected: ativa }}
+                              style={({ pressed }) => ({
+                                minHeight: 44, paddingHorizontal: 12, paddingVertical: 8,
+                                borderRadius: 999, borderWidth: 1, justifyContent: "center",
+                                borderColor: ativa ? cores.fundoPrimario : cores.borda,
+                                backgroundColor: ativa ? cores.fundoPrimario : cores.fundoCard,
+                                opacity: pressed ? 0.75 : 1,
+                              })}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: "700",
+                                color: ativa ? cores.textoSobrePrimario : cores.textoPrimario }}>
+                                {embarque.label}
+                              </Text>
+                            </PressablePadrao>
+                          );
+                        })}
+                      </View>
+                    )}
                     {estadoPercurso?.estado === "erro" && <Pressable accessibilityRole="button"
                       onPress={() => {
                         if (modalAtual) void garantirItinerario(linhaSelecionada.linha.id,
                           linhaSelecionada.linha.codigo || linhaSelecionada.linha.nome, modalAtual, true);
                       }} style={{ minHeight: 44, width: "90%", alignSelf: "center", justifyContent: "center" }}>
-                      <Text style={{ fontSize: 12, color: cores.textoPrimario }}>Tentar carregar percursos novamente</Text>
+                      <Text style={{ fontSize: 12, color: cores.textoPrimario }}>Tentar carregar sentidos novamente</Text>
                     </Pressable>}
                   </View>
                 )}
@@ -2004,12 +2028,14 @@ const Linhas = () => {
                     <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                         <Text numberOfLines={2} style={{ flexShrink: 1, fontWeight: "700", fontSize: 15, color: cores.textoPrimario }}>
-                          {opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label}
+                          {percursoEscolhido?.sentido.label}
                         </Text>
                         {apresentarIdentidadeLinha({ ...linhaSelecionada.linha, modal: modalAtual }).turistica && <SeloTuristica />}
                       </View>
                       <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
-                        Sentido selecionado
+                        {percursoEscolhido && percursoEscolhido.sentido.embarques.length > 1
+                          ? `${percursoEscolhido.sentido.embarqueTitulo}: ${percursoEscolhido.embarque.label}`
+                          : "Sentido selecionado"}
                       </Text>
                     </View>
                   </View>
@@ -2174,7 +2200,7 @@ const Linhas = () => {
           linhaNome: linhaSelecionada?.linha.nome || undefined,
           paradaId: paradaAtual?.paradaId,
           paradaNome: paradaAtual?.nome,
-          sentido: opcoesPercurso.find((percurso) => percurso.padraoVersaoId === padraoVersaoSelecionado && percurso.sentidoId === sentidoSelecionado)?.label,
+          sentido: percursoEscolhido ? `${percursoEscolhido.sentido.label} · ${percursoEscolhido.embarque.label}` : undefined,
         }}
       />
 
