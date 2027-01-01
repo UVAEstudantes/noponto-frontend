@@ -62,6 +62,7 @@ export async function buscarLinhasDto(
     consorcio: linha.consorcio,
     terminalA: linha.terminalA,
     terminalB: linha.terminalB,
+    apelidos: linha.apelidos ?? [],
   }));
 }
 

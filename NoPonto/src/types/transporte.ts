@@ -74,6 +74,7 @@ export interface LinhaSimplesDto {
   consorcio?: string | null;
   terminalA?: string | null;
   terminalB?: string | null;
+  apelidos?: string[];
 }
 
 export type LinhasResponse = PaginatedResponse<LinhaSimplesDto>;

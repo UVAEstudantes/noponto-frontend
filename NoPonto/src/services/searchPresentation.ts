@@ -76,7 +76,8 @@ export function nomeFinalBarca(codigo: string, nome: string): string {
       .replace(/[-_]+/g, " ").trim() || codigo.trim());
 }
 export interface LinhaBuscaFonte { codigo: string; nome: string; tipoRota?: string | null;
-  modal?: string | null; terminalA?: string | null; terminalB?: string | null }
+  modal?: string | null; terminalA?: string | null; terminalB?: string | null;
+  apelidos?: string[] }
 
 const CORES_LINHAS: Record<string, Record<string, string>> = {
   metro: { "1": "Azul", "2": "Verde", "4": "Amarela" },
@@ -134,7 +135,9 @@ export function apresentarLinhaBusca(
               )
           : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
-  const displaySubtitle = categoria === "trem"
+  const apelidos = (linha.apelidos ?? []).filter(Boolean);
+  const subtituloApelidos = apelidos.length ? `antes ${apelidos.join(" · ")}` : "";
+  const displaySubtitleBase = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
     : categoria === "vlt" ? "VLT"
@@ -144,12 +147,15 @@ export function apresentarLinhaBusca(
         ? "BRT"
         : ""
       : raw;
+  const displaySubtitle = subtituloApelidos
+    ? displaySubtitleBase ? `${displaySubtitleBase} · ${subtituloApelidos}` : subtituloApelidos
+    : displaySubtitleBase;
   return {
     displayName,
     displaySubtitle,
     turistica,
     // "turistica" e "costa verde" tambem acham a linha na busca.
-    searchTokens: [...new Set([displayName, displaySubtitle, raw, linha.codigo,
+    searchTokens: [...new Set([displayName, displaySubtitle, raw, linha.codigo, ...apelidos,
       ...(turistica ? ["Turística", "Costa Verde"] : [])]
       .map(normalizarBusca).filter(Boolean))],
   };
