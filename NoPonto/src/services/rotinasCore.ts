@@ -10,15 +10,45 @@ export interface PontoRotina {
   tipo?: string | null;
 }
 
+// Como o percurso guiado avisa: clima so quando ha chuva, nunca
+// ou tudo (chuva, sol forte e calor); descida so na parada de
+// descer ou ja tres paradas antes.
+export type AvisoClimaRotina = "chuva" | "nunca" | "tudo";
+export type AvisoDescerRotina = "descida" | "tresAntes";
+// Voz do percurso: desligada, so veiculos proximos do embarque,
+// so descida e chegada, so problemas da rota, guia completo
+// (pegar onde, descer onde, proximo trecho) ou tudo.
+export type VozPercursoRotina =
+  | "desligada" | "veiculos" | "descida" | "problemas" | "guia" | "tudo";
+
 export interface RotinaRota {
   id: string;
   nome: string;
   origem: PontoRotina;
   destino: PontoRotina;
+  // Saida planejada. Quando chegadaAlvoLocal existe, ela manda e a
+  // saida vira calculo (alvo - tempo da rota - margem); horaLocal
+  // fica como a ultima saida conhecida, para card e compatibilidade.
   horaLocal: string;
+  chegadaAlvoLocal?: string | null;
+  margemMinutos?: number;
+  clima?: AvisoClimaRotina;
+  avisoDescer?: AvisoDescerRotina;
+  voz?: boolean;
+  vozModo?: VozPercursoRotina;
+  notificacao?: boolean;
   dias: number[];
   ativa: boolean;
 }
+
+export const ROTINA_PADRAO = {
+  margemMinutos: 5,
+  clima: "chuva" as AvisoClimaRotina,
+  avisoDescer: "tresAntes" as AvisoDescerRotina,
+  voz: false,
+  vozModo: "desligada" as VozPercursoRotina,
+  notificacao: true,
+};
 
 function pontoValido(valor: unknown): PontoRotina | null {
   if (!valor || typeof valor !== "object") return null;
@@ -53,10 +83,11 @@ export function normalizarRotina(valor: unknown): RotinaRota | null {
   const origem = pontoValido(bruto.origem);
   const destino = pontoValido(bruto.destino);
   if (!origem || !destino) return null;
-  const horaLocal =
-    typeof bruto.horaLocal === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(bruto.horaLocal)
-      ? bruto.horaLocal
-      : "08:00";
+  const horaValida = (valor: unknown) =>
+    typeof valor === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(valor)
+      ? valor : null;
+  const horaLocal = horaValida(bruto.horaLocal) ?? "08:00";
+  const margem = Number(bruto.margemMinutos);
   const dias = Array.isArray(bruto.dias)
     ? [...new Set(bruto.dias.filter(
         (dia): dia is number =>
@@ -73,6 +104,22 @@ export function normalizarRotina(valor: unknown): RotinaRota | null {
     origem,
     destino,
     horaLocal,
+    chegadaAlvoLocal: horaValida(bruto.chegadaAlvoLocal),
+    margemMinutos: Number.isFinite(margem)
+      ? Math.max(0, Math.min(60, Math.round(margem)))
+      : ROTINA_PADRAO.margemMinutos,
+    clima: bruto.clima === "nunca" || bruto.clima === "tudo"
+      ? bruto.clima : ROTINA_PADRAO.clima,
+    avisoDescer: bruto.avisoDescer === "descida"
+      ? "descida" : ROTINA_PADRAO.avisoDescer,
+    voz: bruto.voz === true
+      || (bruto.vozModo != null && bruto.vozModo !== "desligada"),
+    vozModo: bruto.vozModo === "veiculos" || bruto.vozModo === "descida"
+      || bruto.vozModo === "problemas" || bruto.vozModo === "guia"
+      || bruto.vozModo === "tudo"
+      ? bruto.vozModo
+      : bruto.voz === true ? "tudo" : "desligada",
+    notificacao: bruto.notificacao !== false,
     dias: dias.length ? dias : [1, 2, 3, 4, 5],
     ativa: bruto.ativa !== false,
   };

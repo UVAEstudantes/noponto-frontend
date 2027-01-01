@@ -38,6 +38,7 @@ import BuscaMapa from "@/src/components/mapaComponents/buscaMapa";
 import MapControls from "@/src/components/mapaComponents/mapControls";
 import RotasPainel, { type PernaDesenho } from "@/src/components/mapaComponents/rotasPainel";
 import { proximidadeAoEmbarque } from "@/src/services/rotasAgrupamento";
+import { selecionarVeiculosProximos } from "@/src/services/percursoCore";
 import { buscarLugares, type LugarBusca } from "@/src/services/rotasApi";
 import {
   assinarAberturaRotas, consumirPedidoRotas, type PedidoRotasMapa,
@@ -1279,9 +1280,10 @@ const Home = () => {
       // Foco em quem vem: ordena pelo que falta ao longo do
       // tracado (antes + principal) ate o embarque. Quem ainda
       // nao passou vem primeiro; quem ja passou, depois, do mais
-      // perto do embarque para o mais longe. Corta em 3.
+      // perto do embarque para o mais longe. Mostra 3 vindo, ate
+      // 5 quando mais estao perto do embarque, e so 2 passados.
       const posEmbarque = projetarNoTracado(embarque.latitude, embarque.longitude)?.posicao ?? 0;
-      veiculos = veiculos.map((v) => {
+      const ordenados = veiculos.map((v) => {
         const proj = projetarNoTracado(Number(v.latitude), Number(v.longitude));
         return { v, falta: proj ? posEmbarque - proj.posicao : Number.POSITIVE_INFINITY,
           reta: Math.hypot(Number(v.latitude) - embarque.latitude,
@@ -1291,7 +1293,8 @@ const Home = () => {
         if (grupoA !== grupoB) return grupoA - grupoB;
         const ordem = grupoA === 0 ? a.falta - b.falta : b.falta - a.falta;
         return ordem || a.reta - b.reta;
-      }).slice(0, 3).map((item) => item.v);
+      });
+      veiculos = selecionarVeiculosProximos(ordenados).map((item) => item.v);
     }
     const posicoes = veiculos.map((v) => ({
       id: v.id, idVisual: v.idVisual, presencaEstado: v.presencaEstado,

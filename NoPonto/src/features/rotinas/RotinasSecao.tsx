@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { MapPin, Pencil, Play, Plus, Trash2 } from "lucide-react-native";
+import { BellRing, History, MapPin, Pencil, Play, Plus, Trash2 } from "lucide-react-native";
 import { useTema } from "../../hooks/useTema";
 import PressablePadrao from "../../components/ui/PressablePadrao";
 import Interruptor from "../../components/ui/Interruptor";
@@ -16,6 +16,10 @@ import {
   solicitarAberturaRotas,
   type RotinaRota,
 } from "../../services/rotinas";
+import {
+  assinarHistoricoViagens, carregarHistoricoViagens,
+  type RegistroViagem,
+} from "../../services/percurso";
 
 // Suas rotinas na mesma tela e no mesmo desenho dos cards do Radar
 // Programado: horario grande, dias e interruptor. A diferenca e o
@@ -30,6 +34,7 @@ export default function RotinasSecao() {
   const [seletorHora, setSeletorHora] = useState(false);
   const [excluirId, setExcluirId] = useState<string | null>(null);
   const [erro, setErro] = useState("");
+  const [historico, setHistorico] = useState<RegistroViagem[]>([]);
 
   useEffect(() => {
     const desassinar = assinarRotinas((rotinas) => {
@@ -40,7 +45,9 @@ export default function RotinasSecao() {
       setLista(rotinas);
       setCarregada(true);
     });
-    return desassinar;
+    const desassinarHistorico = assinarHistoricoViagens(setHistorico);
+    void carregarHistoricoViagens().then(setHistorico);
+    return () => { desassinar(); desassinarHistorico(); };
   }, []);
 
   // Criar rotina comeca no mapa em modo rotas: la a pessoa escolhe
@@ -131,6 +138,38 @@ export default function RotinasSecao() {
     </View>
   );
 
+  const segmento = (
+    rotulo: string,
+    opcoes: { id: string; rotulo: string }[],
+    valor: string,
+    aoEscolher: (id: string) => void,
+  ) => (
+    <View style={{ gap: 7 }}>
+      <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>
+        {rotulo.toUpperCase()}
+      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+        {opcoes.map((opcao) => {
+          const ativa = opcao.id === valor;
+          return (
+            <PressablePadrao key={opcao.id} accessibilityRole="button"
+              accessibilityLabel={`${rotulo}: ${opcao.rotulo}`}
+              accessibilityState={{ selected: ativa }}
+              onPress={() => aoEscolher(opcao.id)}
+              style={{ flexGrow: 1, flexBasis: "30%", minHeight: 44, borderRadius: 999,
+                alignItems: "center", justifyContent: "center", paddingHorizontal: 8,
+                backgroundColor: ativa ? "#FFC107" : cores.fundoSecundario }}>
+              <Text style={{ fontSize: 12.5, fontWeight: "800", textAlign: "center",
+                color: ativa ? "#302600" : cores.textoPrimario }}>
+                {opcao.rotulo}
+              </Text>
+            </PressablePadrao>
+          );
+        })}
+      </View>
+    </View>
+  );
+
   const formulario = (rotina: RotinaRota) => (
     <View style={{ gap: 12 }}>
       <View style={{ gap: 6 }}>
@@ -153,7 +192,7 @@ export default function RotinasSecao() {
       </View>
       <PressablePadrao
         accessibilityRole="button"
-        accessibilityLabel={`Horário da rotina: ${rotina.horaLocal}`}
+        accessibilityLabel={`${rotina.chegadaAlvoLocal ? "Chegar até" : "Sair às"} ${rotina.chegadaAlvoLocal ?? rotina.horaLocal}`}
         onPress={() => setSeletorHora(true)}
         style={{
           minHeight: 56, borderRadius: 14, borderWidth: 1,
@@ -163,10 +202,10 @@ export default function RotinasSecao() {
       >
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "700", letterSpacing: 0.6 }}>
-            SAIR ÀS
+            {rotina.chegadaAlvoLocal ? "CHEGAR ATÉ" : "SAIR ÀS"}
           </Text>
           <Text style={{ color: cores.textoPrimario, fontSize: 24, fontWeight: "800" }}>
-            {rotina.horaLocal}
+            {rotina.chegadaAlvoLocal ?? rotina.horaLocal}
           </Text>
         </View>
         <Pencil size={18} color={cores.textoSecundario} />
@@ -206,6 +245,57 @@ export default function RotinasSecao() {
             );
           })}
         </View>
+      </View>
+      {segmento("Horário da rotina", [
+        { id: "saida", rotulo: "Sair às" },
+        { id: "chegada", rotulo: "Chegar até" },
+      ], rotina.chegadaAlvoLocal ? "chegada" : "saida", (id) =>
+        setEditando({
+          ...rotina,
+          chegadaAlvoLocal: id === "chegada"
+            ? (rotina.chegadaAlvoLocal ?? rotina.horaLocal) : null,
+        }))}
+      {!!rotina.chegadaAlvoLocal && segmento("Margem antes do alvo", [
+        { id: "0", rotulo: "Sem margem" },
+        { id: "5", rotulo: "5 min" },
+        { id: "10", rotulo: "10 min" },
+      ], String(rotina.margemMinutos ?? 5), (id) =>
+        setEditando({ ...rotina, margemMinutos: Number(id) }))}
+      {segmento("Aviso de clima", [
+        { id: "chuva", rotulo: "Só chuva" },
+        { id: "tudo", rotulo: "Tudo" },
+        { id: "nunca", rotulo: "Nunca" },
+      ], rotina.clima ?? "chuva", (id) =>
+        setEditando({ ...rotina, clima: id as RotinaRota["clima"] }))}
+      {segmento("Aviso para descer", [
+        { id: "tresAntes", rotulo: "3 paradas antes" },
+        { id: "descida", rotulo: "Só na descida" },
+      ], rotina.avisoDescer ?? "tresAntes", (id) =>
+        setEditando({ ...rotina, avisoDescer: id as RotinaRota["avisoDescer"] }))}
+      <View style={{ gap: 4 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <BellRing size={18} color={cores.textoSecundario} />
+          <Text style={{ flex: 1, color: cores.textoPrimario, fontSize: 14, fontWeight: "700" }}>
+            Notificação fixa do percurso
+          </Text>
+          <Interruptor compacto valor={rotina.notificacao !== false}
+            rotulo="Notificação fixa do percurso da rotina"
+            onAlternar={(notificacao) => setEditando({ ...rotina, notificacao })} />
+        </View>
+        {segmento("Voz do percurso", [
+        { id: "desligada", rotulo: "Desligada" },
+        { id: "veiculos", rotulo: "Só veículos próximos" },
+        { id: "descida", rotulo: "Descida" },
+        { id: "problemas", rotulo: "Problemas da rota" },
+        { id: "guia", rotulo: "Guia completo" },
+        { id: "tudo", rotulo: "Tudo" },
+      ],
+          rotina.vozModo ?? (rotina.voz ? "tudo" : "desligada"),
+          (id) => setEditando({
+            ...rotina,
+            vozModo: id as RotinaRota["vozModo"],
+            voz: id !== "desligada",
+          }))}
       </View>
       <PressablePadrao
         accessibilityRole="button"
@@ -296,9 +386,10 @@ export default function RotinasSecao() {
 
         <View style={{ flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", gap: 7 }}>
           <Text style={{ color: cores.textoPrimario, fontSize: 34, fontWeight: "800", letterSpacing: -0.8 }}>
-            {rotina.horaLocal}
+            {rotina.chegadaAlvoLocal ?? rotina.horaLocal}
           </Text>
           <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>
+            {rotina.chegadaAlvoLocal ? "chegar até · " : "sair às · "}
             {resumoRepeticao(rotina.dias, null)}
           </Text>
         </View>
@@ -319,6 +410,30 @@ export default function RotinasSecao() {
         </View>
 
         {diasCirculos(rotina)}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {[
+            rotina.chegadaAlvoLocal
+              ? `Saída calculada ao iniciar${rotina.margemMinutos ? ` · margem ${rotina.margemMinutos} min` : ""}`
+              : null,
+            rotina.clima === "nunca" ? "Sem aviso de clima"
+              : rotina.clima === "tudo" ? "Clima: tudo" : "Clima: só chuva",
+            rotina.avisoDescer === "descida"
+              ? "Descer: só na descida" : "Descer: 3 paradas antes",
+            rotina.vozModo && rotina.vozModo !== "desligada"
+              ? `Voz: ${{ veiculos: "só veículos próximos", descida: "descida", problemas: "problemas da rota", guia: "guia completo", tudo: "tudo" }[rotina.vozModo] ?? rotina.vozModo}`
+              : null,
+            rotina.notificacao === false ? "Sem notificação fixa" : null,
+          ].filter(Boolean).map((textoChip) => (
+            <View key={textoChip} style={{
+              borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4,
+              backgroundColor: cores.fundoSecundario,
+            }}>
+              <Text style={{ fontSize: 11.5, fontWeight: "700", color: cores.textoSecundario }}>
+                {textoChip}
+              </Text>
+            </View>
+          ))}
+        </View>
       </View>
 
       <View style={{
@@ -423,13 +538,60 @@ export default function RotinasSecao() {
 
       {botaoPrimario("Nova rotina no mapa", novaRotina)}
 
+      {historico.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <History size={19} color={cores.textoSecundario} />
+            <Text accessibilityRole="header" style={{ color: cores.textoPrimario, fontSize: 18, fontWeight: "800" }}>
+              Últimas viagens
+            </Text>
+          </View>
+          <View style={{
+            backgroundColor: cores.fundoPainel, borderRadius: 20, borderWidth: 1,
+            borderColor: cores.bordaSuave, overflow: "hidden",
+          }}>
+            {historico.slice(0, 5).map((viagem, i) => (
+              <View key={viagem.id} style={{
+                paddingHorizontal: 16, paddingVertical: 12, gap: 3,
+                borderTopWidth: i ? 1 : 0, borderTopColor: cores.bordaSuave,
+              }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <Text numberOfLines={1} style={{ flex: 1, color: cores.textoPrimario, fontSize: 14, fontWeight: "800" }}>
+                    {viagem.nome}
+                  </Text>
+                  <Text style={{ color: cores.textoPrimario, fontSize: 14, fontWeight: "800" }}>
+                    {viagem.duracaoMinutos} min
+                  </Text>
+                  {viagem.valor != null && (
+                    <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>
+                      {viagem.valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                    </Text>
+                  )}
+                </View>
+                <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12.5 }}>
+                  {new Date(viagem.fimEm).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                  {" · "}{viagem.linhas.join(" + ") || "a pé"}
+                  {viagem.chegou ? " · chegou" : " · encerrada no caminho"}
+                </Text>
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
+            Tempo medido no aparelho e valor da rota escolhida, guardados
+            só aqui.
+          </Text>
+        </View>
+      )}
+
       {editando && (
         <SeletorHorario
           visivel={seletorHora}
-          horaLocal={editando.horaLocal}
+          horaLocal={editando.chegadaAlvoLocal ?? editando.horaLocal}
           onCancelar={() => setSeletorHora(false)}
           onConfirmar={(horaLocal) => {
-            setEditando({ ...editando, horaLocal });
+            setEditando(editando.chegadaAlvoLocal
+              ? { ...editando, chegadaAlvoLocal: horaLocal }
+              : { ...editando, horaLocal });
             setSeletorHora(false);
           }}
         />
