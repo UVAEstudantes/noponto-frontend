@@ -4,7 +4,7 @@ export interface ModalV2 { id: string; nome: string }
 export interface LinhaV2 {
   linhaId: string; codigo: string; nome: string; tipoRota: string;
   consorcio?: string | null; modalId: string; modal: string;
-  terminalA?: string | null; terminalB?: string | null;
+  terminalA?: string | null; terminalB?: string | null; apelidos?: string[];
 }
 export interface SentidoV2 { id: string; linhaId: string; nome: string }
 export interface PadraoOperacionalV2 {
