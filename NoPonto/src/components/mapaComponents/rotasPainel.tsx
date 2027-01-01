@@ -4,7 +4,7 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronDown, ChevronRight, CircleAlert, Clock3, Compass, Flag,
+  ArrowDown, ArrowLeft, Check, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronDown, ChevronRight, CircleAlert, Clock3, Compass, Flag,
   Footprints, GraduationCap, Home, LogIn, LogOut, MapPin, Navigation, Plus, Repeat, Route as RouteIcon, School,
   Play, Search, SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
 } from "lucide-react-native";
@@ -681,12 +681,23 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const botaoAdicionarRotina = (
     <PressablePadrao onPress={abrirFormRotina} accessibilityRole="button"
       accessibilityLabel="Adicionar rotina com esta origem e destino"
-      style={{ minHeight: 52, borderRadius: 14, flexDirection: "row", alignItems: "center",
-        justifyContent: "center", gap: 7, backgroundColor: cores.fundoSecundario }}>
-      <Repeat size={18} color={cores.iconePrimario} />
-      <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 15 }}>
-        Adicionar rotina
-      </Text>
+      style={{ minHeight: 56, borderRadius: 16, flexDirection: "row", alignItems: "center",
+        gap: 11, paddingHorizontal: 14, borderWidth: 1,
+        borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+      <View style={{ width: 36, height: 36, borderRadius: 12,
+        alignItems: "center", justifyContent: "center",
+        backgroundColor: cores.fundoPrimarioSuave }}>
+        <Repeat size={18} color={cores.iconePrimario} />
+      </View>
+      <View style={{ flex: 1, gap: 1 }}>
+        <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 14.5 }}>
+          Salvar como rotina
+        </Text>
+        <Text style={{ color: cores.textoSecundario, fontSize: 12 }}>
+          Horário, dias, voz e avisos deste caminho
+        </Text>
+      </View>
+      <ChevronRight size={18} color={cores.textoSecundario} />
     </PressablePadrao>
   );
 
@@ -823,18 +834,36 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   );
 
   const avisoRotinaSalva = !!rotinaSalva && (
-    <View style={{ gap: 8, padding: 12, borderRadius: 14,
-      backgroundColor: cores.fundoPrimarioSuave }}>
-      <Text accessibilityLiveRegion="polite"
-        style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "700" }}>
+    <View accessibilityLiveRegion="polite" style={{
+      flexDirection: "row", alignItems: "center", gap: 10,
+      paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16,
+      borderWidth: 1, borderColor: cores.bordaSuave,
+      backgroundColor: cores.fundoCard,
+    }}>
+      <View style={{
+        width: 34, height: 34, borderRadius: 999,
+        alignItems: "center", justifyContent: "center",
+        backgroundColor: cores.sucesso,
+      }}>
+        <Check size={18} color="#FFFFFF" />
+      </View>
+      <Text numberOfLines={2} style={{
+        flex: 1, color: cores.textoPrimario, fontSize: 13.5,
+        lineHeight: 18, fontWeight: "700",
+      }}>
         {rotinaSalva}
       </Text>
       <PressablePadrao accessibilityRole="button" accessibilityLabel="Ver rotinas"
         onPress={() => { aoFechar(); router.navigate("/favoritos"); }}
-        style={{ minHeight: 44, justifyContent: "center" }}>
-        <Text style={{ color: cores.textoDestaque, fontSize: 14, fontWeight: "800" }}>
-          Ver em Rotinas
+        style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: 4 }}>
+        <Text style={{ color: cores.textoDestaque, fontSize: 13.5, fontWeight: "800" }}>
+          Ver
         </Text>
+      </PressablePadrao>
+      <PressablePadrao accessibilityRole="button" accessibilityLabel="Fechar aviso de rotina salva"
+        onPress={() => setRotinaSalva(null)}
+        style={{ width: 36, height: 44, alignItems: "center", justifyContent: "center" }}>
+        <X size={17} color={cores.textoSecundario} />
       </PressablePadrao>
     </View>
   );
@@ -854,18 +883,23 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     </PressablePadrao>
   );
 
-  const chipModal = (id: ModalRota, rotulo: string, grande = false) => {
+  const chipModal = (id: ModalRota, rotulo: string, _grande = false) => {
     const ligado = modais.includes(id);
     const identidade = identidadeModalMapa(id);
     const Icon = identidade.Icon;
     return (
       <PressablePadrao key={id} onPress={() => alternarModal(id)} accessibilityRole="button"
         accessibilityLabel={`Modal ${rotulo}`} accessibilityState={{ selected: ligado }}
-        style={{ minHeight: grande ? 48 : 44, flexDirection: "row", alignItems: "center", gap: 7,
-          paddingHorizontal: grande ? 16 : 13, borderRadius: 999,
-          backgroundColor: ligado ? identidade.cor : cores.fundoSecundario }}>
-        <Icon size={grande ? 19 : 17} color={ligado ? identidade.sobreCor : cores.textoSecundario} />
-        <Text style={{ fontWeight: "800", fontSize: grande ? 14 : 13,
+        style={{ minHeight: 46, flexGrow: 1, flexBasis: "30%",
+          flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+          paddingHorizontal: 8, borderRadius: 14,
+          borderWidth: 1,
+          borderColor: ligado ? identidade.cor : cores.bordaSuave,
+          backgroundColor: ligado ? identidade.cor : cores.fundoCard }}>
+        {ligado
+          ? <Check size={15} color={identidade.sobreCor} />
+          : <Icon size={16} color={cores.textoSecundario} />}
+        <Text numberOfLines={1} style={{ fontWeight: "800", fontSize: 13,
           color: ligado ? identidade.sobreCor : cores.textoSecundario }}>{rotulo}</Text>
       </PressablePadrao>
     );
@@ -1061,7 +1095,12 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         <View style={{ width: 40, height: 40, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoPrimarioSuave }}>
           <Navigation size={20} color={cores.iconePrimario} />
         </View>
-        <Text style={{ flex: 1, fontSize: 18, fontWeight: "800", color: cores.textoPrimario }}>Como chegar</Text>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={{ fontSize: 19, fontWeight: "800", color: cores.textoPrimario }}>Como chegar</Text>
+          <Text style={{ fontSize: 12, color: cores.textoSecundario }}>
+            Compare tempo, caminhada, trocas e valor
+          </Text>
+        </View>
         {botaoCircular("Fechar modo rotas", X, aoFechar)}
       </View>
 
@@ -1117,7 +1156,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
       <View style={{ gap: 10 }}>
         {rotuloSecao("Lugares salvos")}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 4 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
           {salvos.map((s) => {
             const Icon = iconeDe(s.icone);
             return (
@@ -1125,11 +1164,11 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
                 accessibilityHint="Segure para remover dos lugares salvos"
                 onPress={() => { setDestino(s); setTexto((t) => ({ ...t, destino: s.nome })); setErro(null); Keyboard.dismiss(); }}
                 onLongPress={() => void removerEndereco(s.id).then(setSalvos)}
-                style={{ width: 64, alignItems: "center", gap: 6 }}>
-                <View style={{ width: 52, height: 52, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
-                  <Icon size={22} color={cores.iconePrimario} />
+                style={{ minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 6, paddingRight: 13, borderRadius: 999, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+                <View style={{ width: 34, height: 34, borderRadius: 999, alignItems: "center", justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+                  <Icon size={17} color={cores.iconePrimario} />
                 </View>
-                <Text numberOfLines={2} style={{ textAlign: "center", color: cores.textoPrimario, fontWeight: "700", fontSize: 12 }}>{s.nome}</Text>
+                <Text numberOfLines={1} style={{ color: cores.textoPrimario, fontWeight: "700", fontSize: 13 }}>{s.nome}</Text>
               </PressablePadrao>
             );
           })}
@@ -1138,12 +1177,12 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
               if (!destino) { setErro("Escolha um destino primeiro para salvar como novo lugar."); return; }
               setErro(null); setSalvando("destino"); setNomeSalvar(destino.nome);
             }}
-            style={{ width: 64, alignItems: "center", gap: 6 }}>
-            <View style={{ width: 52, height: 52, borderRadius: 999, alignItems: "center", justifyContent: "center",
+            style={{ minHeight: 46, flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 6, paddingRight: 13, borderRadius: 999, borderWidth: 1, borderStyle: "dashed", borderColor: cores.borda }}>
+            <View style={{ width: 34, height: 34, borderRadius: 999, alignItems: "center", justifyContent: "center",
               borderWidth: 1.5, borderStyle: "dashed", borderColor: cores.borda }}>
-              <Plus size={22} color={cores.textoSecundario} />
+              <Plus size={17} color={cores.textoSecundario} />
             </View>
-            <Text numberOfLines={2} style={{ textAlign: "center", color: cores.textoSecundario, fontWeight: "700", fontSize: 12 }}>Novo lugar</Text>
+            <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontWeight: "700", fontSize: 13 }}>Novo lugar</Text>
           </PressablePadrao>
         </ScrollView>
       </View>
@@ -1178,11 +1217,27 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           </View>
         </View>)}
 
-      <View style={{ gap: 10 }}>
-        {rotuloSecao("Modais")}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: 4 }}>
+      <View style={{ gap: 9 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1 }}>{rotuloSecao("Mostrar só")}</View>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: cores.textoSecundario }}>
+            {modais.length === MODAIS_ROTA.length
+              ? "Todos os modais" : `${modais.length} de ${MODAIS_ROTA.length}`}
+          </Text>
+          {modais.length < MODAIS_ROTA.length && (
+            <PressablePadrao accessibilityRole="button"
+              accessibilityLabel="Ativar todos os modais"
+              onPress={() => setModais(MODAIS_ROTA.map((m) => m.id))}
+              style={{ minHeight: 36, justifyContent: "center" }}>
+              <Text style={{ fontSize: 12.5, fontWeight: "800", color: cores.textoDestaque }}>
+                Todos
+              </Text>
+            </PressablePadrao>
+          )}
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {MODAIS_ROTA.map((m) => <React.Fragment key={m.id}>{chipModal(m.id, m.rotulo)}</React.Fragment>)}
-        </ScrollView>
+        </View>
       </View>
 
       {!destino && (
@@ -1197,13 +1252,13 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
       <View style={{ flexDirection: "row", gap: 10 }}>
         <PressablePadrao onPress={() => abrirFiltros("busca")} accessibilityRole="button" accessibilityLabel="Filtros da rota"
-          style={{ flex: 1, minHeight: 52, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: cores.fundoSecundario }}>
+          style={{ minWidth: 104, minHeight: 54, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
           <SlidersHorizontal size={18} color={cores.iconePrimario} />
           <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 15 }}>Filtros</Text>
         </PressablePadrao>
         <PressablePadrao onPress={() => void buscar()} disabled={buscando} accessibilityRole="button"
           accessibilityLabel="Buscar rotas" accessibilityState={{ disabled: buscando }}
-          style={{ flex: 2, minHeight: 52, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
+          style={{ flex: 1, minHeight: 54, borderRadius: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7,
             backgroundColor: cores.fundoPrimario, opacity: buscando ? 0.6 : 1 }}>
           <RouteIcon size={19} color={cores.textoSobrePrimario} />
           <Text style={{ color: cores.textoSobrePrimario, fontWeight: "800", fontSize: 15 }}>{buscando ? "Buscando…" : "Buscar rotas"}</Text>

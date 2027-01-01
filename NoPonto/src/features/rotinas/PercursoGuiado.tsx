@@ -41,6 +41,8 @@ import {
   type VozPercurso,
   paradasRestantes,
   textoGuiaCompleto,
+  categoriaNotificacaoPercurso,
+  formatarDuracaoPercurso,
   textoNotificacaoPercurso,
   type ClimaResumoPercurso,
   type FasePercurso,
@@ -50,6 +52,7 @@ import {
   encerrarNotificacaoPercurso,
   falarPercurso,
   pararVozPercurso,
+  assinarAcoesNotificacaoPercurso,
   publicarNotificacaoPercurso,
   registrarViagem,
 } from "@/src/services/percurso";
@@ -104,6 +107,7 @@ export default function PercursoGuiado({
     rotina?.notificacao ?? ROTINA_PADRAO.notificacao);
   const [climaBruto, setClimaBruto] = useState<ClimaResumoPercurso | null>(null);
   const [registrado, setRegistrado] = useState(false);
+  const [agoraMs, setAgoraMs] = useState(Date.now());
   const inicioRef = useRef(new Date());
   const menorDistEmbarqueRef = useRef<number | null>(null);
   const perguntouRef = useRef<Set<number>>(new Set());
@@ -144,8 +148,13 @@ export default function PercursoGuiado({
       longitude: perna.desembarque.longitude,
     }) : null;
   const distDestino = posicao ? distanciaMetros(posicao, destino) : null;
-  const chegadaLocal = rota.tempoTotalMinutos != null
-    ? horaDe(new Date(Date.now() + rota.tempoTotalMinutos * 60000)) : null;
+  const chegadaEstimadaRef = useRef(
+    rota.tempoTotalMinutos != null
+      ? Date.now() + rota.tempoTotalMinutos * 60000 : null);
+  const chegadaLocal = chegadaEstimadaRef.current != null
+    ? horaDe(new Date(chegadaEstimadaRef.current)) : null;
+  const minutosRestantes = chegadaEstimadaRef.current != null
+    ? Math.max(0, (chegadaEstimadaRef.current - agoraMs) / 60000) : null;
   const saida = rotina?.chegadaAlvoLocal && rota.tempoTotalMinutos != null
     ? calcularSaida({
       chegadaAlvoLocal: rotina.chegadaAlvoLocal,
@@ -153,6 +162,13 @@ export default function PercursoGuiado({
       margemMinutos: rotina.margemMinutos ?? ROTINA_PADRAO.margemMinutos,
     }) : null;
   const clima = avisoClima(configClima, climaBruto);
+
+  // Relogio do percurso: restante e notificacao andam mesmo sem
+  // ponto novo de GPS, sem republicar a cada segundo.
+  useEffect(() => {
+    const id = setInterval(() => setAgoraMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, []);
 
   // GPS do percurso: so com permissao ja dada ou pedida ao
   // iniciar; sem permissao o percurso segue pelos botoes.
@@ -281,7 +297,10 @@ export default function PercursoGuiado({
     paradasRestantes: restantes,
     proximaLinha: nomeProxima,
     chegadaLocal,
-    minutosRestantes: rota.tempoTotalMinutos,
+    minutosRestantes,
+    veiculoMinutos: minutosVeiculo != null
+      && Number.isFinite(minutosVeiculo) ? minutosVeiculo : null,
+    sentidoNome: perna?.sentidoNome,
   });
 
   // Notificacao persistente atualizavel + voz opcional nas
@@ -292,7 +311,11 @@ export default function PercursoGuiado({
       void encerrarNotificacaoPercurso();
       return;
     }
-    void publicarNotificacaoPercurso(texto.titulo, texto.corpo);
+    void publicarNotificacaoPercurso(texto.titulo, texto.corpo, false, {
+      subtitulo: texto.subtitulo,
+      categoria: categoriaNotificacaoPercurso(fase),
+      urgente: fase === "pertoDescida" || fase === "perguntarEmbarque",
+    });
     // texto muda com paradas/chegada; a chave interna evita repetir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fase, notificacao, texto.titulo, texto.corpo]);
@@ -396,6 +419,17 @@ export default function PercursoGuiado({
       setFase("caminhadaFinal");
     }
   };
+
+  const acaoNotificacaoRef = useRef<(id: string) => void>(() => undefined);
+  acaoNotificacaoRef.current = (id) => {
+    if (id === "embarquei") confirmarEmbarque();
+    else if (id === "aindaNao") setFase("aguardando");
+    else if (id === "desci") confirmarDescida();
+    else if (id === "cheguei") setFase("chegou");
+    else if (id === "encerrar") encerrar(fase === "chegou");
+  };
+  useEffect(() => assinarAcoesNotificacaoPercurso(
+    (id) => acaoNotificacaoRef.current(id)), []);
 
   const botaoPrincipal = (rotulo: string, Icon: any, aoTocar: () => void) => (
     <PressablePadrao
@@ -529,57 +563,90 @@ export default function PercursoGuiado({
       </View>
 
       <View style={{
-        borderRadius: 20, padding: 16, gap: 10,
-        backgroundColor: cores.fundoCard, borderWidth: 1,
-        borderColor: cores.bordaSuave, borderLeftWidth: 5,
-        borderLeftColor: identidade.cor,
+        borderRadius: 24, padding: 18, gap: 14,
+        backgroundColor: "#17191D",
+        shadowColor: "#000000", shadowOpacity: 0.22,
+        shadowRadius: 16, shadowOffset: { width: 0, height: 8 },
+        elevation: 6,
       }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <View style={{
-            width: 48, height: 48, borderRadius: 999, alignItems: "center",
-            justifyContent: "center", backgroundColor: identidade.cor,
+            width: 52, height: 52, borderRadius: 16,
+            alignItems: "center", justifyContent: "center",
+            backgroundColor: identidade.cor,
           }}>
             {fase === "caminhadaFinal" || fase === "chegou"
-              ? <Flag size={23} color={identidade.sobreCor} />
-              : <IconModal size={24} color={identidade.sobreCor} />}
+              ? <Flag size={24} color={identidade.sobreCor} />
+              : <IconModal size={25} color={identidade.sobreCor} />}
           </View>
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{
+              fontSize: 11, fontWeight: "800", letterSpacing: 0.8,
+              color: "#FFC107",
+            }}>
+              {fase === "chegou" ? "CHEGADA"
+                : fase === "emViagem" || fase === "pertoDescida"
+                  ? "AGORA · NO VEÍCULO" : "AGORA"}
+            </Text>
             <Text
               accessibilityLiveRegion="polite"
               style={{
-                fontSize: 19, lineHeight: 24, fontWeight: "800",
-                color: cores.textoPrimario,
+                fontSize: 21, lineHeight: 26, fontWeight: "800",
+                color: "#FFFFFF",
               }}
             >
               {instrucao.titulo}
             </Text>
             <Text style={{
-              fontSize: 13, lineHeight: 18, color: cores.textoSecundario,
+              fontSize: 13, lineHeight: 18, color: "#C9CDD3",
             }}>
               {instrucao.detalhe}
             </Text>
           </View>
         </View>
+        {pernas.length > 1 && (
+          <View
+            accessibilityLabel={`Trecho ${Math.min(pernaIndice + 1, pernas.length)} de ${pernas.length}`}
+            style={{ flexDirection: "row", gap: 5 }}>
+            {pernas.map((item, i) => (
+              <View key={i} style={{
+                flex: 1, height: 4, borderRadius: 999,
+                backgroundColor: i < pernaIndice ? "#22C55E"
+                  : i === pernaIndice ? "#FFC107" : "#343A40",
+              }} />
+            ))}
+          </View>
+        )}
         <View style={{
-          flexDirection: "row", flexWrap: "wrap", gap: 8,
-          paddingTop: 10, borderTopWidth: 1, borderTopColor: cores.bordaSuave,
+          flexDirection: "row", gap: 8,
+          paddingTop: 12, borderTopWidth: 1, borderTopColor: "#2C3036",
         }}>
-          <Text style={{
-            fontSize: 13, fontWeight: "800", color: cores.textoPrimario,
-          }}>
-            {fmtTempo(rota.tempoTotalMinutos)} no total
-          </Text>
-          {chegadaLocal && (
-            <Text style={{ fontSize: 13, color: cores.textoSecundario }}>
-              chega às ~{chegadaLocal}
-            </Text>
-          )}
-          <Text style={{ fontSize: 13, color: cores.textoSecundario }}>
-            {fmtReal(rota.tarifa)}
-          </Text>
-          <Text style={{ fontSize: 13, color: cores.textoSecundario }}>
-            {pernas.length} trecho{pernas.length === 1 ? "" : "s"}
-          </Text>
+          {[
+            {
+              rotulo: "Restante",
+              valor: formatarDuracaoPercurso(minutosRestantes)
+                ?? fmtTempo(rota.tempoTotalMinutos),
+            },
+            {
+              rotulo: "Chegada",
+              valor: chegadaLocal ? `~${chegadaLocal}` : "—",
+            },
+            { rotulo: "Valor", valor: fmtReal(rota.tarifa) },
+          ].map((item) => (
+            <View key={item.rotulo} style={{ flex: 1, gap: 2 }}>
+              <Text style={{
+                fontSize: 10.5, fontWeight: "800", letterSpacing: 0.6,
+                color: "#9AA3AD",
+              }}>
+                {item.rotulo.toUpperCase()}
+              </Text>
+              <Text numberOfLines={1} style={{
+                fontSize: 15, fontWeight: "800", color: "#FFFFFF",
+              }}>
+                {item.valor}
+              </Text>
+            </View>
+          ))}
         </View>
       </View>
 
@@ -669,8 +736,7 @@ export default function PercursoGuiado({
             <Text style={{
               fontSize: 12, fontWeight: "700", color: cores.textoSecundario,
             }}>
-              Mesma rota no primeiro trecho, escolha a linha (mais perto
-              do embarque primeiro):
+              Linhas equivalentes · veículo mais perto primeiro
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
               {equivalentes.map((alt) => {
@@ -848,7 +914,10 @@ export default function PercursoGuiado({
                 setNotificacao(valor);
                 if (valor)
                   void publicarNotificacaoPercurso(
-                    texto.titulo, texto.corpo, true);
+                    texto.titulo, texto.corpo, true, {
+                      subtitulo: texto.subtitulo,
+                      categoria: categoriaNotificacaoPercurso(fase),
+                    });
               }}
             />
           </View>
@@ -881,9 +950,9 @@ export default function PercursoGuiado({
                     accessibilityLabel={`Voz do percurso: ${opcao.rotulo}`}
                     accessibilityState={{ selected: ativa }}
                     onPress={() => setVozModo(opcao.id)}
-                    style={{ minHeight: 44, borderRadius: 999,
+                    style={{ minHeight: 46, flexGrow: 1, flexBasis: "46%", borderRadius: 14,
                       alignItems: "center", justifyContent: "center",
-                      paddingHorizontal: 13,
+                      paddingHorizontal: 10,
                       backgroundColor: ativa
                         ? cores.fundoPrimario : cores.fundoSecundario }}>
                     <Text style={{ fontSize: 12.5, fontWeight: "800",

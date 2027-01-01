@@ -182,3 +182,18 @@ Padrão compacto, para não comer a tela com fileiras de chips:
 - Toast e progresso com `accessibilityLiveRegion="polite"`;
   barra de download como `progressbar` com valor.
 - Cor nunca é o único sinal: ícone, texto ou selo acompanham.
+
+### Rotas e percurso guiado
+
+- "Como chegar" separa planejar de viajar: origem/destino, lugares
+  salvos compactos, modais em grade completa (nunca fileira cortada
+  escondendo modal), uma ação principal de busca e salvar rotina
+  como ação secundária com explicação curta.
+- Sucesso de rotina salva é linha compacta com check, ação "Ver" e
+  fechar; amarelo grande não é fundo de confirmação.
+- Percurso guiado tem cartão de instrução escuro com etapa atual,
+  progresso dos trechos e restante/chegada/valor em colunas.
+- Notificação de viagem: título é a próxima ação, corpo traz
+  veículo/paradas e chegada, duração humana (`2h11`, nunca
+  `131 min`), canal próprio "Viagem em andamento" e botões por
+  etapa (Embarquei, Desci, Cheguei, Encerrar).
