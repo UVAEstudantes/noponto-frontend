@@ -33,3 +33,33 @@ test("salvar a mesma origem e destino atualiza sem duplicar", () => {
   assert.equal(outra.length, 2);
   assert.equal(outra[0].id, "2");
 });
+
+test("chegada alvo e configuracoes do percurso normalizam com padrao", () => {
+  const antiga = normalizarRotina(rotina);
+  assert.equal(antiga?.chegadaAlvoLocal, null);
+  assert.equal(antiga?.clima, "chuva");
+  assert.equal(antiga?.avisoDescer, "tresAntes");
+  assert.equal(antiga?.voz, false);
+  assert.equal(antiga?.notificacao, true);
+  const nova = normalizarRotina({
+    ...rotina, chegadaAlvoLocal: "08:00", margemMinutos: 99,
+    clima: "tudo", avisoDescer: "descida", voz: true,
+    notificacao: false,
+  });
+  assert.equal(nova?.chegadaAlvoLocal, "08:00");
+  assert.equal(nova?.margemMinutos, 60);
+  assert.equal(nova?.clima, "tudo");
+  assert.equal(nova?.avisoDescer, "descida");
+  assert.equal(nova?.voz, true);
+  assert.equal(nova?.notificacao, false);
+  assert.equal(
+    normalizarRotina({ ...rotina, chegadaAlvoLocal: "99:99" })
+      ?.chegadaAlvoLocal, null);
+});
+
+test("vozModo guia completo e migracao do voz antigo", () => {
+  assert.equal(normalizarRotina({ ...rotina, vozModo: "guia" })?.vozModo, "guia");
+  assert.equal(normalizarRotina({ ...rotina, vozModo: "veiculos" })?.voz, true);
+  assert.equal(normalizarRotina({ ...rotina, voz: true })?.vozModo, "tudo");
+  assert.equal(normalizarRotina(rotina)?.vozModo, "desligada");
+});

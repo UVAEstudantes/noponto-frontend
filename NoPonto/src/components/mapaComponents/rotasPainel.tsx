@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpDown, Briefcase, Bus, ChevronDown, ChevronRight, CircleAlert, Clock3, Compass, Flag,
   Footprints, GraduationCap, Home, LogIn, LogOut, MapPin, Navigation, Plus, Repeat, Route as RouteIcon, School,
-  Search, SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
+  Play, Search, SearchX, SlidersHorizontal, Star, TrainFront, Wallet, WifiOff, X, Zap,
 } from "lucide-react-native";
 import { useTema } from "@/src/hooks/useTema";
 import PressablePadrao from "../ui/PressablePadrao";
@@ -26,8 +26,12 @@ import SeletorHorario from "./radarProgramado/SeletorHorario";
 import { DIAS_SEMANA } from "./radarProgramado/repeticao";
 import {
   carregarRotinas, nomePadraoRotina, salvarRotina,
-  type PedidoRotasMapa,
+  type PedidoRotasMapa, type RotinaRota,
 } from "@/src/services/rotinas";
+import PercursoGuiado from "@/src/features/rotinas/PercursoGuiado";
+import type {
+  AvisoClimaRotina, AvisoDescerRotina, VozPercursoRotina,
+} from "@/src/services/rotinasCore";
 
 const ICONES: { id: IconeEndereco; rotulo: string; Icon: any }[] = [
   { id: "casa", rotulo: "Casa", Icon: Home }, { id: "trabalho", rotulo: "Trabalho", Icon: Briefcase },
@@ -206,7 +210,7 @@ interface Props {
   pedidoInicial?: PedidoRotasMapa | null;
 }
 
-type Tela = "busca" | "filtros" | "resultados" | "detalhes";
+type Tela = "busca" | "filtros" | "resultados" | "detalhes" | "percurso";
 
 export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha, proximidades, destinoInicial, pedidoInicial }: Props) {
   const { cores } = useTema(); const insets = useSafeAreaInsets();
@@ -229,6 +233,14 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const [seletorHoraRotina, setSeletorHoraRotina] = useState(false);
   const [salvandoRotina, setSalvandoRotina] = useState(false);
   const [rotinaSalva, setRotinaSalva] = useState<string | null>(null);
+  // Chegada alvo manda no start calculado; sem ela, horaLocal e a
+  // saida. Clima e aviso de descida sao da rotina, nao da rota.
+  const [chegadaAlvoRotina, setChegadaAlvoRotina] = useState(false);
+  const [climaRotina, setClimaRotina] = useState<AvisoClimaRotina>("chuva");
+  const [descerRotina, setDescerRotina] =
+    useState<AvisoDescerRotina>("tresAntes");
+  const [vozRotina, setVozRotina] = useState<VozPercursoRotina>("desligada");
+  const [rotinaStartada, setRotinaStartada] = useState<RotinaRota | null>(null);
   const navegarAoAbrirRef = useRef(Boolean(pedidoInicial?.navegar));
   const [campo, setCampo] = useState<"origem" | "destino" | null>(null);
   const [sugestoes, setSugestoes] = useState<LugarBusca[]>([]);
@@ -610,8 +622,13 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     void carregarRotinas().then((rotinas) => {
       const rotina = rotinas.find((item) => item.id === pedidoInicial.rotinaId);
       if (!ativo || !rotina) return;
+      setRotinaStartada(rotina);
       setNomeRotina(rotina.nome);
-      setHoraRotina(rotina.horaLocal);
+      setHoraRotina(rotina.chegadaAlvoLocal ?? rotina.horaLocal);
+      setChegadaAlvoRotina(Boolean(rotina.chegadaAlvoLocal));
+      setClimaRotina(rotina.clima ?? "chuva");
+      setDescerRotina(rotina.avisoDescer ?? "tresAntes");
+      setVozRotina(rotina.vozModo ?? (rotina.voz ? "tudo" : "desligada"));
       setDiasRotina(rotina.dias);
     });
     return () => { ativo = false; };
@@ -641,7 +658,15 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
       const { rotina, atualizada } = await salvarRotina({
         id: pedidoInicial?.rotinaId ?? "",
         nome: nomeRotina.trim() || nomePadraoRotina(origem, destino),
-        origem, destino, horaLocal: horaRotina, dias: diasRotina, ativa: true,
+        origem, destino,
+        horaLocal: chegadaAlvoRotina
+          ? (rotinaStartada?.horaLocal ?? horaRotina) : horaRotina,
+        chegadaAlvoLocal: chegadaAlvoRotina ? horaRotina : null,
+        margemMinutos: rotinaStartada?.margemMinutos ?? 5,
+        clima: climaRotina, avisoDescer: descerRotina,
+        voz: vozRotina !== "desligada", vozModo: vozRotina,
+        notificacao: rotinaStartada?.notificacao ?? true,
+        dias: diasRotina, ativa: true,
       });
       setRotinaSalva(atualizada
         ? `Rotina "${rotina.nome}" atualizada.`
@@ -663,6 +688,41 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         Adicionar rotina
       </Text>
     </PressablePadrao>
+  );
+
+  // Escolha curta em fileira, no mesmo desenho dos chips de modal:
+  // selecionado no amarelo da marca, resto no fundo secundario.
+  const segmentoRotina = (
+    rotulo: string,
+    opcoes: { id: string; rotulo: string }[],
+    valor: string,
+    aoEscolher: (id: string) => void,
+  ) => (
+    <View style={{ gap: 7 }}>
+      <Text style={{ color: cores.textoSecundario, fontSize: 11, fontWeight: "800", letterSpacing: 0.7 }}>
+        {rotulo.toUpperCase()}
+      </Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
+        {opcoes.map((opcao) => {
+          const ativa = opcao.id === valor;
+          return (
+            <PressablePadrao key={opcao.id} accessibilityRole="button"
+              accessibilityLabel={`${rotulo}: ${opcao.rotulo}`}
+              accessibilityState={{ selected: ativa }}
+              onPress={() => aoEscolher(opcao.id)}
+              style={{ flexGrow: 1, flexBasis: "30%", minHeight: 44, borderRadius: 999,
+                alignItems: "center", justifyContent: "center",
+                paddingHorizontal: 8,
+                backgroundColor: ativa ? cores.fundoPrimario : cores.fundoSecundario }}>
+              <Text style={{ fontSize: 12.5, fontWeight: "800", textAlign: "center",
+                color: ativa ? cores.textoSobrePrimario : cores.textoPrimario }}>
+                {opcao.rotulo}
+              </Text>
+            </PressablePadrao>
+          );
+        })}
+      </View>
+    </View>
   );
 
   const formularioRotina = formRotina && origem && destino && (
@@ -687,7 +747,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           alignItems: "center", gap: 10 }}>
         <Clock3 size={19} color={cores.iconePrimario} />
         <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "700", fontSize: 14 }}>
-          Sair às
+          {chegadaAlvoRotina ? "Chegar até" : "Sair às"}
         </Text>
         <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 20 }}>
           {horaRotina}
@@ -713,6 +773,34 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           );
         })}
       </View>
+      {segmentoRotina("Horário da rotina", [
+        { id: "saida", rotulo: "Sair às" },
+        { id: "chegada", rotulo: "Chegar até" },
+      ], chegadaAlvoRotina ? "chegada" : "saida",
+        (id) => setChegadaAlvoRotina(id === "chegada"))}
+      {chegadaAlvoRotina && (
+        <Text style={{ color: cores.textoSecundario, fontSize: 12.5 }}>
+          Ao iniciar, o NoPonto calcula a hora de sair pelo tempo da
+          rota e avisa se já passou.
+        </Text>)}
+      {segmentoRotina("Aviso de clima", [
+        { id: "chuva", rotulo: "Só chuva" },
+        { id: "tudo", rotulo: "Tudo" },
+        { id: "nunca", rotulo: "Nunca" },
+      ], climaRotina, (id) => setClimaRotina(id as AvisoClimaRotina))}
+      {segmentoRotina("Aviso para descer", [
+        { id: "tresAntes", rotulo: "3 paradas antes" },
+        { id: "descida", rotulo: "Só na descida" },
+      ], descerRotina, (id) => setDescerRotina(id as AvisoDescerRotina))}
+      {segmentoRotina("Voz do percurso", [
+        { id: "desligada", rotulo: "Desligada" },
+        { id: "veiculos", rotulo: "Só veículos próximos" },
+        { id: "descida", rotulo: "Descida" },
+        { id: "problemas", rotulo: "Problemas da rota" },
+        { id: "guia", rotulo: "Guia completo" },
+        { id: "tudo", rotulo: "Tudo" },
+      ],
+        vozRotina, (id) => setVozRotina(id as VozPercursoRotina))}
       <View style={{ flexDirection: "row", gap: 8 }}>
         <PressablePadrao onPress={() => setFormRotina(false)} accessibilityRole="button"
           accessibilityLabel="Cancelar adicionar rotina"
@@ -1636,6 +1724,21 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           </Text>
           {sequenciaLinhas(rotaAtual)}
           {grupoAtual && chipsAlternativas(grupoAtual)}
+          <PressablePadrao accessibilityRole="button"
+            accessibilityLabel="Iniciar percurso guiado desta rota"
+            onPress={() => setTela("percurso")}
+            style={{ minHeight: 56, borderRadius: 16, flexDirection: "row",
+              alignItems: "center", justifyContent: "center", gap: 8,
+              backgroundColor: cores.fundoPrimario }}>
+            <Play size={20} color={cores.textoSobrePrimario} />
+            <Text style={{ color: cores.textoSobrePrimario, fontSize: 16, fontWeight: "800" }}>
+              Iniciar percurso
+            </Text>
+          </PressablePadrao>
+          <Text style={{ fontSize: 12.5, color: cores.textoSecundario }}>
+            Acompanha embarque, descida e chegada, com notificação fixa
+            e voz se você ligar.
+          </Text>
         </View>
 
         <View>
@@ -1886,11 +1989,37 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     );
   };
 
-  if (tela === "resultados" || tela === "detalhes") {
+  // Percurso guiado da rota atual: equivalentes da primeira perna
+  // vem do grupo (mais perto do embarque primeiro) e trocar a
+  // linha aqui troca a rota inteira, como nos chips dos detalhes.
+  const telaPercurso = rotaAtual && origem && destino ? (
+    <PercursoGuiado
+      rota={rotaAtual}
+      origem={origem}
+      destino={destino}
+      localizacao={localizacao}
+      rotina={rotinaStartada}
+      equivalentes={(grupoAtual?.pernasVariaveis
+        .find((variavel) => variavel.perna === 0)?.alternativas ?? [])
+        .map((alt) => ({
+          codigo: alt.codigo,
+          modal: alt.modal,
+          minutos: alt.proximidadeMinutos ?? alt.perna.tempoEsperaMinutos ?? null,
+          ativa: alt.codigo === rotaAtual.pernas?.[0]?.linhaCodigo,
+          aoEscolher: () => {
+            if (grupoAtual) selecionarAlternativa(grupoAtual, 0, alt.codigo);
+          },
+        }))}
+      aoVoltar={() => setTela("detalhes")}
+    />
+  ) : null;
+
+  if (tela === "resultados" || tela === "detalhes" || tela === "percurso") {
     return (
       <>
         {topoCompacto()}
-        {folhaInferior(tela === "resultados" ? telaResultados : telaDetalhes)}
+        {folhaInferior(tela === "resultados" ? telaResultados
+          : tela === "percurso" ? telaPercurso : telaDetalhes)}
       </>
     );
   }
