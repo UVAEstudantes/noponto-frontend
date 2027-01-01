@@ -142,6 +142,7 @@ export default function RotinasTela() {
         <TelaRadarPronta
           ativo={focado}
           cabecalho={cabecalho}
+          rodape={null}
           rolagemRef={scrollRef}
         />
       ) : (
