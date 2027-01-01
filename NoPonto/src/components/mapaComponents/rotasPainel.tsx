@@ -21,6 +21,13 @@ import { carregarEnderecos, removerEndereco, salvarEndereco, type EnderecoSalvo,
 import { agruparRotas, aplicarAlternativas, chaveAlternativa, nomeLinhaLegivel, type GrupoRotas } from "@/src/services/rotasAgrupamento";
 import { buscarOpcoesPorNome } from "@/src/services/mobilidadeRio";
 import { categoriaLinhaV2 } from "@/src/types/estruturaV2";
+import { router } from "expo-router";
+import SeletorHorario from "./radarProgramado/SeletorHorario";
+import { DIAS_SEMANA } from "./radarProgramado/repeticao";
+import {
+  carregarRotinas, nomePadraoRotina, salvarRotina,
+  type PedidoRotasMapa,
+} from "@/src/services/rotinas";
 
 const ICONES: { id: IconeEndereco; rotulo: string; Icon: any }[] = [
   { id: "casa", rotulo: "Casa", Icon: Home }, { id: "trabalho", rotulo: "Trabalho", Icon: Briefcase },
@@ -194,17 +201,35 @@ interface Props {
   // (chaveAlternativa: rota:perna:codigo).
   proximidades?: Record<string, number>;
   destinoInicial?: LugarBusca | null;
+  // Pedido vindo das Rotinas: criar entra limpo para escolher as
+  // pontas; startar entra preenchido e buscando ate os detalhes.
+  pedidoInicial?: PedidoRotasMapa | null;
 }
 
 type Tela = "busca" | "filtros" | "resultados" | "detalhes";
 
-export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha, proximidades, destinoInicial }: Props) {
+export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjustarFolha, proximidades, destinoInicial, pedidoInicial }: Props) {
   const { cores } = useTema(); const insets = useSafeAreaInsets();
   const [tela, setTela] = useState<Tela>("busca");
   const [voltaFiltros, setVoltaFiltros] = useState<"busca" | "resultados">("busca");
-  const [origem, setOrigem] = useState<LugarBusca | null>(null);
-  const [destino, setDestino] = useState<LugarBusca | null>(destinoInicial ?? null);
-  const [texto, setTexto] = useState({ origem: "", destino: destinoInicial?.nome ?? "" });
+  const [origem, setOrigem] = useState<LugarBusca | null>(pedidoInicial?.origem ?? null);
+  const [destino, setDestino] = useState<LugarBusca | null>(
+    pedidoInicial?.destino ?? destinoInicial ?? null);
+  const [texto, setTexto] = useState({
+    origem: pedidoInicial?.origem?.nome ?? "",
+    destino: pedidoInicial?.destino?.nome ?? destinoInicial?.nome ?? "",
+  });
+  // Formulario de adicionar rotina, no mesmo desenho da programacao:
+  // nome, horario e dias, com origem e destino ja escolhidos acima.
+  const [formRotina, setFormRotina] = useState(
+    Boolean(pedidoInicial?.criarRotina && pedidoInicial?.origem && pedidoInicial?.destino));
+  const [nomeRotina, setNomeRotina] = useState("");
+  const [horaRotina, setHoraRotina] = useState("08:00");
+  const [diasRotina, setDiasRotina] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [seletorHoraRotina, setSeletorHoraRotina] = useState(false);
+  const [salvandoRotina, setSalvandoRotina] = useState(false);
+  const [rotinaSalva, setRotinaSalva] = useState<string | null>(null);
+  const navegarAoAbrirRef = useRef(Boolean(pedidoInicial?.navegar));
   const [campo, setCampo] = useState<"origem" | "destino" | null>(null);
   const [sugestoes, setSugestoes] = useState<LugarBusca[]>([]);
   const [salvos, setSalvos] = useState<EnderecoSalvo[]>([]);
@@ -512,7 +537,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
   const buscar = async (ajuste?: { modais?: ModalRota[]; baldeacoes?: 0 | 1 | 2 }) => {
     Keyboard.dismiss(); fecharTecladoLinhas();
     if (!origem || !destino) {
-      setErro("Escolha origem e destino nas sugestões."); setTela("busca"); return;
+      setErro("Escolha origem e destino nas sugestões."); setTela("busca"); return false;
     }
     const modaisEfetivos = ajuste?.modais ?? modais;
     const linhaSemModal = [...forcadas, ...costume]
@@ -520,7 +545,7 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
     if (linhaSemModal) {
       setErro(`Ative o modal ${rotuloModal(linhaSemModal.modal)} para usar a linha ${linhaSemModal.rotulo}, ou remova a linha dos filtros.`);
       abrirFiltros(tela === "resultados" ? "resultados" : "busca");
-      return;
+      return false;
     }
     const modaisBusca = ajuste?.modais ?? modais;
     const baldeacoesBusca = ajuste?.baldeacoes ?? baldeacoes;
@@ -541,17 +566,190 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
         maximoBaldeacoes, limite: 10,
         linhasForcadas: forcadasBusca.map((linha) => linha.codigo),
         linhasPreferidas: costume.slice(0, 6).map((linha) => linha.codigo) },
-        (parciais, ainda) => { setRotas(parciais); setMapeando(ainda); });
+        (parciais, ainda) => {
+          setRotas(parciais); setMapeando(ainda);
+          // Startando uma rotina, a primeira opcao que chega ja abre
+          // nos detalhes com o tracado no mapa, sem esperar o resto.
+          if (navegarAoAbrirRef.current && parciais.length) setTela("detalhes");
+        });
       setRotas(r.rotas);
       if (!r.rotas.length) {
         setEstadoBusca("semRota");
         setErro(r.motivoSemRota ?? "Nenhuma rota encontrada com esses filtros.");
-      } else setEstadoBusca("ok");
+        if (navegarAoAbrirRef.current) setTela("resultados");
+      } else {
+        setEstadoBusca("ok");
+        if (navegarAoAbrirRef.current) setTela("detalhes");
+      }
+      return r.rotas.length > 0;
     } catch (e: any) {
       setEstadoBusca("erro");
       setErro(e?.message ?? "Não foi possível buscar rotas agora.");
+      if (navegarAoAbrirRef.current) setTela("resultados");
+      return false;
     } finally { setBuscando(false); setMapeando(false); }
   };
+
+  // Startar rotina: busca sozinha ao abrir, com as pontas que vieram
+  // preenchidas. Uma vez so; editar depois nao redispara.
+  const buscaAutomaticaRef = useRef(false);
+  useEffect(() => {
+    if (!pedidoInicial?.navegar || buscaAutomaticaRef.current) return;
+    if (!pedidoInicial.origem || !pedidoInicial.destino) return;
+    buscaAutomaticaRef.current = true;
+    void buscar().finally(() => { navegarAoAbrirRef.current = false; });
+    // buscar le origem e destino iniciais deste pedido.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Editando uma rotina existente, o formulario ja vem com nome,
+  // horario e dias dela; salvar atualiza o mesmo card.
+  useEffect(() => {
+    if (!pedidoInicial?.rotinaId) return;
+    let ativo = true;
+    void carregarRotinas().then((rotinas) => {
+      const rotina = rotinas.find((item) => item.id === pedidoInicial.rotinaId);
+      if (!ativo || !rotina) return;
+      setNomeRotina(rotina.nome);
+      setHoraRotina(rotina.horaLocal);
+      setDiasRotina(rotina.dias);
+    });
+    return () => { ativo = false; };
+  }, [pedidoInicial?.rotinaId]);
+
+  const abrirFormRotina = () => {
+    if (!origem || !destino) {
+      setErro("Escolha origem e destino nas sugestões para adicionar a rotina.");
+      setTela("busca");
+      return;
+    }
+    setErro(null);
+    setRotinaSalva(null);
+    if (!nomeRotina.trim()) setNomeRotina(nomePadraoRotina(origem, destino));
+    setFormRotina(true);
+    setTela("busca");
+  };
+
+  const salvarRotinaDoMapa = async () => {
+    if (!origem || !destino || salvandoRotina) return;
+    if (!diasRotina.length) {
+      setErro("Selecione ao menos um dia da semana para a rotina.");
+      return;
+    }
+    setSalvandoRotina(true);
+    try {
+      const { rotina, atualizada } = await salvarRotina({
+        id: pedidoInicial?.rotinaId ?? "",
+        nome: nomeRotina.trim() || nomePadraoRotina(origem, destino),
+        origem, destino, horaLocal: horaRotina, dias: diasRotina, ativa: true,
+      });
+      setRotinaSalva(atualizada
+        ? `Rotina "${rotina.nome}" atualizada.`
+        : `Rotina "${rotina.nome}" salva.`);
+      setFormRotina(false);
+      setErro(null);
+    } catch {
+      setErro("Não foi possível salvar a rotina neste aparelho.");
+    } finally { setSalvandoRotina(false); }
+  };
+
+  const botaoAdicionarRotina = (
+    <PressablePadrao onPress={abrirFormRotina} accessibilityRole="button"
+      accessibilityLabel="Adicionar rotina com esta origem e destino"
+      style={{ minHeight: 52, borderRadius: 14, flexDirection: "row", alignItems: "center",
+        justifyContent: "center", gap: 7, backgroundColor: cores.fundoSecundario }}>
+      <Repeat size={18} color={cores.iconePrimario} />
+      <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 15 }}>
+        Adicionar rotina
+      </Text>
+    </PressablePadrao>
+  );
+
+  const formularioRotina = formRotina && origem && destino && (
+    <View style={{ gap: 12, padding: 14, borderRadius: 16,
+      borderWidth: 1, borderColor: cores.bordaSuave, backgroundColor: cores.fundoCard }}>
+      <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 15 }}>
+        Adicionar rotina
+      </Text>
+      <Text numberOfLines={2} style={{ color: cores.textoSecundario, fontSize: 13 }}>
+        {origem.nome} → {destino.nome}
+      </Text>
+      <TextInput value={nomeRotina} onChangeText={setNomeRotina}
+        placeholder="Nome: Ida para a faculdade, Volta para casa…"
+        placeholderTextColor={cores.textoSecundario}
+        accessibilityLabel="Nome da rotina" maxLength={80}
+        style={{ minHeight: 48, borderRadius: 12, paddingHorizontal: 12,
+          backgroundColor: cores.fundoSecundario, color: cores.textoPrimario }} />
+      <PressablePadrao onPress={() => setSeletorHoraRotina(true)} accessibilityRole="button"
+        accessibilityLabel={`Horário da rotina: ${horaRotina}`}
+        style={{ minHeight: 52, borderRadius: 12, paddingHorizontal: 12,
+          backgroundColor: cores.fundoSecundario, flexDirection: "row",
+          alignItems: "center", gap: 10 }}>
+        <Clock3 size={19} color={cores.iconePrimario} />
+        <Text style={{ flex: 1, color: cores.textoPrimario, fontWeight: "700", fontSize: 14 }}>
+          Sair às
+        </Text>
+        <Text style={{ color: cores.textoPrimario, fontWeight: "800", fontSize: 20 }}>
+          {horaRotina}
+        </Text>
+      </PressablePadrao>
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {DIAS_SEMANA.map((dia, i) => {
+          const selecionado = diasRotina.includes(i);
+          return (
+            <PressablePadrao key={dia} accessibilityRole="checkbox"
+              accessibilityLabel={dia} accessibilityState={{ checked: selecionado }}
+              onPress={() => setDiasRotina(selecionado
+                ? diasRotina.filter((d) => d !== i)
+                : [...diasRotina, i].sort((a, b) => a - b))}
+              style={{ flex: 1, height: 40, borderRadius: 20, alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: selecionado ? "#FFC107" : cores.fundoSecundario }}>
+              <Text style={{ fontSize: 13, fontWeight: "800",
+                color: selecionado ? "#302600" : cores.textoSecundario }}>
+                {dia[0]}
+              </Text>
+            </PressablePadrao>
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        <PressablePadrao onPress={() => setFormRotina(false)} accessibilityRole="button"
+          accessibilityLabel="Cancelar adicionar rotina"
+          style={{ flex: 1, minHeight: 50, borderRadius: 12, alignItems: "center",
+            justifyContent: "center", backgroundColor: cores.fundoSecundario }}>
+          <Text style={{ color: cores.textoPrimario, fontWeight: "800" }}>Cancelar</Text>
+        </PressablePadrao>
+        <PressablePadrao onPress={() => void salvarRotinaDoMapa()} disabled={salvandoRotina}
+          accessibilityRole="button" accessibilityLabel="Salvar rotina"
+          accessibilityState={{ disabled: salvandoRotina }}
+          style={{ flex: 2, minHeight: 50, borderRadius: 12, alignItems: "center",
+            justifyContent: "center", backgroundColor: "#FFC107",
+            opacity: salvandoRotina ? 0.6 : 1 }}>
+          <Text style={{ color: "#302600", fontWeight: "800" }}>
+            {salvandoRotina ? "Salvando…" : "Salvar rotina"}
+          </Text>
+        </PressablePadrao>
+      </View>
+    </View>
+  );
+
+  const avisoRotinaSalva = !!rotinaSalva && (
+    <View style={{ gap: 8, padding: 12, borderRadius: 14,
+      backgroundColor: cores.fundoPrimarioSuave }}>
+      <Text accessibilityLiveRegion="polite"
+        style={{ color: cores.textoPrimario, fontSize: 13, fontWeight: "700" }}>
+        {rotinaSalva}
+      </Text>
+      <PressablePadrao accessibilityRole="button" accessibilityLabel="Ver rotinas"
+        onPress={() => { aoFechar(); router.navigate("/favoritos"); }}
+        style={{ minHeight: 44, justifyContent: "center" }}>
+        <Text style={{ color: cores.textoDestaque, fontSize: 14, fontWeight: "800" }}>
+          Ver em Rotinas
+        </Text>
+      </PressablePadrao>
+    </View>
+  );
 
   // ---------- Peças compartilhadas ----------
 
@@ -923,6 +1121,18 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           <Text style={{ color: cores.textoSobrePrimario, fontWeight: "800", fontSize: 15 }}>{buscando ? "Buscando…" : "Buscar rotas"}</Text>
         </PressablePadrao>
       </View>
+
+      {pedidoInicial?.criarRotina && !formRotina && !rotinaSalva && (
+        <Text style={{ color: cores.textoSecundario, fontSize: 13 }}>
+          Escolha origem e destino e toque em Adicionar rotina para guardar
+          este caminho com horário e dias.
+        </Text>)}
+      {botaoAdicionarRotina}
+      {formularioRotina}
+      {avisoRotinaSalva}
+      <SeletorHorario visivel={seletorHoraRotina} horaLocal={horaRotina}
+        onCancelar={() => setSeletorHoraRotina(false)}
+        onConfirmar={(hora) => { setHoraRotina(hora); setSeletorHoraRotina(false); }} />
     </>
   );
 
@@ -1219,6 +1429,8 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
 
   const telaResultados = (
     <>
+      {botaoAdicionarRotina}
+      {avisoRotinaSalva}
       {mapeando && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9, padding: 12, borderRadius: 14, backgroundColor: cores.fundoPrimarioSuave }}>
           <ActivityIndicator size="small" color={cores.iconePrimario} />
@@ -1408,6 +1620,9 @@ export default function RotasPainel({ localizacao, aoFechar, aoDesenhar, aoAjust
           <Interruptor compacto valor={apenasProximos} onAlternar={setApenasProximos}
             rotulo="Mostrar só veículos próximos do embarque" />
         </View>
+
+        {botaoAdicionarRotina}
+        {avisoRotinaSalva}
 
         <View style={{ gap: 7 }}>
           <View style={{ flexDirection: "row", alignItems: "baseline", gap: 10 }}>

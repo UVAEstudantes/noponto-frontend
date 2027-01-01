@@ -19,17 +19,18 @@ import {
 } from "@/src/components/ui/PuxarParaAtualizar";
 import { useTutorial } from "../../components/tutorial/TutorialProvider";
 import { assinarAberturaRadarProgramado } from "@/src/services/radarAvisoPrevio";
+import RotinasSecao from "./RotinasSecao";
 import {
   carregarTelaRadarProgramado,
   telaRadarProgramadoPrecarregada,
   type TelaRadarProgramado,
 } from "@/src/services/radarProgramadoTela";
 
-// O Radar Programado real vive nesta tela, como a pre-rotina funcional.
-// O componente e os dados sao pre-carregados depois da abertura; aqui o
-// primeiro foco so monta a tela pronta (ou importa na hora, se a
-// pre-carga ainda nao terminou). Abaixo fica so o estado honesto
-// das Rotinas completas, ainda em construcao.
+// As rotinas de origem e destino abrem a tela, no mesmo desenho dos
+// cards do Radar Programado, que segue abaixo como o aviso na parada.
+// O componente do Radar e os dados sao pre-carregados depois da
+// abertura; aqui o primeiro foco so monta a tela pronta (ou importa
+// na hora, se a pre-carga ainda nao terminou).
 const radarRemotoHabilitado =
   Platform.OS === "android" &&
   Constants.expoConfig?.extra?.radarRemoteEnabled === true;
@@ -126,23 +127,9 @@ export default function RotinasTela() {
       <Text style={secundario}>
         Seus caminhos de sempre, com ajuda em cada etapa.
       </Text>
-    </View>
-  );
-
-  // Rotinas completas ainda nao existem: abaixo do Radar real fica
-  // so o estado honesto, sem exemplos ilustrativos nem percurso
-  // inventado. Quando o motor de rotas existir, entra aqui.
-  const previaFuturo = (
-    <View style={card}>
-      <Text style={[texto, { fontSize: 18, fontWeight: "800" }]}>
-        Rotinas completas em construção
-      </Text>
-      <Text style={secundario}>
-        Por enquanto, o que funciona aqui é o Radar Programado, que
-        avisa na sua parada no horário programado. A rotina com o
-        caminho inteiro, etapa por etapa, ainda está sendo construída
-        e aparece aqui quando estiver pronta de verdade.
-      </Text>
+      <View style={{ marginTop: 10 }}>
+        <RotinasSecao />
+      </View>
     </View>
   );
 
@@ -155,7 +142,6 @@ export default function RotinasTela() {
         <TelaRadarPronta
           ativo={focado}
           cabecalho={cabecalho}
-          rodape={previaFuturo}
           rolagemRef={scrollRef}
         />
       ) : (
@@ -238,7 +224,6 @@ export default function RotinasTela() {
               </View>
             )}
           </View>
-          {previaFuturo}
         </ScrollView>
       )}
     </SafeAreaView>
