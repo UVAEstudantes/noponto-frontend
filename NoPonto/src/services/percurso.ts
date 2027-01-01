@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Notifications from "expo-notifications";
 import * as Speech from "expo-speech";
 import { api } from "./api";
 import { criarCanalNotificacaoLocal } from "./notificacaoLocalCanal";
@@ -21,7 +22,69 @@ const canal = criarCanalNotificacaoLocal(
   "percurso-rotina",
   "revisaoPercurso",
   () => true,
+  {
+    nome: "Viagem em andamento",
+    descricao: "Etapa atual, descida e chegada do percurso guiado",
+    importancia: Notifications.AndroidImportance.LOW,
+  },
 );
+
+export type AcaoNotificacaoPercurso =
+  | "embarquei" | "aindaNao" | "desci" | "cheguei" | "encerrar";
+
+const acao = (
+  identifier: AcaoNotificacaoPercurso,
+  buttonTitle: string,
+  destrutiva = false,
+): Notifications.NotificationAction => ({
+  identifier,
+  buttonTitle,
+  options: {
+    opensAppToForeground: true,
+    isDestructive: destrutiva,
+    isAuthenticationRequired: false,
+  },
+});
+
+// Botoes por etapa registrados uma vez. Abrem o app para a acao
+// cair no estado vivo do percurso; sem processo, nao fingimos
+// que a viagem avancou sozinha.
+let categoriasProntas: Promise<void> | null = null;
+function registrarCategoriasPercurso(): Promise<void> {
+  categoriasProntas ??= Promise.all([
+    Notifications.setNotificationCategoryAsync("percurso_embarque", [
+      acao("embarquei", "Embarquei"), acao("encerrar", "Encerrar", true),
+    ]),
+    Notifications.setNotificationCategoryAsync("percurso_pergunta", [
+      acao("embarquei", "Sim, embarquei"), acao("aindaNao", "Ainda não"),
+    ]),
+    Notifications.setNotificationCategoryAsync("percurso_descida", [
+      acao("desci", "Desci"), acao("encerrar", "Encerrar", true),
+    ]),
+    Notifications.setNotificationCategoryAsync("percurso_chegada", [
+      acao("cheguei", "Cheguei"), acao("encerrar", "Encerrar", true),
+    ]),
+    Notifications.setNotificationCategoryAsync("percurso_chegou", [
+      acao("encerrar", "Encerrar e registrar"),
+    ]),
+  ]).then(() => undefined).catch(() => undefined);
+  return categoriasProntas;
+}
+
+export function assinarAcoesNotificacaoPercurso(
+  aoAgir: (acaoId: AcaoNotificacaoPercurso) => void,
+): () => void {
+  const assinatura = Notifications.addNotificationResponseReceivedListener(
+    (resposta) => {
+      if (resposta.notification.request.identifier !== "noponto-percurso")
+        return;
+      const id = resposta.actionIdentifier as AcaoNotificacaoPercurso;
+      if (["embarquei", "aindaNao", "desci", "cheguei", "encerrar"]
+        .includes(id)) aoAgir(id);
+    },
+  );
+  return () => assinatura.remove();
+}
 
 let ultimaChaveNotificacao = "";
 
@@ -29,14 +92,21 @@ export async function publicarNotificacaoPercurso(
   titulo: string,
   corpo: string,
   solicitarPermissao = false,
+  opcoes?: { subtitulo?: string; categoria?: string; urgente?: boolean },
 ): Promise<void> {
-  const chave = `${titulo}|${corpo}`;
+  const chave = `${titulo}|${corpo}|${opcoes?.categoria ?? ""}`;
   if (chave === ultimaChaveNotificacao && !solicitarPermissao) return;
   ultimaChaveNotificacao = chave;
+  await registrarCategoriasPercurso();
   await canal.publicar(
     {
       title: titulo,
+      subtitle: opcoes?.subtitulo,
       body: corpo,
+      categoryIdentifier: opcoes?.categoria,
+      priority: opcoes?.urgente
+        ? Notifications.AndroidNotificationPriority.HIGH
+        : Notifications.AndroidNotificationPriority.LOW,
       // Persistente enquanto o percurso roda: nao some ao
       // deslizar, atualiza no lugar e encerra com o percurso.
       sticky: true,

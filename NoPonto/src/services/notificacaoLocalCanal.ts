@@ -23,7 +23,8 @@ function configurarHandler() {
 
 /** Filas por identidade e um handler compartilhado: simulação e Radar não se apagam. */
 export function criarCanalNotificacaoLocal(identifier: string, canal: string, chaveRevisao: string,
-  disponivel: () => boolean | Promise<boolean>) {
+  disponivel: () => boolean | Promise<boolean>,
+  opcoesCanal?: { nome: string; importancia: Notifications.AndroidImportance; descricao?: string }) {
   let fila: Promise<unknown> = Promise.resolve();
   const invalidar = () => { revisoes.delete(identifier); };
   function serializar(operacao: () => Promise<ResultadoLocal>): Promise<ResultadoLocal> {
@@ -47,8 +48,11 @@ export function criarCanalNotificacaoLocal(identifier: string, canal: string, ch
   async function permissao(solicitar: boolean) {
     configurarHandler();
     await Notifications.setNotificationChannelAsync(canal, {
-      name: 'Radar de Espera', importance: Notifications.AndroidImportance.DEFAULT,
+      name: opcoesCanal?.nome ?? 'Radar de Espera',
+      description: opcoesCanal?.descricao,
+      importance: opcoesCanal?.importancia ?? Notifications.AndroidImportance.DEFAULT,
       sound: null, enableVibrate: false,
+      lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
     });
     let p = await Notifications.getPermissionsAsync();
     if (!p.granted && p.canAskAgain && solicitar) p = await Notifications.requestPermissionsAsync();

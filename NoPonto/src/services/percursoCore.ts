@@ -272,8 +272,35 @@ export type FasePercurso =
   | "chegou"
   | "encerrado";
 
+// Duracao como pessoa le: 131 min vira 2h11, nunca numero cru.
+export function formatarDuracaoPercurso(minutos?: number | null): string | null {
+  if (minutos == null || !Number.isFinite(minutos)) return null;
+  const total = Math.max(0, Math.round(minutos));
+  if (total < 1) return "menos de 1 min";
+  if (total < 60) return `${total} min`;
+  const horas = Math.floor(total / 60);
+  const resto = total % 60;
+  return resto ? `${horas}h${String(resto).padStart(2, "0")}` : `${horas}h`;
+}
+
+// Categoria Android/iOS da notificacao: os botoes mudam com a
+// etapa, igual navegacao. Encerrar sempre disponivel, exceto na
+// pergunta de embarque, onde a escolha e sim ou ainda nao.
+export function categoriaNotificacaoPercurso(fase: FasePercurso): string {
+  switch (fase) {
+    case "aguardando": return "percurso_embarque";
+    case "perguntarEmbarque": return "percurso_pergunta";
+    case "emViagem":
+    case "pertoDescida": return "percurso_descida";
+    case "caminhadaFinal": return "percurso_chegada";
+    case "chegou": return "percurso_chegou";
+    default: return "percurso_encerrado";
+  }
+}
+
 // Texto da notificacao persistente, no desenho do Maps: titulo e
-// a proxima acao, corpo e o contexto (linha, paradas, chegada).
+// a proxima acao em poucas palavras, corpo traz veiculo, paradas
+// e chegada. Nada de duracao crua nem instrucao repetida.
 export function textoNotificacaoPercurso(params: {
   fase: FasePercurso;
   linha?: string | null;
@@ -284,61 +311,79 @@ export function textoNotificacaoPercurso(params: {
   proximaLinha?: string | null;
   chegadaLocal?: string | null;
   minutosRestantes?: number | null;
-}): { titulo: string; corpo: string } {
+  veiculoMinutos?: number | null;
+  sentidoNome?: string | null;
+}): { titulo: string; corpo: string; subtitulo: string } {
   const chegada = params.chegadaLocal
-    ? `chega às ${params.chegadaLocal}` : null;
-  const minutos = params.minutosRestantes != null
-    ? `${Math.max(0, Math.round(params.minutosRestantes))} min restantes`
-    : null;
-  const contexto = [minutos, chegada].filter(Boolean).join(" · ");
+    ? `chegada ~${params.chegadaLocal}` : null;
+  const duracao = formatarDuracaoPercurso(params.minutosRestantes);
+  const restante = duracao ? `${duracao} restantes` : null;
+  const contexto = [restante, chegada].filter(Boolean).join(" · ");
+  const subtitulo = params.destinoNome
+    ? `Para ${params.destinoNome}` : "Percurso guiado";
   switch (params.fase) {
-    case "aguardando":
+    case "aguardando": {
+      const veiculo = params.veiculoMinutos != null
+        && Number.isFinite(params.veiculoMinutos)
+        ? params.veiculoMinutos <= 1
+          ? "veículo chegando agora"
+          : `veículo em ~${Math.round(params.veiculoMinutos)} min`
+        : null;
       return {
         titulo: params.linha
-          ? `Pegue o ${params.linha} em ${params.embarqueNome ?? "parada"}`
+          ? `${params.linha} · embarque em ${params.embarqueNome ?? "parada"}`
           : `Vá até ${params.embarqueNome ?? "a parada"}`,
-        corpo: contexto || "Percurso em andamento",
+        corpo: [veiculo,
+          params.sentidoNome ? `sentido ${params.sentidoNome}` : null,
+          contexto || null].filter(Boolean).join(" · ")
+          || "Toque quando embarcar",
+        subtitulo,
       };
+    }
     case "perguntarEmbarque":
       return {
         titulo: params.linha
-          ? `Você embarcou no ${params.linha}?`
-          : "Você embarcou?",
-        corpo: "Toque para confirmar e acompanhar a descida",
+          ? `Você embarcou no ${params.linha}?` : "Você embarcou?",
+        corpo: "Confirme para acompanhar sua descida",
+        subtitulo,
       };
     case "emViagem":
       return {
-        titulo: params.desembarqueNome
-          ? `Desça em ${params.desembarqueNome}`
-          : "Em viagem",
-        corpo: [
-          params.paradasRestantes != null
-            ? `${params.paradasRestantes} parada${params.paradasRestantes === 1 ? "" : "s"} até descer`
-            : null,
-          contexto || null,
-        ].filter(Boolean).join(" · ") || "Percurso em andamento",
+        titulo: params.paradasRestantes != null
+          ? `Desça em ${params.paradasRestantes} parada${params.paradasRestantes === 1 ? "" : "s"}`
+          : params.desembarqueNome
+            ? `Desça em ${params.desembarqueNome}` : "Em viagem",
+        corpo: [params.desembarqueNome
+          ? `Descida: ${params.desembarqueNome}` : null,
+          contexto || null].filter(Boolean).join(" · ")
+          || "Acompanhando seu percurso",
+        subtitulo,
       };
     case "pertoDescida":
       return {
-        titulo: params.desembarqueNome
-          ? `Prepare-se: desça em ${params.desembarqueNome}`
+        titulo: params.paradasRestantes != null && params.paradasRestantes > 0
+          ? `Prepare-se · desça em ${params.paradasRestantes} parada${params.paradasRestantes === 1 ? "" : "s"}`
           : "Prepare-se para descer",
-        corpo: params.proximaLinha
-          ? `Depois pegue o ${params.proximaLinha}`
-          : contexto || "Sua descida está perto",
+        corpo: [params.desembarqueNome
+          ? `Descida: ${params.desembarqueNome}` : null,
+          params.proximaLinha ? `depois, ${params.proximaLinha}` : chegada,
+        ].filter(Boolean).join(" · ") || "Sua descida está perto",
+        subtitulo,
       };
     case "caminhadaFinal":
       return {
-        titulo: `Ande até ${params.destinoNome ?? "o destino"}`,
+        titulo: `Caminhe até ${params.destinoNome ?? "o destino"}`,
         corpo: contexto || "Último trecho a pé",
+        subtitulo,
       };
     case "chegou":
       return {
-        titulo: `Você chegou a ${params.destinoNome ?? "o destino"}`,
-        corpo: "Toque para encerrar o percurso",
+        titulo: `Você chegou${params.destinoNome ? ` · ${params.destinoNome}` : ""}`,
+        corpo: "Toque em Encerrar para registrar a viagem",
+        subtitulo,
       };
     default:
-      return { titulo: "Percurso encerrado", corpo: contexto };
+      return { titulo: "Percurso encerrado", corpo: contexto, subtitulo };
   }
 }
 
