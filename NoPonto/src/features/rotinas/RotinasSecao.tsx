@@ -419,7 +419,7 @@ export default function RotinasSecao() {
         </View>
       )}
 
-      {lista.map(card)}
+      {lista.map((rotina) => card(rotina))}
 
       {botaoPrimario("Nova rotina no mapa", novaRotina)}
 
