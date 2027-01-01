@@ -76,8 +76,7 @@ export function nomeFinalBarca(codigo: string, nome: string): string {
       .replace(/[-_]+/g, " ").trim() || codigo.trim());
 }
 export interface LinhaBuscaFonte { codigo: string; nome: string; tipoRota?: string | null;
-  modal?: string | null; terminalA?: string | null; terminalB?: string | null;
-  apelidos?: string[] }
+  modal?: string | null; terminalA?: string | null; terminalB?: string | null }
 
 const CORES_LINHAS: Record<string, Record<string, string>> = {
   metro: { "1": "Azul", "2": "Verde", "4": "Amarela" },
@@ -135,9 +134,7 @@ export function apresentarLinhaBusca(
               )
           : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
-  const apelidos = (linha.apelidos ?? []).filter(Boolean);
-  const subtituloApelidos = apelidos.length ? `antes ${apelidos.join(" · ")}` : "";
-  const displaySubtitleBase = categoria === "trem"
+  const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
     : categoria === "vlt" ? "VLT"
@@ -147,15 +144,12 @@ export function apresentarLinhaBusca(
         ? "BRT"
         : ""
       : raw;
-  const displaySubtitle = subtituloApelidos
-    ? displaySubtitleBase ? `${displaySubtitleBase} · ${subtituloApelidos}` : subtituloApelidos
-    : displaySubtitleBase;
   return {
     displayName,
     displaySubtitle,
     turistica,
     // "turistica" e "costa verde" tambem acham a linha na busca.
-    searchTokens: [...new Set([displayName, displaySubtitle, raw, linha.codigo, ...apelidos,
+    searchTokens: [...new Set([displayName, displaySubtitle, raw, linha.codigo,
       ...(turistica ? ["Turística", "Costa Verde"] : [])]
       .map(normalizarBusca).filter(Boolean))],
   };
@@ -194,9 +188,11 @@ const formatarIdTecnico = (valor: string) => titleCase(
   valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|VLT|BARCA|BARCAS|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
     .replace(/[-_]+/g, " ").trim() || valor.trim());
 
-const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome: string):
+const categoriaDoModal = (modal: string | null | undefined, codigo: string):
   CategoriaTransporteV2 => {
-  const texto = normalizarBusca(`${modal ?? ""} ${codigo} ${nome}`);
+  // Nome de linha de onibus pode citar outro modal no terminal
+  // (ex.: 454 Metrô São Cristóvão); modal vem do campo modal/codigo.
+  const texto = normalizarBusca(`${modal ?? ""} ${codigo}`);
   if (/\btrem\b|\bramal\b/.test(texto)) return "trem";
   if (/\bmetro\b/.test(texto)) return "metro";
   if (/\bvlt\b/.test(texto)) return "vlt";
@@ -210,7 +206,7 @@ export function apresentarIdentidadeLinha(linha: {
 }): { titulo: string; subtitulo: string; turistica: boolean } {
   const codigo = `${linha.codigo ?? ""}`.trim();
   const nome = `${linha.nome ?? ""}`.trim();
-  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  const categoria = categoriaDoModal(linha.modal, codigo);
   if (categoria === "trem") {
     const apresentacao = apresentarLinhaBusca({ codigo, nome: nome || codigo }, "trem");
     return { titulo: apresentacao.displayName, subtitulo: apresentacao.displaySubtitle, turistica: false };
@@ -348,7 +344,7 @@ export function identidadeRadarLinha(linha: {
 }): IdentidadeRadarLinha {
   const codigo = `${linha.codigo ?? ""}`.trim();
   const nome = `${linha.nome ?? ""}`.trim();
-  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  const categoria = categoriaDoModal(linha.modal, codigo);
   const destinosTexto = (Array.isArray(linha.destinos) ? linha.destinos : [linha.destinos, linha.destino])
     .map(limparDestinoRadar).filter(Boolean).join(" · ");
 
