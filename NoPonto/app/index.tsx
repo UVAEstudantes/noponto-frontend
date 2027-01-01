@@ -39,6 +39,9 @@ import MapControls from "@/src/components/mapaComponents/mapControls";
 import RotasPainel, { type PernaDesenho } from "@/src/components/mapaComponents/rotasPainel";
 import { proximidadeAoEmbarque } from "@/src/services/rotasAgrupamento";
 import { buscarLugares, type LugarBusca } from "@/src/services/rotasApi";
+import {
+  assinarAberturaRotas, consumirPedidoRotas, type PedidoRotasMapa,
+} from "@/src/services/rotinas";
 import { BotaoReporteFlutuante } from "@/src/components/BotaoReporteFlutuante";
 import type { LinhaParaMostrar } from "@/src/components/mapOSM/types";
 import RadarParada from "@/src/components/mapaComponents/radarParada";
@@ -151,6 +154,10 @@ const Home = () => {
   // card no mapa; tracar rota leva esse destino para o painel.
   const [localMapa, setLocalMapa] = useState<LugarBusca | null>(null);
   const [destinoInicialRotas, setDestinoInicialRotas] = useState<LugarBusca | null>(null);
+  // Pedido das Rotinas para abrir o modo rotas: criar limpo ou
+  // startar preenchido e buscando. A chave do painel muda a cada
+  // pedido para ele remontar com as pontas novas.
+  const [pedidoRotas, setPedidoRotas] = useState<PedidoRotasMapa | null>(null);
   const [locaisBuscados, setLocaisBuscados] = useState<LugarBusca[]>([]);
   const [desenhoRota, setDesenhoRota] = useState<{ linhas: LinhaParaMostrar[];
     pernas: PernaDesenho[];
@@ -380,12 +387,12 @@ const Home = () => {
   }, []);
   const alternarModoRotas = useCallback(() => {
     setModoRotas((atual) => {
-      if (!atual) { fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
+      if (!atual) { setPedidoRotas(null); fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
         mapRef.current?.limparPois(); mapRef.current?.limparPoi(); mapRef.current?.fecharCardParada();
         if (location?.coords) mapRef.current?.fitToCoordinates([
           { latitude: location.coords.latitude + 0.09, longitude: location.coords.longitude + 0.09 },
           { latitude: location.coords.latitude - 0.09, longitude: location.coords.longitude - 0.09 }]);
-      } else { setDestinoInicialRotas(null); assinaturaDesenhoRotaRef.current = "";
+      } else { setDestinoInicialRotas(null); setPedidoRotas(null); assinaturaDesenhoRotaRef.current = "";
         setDesenhoRota({ linhas: [], pernas: [], apenasProximos: true });
         mapRef.current?.definirPaddingInferior(0); }
       return !atual;
@@ -404,12 +411,25 @@ const Home = () => {
   }, [fecharBusca]);
   const tracarRotaParaLocal = useCallback(() => {
     if (!localMapa) return;
+    setPedidoRotas(null);
     setDestinoInicialRotas(localMapa);
     setLocalMapa(null);
     fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
     mapRef.current?.limparPois(); mapRef.current?.limparPoi(); mapRef.current?.fecharCardParada();
     setModoRotas(true);
   }, [localMapa, fecharBusca]);
+  // Rotinas pedem o modo rotas por fora do mapa: consumir na hora
+  // para remontar a aba nao reabrir pedido antigo.
+  useEffect(() => assinarAberturaRotas((pedido) => {
+    if (!pedido) return;
+    consumirPedidoRotas();
+    setPedidoRotas(pedido);
+    setDestinoInicialRotas(null);
+    setLocalMapa(null);
+    fecharBusca(); setContainerAberto(false); setParadaSelecionada(null); setLinhaFoco(null);
+    mapRef.current?.limparPois(); mapRef.current?.limparPoi(); mapRef.current?.fecharCardParada();
+    setModoRotas(true);
+  }), [fecharBusca]);
   const buscarOutroLocal = useCallback(() => {
     setLocalMapa(null);
     setPedidoFocoBusca((pedido) => pedido + 1);
@@ -1542,14 +1562,14 @@ const Home = () => {
         onSelecionarModal={selecionarCategoriaBusca} onMenuAbertoChange={setMenuModalBuscaAberto}
         placeholderSuggestions={sugestoesBusca} />}
       {!modoRotas && <View style={{ position: "absolute", top: insets.top + 64, right: 12, zIndex: 20 }}><BotaoReporteFlutuante tamanho={40} /></View>}
-      {modoRotas && <RotasPainel localizacao={location?.coords ?? null} aoFechar={alternarModoRotas}
+      {modoRotas && <RotasPainel key={pedidoRotas?.id ?? "rotas"} localizacao={location?.coords ?? null} aoFechar={alternarModoRotas}
         aoAjustarFolha={(altura) => mapRef.current?.definirPaddingInferior(
           // Teto de 48% da area do mapa: padding maior que a faixa
           // visivel faz o fitBounds bater no zoom minimo e deslocar
           // o centro para o oceano (mapa azul vazio).
           altura > 0 ? Math.min(altura + alturaTotalNavBar(insets.bottom),
             (alturaAreaMapa ?? 0) > 0 ? (alturaAreaMapa ?? 0) * 0.48 : altura) : 0)}
-        proximidades={proximidadesRota} destinoInicial={destinoInicialRotas}
+        proximidades={proximidadesRota} destinoInicial={destinoInicialRotas} pedidoInicial={pedidoRotas}
         aoDesenhar={(linhas, pontos, pernas, apenasProximos, enquadrar) => {
           // Mesmo desenho nao remonta o estado: proximidade nova
           // nao pode virar ciclo painel -> mapa -> painel.
