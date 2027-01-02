@@ -109,7 +109,7 @@ export function apresentarLinhaBusca(
     .replace(/^EXTENS[AÃ]O[-_\s]+/i, "").replace(/[-_]+/g, " ").trim();
   const turistica = categoria === "barca"
     && ehLinhaBarcaTuristica(linha.codigo, raw);
-  const displayName = categoria === "trem"
+  const displayNameBase = categoria === "trem"
     ? titleCase(
         semPrefixo ||
           linha.codigo
@@ -136,20 +136,19 @@ export function apresentarLinhaBusca(
           : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
   const apelidos = (linha.apelidos ?? []).filter(Boolean);
-  const subtituloApelidos = apelidos.length ? `antes ${apelidos.join(" · ")}` : "";
-  const displaySubtitleBase = categoria === "trem"
+  const displayName = apelidos.length
+    ? `${displayNameBase} (antes ${apelidos.join(" · ")})`
+    : displayNameBase;
+  const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
     : categoria === "vlt" ? "VLT"
     : categoria === "barca" ? (turistica ? "Barcas · Turística" : "Barcas")
-    : raw === displayName || idTecnicoBusca(raw)
+    : raw === displayNameBase || idTecnicoBusca(raw)
       ? categoria === "brt"
         ? "BRT"
         : ""
       : raw;
-  const displaySubtitle = subtituloApelidos
-    ? displaySubtitleBase ? `${displaySubtitleBase} · ${subtituloApelidos}` : subtituloApelidos
-    : displaySubtitleBase;
   return {
     displayName,
     displaySubtitle,
@@ -194,9 +193,11 @@ const formatarIdTecnico = (valor: string) => titleCase(
   valor.trim().replace(/^(TREM|RAMAL|METRO|METRÔ|BRT|VLT|BARCA|BARCAS|ONIBUS|ÔNIBUS)[-_\s]+/i, "")
     .replace(/[-_]+/g, " ").trim() || valor.trim());
 
-const categoriaDoModal = (modal: string | null | undefined, codigo: string, nome: string):
+const categoriaDoModal = (modal: string | null | undefined, codigo: string):
   CategoriaTransporteV2 => {
-  const texto = normalizarBusca(`${modal ?? ""} ${codigo} ${nome}`);
+  // Nome de linha de onibus pode citar outro modal no terminal
+  // (ex.: 454 Metrô São Cristóvão); modal vem do campo modal/codigo.
+  const texto = normalizarBusca(`${modal ?? ""} ${codigo}`);
   if (/\btrem\b|\bramal\b/.test(texto)) return "trem";
   if (/\bmetro\b/.test(texto)) return "metro";
   if (/\bvlt\b/.test(texto)) return "vlt";
@@ -210,7 +211,7 @@ export function apresentarIdentidadeLinha(linha: {
 }): { titulo: string; subtitulo: string; turistica: boolean } {
   const codigo = `${linha.codigo ?? ""}`.trim();
   const nome = `${linha.nome ?? ""}`.trim();
-  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  const categoria = categoriaDoModal(linha.modal, codigo);
   if (categoria === "trem") {
     const apresentacao = apresentarLinhaBusca({ codigo, nome: nome || codigo }, "trem");
     return { titulo: apresentacao.displayName, subtitulo: apresentacao.displaySubtitle, turistica: false };
@@ -348,7 +349,7 @@ export function identidadeRadarLinha(linha: {
 }): IdentidadeRadarLinha {
   const codigo = `${linha.codigo ?? ""}`.trim();
   const nome = `${linha.nome ?? ""}`.trim();
-  const categoria = categoriaDoModal(linha.modal, codigo, nome);
+  const categoria = categoriaDoModal(linha.modal, codigo);
   const destinosTexto = (Array.isArray(linha.destinos) ? linha.destinos : [linha.destinos, linha.destino])
     .map(limparDestinoRadar).filter(Boolean).join(" · ");
 
