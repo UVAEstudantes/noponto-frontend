@@ -164,7 +164,7 @@ export default function Tarifas(props: Props) {
             icon={<Icon color={visual.cor} size={14} />} />;
         })}
         {estado === "sucesso" && aceitaJaeInferido && !jaTemJaeManual && (
-          <Tag label="Jaé · inferido" cor={cores.textoPrimario}
+          <Tag label="Jaé" cor={cores.textoPrimario}
             bgCor={cores.fundoSecundario} bordaCor={cores.borda}
             icon={<Nfc color={cores.textoPrimario} size={14} />} />
         )}
