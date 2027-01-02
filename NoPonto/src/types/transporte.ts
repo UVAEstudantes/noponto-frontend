@@ -170,6 +170,7 @@ export interface OpcaoBusca {
   /** Nome de exibição, ex: "838 - Terminal Campo Grande" */
   nomeExibicao: string;
   displayName: string;
+  displayAlias?: string;
   displaySubtitle: string;
   searchTokens: string[];
   /** Barca da Costa Verde: selo "Turistica" junto ao nome. */

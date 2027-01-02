@@ -19,6 +19,7 @@ import {
 import React from "react";
 import { ScrollView, Text, View, ViewStyle } from "react-native";
 import PressablePadrao from "@/src/components/ui/PressablePadrao";
+import TextoDeslizante from "@/src/components/ui/TextoDeslizante";
 import EstadoErro from "@/src/components/ui/EstadoErro";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useMovimentoReduzido } from "@/src/components/demo/InterfaceDemo";
@@ -96,7 +97,8 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
-              <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
+              <Text numberOfLines={1} style={{ flexShrink: 0, color: cores.textoPrimario, fontSize: 16, fontWeight: "700" }}>{item.displayName}</Text>
+              {item.displayAlias ? <Text numberOfLines={1} style={{ flexShrink: 1, color: cores.textoSecundario, fontSize: 12, fontWeight: "500" }}>{item.displayAlias}</Text> : null}
               {turistica ? <SeloTuristica /> : (
               <View style={{ flexShrink: 0, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999,
                 backgroundColor: fundoIcone }}>
@@ -106,7 +108,7 @@ export default function SearchSections({ recentes, resultados, favoritosItens = 
               </View>
               )}
             </View>
-            <Text numberOfLines={1} style={{ color: cores.textoSecundario, fontSize: 12 }}>{item.displaySubtitle}</Text>
+            <TextoDeslizante texto={item.displaySubtitle} style={{ color: cores.textoSecundario, fontSize: 12 }} />
           </View>
           {recent ? <CornerUpLeft size={16} color={cores.iconeSecundario} />
             : <ChevronRight size={17} color={cores.iconeSecundario} />}
