@@ -20,6 +20,7 @@ const titleCase = (value: string) => value.toLocaleLowerCase("pt-BR")
 
 export interface LinhaBuscaApresentacao {
   displayName: string;
+  displayAlias: string;
   displaySubtitle: string;
   searchTokens: string[];
   // Linha de barca da Costa Verde: o selo "Turistica" acompanha o nome
@@ -136,9 +137,8 @@ export function apresentarLinhaBusca(
           : linha.codigo;
   const extensao = /extens/i.test(`${raw} ${linha.tipoRota}`);
   const apelidos = (linha.apelidos ?? []).filter(Boolean);
-  const displayName = apelidos.length
-    ? `${displayNameBase} (antes ${apelidos.join(" · ")})`
-    : displayNameBase;
+  const displayName = displayNameBase;
+  const displayAlias = apelidos.length ? `(antes ${apelidos.join(" · ")})` : "";
   const displaySubtitle = categoria === "trem"
     ? `${extensao ? "Extensão" : "Ramal"} ${displayName}`
     : categoria === "metro" ? "Metrô"
@@ -151,6 +151,7 @@ export function apresentarLinhaBusca(
       : raw;
   return {
     displayName,
+    displayAlias,
     displaySubtitle,
     turistica,
     // "turistica" e "costa verde" tambem acham a linha na busca.
